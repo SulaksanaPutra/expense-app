@@ -1,6 +1,10 @@
 import type { UpdateGroupSettingsRequest } from "@/dto/group-settings";
 import { authSession } from "@/lib/auth/session";
-import type { GroupSetting, GroupSettingInsert, GroupSettingUpdate } from "@/types";
+import type {
+  GroupSetting,
+  GroupSettingInsert,
+  GroupSettingUpdate,
+} from "@/types";
 
 async function getByGroup(groupId: string): Promise<GroupSetting> {
   const supabase = await authSession.getClient();

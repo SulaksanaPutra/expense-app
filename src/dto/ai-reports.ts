@@ -63,8 +63,16 @@ export interface AiReportInterpretationOutput {
   suggestedDescription: string | null;
   spec: ReportSpecRequest | null;
   scopeOverride: { groupId?: string; cycleSlug?: string } | null;
-  resolvedEntities: Array<{ entityType: ReportEntityType; id: string; label: string }>;
-  clarificationCandidates: Array<{ entityType: ReportEntityType; id: string; label: string }>;
+  resolvedEntities: Array<{
+    entityType: ReportEntityType;
+    id: string;
+    label: string;
+  }>;
+  clarificationCandidates: Array<{
+    entityType: ReportEntityType;
+    id: string;
+    label: string;
+  }>;
 }
 
 export interface AiBuilderChatDataResource {
@@ -87,8 +95,16 @@ export interface AiBuilderChatDataResource {
     sortDirection: ReportSortDirection;
     kpis: ReportKpiKey[];
   } | null;
-  resolvedEntities: Array<{ entityType: ReportEntityType; id: string; label: string }>;
-  clarificationCandidates: Array<{ entityType: ReportEntityType; id: string; label: string }>;
+  resolvedEntities: Array<{
+    entityType: ReportEntityType;
+    id: string;
+    label: string;
+  }>;
+  clarificationCandidates: Array<{
+    entityType: ReportEntityType;
+    id: string;
+    label: string;
+  }>;
   previewColumns: ReportExecutionDataResource["columns"];
   previewRows: ReportExecutionDataResource["rows"];
   previewFilters: ReportExecutionDataResource["filters"];
@@ -117,8 +133,16 @@ export interface AiQuickChatDataResource {
     kpis: ReportKpiKey[];
   } | null;
   scopeOverride: { groupId?: string; cycleSlug?: string } | null;
-  resolvedEntities: Array<{ entityType: ReportEntityType; id: string; label: string }>;
-  clarificationCandidates: Array<{ entityType: ReportEntityType; id: string; label: string }>;
+  resolvedEntities: Array<{
+    entityType: ReportEntityType;
+    id: string;
+    label: string;
+  }>;
+  clarificationCandidates: Array<{
+    entityType: ReportEntityType;
+    id: string;
+    label: string;
+  }>;
   columns: ReportExecutionDataResource["columns"];
   rows: ReportExecutionDataResource["rows"];
   filters: ReportExecutionDataResource["filters"];

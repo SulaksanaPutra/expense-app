@@ -2,13 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import {
-  LayoutGrid,
-  Plus,
-  ReceiptText,
-  Settings,
-  Users,
-} from "lucide-react";
+import { LayoutGrid, Plus, ReceiptText, Settings, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 import { useActiveGroup } from "./active-group-context";
@@ -66,8 +60,14 @@ export function MobileBottomNav() {
             : "font-medium text-outline hover:text-on-surface",
         )}
       >
-        <Icon className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden={true} />
-        <span className="truncate text-label-sm leading-none">{item.label}</span>
+        <Icon
+          className="h-5 w-5 shrink-0"
+          strokeWidth={1.75}
+          aria-hidden={true}
+        />
+        <span className="truncate text-label-sm leading-none">
+          {item.label}
+        </span>
       </Link>
     );
   };
@@ -89,7 +89,11 @@ export function MobileBottomNav() {
           onClick={openAddExpense}
           className="-mt-5 flex h-11 w-11 items-center justify-center rounded-pill bg-primary-container !px-0 text-on-primary shadow-sm ring-4 ring-surface-container-lowest"
         >
-          <Plus className="h-5 w-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+          <Plus
+            className="h-5 w-5 shrink-0"
+            strokeWidth={2}
+            aria-hidden="true"
+          />
         </Button>
         <span className="mt-0.5 text-label-sm font-semibold leading-none text-primary">
           Add

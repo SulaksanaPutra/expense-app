@@ -12,7 +12,6 @@ import { fetchJsonOrEmptyList } from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 
-
 export function useDashboardActions({
   activeGroup,
   activeGroupId,
@@ -181,7 +180,14 @@ export function useDashboardActions({
       refreshSummary();
       router.refresh();
     },
-    [activeGroup, groupNameById, pushToast, refreshSummary, router, setAddedExpenses],
+    [
+      activeGroup,
+      groupNameById,
+      pushToast,
+      refreshSummary,
+      router,
+      setAddedExpenses,
+    ],
   );
 
   const handleSettled = React.useCallback(

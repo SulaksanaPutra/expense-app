@@ -116,7 +116,7 @@ async function assertCoreDomAccessibility(page: Page): Promise<void> {
       const hasWrappingLabel = Boolean(htmlInput.closest("label"));
       const hasAriaLabel = Boolean(
         htmlInput.getAttribute("aria-label")?.trim() ||
-          htmlInput.getAttribute("aria-labelledby")?.trim(),
+        htmlInput.getAttribute("aria-labelledby")?.trim(),
       );
       if (!hasExplicitLabel && !hasWrappingLabel && !hasAriaLabel) {
         unnamedInputs.push(
@@ -231,13 +231,17 @@ test("UI-01: /login with safe error query param renders accessible alert state",
   );
 });
 
-
 // 003v5 Sim 17: Authenticated route accessibility coverage (/dashboard, /groups/[id], /settlements)
 const AUTHENTICATED_A11Y_ROUTES = [
   { name: "dashboard", path: "/dashboard" },
   { name: "settlements", path: "/settlements" },
   ...(process.env.PLAYWRIGHT_GROUP_ID
-    ? [{ name: "group-detail", path: `/groups/${process.env.PLAYWRIGHT_GROUP_ID}` }]
+    ? [
+        {
+          name: "group-detail",
+          path: `/groups/${process.env.PLAYWRIGHT_GROUP_ID}`,
+        },
+      ]
     : []),
 ];
 
@@ -246,7 +250,10 @@ for (const route of AUTHENTICATED_A11Y_ROUTES) {
     page,
   }, testInfo) => {
     const response = await page.goto(route.path, { waitUntil: "networkidle" });
-    if (page.url().includes("/login") && !process.env.PLAYWRIGHT_STORAGE_STATE) {
+    if (
+      page.url().includes("/login") &&
+      !process.env.PLAYWRIGHT_STORAGE_STATE
+    ) {
       test.skip(true, `Authenticated storage state required for ${route.path}`);
     }
     expect(response?.status() ?? 200).toBeLessThan(400);

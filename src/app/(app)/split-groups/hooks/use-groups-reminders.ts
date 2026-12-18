@@ -20,7 +20,11 @@ export function useGroupsReminders({
   pushToast,
 }: {
   initialReminderCooldowns?: ReminderCooldownResource[];
-  pushToast: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+  pushToast: (toast: {
+    tone: "success" | "error" | "info" | "warning";
+    title: string;
+    description: string;
+  }) => void;
 }) {
   const router = useRouter();
   const [cooldownOverrides, setCooldownOverrides] = React.useState<
@@ -79,9 +83,18 @@ export function useGroupsReminders({
   );
 
   const handleSendMemberReminder = React.useCallback(
-    async (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }), member: ReturnType<typeof composeSplitGroupViewModel>["members"][number]) => {
+    async (
+      group: ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      },
+      member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
+    ) => {
       const key = getReminderCooldownKey(group.id, member.userId);
-      if (inFlightReminderKeysRef.current.has(key) || sendingReminderKeys[key]) {
+      if (
+        inFlightReminderKeysRef.current.has(key) ||
+        sendingReminderKeys[key]
+      ) {
         return;
       }
 
@@ -113,7 +126,9 @@ export function useGroupsReminders({
           const remainingHours = Math.max(
             1,
             Math.trunc(
-              details?.cooldown?.remainingHours ?? details?.remainingHours ?? 24,
+              details?.cooldown?.remainingHours ??
+                details?.remainingHours ??
+                24,
             ),
           );
           const now = Date.now();
@@ -126,7 +141,8 @@ export function useGroupsReminders({
             nextAllowedAt:
               details?.nextAllowedAt ??
               new Date(
-                now + Math.min(REMINDER_COOLDOWN_MS, remainingHours * 3_600_000),
+                now +
+                  Math.min(REMINDER_COOLDOWN_MS, remainingHours * 3_600_000),
               ).toISOString(),
             remainingMs: remainingHours * 3_600_000,
             remainingHours,
@@ -146,8 +162,7 @@ export function useGroupsReminders({
           pushToast({
             tone: "error",
             title: "Could not send reminder",
-            description:
-              payload.error || "Unable to send settlement reminder.",
+            description: payload.error || "Unable to send settlement reminder.",
           });
           return;
         }

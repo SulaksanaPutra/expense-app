@@ -51,7 +51,12 @@ test("UI-02: /login has zero horizontal overflow and unobstructed CTAs on mobile
     const scrollY = await page.evaluate(() => window.scrollY);
     ctaDocBoxes.push({
       selector,
-      box: { x: rect.x, y: rect.y + scrollY, width: rect.width, height: rect.height },
+      box: {
+        x: rect.x,
+        y: rect.y + scrollY,
+        width: rect.width,
+        height: rect.height,
+      },
     });
 
     // Check fixed/sticky obstruction at the exact scroll position where this CTA is viewed
@@ -60,7 +65,12 @@ test("UI-02: /login has zero horizontal overflow and unobstructed CTAs on mobile
       const rects: Rect[] = [];
       for (const el of Array.from(document.querySelectorAll("*"))) {
         const style = window.getComputedStyle(el);
-        if (style.position !== "fixed" && style.position !== "sticky" && style.position !== "absolute") continue;
+        if (
+          style.position !== "fixed" &&
+          style.position !== "sticky" &&
+          style.position !== "absolute"
+        )
+          continue;
         if (
           style.display === "none" ||
           style.visibility === "hidden" ||
@@ -102,42 +112,43 @@ test("UI-02: /login has zero horizontal overflow and unobstructed CTAs on mobile
     const box = await locator.boundingBox();
     expect(box).not.toBeNull();
     const rect = box as Rect;
-      const cx = rect.x + rect.width / 2;
-      const cy = rect.y + rect.height / 2;
+    const cx = rect.x + rect.width / 2;
+    const cy = rect.y + rect.height / 2;
 
-      const hitResult = await page.evaluate(
-        ({ selector, x, y }: { selector: string; x: number; y: number }) => {
-          const target = document.querySelector(selector);
-          const hit = document.elementFromPoint(x, y);
-          if (!target || !hit) {
-            return {
-              ok: false,
-              hitTag: hit ? hit.tagName.toLowerCase() : null,
-              hitId: hit ? hit.id || null : null,
-            };
-          }
+    const hitResult = await page.evaluate(
+      ({ selector, x, y }: { selector: string; x: number; y: number }) => {
+        const target = document.querySelector(selector);
+        const hit = document.elementFromPoint(x, y);
+        if (!target || !hit) {
           return {
-            ok: target === hit || target.contains(hit),
-            hitTag: hit.tagName.toLowerCase(),
-            hitId: hit.id || null,
+            ok: false,
+            hitTag: hit ? hit.tagName.toLowerCase() : null,
+            hitId: hit ? hit.id || null : null,
           };
-        },
-        { selector: cta.selector, x: cx, y: cy },
-      );
+        }
+        return {
+          ok: target === hit || target.contains(hit),
+          hitTag: hit.tagName.toLowerCase(),
+          hitId: hit.id || null,
+        };
+      },
+      { selector: cta.selector, x: cx, y: cy },
+    );
 
-      expect(
-        hitResult.ok,
-        `${cta.selector} center (${Math.round(cx)}, ${Math.round(cy)}) was intercepted by <${hitResult.hitTag ?? "null"}${hitResult.hitId ? `#${hitResult.hitId}` : ""}>`,
-      ).toBe(true);
+    expect(
+      hitResult.ok,
+      `${cta.selector} center (${Math.round(cx)}, ${Math.round(cy)}) was intercepted by <${hitResult.hitTag ?? "null"}${hitResult.hitId ? `#${hitResult.hitId}` : ""}>`,
+    ).toBe(true);
   }
 });
-
 
 // 003v5 Sim 17: 5-point hit-testing across all visible interactive controls on authenticated routes
 const AUTH_MOBILE_ROUTES = [
   "/dashboard",
   "/settlements",
-  ...(process.env.PLAYWRIGHT_GROUP_ID ? [`/groups/${process.env.PLAYWRIGHT_GROUP_ID}`] : []),
+  ...(process.env.PLAYWRIGHT_GROUP_ID
+    ? [`/groups/${process.env.PLAYWRIGHT_GROUP_ID}`]
+    : []),
 ];
 
 for (const routePath of AUTH_MOBILE_ROUTES) {
@@ -146,7 +157,10 @@ for (const routePath of AUTH_MOBILE_ROUTES) {
   }) => {
     const vp = page.viewportSize() ?? { width: 390, height: 844 };
     await page.goto(routePath, { waitUntil: "networkidle" });
-    if (page.url().includes("/login") && !process.env.PLAYWRIGHT_STORAGE_STATE) {
+    if (
+      page.url().includes("/login") &&
+      !process.env.PLAYWRIGHT_STORAGE_STATE
+    ) {
       test.skip(true, `Authenticated storage state required for ${routePath}`);
     }
 
@@ -159,16 +173,28 @@ for (const routePath of AUTH_MOBILE_ROUTES) {
     const controls = await page.evaluate(() => {
       const results: Array<{ selector: string; rect: Rect }> = [];
       const nodes = Array.from(
-        document.querySelectorAll('button, a[href], input:not([type="hidden"]), select, [role="button"]'),
+        document.querySelectorAll(
+          'button, a[href], input:not([type="hidden"]), select, [role="button"]',
+        ),
       );
       nodes.forEach((el, idx) => {
         const style = window.getComputedStyle(el);
-        if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return;
+        if (
+          style.display === "none" ||
+          style.visibility === "hidden" ||
+          Number(style.opacity) === 0
+        )
+          return;
         const r = el.getBoundingClientRect();
         if (r.width < 8 || r.height < 8) return;
-        const idSel = el.id ? `#${CSS.escape(el.id)}` : `[data-a11y-probe="${idx}"]`;
+        const idSel = el.id
+          ? `#${CSS.escape(el.id)}`
+          : `[data-a11y-probe="${idx}"]`;
         if (!el.id) el.setAttribute("data-a11y-probe", String(idx));
-        results.push({ selector: idSel, rect: { x: r.x, y: r.y, width: r.width, height: r.height } });
+        results.push({
+          selector: idSel,
+          rect: { x: r.x, y: r.y, width: r.width, height: r.height },
+        });
       });
       return results;
     });
@@ -191,11 +217,16 @@ for (const routePath of AUTH_MOBILE_ROUTES) {
           ({ sel, x, y }) => {
             const target = document.querySelector(sel);
             const hit = document.elementFromPoint(x, y);
-            return Boolean(target && hit && (target === hit || target.contains(hit)));
+            return Boolean(
+              target && hit && (target === hit || target.contains(hit)),
+            );
           },
           { sel: ctrl.selector, x: pt.x, y: pt.y },
         );
-        expect(ok, `${ctrl.selector} intercepted at (${Math.round(pt.x)}, ${Math.round(pt.y)})`).toBe(true);
+        expect(
+          ok,
+          `${ctrl.selector} intercepted at (${Math.round(pt.x)}, ${Math.round(pt.y)})`,
+        ).toBe(true);
       }
     }
   });

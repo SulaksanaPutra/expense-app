@@ -72,8 +72,16 @@ describe("groupBalancesController.listByUser", () => {
 
   it("returns hydrated GroupBalanceResource rows for the authenticated user", async () => {
     listBalancesByUserMock.mockResolvedValueOnce([
-      makeBalance({ group_id: GROUP_A_ID, balance_cents: 2500, unsettled_expense_count: 2 }),
-      makeBalance({ group_id: GROUP_B_ID, balance_cents: 0, unsettled_expense_count: 0 }),
+      makeBalance({
+        group_id: GROUP_A_ID,
+        balance_cents: 2500,
+        unsettled_expense_count: 2,
+      }),
+      makeBalance({
+        group_id: GROUP_B_ID,
+        balance_cents: 0,
+        unsettled_expense_count: 0,
+      }),
     ]);
     listUsersByIdsMock.mockResolvedValueOnce([makeUser()]);
 

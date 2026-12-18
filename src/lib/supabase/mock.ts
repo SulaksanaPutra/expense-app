@@ -6,6 +6,21 @@ import { DEMO_USER_ID, getMockDb, type MockDbState } from "./mock-state";
 
 const MOCK_AUTH_COOKIE = "ledgersplit-mock-auth";
 
+const GROUP_CASCADE_TABLES = [
+  "group_members",
+  "group_settings",
+  "group_invites",
+  "billing_cycles",
+  "expenses",
+  "settlements",
+  "reminder_logs",
+  "group_audit_logs",
+  "group_balances",
+  "group_debts",
+  "group_cycle_summaries",
+  "expense_reports",
+] as const;
+
 export function isE2EMockSupabaseEnabled(): boolean {
   return (
     process.env.NODE_ENV !== "production" &&
@@ -28,7 +43,11 @@ interface MockSession {
 
 type FilterPredicate = (row: Record<string, unknown>) => boolean;
 
-function matchLike(value: unknown, pattern: string, caseInsensitive: boolean): boolean {
+function matchLike(
+  value: unknown,
+  pattern: string,
+  caseInsensitive: boolean,
+): boolean {
   if (typeof value !== "string") return false;
   const escaped = pattern
     .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -38,7 +57,11 @@ function matchLike(value: unknown, pattern: string, caseInsensitive: boolean): b
   return regex.test(value);
 }
 
-class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; count?: number | null }> {
+class MockQueryBuilder implements PromiseLike<{
+  data: unknown;
+  error: null;
+  count?: number | null;
+}> {
   private readonly db: MockDbState;
   private readonly table: string;
   private op: "select" | "insert" | "update" | "upsert" | "delete" = "select";
@@ -78,7 +101,10 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
     return this;
   }
 
-  upsert(rows: Record<string, unknown> | Record<string, unknown>[], options?: { onConflict?: string }): this {
+  upsert(
+    rows: Record<string, unknown> | Record<string, unknown>[],
+    options?: { onConflict?: string },
+  ): this {
     this.op = "upsert";
     this.payload = Array.isArray(rows) ? rows : [rows];
     if (options?.onConflict) this.upsertConflictCol = options.onConflict;
@@ -101,22 +127,30 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
   }
 
   gt(column: string, value: unknown): this {
-    this.filters.push((row) => (row[column] as number | string) > (value as number | string));
+    this.filters.push(
+      (row) => (row[column] as number | string) > (value as number | string),
+    );
     return this;
   }
 
   gte(column: string, value: unknown): this {
-    this.filters.push((row) => (row[column] as number | string) >= (value as number | string));
+    this.filters.push(
+      (row) => (row[column] as number | string) >= (value as number | string),
+    );
     return this;
   }
 
   lt(column: string, value: unknown): this {
-    this.filters.push((row) => (row[column] as number | string) < (value as number | string));
+    this.filters.push(
+      (row) => (row[column] as number | string) < (value as number | string),
+    );
     return this;
   }
 
   lte(column: string, value: unknown): this {
-    this.filters.push((row) => (row[column] as number | string) <= (value as number | string));
+    this.filters.push(
+      (row) => (row[column] as number | string) <= (value as number | string),
+    );
     return this;
   }
 
@@ -131,7 +165,9 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
   }
 
   is(column: string, value: unknown): this {
-    this.filters.push((row) => (value === null ? row[column] == null : row[column] === value));
+    this.filters.push((row) =>
+      value === null ? row[column] == null : row[column] === value,
+    );
     return this;
   }
 
@@ -171,7 +207,8 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
         if (op === "neq") return String(val) !== valRaw;
         if (op === "ilike") return matchLike(val, valRaw, true);
         if (op === "like") return matchLike(val, valRaw, false);
-        if (op === "is" && valRaw === "null") return val === null || val === undefined;
+        if (op === "is" && valRaw === "null")
+          return val === null || val === undefined;
         return false;
       }),
     );
@@ -230,7 +267,11 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
     return this;
   }
 
-  private execute(): { data: unknown; error: { message: string; code?: string } | null; count?: number | null } {
+  private execute(): {
+    data: unknown;
+    error: { message: string; code?: string } | null;
+    count?: number | null;
+  } {
     if (!this.db.tables[this.table]) {
       this.db.tables[this.table] = [];
     }
@@ -249,7 +290,9 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
     }
 
     if (this.op === "upsert") {
-      const conflictKeys = this.upsertConflictCol.split(",").map((s) => s.trim());
+      const conflictKeys = this.upsertConflictCol
+        .split(",")
+        .map((s) => s.trim());
       const incoming = (this.payload as Record<string, unknown>[]).map((r) => {
         const idx = table.findIndex((existing) =>
           conflictKeys.every((k) => existing[k] === r[k]),
@@ -270,7 +313,8 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
       return this.formatResult(incoming, incoming.length);
     }
 
-    const matches = (row: Record<string, unknown>): boolean => this.filters.every((fn) => fn(row));
+    const matches = (row: Record<string, unknown>): boolean =>
+      this.filters.every((fn) => fn(row));
 
     if (this.op === "update") {
       const patch = this.payload as Record<string, unknown>;
@@ -292,6 +336,38 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
         else kept.push(row);
       }
       this.db.tables[this.table] = kept;
+      if (this.table === "groups" && removed.length > 0) {
+        const deletedGroupIds = new Set(
+          removed.map((r) => String(r.id ?? "")).filter(Boolean),
+        );
+        const deletedExpenseIds = new Set<string>();
+        for (const childTable of GROUP_CASCADE_TABLES) {
+          const childRows = this.db.tables[childTable];
+          if (!childRows) continue;
+          if (childTable === "expenses") {
+            for (const row of childRows) {
+              if (deletedGroupIds.has(String(row.group_id ?? "")) && row.id) {
+                deletedExpenseIds.add(String(row.id));
+              }
+            }
+          }
+          this.db.tables[childTable] = childRows.filter(
+            (row) => !deletedGroupIds.has(String(row.group_id ?? "")),
+          );
+        }
+        if (deletedExpenseIds.size > 0) {
+          for (const expChildTable of [
+            "expense_revisions",
+            "expense_adjustments",
+          ] as const) {
+            const expChildRows = this.db.tables[expChildTable];
+            if (!expChildRows) continue;
+            this.db.tables[expChildTable] = expChildRows.filter(
+              (row) => !deletedExpenseIds.has(String(row.expense_id ?? "")),
+            );
+          }
+        }
+      }
       return this.formatResult(removed, removed.length);
     }
 
@@ -326,7 +402,11 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
   private formatResult(
     rows: Record<string, unknown>[],
     totalCount: number,
-  ): { data: unknown; error: { message: string; code?: string } | null; count?: number | null } {
+  ): {
+    data: unknown;
+    error: { message: string; code?: string } | null;
+    count?: number | null;
+  } {
     const count = this.countMode ? totalCount : undefined;
     if (this.headOnly) {
       return { data: null, error: null, count };
@@ -335,7 +415,10 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
       if (rows.length === 0) {
         return {
           data: null,
-          error: { message: "JSON object requested, multiple (or no) rows returned", code: "PGRST116" },
+          error: {
+            message: "JSON object requested, multiple (or no) rows returned",
+            code: "PGRST116",
+          },
           count,
         };
       }
@@ -347,13 +430,23 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
     return { data: rows, error: null, count };
   }
 
-  then<TResult1 = { data: unknown; error: null; count?: number | null }, TResult2 = never>(
+  then<
+    TResult1 = { data: unknown; error: null; count?: number | null },
+    TResult2 = never,
+  >(
     onfulfilled?:
-      | ((value: { data: unknown; error: null; count?: number | null }) => TResult1 | PromiseLike<TResult1>)
+      | ((value: {
+          data: unknown;
+          error: null;
+          count?: number | null;
+        }) => TResult1 | PromiseLike<TResult1>)
       | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ): PromiseLike<TResult1 | TResult2> {
-    return Promise.resolve(this.execute()).then(onfulfilled as never, onrejected as never);
+    return Promise.resolve(this.execute()).then(
+      onfulfilled as never,
+      onrejected as never,
+    );
   }
 }
 
@@ -363,7 +456,10 @@ export function createInMemorySupabaseClient(
     fnName: string,
     args?: Record<string, unknown>,
     db?: MockDbState,
-  ) => Promise<{ data: unknown; error: { message: string; code?: string } | null }> = handleMockRpc,
+  ) => Promise<{
+    data: unknown;
+    error: { message: string; code?: string } | null;
+  }> = handleMockRpc,
 ): SupabaseClient<Database> {
   const db = getMockDb();
 
@@ -380,7 +476,10 @@ export function createInMemorySupabaseClient(
     rpc(
       fnName: string,
       args?: Record<string, unknown>,
-    ): Promise<{ data: unknown; error: { message: string; code?: string } | null }> {
+    ): Promise<{
+      data: unknown;
+      error: { message: string; code?: string } | null;
+    }> {
       return rpcHandler(fnName, args, db);
     },
     auth: {
@@ -388,7 +487,10 @@ export function createInMemorySupabaseClient(
         const user = resolveCurrentUser();
         return { data: { user }, error: null };
       },
-      async getSession(): Promise<{ data: { session: MockSession | null }; error: null }> {
+      async getSession(): Promise<{
+        data: { session: MockSession | null };
+        error: null;
+      }> {
         const user = resolveCurrentUser();
         return {
           data: {
@@ -442,13 +544,25 @@ export function createInMemorySupabaseClient(
         });
         return { error: null };
       },
-      async signInWithOtp(): Promise<{ data: { user: null; session: null }; error: null }> {
+      async signInWithOtp(): Promise<{
+        data: { user: null; session: null };
+        error: null;
+      }> {
         return { data: { user: null, session: null }, error: null };
       },
-      async signInWithOAuth(): Promise<{ data: { provider: string; url: string }; error: null }> {
-        return { data: { provider: "google", url: "/api/dev/demo-login" }, error: null };
+      async signInWithOAuth(): Promise<{
+        data: { provider: string; url: string };
+        error: null;
+      }> {
+        return {
+          data: { provider: "google", url: "/api/dev/demo-login" },
+          error: null,
+        };
       },
-      async exchangeCodeForSession(): Promise<{ data: { user: User; session: null }; error: null }> {
+      async exchangeCodeForSession(): Promise<{
+        data: { user: User; session: null };
+        error: null;
+      }> {
         const user = db.authUsers.get(DEMO_USER_ID)!;
         cookieAdapter?.set(MOCK_AUTH_COOKIE, user.id, {
           path: "/",
@@ -459,9 +573,14 @@ export function createInMemorySupabaseClient(
       },
       admin: {
         async listUsers(): Promise<{ data: { users: User[] }; error: null }> {
-          return { data: { users: Array.from(db.authUsers.values()) }, error: null };
+          return {
+            data: { users: Array.from(db.authUsers.values()) },
+            error: null,
+          };
         },
-        async getUserById(id: string): Promise<{ data: { user: User | null }; error: null }> {
+        async getUserById(
+          id: string,
+        ): Promise<{ data: { user: User | null }; error: null }> {
           return { data: { user: db.authUsers.get(id) ?? null }, error: null };
         },
         async createUser(attrs: {
@@ -486,7 +605,9 @@ export function createInMemorySupabaseClient(
           db.authUsers.set(id, user);
           return { data: { user }, error: null };
         },
-        async deleteUser(id: string): Promise<{ data: { user: null }; error: null }> {
+        async deleteUser(
+          id: string,
+        ): Promise<{ data: { user: null }; error: null }> {
           db.authUsers.delete(id);
           return { data: { user: null }, error: null };
         },

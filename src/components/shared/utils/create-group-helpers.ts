@@ -11,17 +11,21 @@ import { SUPPORTED_CURRENCIES } from "@/utils/money";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import type { SelectOptionProps } from "@/components/ui/select";
 
-export const SPLIT_METHOD_OPTIONS: Array<SegmentedOptionProps<"EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM">> = [
+export const SPLIT_METHOD_OPTIONS: Array<
+  SegmentedOptionProps<"EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM">
+> = [
   { value: "EQUAL", label: "Equal" },
   { value: "PERCENTAGE", label: "Percent" },
   { value: "SHARES", label: "Shares" },
   { value: "CUSTOM", label: "Exact" },
 ];
 
-export const CURRENCY_OPTIONS: SelectOptionProps[] = SUPPORTED_CURRENCIES.map((c) => ({
-  value: c.code,
-  label: c.label,
-}));
+export const CURRENCY_OPTIONS: SelectOptionProps[] = SUPPORTED_CURRENCIES.map(
+  (c) => ({
+    value: c.code,
+    label: c.label,
+  }),
+);
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -56,7 +60,27 @@ export function normalizeSplitMethod(
 export function toShellGroupSummary(
   group: GroupResource,
   members?: readonly GroupMemberResource[],
-): (Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean } {
+): (Pick<
+  GroupResource,
+  "id" | "name" | "status" | "groupType" | "baseCurrency"
+> &
+  Partial<
+    Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">
+  > & {
+    currentUserStatus?: ShellMembershipResource["status"] | null;
+    activeSplitCount: number;
+  }) & {
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+} {
   const activeMembers = (members ?? []).filter((m) => m.status === "ACTIVE");
   return {
     id: group.id,
@@ -138,7 +162,9 @@ export async function submitCreateGroup(params: {
     operationalBudgetCents: null,
     billingCycleAnchorDay: 1,
     memberEmails: params.addedEmails,
-    ...(params.addedGuests.length > 0 ? { guestNames: params.addedGuests } : {}),
+    ...(params.addedGuests.length > 0
+      ? { guestNames: params.addedGuests }
+      : {}),
   };
   const response = await fetch("/api/groups", {
     method: "POST",

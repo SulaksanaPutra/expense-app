@@ -59,10 +59,9 @@ export function useExpensesListFetch(params: {
   const [serverExpenses, setServerExpenses] = React.useState<
     ExpenseResource[] | null
   >(null);
-  const [serverPagination, setServerPagination] =
-    React.useState<
-      NonNullable<ListExpensesResponse["meta"]>["pagination"] | null
-    >(null);
+  const [serverPagination, setServerPagination] = React.useState<
+    NonNullable<ListExpensesResponse["meta"]>["pagination"] | null
+  >(null);
   const [fetchedScopeKey, setFetchedScopeKey] = React.useState<string | null>(
     null,
   );
@@ -281,9 +280,7 @@ export function useExpensesGroupMetricsFetch(params: {
   const hasScopedGroups = scopedGroupIdsKey.length > 0;
   const isScopeCurrent = hasScopedGroups && fetchedScopeKey === scopeKey;
   const canUseInitial =
-    hasScopedGroups &&
-    fetchedScopeKey === null &&
-    scopeKey === initialScopeKey;
+    hasScopedGroups && fetchedScopeKey === null && scopeKey === initialScopeKey;
   const metricsError =
     hasScopedGroups && metricsErrorState.scopeKey === scopeKey
       ? metricsErrorState.message

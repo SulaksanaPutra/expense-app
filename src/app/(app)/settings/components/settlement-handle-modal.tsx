@@ -41,9 +41,9 @@ function SettlementHandleModalContent({
   onSaved,
   onDeleted,
 }: SettlementHandleModalProps) {
-  const [provider, setProvider] = React.useState<SettlementHandleResource["provider"]>(
-    initialHandle?.provider ?? "VENMO",
-  );
+  const [provider, setProvider] = React.useState<
+    SettlementHandleResource["provider"]
+  >(initialHandle?.provider ?? "VENMO");
   const [handleTag, setHandleTag] = React.useState(initialHandle?.handle ?? "");
   const [displayNote, setDisplayNote] = React.useState(
     initialHandle?.displayNote ?? "",
@@ -132,7 +132,8 @@ function SettlementHandleModalContent({
 
       if (!response.ok || !payload.data) {
         setErrorMessage(
-          payload.error || "Unable to save settlement handle. Please try again.",
+          payload.error ||
+            "Unable to save settlement handle. Please try again.",
         );
         return;
       }
@@ -279,7 +280,9 @@ function SettlementHandleModalContent({
           aria-label="Provider"
           options={PROVIDER_OPTIONS}
           value={provider}
-          onChange={(val) => setProvider(val as SettlementHandleResource["provider"])}
+          onChange={(val) =>
+            setProvider(val as SettlementHandleResource["provider"])
+          }
           disabled={isBusy}
           className="h-11 w-full"
         />

@@ -16,7 +16,20 @@ export interface SidebarActiveGroupCardProps {
   idPrefix: string;
   collapsed: boolean;
   isMobile: boolean;
-  activeGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
+  activeGroup:
+    | (ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      })
+    | null;
   activeGroupId: string;
   groupOptions: SelectOptionProps[];
   splitPillText: string;
@@ -56,7 +69,10 @@ export function SidebarActiveGroupCard({
           onClick={onExpandSidebar}
           className="mb-2 self-center motion-panel-swap"
         >
-          <Layers className="h-4 w-4 text-primary-container" aria-hidden="true" />
+          <Layers
+            className="h-4 w-4 text-primary-container"
+            aria-hidden="true"
+          />
         </Button>
       ) : (
         <Card
@@ -114,7 +130,10 @@ export function SidebarActiveGroupCard({
           )}
           leftIcon={
             <ChevronsLeft
-              className={cn("h-4 w-4 shrink-0 motion-chevron-spring", collapsed && "rotate-180")}
+              className={cn(
+                "h-4 w-4 shrink-0 motion-chevron-spring",
+                collapsed && "rotate-180",
+              )}
               aria-hidden="true"
             />
           }

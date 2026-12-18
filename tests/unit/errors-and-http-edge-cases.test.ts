@@ -1,4 +1,9 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -60,7 +65,10 @@ interface SupabasePayload {
 }
 
 interface FakeQueryBuilder {
-  select: (columns?: string, options?: { count?: "exact" | "planned" | "estimated"; head?: boolean }) => FakeQueryBuilder;
+  select: (
+    columns?: string,
+    options?: { count?: "exact" | "planned" | "estimated"; head?: boolean },
+  ) => FakeQueryBuilder;
   insert: (values: unknown) => FakeQueryBuilder;
   upsert: (values: unknown) => FakeQueryBuilder;
   update: (values: unknown) => FakeQueryBuilder;
@@ -121,7 +129,9 @@ function createFakeSupabaseClient(options: {
   };
 }
 
-async function captureRejectedError(promise: Promise<unknown>): Promise<unknown> {
+async function captureRejectedError(
+  promise: Promise<unknown>,
+): Promise<unknown> {
   try {
     await promise;
   } catch (err) {
@@ -222,9 +232,14 @@ describe("DomainError and AppError hierarchy", () => {
     expect(codeOnly.status).toBe(400);
     expect(codeOnly.details).toBeUndefined();
 
-    const withMessageAndObjectDetails = new AppError("Human message", 422, "CUSTOM_422", {
-      details: { field: "email" },
-    });
+    const withMessageAndObjectDetails = new AppError(
+      "Human message",
+      422,
+      "CUSTOM_422",
+      {
+        details: { field: "email" },
+      },
+    );
     expect(withMessageAndObjectDetails.message).toBe("Human message");
     expect(withMessageAndObjectDetails.code).toBe("CUSTOM_422");
     expect(withMessageAndObjectDetails.details).toEqual({ field: "email" });
@@ -241,9 +256,14 @@ describe("DomainError and AppError hierarchy", () => {
     expect(autoDetails.retryAfterSeconds).toBe(45);
     expect(autoDetails.details).toEqual({ retryAfterSeconds: 45 });
 
-    const explicitDetails = new RateLimitError("Slow down", 45, "RATE_LIMITED", {
-      bucket: "ai",
-    });
+    const explicitDetails = new RateLimitError(
+      "Slow down",
+      45,
+      "RATE_LIMITED",
+      {
+        bucket: "ai",
+      },
+    );
     expect(explicitDetails.retryAfterSeconds).toBe(45);
     expect(explicitDetails.details).toEqual({ bucket: "ai" });
 
@@ -291,8 +311,16 @@ describe("mapDomainErrorToHttp", () => {
   });
 
   it("is immune to Object.prototype property names in err.code", () => {
-    for (const protoKey of ["toString", "constructor", "__proto__", "valueOf", "hasOwnProperty"]) {
-      const mapped = mapDomainErrorToHttp(new DomainError(protoKey, { leak: true }));
+    for (const protoKey of [
+      "toString",
+      "constructor",
+      "__proto__",
+      "valueOf",
+      "hasOwnProperty",
+    ]) {
+      const mapped = mapDomainErrorToHttp(
+        new DomainError(protoKey, { leak: true }),
+      );
       expect(mapped).toEqual({
         status: 500,
         code: "INTERNAL_ERROR",
@@ -302,52 +330,80 @@ describe("mapDomainErrorToHttp", () => {
   });
 
   it("maps legacy AppError subclasses with custom codes accurately", () => {
-    expect(mapDomainErrorToHttp(new ValidationError("Bad input", { field: "x" }))).toEqual({
+    expect(
+      mapDomainErrorToHttp(new ValidationError("Bad input", { field: "x" })),
+    ).toEqual({
       status: 400,
       code: "VALIDATION_ERROR",
       message: "Validation failed.",
       details: { field: "x" },
     });
 
-    expect(mapDomainErrorToHttp(new BadRequestError("Nope", "INVALID_CURSOR", { cursor: "abc" }))).toEqual({
+    expect(
+      mapDomainErrorToHttp(
+        new BadRequestError("Nope", "INVALID_CURSOR", { cursor: "abc" }),
+      ),
+    ).toEqual({
       status: 400,
       code: "INVALID_CURSOR",
       message: "Bad request.",
       details: { cursor: "abc" },
     });
 
-    expect(mapDomainErrorToHttp(new UnauthorizedError("Expired", "TOKEN_EXPIRED"))).toEqual({
+    expect(
+      mapDomainErrorToHttp(new UnauthorizedError("Expired", "TOKEN_EXPIRED")),
+    ).toEqual({
       status: 401,
       code: "TOKEN_EXPIRED",
       message: "Authentication required.",
     });
 
-    expect(mapDomainErrorToHttp(new ForbiddenError("Denied", "GROUP_MEMBER_REQUIRED", { groupId: "g1" }))).toEqual({
+    expect(
+      mapDomainErrorToHttp(
+        new ForbiddenError("Denied", "GROUP_MEMBER_REQUIRED", {
+          groupId: "g1",
+        }),
+      ),
+    ).toEqual({
       status: 403,
       code: "GROUP_MEMBER_REQUIRED",
       message: "Access denied.",
       details: { groupId: "g1" },
     });
 
-    expect(mapDomainErrorToHttp(new NotFoundError("Missing", "GROUP_NOT_FOUND"))).toEqual({
+    expect(
+      mapDomainErrorToHttp(new NotFoundError("Missing", "GROUP_NOT_FOUND")),
+    ).toEqual({
       status: 404,
       code: "GROUP_NOT_FOUND",
       message: "Record not found.",
     });
 
-    expect(mapDomainErrorToHttp(new ConflictError("Locked", "CYCLE_CLOSED"))).toEqual({
+    expect(
+      mapDomainErrorToHttp(new ConflictError("Locked", "CYCLE_CLOSED")),
+    ).toEqual({
       status: 409,
       code: "CYCLE_CLOSED",
       message: "Operation conflicts with current state.",
     });
 
-    expect(mapDomainErrorToHttp(new UnprocessableEntityError("Invalid", "UNBALANCED_SPLIT"))).toEqual({
+    expect(
+      mapDomainErrorToHttp(
+        new UnprocessableEntityError("Invalid", "UNBALANCED_SPLIT"),
+      ),
+    ).toEqual({
       status: 422,
       code: "UNBALANCED_SPLIT",
       message: "Unprocessable entity.",
     });
 
-    expect(mapDomainErrorToHttp(new TooManyRequestsError("Slow", "CUSTOM_THROTTLE", { retryAfterSeconds: 12 }))).toEqual({
+    expect(
+      mapDomainErrorToHttp(
+        new TooManyRequestsError("Slow", "CUSTOM_THROTTLE", {
+          retryAfterSeconds: 12,
+        }),
+      ),
+    ).toEqual({
       status: 429,
       code: "CUSTOM_THROTTLE",
       message: "Too many requests.",
@@ -355,13 +411,21 @@ describe("mapDomainErrorToHttp", () => {
       details: { retryAfterSeconds: 12 },
     });
 
-    expect(mapDomainErrorToHttp(new ServiceUnavailableError("Down", "UPSTREAM_DOWN", { host: "db" }))).toEqual({
+    expect(
+      mapDomainErrorToHttp(
+        new ServiceUnavailableError("Down", "UPSTREAM_DOWN", { host: "db" }),
+      ),
+    ).toEqual({
       status: 503,
       code: "INTERNAL_ERROR",
       message: "Service is unavailable.",
     });
 
-    expect(mapDomainErrorToHttp(new InternalServerError("Crash", "CUSTOM_500", { stack: "secret" }))).toEqual({
+    expect(
+      mapDomainErrorToHttp(
+        new InternalServerError("Crash", "CUSTOM_500", { stack: "secret" }),
+      ),
+    ).toEqual({
       status: 500,
       code: "INTERNAL_ERROR",
       message: "An unexpected error occurred.",
@@ -369,10 +433,25 @@ describe("mapDomainErrorToHttp", () => {
   });
 
   it("rejects non-error HTTP statuses (1xx-3xx) and invalid numbers on AppError", () => {
-    const invalidStatuses = [0, -1, 99, 100, 200, 204, 302, 399, 600, 400.5, Number.NaN, Number.POSITIVE_INFINITY];
+    const invalidStatuses = [
+      0,
+      -1,
+      99,
+      100,
+      200,
+      204,
+      302,
+      399,
+      600,
+      400.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ];
     for (const status of invalidStatuses) {
       const mapped = mapDomainErrorToHttp(
-        new AppError("Unexpected", status, "CUSTOM_ERR", { details: { secret: 1 } }),
+        new AppError("Unexpected", status, "CUSTOM_ERR", {
+          details: { secret: 1 },
+        }),
       );
       expect(mapped).toEqual({
         status: 500,
@@ -384,7 +463,9 @@ describe("mapDomainErrorToHttp", () => {
 
   it("uses STATUS_ERROR_MESSAGE_MAP for explicit 503 and 504 AppErrors while masking code and details", () => {
     const mapped503 = mapDomainErrorToHttp(
-      new AppError("Redis unreachable", 503, "REDIS_DOWN", { details: { host: "10.0.0.1" } }),
+      new AppError("Redis unreachable", 503, "REDIS_DOWN", {
+        details: { host: "10.0.0.1" },
+      }),
     );
     expect(mapped503).toEqual({
       status: 503,
@@ -393,15 +474,20 @@ describe("mapDomainErrorToHttp", () => {
     });
 
     const mapped504 = mapDomainErrorToHttp(
-      new AppError("SQL timeout", 504, "REPORT_TIMEOUT", { details: { sql: "SELECT 1" } }),
+      new AppError("SQL timeout", 504, "REPORT_TIMEOUT", {
+        details: { sql: "SELECT 1" },
+      }),
     );
     expect(mapped504).toEqual({
       status: 504,
       code: "INTERNAL_ERROR",
-      message: "This report query timed out. Try narrowing your date range or filters.",
+      message:
+        "This report query timed out. Try narrowing your date range or filters.",
     });
 
-    const mapped502 = mapDomainErrorToHttp(new AppError("Bad gateway", 502, "BAD_GATEWAY"));
+    const mapped502 = mapDomainErrorToHttp(
+      new AppError("Bad gateway", 502, "BAD_GATEWAY"),
+    );
     expect(mapped502).toEqual({
       status: 502,
       code: "INTERNAL_ERROR",
@@ -423,7 +509,9 @@ describe("mapDomainErrorToHttp", () => {
       details: { retryAfterSeconds: 45 },
     });
 
-    const fractional = mapDomainErrorToHttp(new RateLimitExceededError({ retryAfterSeconds: 1.2 }));
+    const fractional = mapDomainErrorToHttp(
+      new RateLimitExceededError({ retryAfterSeconds: 1.2 }),
+    );
     expect(fractional.headers).toEqual({ "Retry-After": "2" });
 
     const propPrecedence = mapDomainErrorToHttp(
@@ -432,7 +520,9 @@ describe("mapDomainErrorToHttp", () => {
     expect(propPrecedence.headers).toEqual({ "Retry-After": "15" });
 
     for (const badRetry of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
-      const mapped = mapDomainErrorToHttp(new RateLimitExceededError({ retryAfterSeconds: badRetry }));
+      const mapped = mapDomainErrorToHttp(
+        new RateLimitExceededError({ retryAfterSeconds: badRetry }),
+      );
       expect(mapped.headers).toBeUndefined();
     }
   });
@@ -504,9 +594,9 @@ describe("translatePostgresError and wrapSupabaseClient", () => {
     const emptySelectClient = wrapSupabaseClient(
       createFakeSupabaseClient({ fromPayload: { data: [], error: null } }),
     );
-    await expect(emptySelectClient.from("expenses").select("*")).rejects.toBeInstanceOf(
-      RecordNotFoundError,
-    );
+    await expect(
+      emptySelectClient.from("expenses").select("*"),
+    ).rejects.toBeInstanceOf(RecordNotFoundError);
 
     const nullSingleClient = wrapSupabaseClient(
       createFakeSupabaseClient({ fromPayload: { data: null, error: null } }),
@@ -521,14 +611,16 @@ describe("translatePostgresError and wrapSupabaseClient", () => {
     const emptyRpcClient = wrapSupabaseClient(
       createFakeSupabaseClient({ rpcPayload: { data: [], error: null } }),
     );
-    await expect(emptyRpcClient.rpc("get_group_balances", { p_group_id: "g1" })).rejects.toBeInstanceOf(
-      RecordNotFoundError,
-    );
+    await expect(
+      emptyRpcClient.rpc("get_group_balances", { p_group_id: "g1" }),
+    ).rejects.toBeInstanceOf(RecordNotFoundError);
   });
 
   it("preserves head+count zero results, mutation null results, and falsy rpc scalars", async () => {
     const headCountClient = wrapSupabaseClient(
-      createFakeSupabaseClient({ fromPayload: { data: null, error: null, count: 0 } }),
+      createFakeSupabaseClient({
+        fromPayload: { data: null, error: null, count: 0 },
+      }),
     );
     const headRes = await headCountClient
       .from("expenses")
@@ -549,7 +641,10 @@ describe("translatePostgresError and wrapSupabaseClient", () => {
     const deleteClient = wrapSupabaseClient(
       createFakeSupabaseClient({ fromPayload: { data: null, error: null } }),
     );
-    const deleteRes = await deleteClient.from("expenses").delete().eq("id", "1");
+    const deleteRes = await deleteClient
+      .from("expenses")
+      .delete()
+      .eq("id", "1");
     expect(deleteRes).toBeNull();
 
     for (const scalar of [0, false, ""]) {
@@ -639,7 +734,12 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
       }
       if (path === "/err-structured") {
         res.writeHead(409, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: "  Duplicate expense  ", code: "  DUPLICATE_RECORD  " }));
+        res.end(
+          JSON.stringify({
+            error: "  Duplicate expense  ",
+            code: "  DUPLICATE_RECORD  ",
+          }),
+        );
         return;
       }
       if (path === "/err-blank-fields") {
@@ -659,7 +759,12 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
       }
       if (path === "/404-record-not-found") {
         res.writeHead(404, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: "Record not found.", code: "RECORD_NOT_FOUND" }));
+        res.end(
+          JSON.stringify({
+            error: "Record not found.",
+            code: "RECORD_NOT_FOUND",
+          }),
+        );
         return;
       }
       if (path === "/404-route-not-found") {
@@ -674,12 +779,22 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
       }
       if (path === "/echo-method") {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ method: req.method, header: req.headers["x-test-header"] ?? null }));
+        res.end(
+          JSON.stringify({
+            method: req.method,
+            header: req.headers["x-test-header"] ?? null,
+          }),
+        );
         return;
       }
 
       res.writeHead(500, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "Unexpected test route", code: "INTERNAL_ERROR" }));
+      res.end(
+        JSON.stringify({
+          error: "Unexpected test route",
+          code: "INTERNAL_ERROR",
+        }),
+      );
     });
 
     await new Promise<void>((resolve) => {
@@ -710,7 +825,9 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
     const valid = new Response(JSON.stringify({ items: [1, 2] }), {
       headers: { "Content-Type": "application/json" },
     });
-    expect(await parseJsonSafe(valid, { items: [] as number[] }, "test")).toEqual({
+    expect(
+      await parseJsonSafe(valid, { items: [] as number[] }, "test"),
+    ).toEqual({
       items: [1, 2],
     });
 
@@ -726,7 +843,9 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
   });
 
   it("fetchJson parses objects, falsy JSON primitives, and forwards RequestInit", async () => {
-    expect(await fetchJson<{ ok: boolean; count: number }>(`${baseUrl}/ok-json`)).toEqual({
+    expect(
+      await fetchJson<{ ok: boolean; count: number }>(`${baseUrl}/ok-json`),
+    ).toEqual({
       ok: true,
       count: 3,
     });
@@ -745,39 +864,55 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
   });
 
   it("fetchJson handles empty, whitespace-only, null, and malformed 200 responses", async () => {
-    await expect(fetchJson(`${baseUrl}/ok-empty`)).rejects.toThrow("Empty response from server");
+    await expect(fetchJson(`${baseUrl}/ok-empty`)).rejects.toThrow(
+      "Empty response from server",
+    );
     await expect(fetchJson(`${baseUrl}/ok-whitespace`)).rejects.toThrow(
       "Empty response from server",
     );
-    await expect(fetchJson(`${baseUrl}/ok-null`)).rejects.toThrow("Empty response from server");
+    await expect(fetchJson(`${baseUrl}/ok-null`)).rejects.toThrow(
+      "Empty response from server",
+    );
 
-    const malformedErr = await captureRejectedError(fetchJson(`${baseUrl}/ok-malformed`));
+    const malformedErr = await captureRejectedError(
+      fetchJson(`${baseUrl}/ok-malformed`),
+    );
     expect(malformedErr).toBeInstanceOf(Error);
     expect(malformedErr).not.toBeInstanceOf(HttpRequestError);
-    expect((malformedErr as Error).message).toBe("Invalid JSON response from server");
+    expect((malformedErr as Error).message).toBe(
+      "Invalid JSON response from server",
+    );
     expect((malformedErr as Error).cause).toBeInstanceOf(SyntaxError);
   });
 
   it("fetchJson extracts trimmed error/code on non-2xx and falls back cleanly on blank, HTML, or whitespace bodies", async () => {
-    const structured = await captureRejectedError(fetchJson(`${baseUrl}/err-structured`));
+    const structured = await captureRejectedError(
+      fetchJson(`${baseUrl}/err-structured`),
+    );
     expect(structured).toBeInstanceOf(HttpRequestError);
     expect((structured as HttpRequestError).status).toBe(409);
     expect((structured as HttpRequestError).message).toBe("Duplicate expense");
     expect((structured as HttpRequestError).code).toBe("DUPLICATE_RECORD");
 
-    const blank = await captureRejectedError(fetchJson(`${baseUrl}/err-blank-fields`));
+    const blank = await captureRejectedError(
+      fetchJson(`${baseUrl}/err-blank-fields`),
+    );
     expect(blank).toBeInstanceOf(HttpRequestError);
     expect((blank as HttpRequestError).status).toBe(400);
     expect((blank as HttpRequestError).message).toBe("Request failed (400)");
     expect((blank as HttpRequestError).code).toBeUndefined();
 
-    const htmlErr = await captureRejectedError(fetchJson(`${baseUrl}/err-html`));
+    const htmlErr = await captureRejectedError(
+      fetchJson(`${baseUrl}/err-html`),
+    );
     expect(htmlErr).toBeInstanceOf(HttpRequestError);
     expect((htmlErr as HttpRequestError).status).toBe(502);
     expect((htmlErr as HttpRequestError).message).toBe("Request failed (502)");
     expect((htmlErr as HttpRequestError).cause).toBeInstanceOf(SyntaxError);
 
-    const wsErr = await captureRejectedError(fetchJson(`${baseUrl}/err-whitespace`));
+    const wsErr = await captureRejectedError(
+      fetchJson(`${baseUrl}/err-whitespace`),
+    );
     expect(wsErr).toBeInstanceOf(HttpRequestError);
     expect((wsErr as HttpRequestError).status).toBe(503);
     expect((wsErr as HttpRequestError).message).toBe("Request failed (503)");
@@ -787,22 +922,34 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
   it("fetchJson honors an already-aborted AbortSignal", async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(fetchJson(`${baseUrl}/ok-json`, controller.signal)).rejects.toThrow();
+    await expect(
+      fetchJson(`${baseUrl}/ok-json`, controller.signal),
+    ).rejects.toThrow();
   });
 
   it("fetchJsonOrEmptyList and fetchJsonOrNull distinguish canonical RECORD_NOT_FOUND 404 from route NOT_FOUND 404", async () => {
     expect(
-      await fetchJsonOrEmptyList<{ data: string[] }>(`${baseUrl}/404-record-not-found`),
+      await fetchJsonOrEmptyList<{ data: string[] }>(
+        `${baseUrl}/404-record-not-found`,
+      ),
     ).toEqual({ data: [] });
-    expect(await fetchJsonOrNull<{ id: string }>(`${baseUrl}/404-record-not-found`)).toBeNull();
+    expect(
+      await fetchJsonOrNull<{ id: string }>(`${baseUrl}/404-record-not-found`),
+    ).toBeNull();
 
-    expect(await fetchJsonOrEmptyList<{ data: string[] }>(`${baseUrl}/404-bare`)).toEqual({
+    expect(
+      await fetchJsonOrEmptyList<{ data: string[] }>(`${baseUrl}/404-bare`),
+    ).toEqual({
       data: [],
     });
-    expect(await fetchJsonOrNull<{ id: string }>(`${baseUrl}/404-bare`)).toBeNull();
+    expect(
+      await fetchJsonOrNull<{ id: string }>(`${baseUrl}/404-bare`),
+    ).toBeNull();
 
     const listRoute404 = await captureRejectedError(
-      fetchJsonOrEmptyList<{ data: string[] }>(`${baseUrl}/404-route-not-found`),
+      fetchJsonOrEmptyList<{ data: string[] }>(
+        `${baseUrl}/404-route-not-found`,
+      ),
     );
     expect(listRoute404).toBeInstanceOf(HttpRequestError);
     expect((listRoute404 as HttpRequestError).status).toBe(404);
@@ -818,9 +965,9 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
     await expect(
       fetchJsonOrEmptyList<{ data: string[] }>(`${baseUrl}/err-structured`),
     ).rejects.toBeInstanceOf(HttpRequestError);
-    await expect(fetchJsonOrNull(`${baseUrl}/err-structured`)).rejects.toBeInstanceOf(
-      HttpRequestError,
-    );
+    await expect(
+      fetchJsonOrNull(`${baseUrl}/err-structured`),
+    ).rejects.toBeInstanceOf(HttpRequestError);
     await expect(
       fetchJsonOrEmptyList<{ data: string[] }>(`${baseUrl}/ok-malformed`),
     ).rejects.toThrow("Invalid JSON response from server");

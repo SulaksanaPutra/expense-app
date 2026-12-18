@@ -13,12 +13,12 @@ export interface ExpensesCategoryOverflowMenuProps {
     iconColor: string;
   }>;
   selectedCategory: string;
-  selectedOverflowCategory: ({
+  selectedOverflowCategory: {
     value: string;
     label: string;
     icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
     iconColor: string;
-  }) | null;
+  } | null;
   onCategoryChange: (cat: string) => void;
 }
 

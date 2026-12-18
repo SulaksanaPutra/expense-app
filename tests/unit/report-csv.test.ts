@@ -140,7 +140,12 @@ describe("serializeDynamicReportCsv (#244)", () => {
 
   it("neutralizes spreadsheet formula-injection prefixes (=, +, -, @, tab, CR)", () => {
     const formulaColumns: ReportExecutionDataResource["columns"] = [
-      { key: "description", label: "Description", type: "STRING", sortable: false },
+      {
+        key: "description",
+        label: "Description",
+        type: "STRING",
+        sortable: false,
+      },
     ];
     const formulaRows: ReportExecutionDataResource["rows"] = [
       { rowKey: "f-1", description: "=SUM(A1:A2)" },
@@ -161,7 +166,7 @@ describe("serializeDynamicReportCsv (#244)", () => {
     expect(lines[1]).toBe("'=SUM(A1:A2)");
     expect(lines[2]).toBe("'+cmd|'/C calc'!A0");
     expect(lines[3]).toBe("'-1+1");
-    expect(lines[4]).toBe("\"'@SUM(1,2)\"");
+    expect(lines[4]).toBe('"\'@SUM(1,2)"');
     expect(lines[5]).toBe("'\tleading tab");
     expect(csv).toContain("\"'\\r".replace("\\r", "\r"));
   });

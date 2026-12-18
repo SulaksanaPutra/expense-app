@@ -49,12 +49,34 @@ export function createEmptyKpiSummary(
     isFxRolledUp: false,
     nextSettlementDateIso: next.iso,
     nextSettlementDateLabel: next.label,
-    categoryTotals: [] as Array<{ category: string; amountCents: number; transactionCount: number }>,
+    categoryTotals: [] as Array<{
+      category: string;
+      amountCents: number;
+      transactionCount: number;
+    }>,
   };
 }
 
 export function computeDashboardKpiSummary(params: {
-  scopedGroups: readonly { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
+  scopedGroups: readonly {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupMemberResource["role"] | null;
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
   balances: readonly GroupBalanceResource[];
   debts: readonly GroupDebtResource[];
   cycleSummaries: readonly GroupCycleSummaryResource[];
@@ -114,11 +136,17 @@ export function computeDashboardKpiSummary(params: {
   let totalGroupExpensesCents = 0;
   let transactionCount = 0;
   let personalShareCents = 0;
-  const categoryMap = new Map<string, { category: string; amountCents: number; transactionCount: number }>();
+  const categoryMap = new Map<
+    string,
+    { category: string; amountCents: number; transactionCount: number }
+  >();
 
   for (const summary of cycleSummaries) {
     if (!scopedGroupIds.has(summary.groupId)) continue;
-    totalGroupExpensesCents += convert(summary.totalExpensesCents, summary.currency);
+    totalGroupExpensesCents += convert(
+      summary.totalExpensesCents,
+      summary.currency,
+    );
     transactionCount += safeInt(summary.transactionCount);
     const myMemberTotal = summary.memberTotals.find(
       (m) => m.userId === currentUserId,
@@ -184,7 +212,10 @@ export function computeDashboardKpiSummary(params: {
   );
   const netSettlementCents =
     myBalances.length > 0
-      ? myBalances.reduce((sum, b) => sum + convert(b.balanceCents, b.currency), 0)
+      ? myBalances.reduce(
+          (sum, b) => sum + convert(b.balanceCents, b.currency),
+          0,
+        )
       : owedToYouCents - youOweCents;
 
   const pendingItemsCount = myBalances.reduce(
@@ -236,7 +267,8 @@ export function computeDashboardKpiSummary(params: {
   const next = getNextSettlementDate(cycleSlug, anchorDay);
 
   const categoryTotals = Array.from(categoryMap.values()).sort(
-    (a, b) => b.amountCents - a.amountCents || a.category.localeCompare(b.category),
+    (a, b) =>
+      b.amountCents - a.amountCents || a.category.localeCompare(b.category),
   );
 
   return {

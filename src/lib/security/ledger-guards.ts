@@ -12,9 +12,7 @@ export type {
   ResolveLedgerSplitRequest,
 } from "@/dto/expenses";
 
-export async function requireGroup<T>(
-  loadGroup: () => Promise<T>,
-): Promise<T> {
+export async function requireGroup<T>(loadGroup: () => Promise<T>): Promise<T> {
   try {
     return await loadGroup();
   } catch (err) {

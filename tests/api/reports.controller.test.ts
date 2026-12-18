@@ -72,7 +72,9 @@ vi.mock("@/lib/transform/hydration", () => ({
     const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
     if (uniqueIds.length === 0) return new Map<string, T>();
     const items = await fetcher(uniqueIds);
-    return new Map<string, T>((items ?? []).map((item): [string, T] => [item.id, item]));
+    return new Map<string, T>(
+      (items ?? []).map((item): [string, T] => [item.id, item]),
+    );
   },
 }));
 
@@ -107,7 +109,10 @@ function makeBaseSpec(
   };
 }
 
-function makeMember(groupId: string, status: GroupMember["status"]): GroupMember {
+function makeMember(
+  groupId: string,
+  status: GroupMember["status"],
+): GroupMember {
   return {
     group_id: groupId,
     user_id: USER_ID,
@@ -194,7 +199,9 @@ describe("reportsController.preview (POST /api/reports/preview)", () => {
     expect(response.meta?.lastSyncedAt).toBeNull();
     expect(response.data.dataset).toBe(REPORT_DATASET.EXPENSE_REPORTS);
     expect(response.data.rows.length).toBeGreaterThan(0);
-    const lockKpi = response.data.summary.find((s) => s.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE);
+    const lockKpi = response.data.summary.find(
+      (s) => s.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE,
+    );
     expect(lockKpi?.totalCount).toBe(6);
     expect(serviceMocks.getClient).not.toHaveBeenCalled();
     expect(serviceMocks.getAdminClient).not.toHaveBeenCalled();
@@ -213,7 +220,10 @@ describe("reportsController.preview (POST /api/reports/preview)", () => {
     const groupedErr = await reportsController
       .preview({
         anchorCycleSlug: "2026-02",
-        spec: makeBaseSpec({ groupBy: [REPORT_GROUP_BY.CATEGORY], metrics: [] }),
+        spec: makeBaseSpec({
+          groupBy: [REPORT_GROUP_BY.CATEGORY],
+          metrics: [],
+        }),
       })
       .catch((caught: unknown) => caught);
     expect(groupedErr).toBeInstanceOf(ValidationError);
@@ -332,7 +342,10 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       spec: makeBaseSpec({
         timeWindow: REPORT_TIME_WINDOW.TRAILING_3_CYCLES,
         filters: {
-          categories: [EXPENSE_CATEGORY.DINING_SOCIAL, EXPENSE_CATEGORY.GROCERIES],
+          categories: [
+            EXPENSE_CATEGORY.DINING_SOCIAL,
+            EXPENSE_CATEGORY.GROCERIES,
+          ],
           paidByIds: [USER_OTHER_ID],
           splitMethods: [SPLIT_METHOD.EQUAL],
           isLocked: true,
@@ -350,7 +363,10 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       expect.objectContaining({
         groupIds: [GROUP_ACTIVE_ID, GROUP_SECOND_ID],
         cycleSlugs: ["2025-12", "2026-01", "2026-02"],
-        categories: [EXPENSE_CATEGORY.DINING_SOCIAL, EXPENSE_CATEGORY.GROCERIES],
+        categories: [
+          EXPENSE_CATEGORY.DINING_SOCIAL,
+          EXPENSE_CATEGORY.GROCERIES,
+        ],
         paidByIds: [USER_OTHER_ID],
         splitMethods: [SPLIT_METHOD.EQUAL],
         isLocked: true,
@@ -364,11 +380,15 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
     expect(response.meta?.isMock).toBe(false);
     expect(response.meta?.totalCount).toBe(2);
     expect(response.meta?.lastSyncedAt).toBe("2026-02-12T00:00:00.000Z");
-    const lockSummary = response.data.summary.find((s) => s.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE);
+    const lockSummary = response.data.summary.find(
+      (s) => s.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE,
+    );
     expect(lockSummary?.count).toBe(1);
     expect(lockSummary?.totalCount).toBe(2);
     expect(
-      response.data.entities.some((entity) => entity.entityType === REPORT_ENTITY_TYPE.GROUP),
+      response.data.entities.some(
+        (entity) => entity.entityType === REPORT_ENTITY_TYPE.GROUP,
+      ),
     ).toBe(false);
     expect(response.data.entities).toEqual(
       expect.arrayContaining([
@@ -467,10 +487,14 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
     expect(response.meta?.limit).toBe(REPORT_TEMPLATE_LIMITS.MAX_EXPORT_ROWS);
     expect(serviceMocks.listUsersByIds).toHaveBeenCalledTimes(1);
     expect(
-      response.data.entities.some((entity) => entity.entityType === REPORT_ENTITY_TYPE.GROUP),
+      response.data.entities.some(
+        (entity) => entity.entityType === REPORT_ENTITY_TYPE.GROUP,
+      ),
     ).toBe(false);
 
-    serviceMocks.getMemberByGroupAndUser.mockRejectedValueOnce(new RecordNotFoundError());
+    serviceMocks.getMemberByGroupAndUser.mockRejectedValueOnce(
+      new RecordNotFoundError(),
+    );
     const err = await reportsController
       .executeUnsaved({ groupId: GROUP_UNAUTHORIZED_ID, spec: makeBaseSpec() })
       .catch((caught: unknown) => caught);
@@ -540,7 +564,9 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
 
   it("treats RecordNotFoundError from listMembersByUser as empty memberships and rethrows other errors", async () => {
     serviceMocks.getUserId.mockResolvedValue(USER_ID);
-    serviceMocks.listMembersByUser.mockRejectedValueOnce(new RecordNotFoundError());
+    serviceMocks.listMembersByUser.mockRejectedValueOnce(
+      new RecordNotFoundError(),
+    );
 
     const response = await reportsController.executeUnsaved({
       spec: makeBaseSpec(),
@@ -552,7 +578,9 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
     expect(response.meta?.totalCount).toBe(0);
     expect(response.meta?.isMock).toBe(false);
 
-    serviceMocks.listMembersByUser.mockRejectedValueOnce(new Error("db connection lost"));
+    serviceMocks.listMembersByUser.mockRejectedValueOnce(
+      new Error("db connection lost"),
+    );
     await expect(
       reportsController.executeUnsaved({
         spec: makeBaseSpec(),
@@ -645,14 +673,18 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       export: true,
     });
 
-    expect(exportResponse.meta?.limit).toBe(REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS);
+    expect(exportResponse.meta?.limit).toBe(
+      REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS,
+    );
     expect(exportResponse.meta?.totalCount).toBe(750);
     expect(exportResponse.meta?.truncated).toBe(true);
     expect(exportResponse.meta?.pagination?.totalItems).toBe(
       REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS,
     );
     expect(exportResponse.meta?.pagination?.totalPages).toBe(1);
-    expect(exportResponse.data.rows[0]?.rowKey).toBe(`${EXPENSE_CATEGORY.GROCERIES}|USD`);
+    expect(exportResponse.data.rows[0]?.rowKey).toBe(
+      `${EXPENSE_CATEGORY.GROCERIES}|USD`,
+    );
     expect(exportResponse.data.rows[0]?.count).toBe(4);
 
     const pagedResponse = await reportsController.executeUnsaved({

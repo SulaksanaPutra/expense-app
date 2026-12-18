@@ -168,7 +168,9 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     serviceMocks.getUserId.mockRejectedValueOnce(new UnauthenticatedError());
 
     const err = await aiReportsController
-      .createChatTurn({ messages: [{ role: AI_CHAT_ROLE.USER, content: "Show groceries" }] })
+      .createChatTurn({
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "Show groceries" }],
+      })
       .catch((caught: unknown) => caught);
 
     expect(err).toBeInstanceOf(UnauthenticatedError);
@@ -187,12 +189,17 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     const groupedEmptyErr = await aiReportsController
       .createChatTurn({
         messages: [{ role: AI_CHAT_ROLE.USER, content: "Refine" }],
-        currentSpec: makeBaseSpec({ groupBy: [REPORT_GROUP_BY.CATEGORY], metrics: [] }),
+        currentSpec: makeBaseSpec({
+          groupBy: [REPORT_GROUP_BY.CATEGORY],
+          metrics: [],
+        }),
       })
       .catch((caught: unknown) => caught);
     expect(groupedEmptyErr).toBeInstanceOf(ValidationError);
 
-    serviceMocks.interpretBuilderPrompt.mockResolvedValueOnce(makeReadyInterpretation());
+    serviceMocks.interpretBuilderPrompt.mockResolvedValueOnce(
+      makeReadyInterpretation(),
+    );
     const itemizedRes = await aiReportsController.createChatTurn({
       messages: [{ role: AI_CHAT_ROLE.USER, content: "Refine itemized" }],
       currentSpec: makeBaseSpec({ groupBy: [], metrics: [] }),
@@ -202,7 +209,9 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
 
   it("enforces 10-turn ephemeral history cap and returns deterministic isMock: true sample preview with zero DB hits", async () => {
     serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.interpretBuilderPrompt.mockResolvedValueOnce(makeReadyInterpretation());
+    serviceMocks.interpretBuilderPrompt.mockResolvedValueOnce(
+      makeReadyInterpretation(),
+    );
 
     const messages = Array.from({ length: 14 }, (_, idx) => ({
       role: idx % 2 === 0 ? AI_CHAT_ROLE.USER : AI_CHAT_ROLE.ASSISTANT,
@@ -215,7 +224,8 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     });
 
     expect(serviceMocks.interpretBuilderPrompt).toHaveBeenCalledTimes(1);
-    const passedMessages = serviceMocks.interpretBuilderPrompt.mock.calls[0][0].messages;
+    const passedMessages =
+      serviceMocks.interpretBuilderPrompt.mock.calls[0][0].messages;
     expect(passedMessages).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS);
     expect(passedMessages[0].content).toBe("Turn 5");
     expect(passedMessages[9].content).toBe("Turn 14");
@@ -235,11 +245,13 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
 
     const groupIds = Array.from(
       { length: 12 },
-      (_, i) => `22222222-2222-4222-8222-2222222222${String(i + 1).padStart(2, "0")}`,
+      (_, i) =>
+        `22222222-2222-4222-8222-2222222222${String(i + 1).padStart(2, "0")}`,
     );
     const userIds = Array.from(
       { length: 12 },
-      (_, i) => `33333333-3333-4333-8333-3333333333${String(i + 1).padStart(2, "0")}`,
+      (_, i) =>
+        `33333333-3333-4333-8333-3333333333${String(i + 1).padStart(2, "0")}`,
     );
 
     serviceMocks.listMembersByUser.mockResolvedValue(
@@ -250,11 +262,17 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     );
     serviceMocks.listUsersByIds.mockResolvedValue([
       makeUser(USER_ID, "Alex Owner", "secret-email-only@example.com"),
-      ...userIds.map((uid, i) => makeUser(uid, `Alex Member ${i + 1}`, `m${i + 1}@example.com`)),
+      ...userIds.map((uid, i) =>
+        makeUser(uid, `Alex Member ${i + 1}`, `m${i + 1}@example.com`),
+      ),
     ]);
 
     const clientGroups = [
-      { id: GROUP_UNAUTHORIZED_ID, name: "Spoofed Trip Group", status: GROUP_STATUS.ACTIVE },
+      {
+        id: GROUP_UNAUTHORIZED_ID,
+        name: "Spoofed Trip Group",
+        status: GROUP_STATUS.ACTIVE,
+      },
       ...groupIds.map((gid, i) => ({
         id: gid,
         name: `Trip Group ${i + 1}`,
@@ -266,61 +284,82 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     let resolvedUsers: Array<{ id: string; name: string }> = [];
     let resolvedByEmail: Array<{ id: string; name: string }> = [];
 
-    serviceMocks.interpretBuilderPrompt.mockImplementationOnce(async (input) => {
-      resolvedGroups = await input.resolveEntities({
-        entityType: REPORT_ENTITY_TYPE.GROUP,
-        query: "trip",
-      });
-      resolvedUsers = await input.resolveEntities({
-        entityType: REPORT_ENTITY_TYPE.USER,
-        query: "alex",
-      });
-      resolvedByEmail = await input.resolveEntities({
-        entityType: REPORT_ENTITY_TYPE.USER,
-        query: "secret-email-only",
-      });
-      return makeReadyInterpretation({
-        status: AI_CHAT_STATUS.CLARIFY,
-        spec: null,
-      });
-    });
+    serviceMocks.interpretBuilderPrompt.mockImplementationOnce(
+      async (input) => {
+        resolvedGroups = await input.resolveEntities({
+          entityType: REPORT_ENTITY_TYPE.GROUP,
+          query: "trip",
+        });
+        resolvedUsers = await input.resolveEntities({
+          entityType: REPORT_ENTITY_TYPE.USER,
+          query: "alex",
+        });
+        resolvedByEmail = await input.resolveEntities({
+          entityType: REPORT_ENTITY_TYPE.USER,
+          query: "secret-email-only",
+        });
+        return makeReadyInterpretation({
+          status: AI_CHAT_STATUS.CLARIFY,
+          spec: null,
+        });
+      },
+    );
 
     const result = await aiReportsController.createChatTurn({
       messages: [{ role: AI_CHAT_ROLE.USER, content: "Alex trip spend" }],
       groups: clientGroups,
     });
 
-    expect(resolvedGroups).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES);
-    expect(resolvedGroups.some((g) => g.id === GROUP_UNAUTHORIZED_ID)).toBe(false);
-    expect(resolvedUsers).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES);
+    expect(resolvedGroups).toHaveLength(
+      REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES,
+    );
+    expect(resolvedGroups.some((g) => g.id === GROUP_UNAUTHORIZED_ID)).toBe(
+      false,
+    );
+    expect(resolvedUsers).toHaveLength(
+      REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES,
+    );
     expect(resolvedByEmail).toEqual([]);
     expect(serviceMocks.listMembersByUser).toHaveBeenCalledTimes(1);
     expect(result.data.status).toBe(AI_CHAT_STATUS.CLARIFY);
     expect(result.data.spec).toBeNull();
     expect(result.data.previewRows).toEqual([]);
 
-    serviceMocks.listMembersByUser.mockRejectedValueOnce(new RecordNotFoundError());
+    serviceMocks.listMembersByUser.mockRejectedValueOnce(
+      new RecordNotFoundError(),
+    );
     serviceMocks.listUsersByIds.mockResolvedValueOnce([
       makeUser(USER_ID, "Solo User", "solo@example.com"),
     ]);
 
     let zeroGroups: Array<{ id: string; name: string }> = [];
     let soloUsers: Array<{ id: string; name: string }> = [];
-    serviceMocks.interpretBuilderPrompt.mockImplementationOnce(async (input) => {
-      zeroGroups = await input.resolveEntities({
-        entityType: REPORT_ENTITY_TYPE.GROUP,
-        query: "anything",
-      });
-      soloUsers = await input.resolveEntities({
-        entityType: REPORT_ENTITY_TYPE.USER,
-        query: "solo",
-      });
-      return makeReadyInterpretation({ status: AI_CHAT_STATUS.CLARIFY, spec: null });
-    });
+    serviceMocks.interpretBuilderPrompt.mockImplementationOnce(
+      async (input) => {
+        zeroGroups = await input.resolveEntities({
+          entityType: REPORT_ENTITY_TYPE.GROUP,
+          query: "anything",
+        });
+        soloUsers = await input.resolveEntities({
+          entityType: REPORT_ENTITY_TYPE.USER,
+          query: "solo",
+        });
+        return makeReadyInterpretation({
+          status: AI_CHAT_STATUS.CLARIFY,
+          spec: null,
+        });
+      },
+    );
 
     const zeroGroupResult = await aiReportsController.createChatTurn({
       messages: [{ role: AI_CHAT_ROLE.USER, content: "My spend" }],
-      groups: [{ id: GROUP_UNAUTHORIZED_ID, name: "Anything Spoofed", status: GROUP_STATUS.ACTIVE }],
+      groups: [
+        {
+          id: GROUP_UNAUTHORIZED_ID,
+          name: "Anything Spoofed",
+          status: GROUP_STATUS.ACTIVE,
+        },
+      ],
     });
     expect(zeroGroups).toEqual([]);
     expect(soloUsers).toEqual([{ id: USER_ID, name: "Solo User" }]);
@@ -334,7 +373,9 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     );
 
     const err = await aiReportsController
-      .createChatTurn({ messages: [{ role: AI_CHAT_ROLE.USER, content: "Show spend" }] })
+      .createChatTurn({
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "Show spend" }],
+      })
       .catch((caught: unknown) => caught);
 
     expect(err).toBeInstanceOf(AiServiceUnavailableError);
@@ -345,7 +386,9 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
 describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)", () => {
   it("runs read-only live query under active group, accepts itemized metrics: [], and rejects unauthorized groupId with 403", async () => {
     serviceMocks.getUserId.mockResolvedValue(USER_ID);
-    serviceMocks.getMemberByGroupAndUser.mockResolvedValue(makeMember(GROUP_ACTIVE_ID));
+    serviceMocks.getMemberByGroupAndUser.mockResolvedValue(
+      makeMember(GROUP_ACTIVE_ID),
+    );
     serviceMocks.runExpenseReportQuery.mockResolvedValue({
       rows: [
         {
@@ -381,7 +424,9 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
     expect(result.data.rows).toHaveLength(1);
 
     serviceMocks.runExpenseReportQuery.mockClear();
-    serviceMocks.getMemberByGroupAndUser.mockRejectedValueOnce(new RecordNotFoundError());
+    serviceMocks.getMemberByGroupAndUser.mockRejectedValueOnce(
+      new RecordNotFoundError(),
+    );
     const forbiddenErr = await aiReportsController
       .createLivePreview({
         groupId: GROUP_UNAUTHORIZED_ID,
@@ -421,9 +466,24 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
       cycleSlug: "2026-12",
       spec: makeBaseSpec({ groupBy: [REPORT_GROUP_BY.GROUP_ID] }),
       groups: [
-        { id: GROUP_ACTIVE_ID, name: "Apartment 4B", status: GROUP_STATUS.ACTIVE, baseCurrency: "USD" },
-        { id: GROUP_ARCHIVED_ID, name: "Old Trip", status: GROUP_STATUS.ARCHIVED, baseCurrency: "EUR" },
-        { id: GROUP_UNAUTHORIZED_ID, name: "Spoofed Group", status: GROUP_STATUS.ACTIVE, baseCurrency: "USD" },
+        {
+          id: GROUP_ACTIVE_ID,
+          name: "Apartment 4B",
+          status: GROUP_STATUS.ACTIVE,
+          baseCurrency: "USD",
+        },
+        {
+          id: GROUP_ARCHIVED_ID,
+          name: "Old Trip",
+          status: GROUP_STATUS.ARCHIVED,
+          baseCurrency: "EUR",
+        },
+        {
+          id: GROUP_UNAUTHORIZED_ID,
+          name: "Spoofed Group",
+          status: GROUP_STATUS.ACTIVE,
+          baseCurrency: "USD",
+        },
       ],
     });
 
@@ -445,7 +505,9 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
 
   it("forwards exportAll: true when export: true is provided", async () => {
     serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.getMemberByGroupAndUser.mockResolvedValue(makeMember(GROUP_ACTIVE_ID));
+    serviceMocks.getMemberByGroupAndUser.mockResolvedValue(
+      makeMember(GROUP_ACTIVE_ID),
+    );
     serviceMocks.runExpenseReportQuery.mockResolvedValueOnce({
       rows: [],
       totalCount: 0,
@@ -475,7 +537,9 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
 describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () => {
   it("rejects unauthorized activeGroupId with 403 before calling Gemini", async () => {
     serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.getMemberByGroupAndUser.mockRejectedValueOnce(new RecordNotFoundError());
+    serviceMocks.getMemberByGroupAndUser.mockRejectedValueOnce(
+      new RecordNotFoundError(),
+    );
 
     const err = await aiReportsController
       .quickChat({
@@ -491,7 +555,9 @@ describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () =
 
   it("caps execution to 10 rows, honors ad-hoc scopeOverride, and returns normalized saveable spec", async () => {
     serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.getMemberByGroupAndUser.mockResolvedValue(makeMember(GROUP_OVERRIDE_ID));
+    serviceMocks.getMemberByGroupAndUser.mockResolvedValue(
+      makeMember(GROUP_OVERRIDE_ID),
+    );
     serviceMocks.interpretQuickChatPrompt.mockResolvedValueOnce(
       makeReadyInterpretation({
         scopeOverride: {
@@ -526,14 +592,22 @@ describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () =
       activeGroupId: GROUP_ACTIVE_ID,
       anchorCycleSlug: "2026-12",
       groups: [
-        { id: GROUP_ACTIVE_ID, name: "Apartment 4B", status: GROUP_STATUS.ACTIVE },
-        { id: GROUP_OVERRIDE_ID, name: "Tahoe Trip", status: GROUP_STATUS.ACTIVE },
+        {
+          id: GROUP_ACTIVE_ID,
+          name: "Apartment 4B",
+          status: GROUP_STATUS.ACTIVE,
+        },
+        {
+          id: GROUP_OVERRIDE_ID,
+          name: "Tahoe Trip",
+          status: GROUP_STATUS.ACTIVE,
+        },
       ],
     });
 
-    expect(serviceMocks.interpretQuickChatPrompt.mock.calls[0][0].messages).toHaveLength(
-      REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS,
-    );
+    expect(
+      serviceMocks.interpretQuickChatPrompt.mock.calls[0][0].messages,
+    ).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS);
     expect(serviceMocks.runExpenseReportQuery).toHaveBeenCalledWith(
       expect.objectContaining({
         groupIds: [GROUP_OVERRIDE_ID],
@@ -569,7 +643,9 @@ describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () =
 
     const err = await aiReportsController
       .quickChat({
-        messages: [{ role: AI_CHAT_ROLE.USER, content: "How much did we spend?" }],
+        messages: [
+          { role: AI_CHAT_ROLE.USER, content: "How much did we spend?" },
+        ],
       })
       .catch((caught: unknown) => caught);
 

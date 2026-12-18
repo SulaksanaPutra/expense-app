@@ -29,7 +29,9 @@ describe("Security Hardening Verification", () => {
 
   it("rejects image/svg+xml in POST /api/receipts with 400", async () => {
     const svgFile = new File(
-      ['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
+      [
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      ],
       "evil.svg",
       { type: "image/svg+xml" },
     );
@@ -76,7 +78,9 @@ describe("Security Hardening Verification", () => {
       },
     });
 
-    const res = await app.request("http://localhost:3000/api/fx?from=USD&to=EUR");
+    const res = await app.request(
+      "http://localhost:3000/api/fx?from=USD&to=EUR",
+    );
     expect(res.status).toBe(401);
   });
 
@@ -120,7 +124,9 @@ describe("Security Hardening Verification", () => {
 
   it("allows Supabase storage and Google OAuth avatars in Content-Security-Policy img-src", async () => {
     const headerGroups = await nextConfig.headers?.();
-    const globalHeaders = headerGroups?.find((group) => group.source === "/(.*)");
+    const globalHeaders = headerGroups?.find(
+      (group) => group.source === "/(.*)",
+    );
     const cspHeader = globalHeaders?.headers.find(
       (header) => header.key === "Content-Security-Policy",
     );

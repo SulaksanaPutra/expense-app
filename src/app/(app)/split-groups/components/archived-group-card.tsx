@@ -12,7 +12,10 @@ import { Dropdown } from "@/components/ui/select";
 import type { DropdownItemProps } from "@/components/ui/select";
 import { formatMinorUnits } from "@/utils/money";
 import { resolveGroupCategory } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import { formatSplitRuleLabel, GROUP_CATEGORY_LABELS } from "@/app/(app)/split-groups/components/split-group-card";
+import {
+  formatSplitRuleLabel,
+  GROUP_CATEGORY_LABELS,
+} from "@/app/(app)/split-groups/components/split-group-card";
 
 export function formatArchivedDate(
   iso: string | null | undefined,
@@ -29,13 +32,36 @@ export function formatArchivedDate(
 }
 
 export interface ArchivedGroupCardProps {
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
   isRestoring: boolean;
   disableRestore: boolean;
-  onViewFinalLedger: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onOpenAuditLog: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onRestoreGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onDeleteGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onViewFinalLedger: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onOpenAuditLog: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onRestoreGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onDeleteGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
 }
 
 export function ArchivedGroupCard({
@@ -195,7 +221,10 @@ export function ArchivedGroupCard({
             disabled={disableRestore}
             onClick={() => onRestoreGroup(group)}
           >
-            <RotateCcw className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
+            <RotateCcw
+              className="h-3.5 w-3.5 text-outline"
+              aria-hidden="true"
+            />
             Restore
           </Button>
         )}

@@ -3,7 +3,11 @@
 import * as React from "react";
 import { Card } from "@/components/ui/card";
 
-export function DashboardLoadingSkeleton({ isDesktop }: { isDesktop: boolean }) {
+export function DashboardLoadingSkeleton({
+  isDesktop,
+}: {
+  isDesktop: boolean;
+}) {
   return (
     <div
       data-testid="dashboard-group-loading"

@@ -49,7 +49,9 @@ function createMockSupabase(state: MockDbState) {
 
       const getSourceRows = (): Array<Record<string, unknown>> => {
         if (table === "reminder_logs") {
-          return state.reminderLogs as unknown as Array<Record<string, unknown>>;
+          return state.reminderLogs as unknown as Array<
+            Record<string, unknown>
+          >;
         }
         return [];
       };
@@ -115,7 +117,11 @@ function createMockSupabase(state: MockDbState) {
           return { data: rows[0] ?? null, error: null };
         },
         then(
-          resolve: (val: { data: unknown[]; count: number; error: null }) => unknown,
+          resolve: (val: {
+            data: unknown[];
+            count: number;
+            error: null;
+          }) => unknown,
           reject?: (err: unknown) => unknown,
         ) {
           const { rows, count } = executeQuery();
@@ -124,7 +130,9 @@ function createMockSupabase(state: MockDbState) {
             reject,
           );
         },
-        insert(payload: Record<string, unknown> | Array<Record<string, unknown>>) {
+        insert(
+          payload: Record<string, unknown> | Array<Record<string, unknown>>,
+        ) {
           const items = Array.isArray(payload) ? payload : [payload];
           const inserted: Record<string, unknown>[] = [];
           for (const item of items) {

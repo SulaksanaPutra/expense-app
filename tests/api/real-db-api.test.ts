@@ -62,10 +62,13 @@ describe.skipIf(!dbConfig.shouldRunRealDb)(
     afterAll(async () => {
       try {
         if (createdExpenseId) {
-          await supabaseRestFetch(`/rest/v1/expenses?id=eq.${createdExpenseId}`, {
-            method: "DELETE",
-            key: dbConfig.serviceKey,
-          });
+          await supabaseRestFetch(
+            `/rest/v1/expenses?id=eq.${createdExpenseId}`,
+            {
+              method: "DELETE",
+              key: dbConfig.serviceKey,
+            },
+          );
         }
         if (createdGroupId) {
           await supabaseRestFetch(`/rest/v1/groups?id=eq.${createdGroupId}`, {
@@ -173,7 +176,9 @@ describe.skipIf(!dbConfig.shouldRunRealDb)(
       expect(expense.id).toBeTruthy();
       createdExpenseId = expense.id!;
 
-      const listRes = await app.request(`/api/expenses?groupId=${createdGroupId}`);
+      const listRes = await app.request(
+        `/api/expenses?groupId=${createdGroupId}`,
+      );
       expect(listRes.status).toBe(200);
       const listBody = (await listRes.json()) as {
         expenses?: Array<{ id: string }>;

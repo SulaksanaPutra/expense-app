@@ -31,7 +31,10 @@ async function listByGroup(
   };
 }
 
-async function getById(inviteId: string, groupId?: string): Promise<GroupInvite> {
+async function getById(
+  inviteId: string,
+  groupId?: string,
+): Promise<GroupInvite> {
   const supabase = await authSession.getClient();
   let query = supabase.from("group_invites").select("*").eq("id", inviteId);
   if (groupId) {

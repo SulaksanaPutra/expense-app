@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignedInviteToken, verifySignedInviteToken } from "@/lib/security/invite-token";
+import {
+  createSignedInviteToken,
+  verifySignedInviteToken,
+} from "@/lib/security/invite-token";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_CATEGORY,
@@ -78,8 +81,20 @@ const mockUser: User = {
 };
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
-  "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "upsert",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createTableMockClient(tableRows: Record<string, unknown[]>) {
@@ -140,7 +155,9 @@ vi.mock("@/services/transactions.service", () => ({
       transition: "REMOVED" as const,
       netBalanceCents: 0,
       groupStatus: GROUP_STATUS.ACTIVE,
-      memberShares: [{ userId: USER_ID, status: MEMBER_STATUS.ACTIVE, sharePercentage: 100 }],
+      memberShares: [
+        { userId: USER_ID, status: MEMBER_STATUS.ACTIVE, sharePercentage: 100 },
+      ],
     })),
     createGroupInviteAtomic: vi.fn(async () => ({
       invite: {
@@ -178,7 +195,10 @@ vi.mock("@/services/transactions.service", () => ({
 vi.mock("@/services/group-members.service", () => ({
   groupMembersService: {
     listByUser: vi.fn(async () => [mockMembership]),
-    listByGroup: vi.fn(async () => ({ members: [mockMembership], totalCount: 1 })),
+    listByGroup: vi.fn(async () => ({
+      members: [mockMembership],
+      totalCount: 1,
+    })),
     getByGroupAndUser: vi.fn(async () => mockMembership),
     add: vi.fn(async () => mockMembership),
     updateRole: vi.fn(async () => mockMembership),
@@ -190,8 +210,12 @@ vi.mock("@/services/group-invites.service", () => ({
   groupInvitesService: {
     createSignedToken: (input: Parameters<typeof createSignedInviteToken>[0]) =>
       createSignedInviteToken(input),
-    verifySignedToken: (input: { token: string; expectedSlug: string; currentVersion: number; maxAgeMs: number }) =>
-      verifySignedInviteToken(input),
+    verifySignedToken: (input: {
+      token: string;
+      expectedSlug: string;
+      currentVersion: number;
+      maxAgeMs: number;
+    }) => verifySignedInviteToken(input),
     listByGroup: vi.fn(async () => ({ invites: [], totalCount: 0 })),
     getByToken: vi.fn(async () => ({
       id: INVITE_ID,
@@ -250,7 +274,9 @@ describe("Group Members & Invites Hono Routes", () => {
   });
 
   it("handles flattened group-members and group-invites routes", async () => {
-    const membersRes = await app.request(`/api/group-members?groupId=${GROUP_ID}`);
+    const membersRes = await app.request(
+      `/api/group-members?groupId=${GROUP_ID}`,
+    );
     expect(membersRes.status).toBe(200);
 
     const removeRes = await app.request(
@@ -269,7 +295,10 @@ describe("Group Members & Invites Hono Routes", () => {
     const acceptRes = await app.request("/api/group-invites/accept", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slug: "apartment-4b-1234", token: SIGNED_INVITE_TOKEN }),
+      body: JSON.stringify({
+        slug: "apartment-4b-1234",
+        token: SIGNED_INVITE_TOKEN,
+      }),
     });
     expect(acceptRes.status).toBe(200);
   });

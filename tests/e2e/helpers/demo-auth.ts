@@ -39,36 +39,34 @@ export async function getCurrentUser(page: Page): Promise<E2EUserProfile> {
   if (!meRes.ok()) {
     return { id: "", email: "", name: "" };
   }
-  const meJson = (await meRes.json().catch(() => null)) as
-    | {
+  const meJson = (await meRes.json().catch(() => null)) as {
+    id?: string;
+    email?: string;
+    fullName?: string;
+    full_name?: string;
+    name?: string;
+    data?: {
+      id?: string;
+      email?: string;
+      fullName?: string;
+      full_name?: string;
+      name?: string;
+      user?: {
         id?: string;
         email?: string;
         fullName?: string;
         full_name?: string;
         name?: string;
-        data?: {
-          id?: string;
-          email?: string;
-          fullName?: string;
-          full_name?: string;
-          name?: string;
-          user?: {
-            id?: string;
-            email?: string;
-            fullName?: string;
-            full_name?: string;
-            name?: string;
-          } | null;
-        };
-        user?: {
-          id?: string;
-          email?: string;
-          fullName?: string;
-          full_name?: string;
-          name?: string;
-        } | null;
-      }
-    | null;
+      } | null;
+    };
+    user?: {
+      id?: string;
+      email?: string;
+      fullName?: string;
+      full_name?: string;
+      name?: string;
+    } | null;
+  } | null;
 
   const record = meJson?.data?.user ?? meJson?.user ?? meJson?.data ?? meJson;
   return {
@@ -127,11 +125,11 @@ async function loginViaSupabaseAdminMagicLink(
   });
 
   if (!linkRes.ok) return false;
-  const linkJson = (await linkRes.json().catch(() => null)) as
-    | { action_link?: string; properties?: { action_link?: string } }
-    | null;
-  const actionLink =
-    linkJson?.action_link || linkJson?.properties?.action_link;
+  const linkJson = (await linkRes.json().catch(() => null)) as {
+    action_link?: string;
+    properties?: { action_link?: string };
+  } | null;
+  const actionLink = linkJson?.action_link || linkJson?.properties?.action_link;
   if (!actionLink) return false;
 
   await page.goto(actionLink, { waitUntil: "networkidle" });
@@ -403,14 +401,20 @@ export async function loginAsFreshEmptyUser(
  * Deletes a temporary Supabase Auth user created by loginAsFreshEmptyUser.
  */
 export async function deleteSupabaseAuthUser(userId: string): Promise<void> {
-  const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
+  const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(
+    /\/$/,
+    "",
+  );
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
   if (!supabaseUrl || !serviceKey || !userId) return;
-  await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
-    method: "DELETE",
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
+  await fetch(
+    `${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+    {
+      method: "DELETE",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+      },
     },
-  }).catch(() => {});
+  ).catch(() => {});
 }

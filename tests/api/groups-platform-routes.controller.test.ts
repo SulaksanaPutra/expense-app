@@ -98,8 +98,20 @@ const mockNotification: Notification = {
 };
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
-  "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "upsert",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createTableMockClient(tableRows: Record<string, unknown[]>) {

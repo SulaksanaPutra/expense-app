@@ -1,24 +1,29 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 const mockPush = vi.hoisted(() => vi.fn());
 const mockSetSearchOpen = vi.hoisted(() => vi.fn());
-const mockBuildNavHref = vi.hoisted(
-  () =>
-    vi.fn(
-      (pathname: string, extra?: Record<string, string | null | undefined>) => {
-        const params = new URLSearchParams();
-        if (extra) {
-          for (const [k, v] of Object.entries(extra)) {
-            if (v) params.set(k, v);
-          }
+const mockBuildNavHref = vi.hoisted(() =>
+  vi.fn(
+    (pathname: string, extra?: Record<string, string | null | undefined>) => {
+      const params = new URLSearchParams();
+      if (extra) {
+        for (const [k, v] of Object.entries(extra)) {
+          if (v) params.set(k, v);
         }
-        const qs = params.toString();
-        return qs ? `${pathname}?${qs}` : pathname;
-      },
-    ),
+      }
+      const qs = params.toString();
+      return qs ? `${pathname}?${qs}` : pathname;
+    },
+  ),
 );
 
 vi.mock("next/navigation", () => ({
@@ -181,7 +186,9 @@ describe("GlobalSearchDialog", () => {
     fireEvent.change(input, { target: { value: "NoMatch" } });
 
     await waitFor(() => {
-      expect(screen.getByText("No matching expense records found.")).toBeTruthy();
+      expect(
+        screen.getByText("No matching expense records found."),
+      ).toBeTruthy();
     });
 
     expect(screen.getByText("No matching groups found.")).toBeTruthy();

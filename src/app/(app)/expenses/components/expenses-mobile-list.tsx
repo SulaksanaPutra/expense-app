@@ -36,7 +36,26 @@ export interface ExpensesMobileListProps {
   loadError?: string | null;
   cycleScopedExpenses: ExpenseResource[];
   paginatedExpenses: ExpenseResource[];
-  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
+  initialGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
   balances: GroupBalanceResource[];
   currentUserId: string;
   selectedCategory: string;
@@ -170,7 +189,9 @@ export function ExpensesMobileList({
         group: expGroup,
         currentUserId,
       });
-      const groupDebts = settleableDebts.filter((d) => d.groupId === exp.groupId);
+      const groupDebts = settleableDebts.filter(
+        (d) => d.groupId === exp.groupId,
+      );
       const preferredDebt =
         groupDebts.length > 0
           ? (groupDebts.find(

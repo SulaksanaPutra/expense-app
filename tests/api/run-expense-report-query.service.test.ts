@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  AccessDeniedError,
-  DatabaseOperationError,
-} from "@/lib/errors";
+import { AccessDeniedError, DatabaseOperationError } from "@/lib/errors";
 import {
   REPORT_GROUP_BY,
   REPORT_KPI_KEY,
@@ -213,9 +210,7 @@ describe("transactionsService.runExpenseReportQuery", () => {
   it("throws DatabaseOperationError when the RPC returns a malformed or null payload", async () => {
     rpcMock.mockResolvedValueOnce(null);
 
-    await expect(
-      transactionsService.runExpenseReportQuery(),
-    ).rejects.toSatisfy(
+    await expect(transactionsService.runExpenseReportQuery()).rejects.toSatisfy(
       (err: unknown) =>
         err instanceof DatabaseOperationError &&
         err.details?.code === TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED,

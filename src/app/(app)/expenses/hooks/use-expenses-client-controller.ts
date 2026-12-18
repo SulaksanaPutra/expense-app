@@ -28,10 +28,43 @@ import {
 export function useExpensesClientController(params: {
   currentUserId: string;
   activeGroupId: string;
-  activeGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }) | null;
+  activeGroup:
+    | (ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          avatarUrl?: string | null;
+        }>;
+      })
+    | null;
   cycle: string;
-  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
-  shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
+  initialGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
+  shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & {
+    members?: Array<{
+      id: string;
+      fullName: string;
+      avatarUrl?: string | null;
+    }>;
+  })[];
   debts: GroupDebtResource[];
   billingCycles: BillingCycleResource[];
   selectedCategory: string;
@@ -156,7 +189,13 @@ export function useExpensesClientController(params: {
       refreshLedger();
       router.refresh();
     },
-    [pushToast, refreshLedger, router, setEditedExpenses, triggerExpenseHighlight],
+    [
+      pushToast,
+      refreshLedger,
+      router,
+      setEditedExpenses,
+      triggerExpenseHighlight,
+    ],
   );
 
   const handleAdjustmentCreated = React.useCallback(
@@ -265,7 +304,11 @@ export function useExpensesClientController(params: {
       groupNameById,
     });
     if (!result.ok) {
-      pushToast({ tone: "error", title: "Export failed", description: result.error });
+      pushToast({
+        tone: "error",
+        title: "Export failed",
+        description: result.error,
+      });
       return;
     }
     if (result.empty) {

@@ -99,12 +99,12 @@ async function handlePasskeyProxy(rawInput: unknown = {}): Promise<never> {
       .default({}),
     rawInput,
   );
-  throw new DomainConflictError({ code: ERROR_DETAIL_CODES.PASSKEY_UNSUPPORTED });
+  throw new DomainConflictError({
+    code: ERROR_DETAIL_CODES.PASSKEY_UNSUPPORTED,
+  });
 }
 
-async function devDemoLogin(
-  rawInput: unknown,
-): Promise<AuthCallbackResource> {
+async function devDemoLogin(rawInput: unknown): Promise<AuthCallbackResource> {
   const input = parseInput(
     z.object({
       next: z.string().nullable().optional(),

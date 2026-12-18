@@ -205,7 +205,12 @@ describe("group-ui-helpers edge cases", () => {
           requireReceiptOver100: true,
           members: [
             { id: "u1", fullName: "Owner" },
-            { id: "u2", fullName: "Second", sharePercentage: 40, shareUnits: 2 },
+            {
+              id: "u2",
+              fullName: "Second",
+              sharePercentage: 40,
+              shareUnits: 2,
+            },
             { id: "u3", fullName: "Third" },
           ],
         },
@@ -340,7 +345,10 @@ describe("group-ui-helpers edge cases", () => {
 
       for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
         expect(
-          validateCustomRatios([{ userId: "u1", sharePercentage: bad }], ["u1"]),
+          validateCustomRatios(
+            [{ userId: "u1", sharePercentage: bad }],
+            ["u1"],
+          ),
         ).toEqual({
           ok: false,
           message: "Share percentages must be non-negative numbers.",
@@ -348,10 +356,10 @@ describe("group-ui-helpers edge cases", () => {
       }
 
       expect(
-        validateCustomRatios([{ userId: "u1", sharePercentage: 100 }], [
-          "u1",
-          "u2",
-        ]),
+        validateCustomRatios(
+          [{ userId: "u1", sharePercentage: 100 }],
+          ["u1", "u2"],
+        ),
       ).toEqual({
         ok: false,
         message: "Every active member must have an assigned split percentage.",
@@ -573,7 +581,10 @@ describe("ai-report-builder-helpers edge cases", () => {
       ).toBe("Quota exceeded");
 
       expect(
-        await readBuilderErrorMessage(new Response("", { status: 500 }), fallback),
+        await readBuilderErrorMessage(
+          new Response("", { status: 500 }),
+          fallback,
+        ),
       ).toBe(fallback);
 
       expect(
@@ -606,7 +617,9 @@ describe("ai-report-builder-helpers edge cases", () => {
 
       expect(
         await readBuilderErrorMessage(
-          new Response(JSON.stringify({ message: "Wrong key" }), { status: 400 }),
+          new Response(JSON.stringify({ message: "Wrong key" }), {
+            status: 400,
+          }),
           fallback,
         ),
       ).toBe(fallback);
@@ -829,7 +842,9 @@ describe("create-group-helpers edge cases", () => {
       expect(normalizeSplitMethod("EQUAL")).toBe("EQUAL");
       expect(normalizeSplitMethod(undefined)).toBe("EQUAL");
       expect(
-        normalizeSplitMethod("WEIGHTED" as unknown as GroupResource["splitMode"]),
+        normalizeSplitMethod(
+          "WEIGHTED" as unknown as GroupResource["splitMode"],
+        ),
       ).toBe("EQUAL");
     });
 

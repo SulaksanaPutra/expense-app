@@ -19,9 +19,12 @@ function touchInMemoryBucket(key: string, timestamps: number[]): void {
   inMemoryBuckets.set(key, timestamps);
 }
 
-export async function checkRateLimit(
-  params: { key: string; limit: number; windowSeconds: number; nowMs?: number },
-): Promise<{
+export async function checkRateLimit(params: {
+  key: string;
+  limit: number;
+  windowSeconds: number;
+  nowMs?: number;
+}): Promise<{
   allowed: boolean;
   remaining: number;
   retryAfterSeconds: number;
@@ -33,8 +36,7 @@ export async function checkRateLimit(
   const safeWindowSeconds = Number.isFinite(windowSeconds)
     ? Math.max(1, Math.trunc(windowSeconds))
     : 1;
-  const hasCustomNowMs =
-    typeof nowMs === "number" && Number.isFinite(nowMs);
+  const hasCustomNowMs = typeof nowMs === "number" && Number.isFinite(nowMs);
 
   if (
     !hasCustomNowMs &&
@@ -70,9 +72,7 @@ export async function checkRateLimit(
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeoutId = setTimeout(
           () =>
-            reject(
-              new QueryTimeoutError({ code: "RATE_LIMIT_RPC_TIMEOUT" }),
-            ),
+            reject(new QueryTimeoutError({ code: "RATE_LIMIT_RPC_TIMEOUT" })),
           RATE_LIMIT_RPC_TIMEOUT_MS,
         );
       });

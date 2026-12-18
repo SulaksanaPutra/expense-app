@@ -10,8 +10,10 @@ export function TableCell({
   );
 }
 
-export interface TableEmptyProps
-  extends Omit<React.HTMLAttributes<HTMLTableRowElement>, "title"> {
+export interface TableEmptyProps extends Omit<
+  React.HTMLAttributes<HTMLTableRowElement>,
+  "title"
+> {
   colSpan: number;
   title?: string;
   description?: string;

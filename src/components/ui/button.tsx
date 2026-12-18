@@ -4,9 +4,14 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/utils/cn";
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "danger-soft" | "danger" | "ghost" | "icon-circle";
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?:
+    | "primary"
+    | "secondary"
+    | "danger-soft"
+    | "danger"
+    | "ghost"
+    | "icon-circle";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   leftIcon?: React.ReactNode;
@@ -35,7 +40,10 @@ const SIZE_CLASSES: Record<NonNullable<ButtonProps["size"]>, string> = {
   lg: "h-11 px-6 text-headline-sm gap-2",
 };
 
-const ICON_CIRCLE_SIZE_CLASSES: Record<NonNullable<ButtonProps["size"]>, string> = {
+const ICON_CIRCLE_SIZE_CLASSES: Record<
+  NonNullable<ButtonProps["size"]>,
+  string
+> = {
   sm: "h-9 w-9",
   md: "h-10 w-10",
   lg: "h-11 w-11",
@@ -82,17 +90,26 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         {...props}
       >
         {loading ? (
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+          <Loader2
+            className="h-4 w-4 shrink-0 animate-spin"
+            aria-hidden="true"
+          />
         ) : (
           leftIcon && (
-            <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+            <span
+              className="inline-flex shrink-0 items-center"
+              aria-hidden="true"
+            >
               {leftIcon}
             </span>
           )
         )}
         {children}
         {!loading && rightIcon && (
-          <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+          <span
+            className="inline-flex shrink-0 items-center"
+            aria-hidden="true"
+          >
             {rightIcon}
           </span>
         )}

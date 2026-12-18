@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { DatabaseOperationError, RecordNotFoundError } from "@/lib/errors";
-import { HYDRATION_BATCH_SIZE, hydrateMapById } from "@/lib/transform/hydration";
+import {
+  HYDRATION_BATCH_SIZE,
+  hydrateMapById,
+} from "@/lib/transform/hydration";
 
 describe("hydrateMapById chunked batching (src/lib/hydration.ts)", () => {
   it("exports HYDRATION_BATCH_SIZE as 100", () => {
@@ -8,7 +11,10 @@ describe("hydrateMapById chunked batching (src/lib/hydration.ts)", () => {
   });
 
   it("splits >100 unique IDs into batches of 100 and merges all results into one Map", async () => {
-    const uniqueIds = Array.from({ length: 245 }, (_, index) => `id-${index + 1}`);
+    const uniqueIds = Array.from(
+      { length: 245 },
+      (_, index) => `id-${index + 1}`,
+    );
     const inputWithDuplicates = [...uniqueIds, "id-1", "id-100", "", ""];
 
     const loader = vi.fn(async (batch: string[]) =>
@@ -24,8 +30,14 @@ describe("hydrateMapById chunked batching (src/lib/hydration.ts)", () => {
 
     expect(result.size).toBe(245);
     expect(result.get("id-1")).toEqual({ id: "id-1", label: "Label id-1" });
-    expect(result.get("id-101")).toEqual({ id: "id-101", label: "Label id-101" });
-    expect(result.get("id-245")).toEqual({ id: "id-245", label: "Label id-245" });
+    expect(result.get("id-101")).toEqual({
+      id: "id-101",
+      label: "Label id-101",
+    });
+    expect(result.get("id-245")).toEqual({
+      id: "id-245",
+      label: "Label id-245",
+    });
   });
 
   it("applies transformMany across all merged batches", async () => {
@@ -61,7 +73,9 @@ describe("hydrateMapById chunked batching (src/lib/hydration.ts)", () => {
   });
 
   it("rethrows non-RecordNotFoundError failures and skips loader for empty inputs", async () => {
-    const emptyLoader = vi.fn(async (batch: string[]) => batch.map((id) => ({ id })));
+    const emptyLoader = vi.fn(async (batch: string[]) =>
+      batch.map((id) => ({ id })),
+    );
     const emptyMap = await hydrateMapById(["", ""], emptyLoader);
     expect(emptyMap.size).toBe(0);
     expect(emptyLoader).not.toHaveBeenCalled();
@@ -69,8 +83,8 @@ describe("hydrateMapById chunked batching (src/lib/hydration.ts)", () => {
     const failingLoader = vi.fn(async () => {
       throw new DatabaseOperationError();
     });
-    await expect(hydrateMapById(["id-1"], failingLoader)).rejects.toBeInstanceOf(
-      DatabaseOperationError,
-    );
+    await expect(
+      hydrateMapById(["id-1"], failingLoader),
+    ).rejects.toBeInstanceOf(DatabaseOperationError);
   });
 });

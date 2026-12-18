@@ -60,7 +60,11 @@ const NotificationPrefsResource = createTransformer<
   settlementRecorded: (src) =>
     resolveBoolPref(src.settlement_recorded, src.settlement_confirmation, true),
   cycleCloseReminder: (src) =>
-    resolveBoolPref(src.cycle_close_reminder, src.auto_settlement_reminders, true),
+    resolveBoolPref(
+      src.cycle_close_reminder,
+      src.auto_settlement_reminders,
+      true,
+    ),
   monthlySummaryDigest: (src) =>
     resolveBoolPref(src.monthly_summary_digest, src.monthly_recap, false),
   smsNudgesOptIn: (src) => Boolean(src.sms_nudges_opt_in),

@@ -19,7 +19,15 @@ vi.mock("@/lib/auth/guards", async () => {
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: createClientMock,
-  createWrappedClient: async () => wrapSupabaseClient((await createClientMock()) as never),
+  createWrappedClient: async () =>
+    wrapSupabaseClient((await createClientMock()) as never),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: () => false,
+  createAdminClient: () => createClientMock(),
+  createWrappedAdminClient: async () =>
+    wrapSupabaseClient((await createClientMock()) as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -114,7 +122,10 @@ function createMockSupabase(params: {
               }),
               neq: vi.fn(() => chain),
               in: vi.fn(() => chain),
-              order: vi.fn(async () => ({ data: [{ ...state.group }], error: null })),
+              order: vi.fn(async () => ({
+                data: [{ ...state.group }],
+                error: null,
+              })),
               maybeSingle: vi.fn(async () => ({
                 data: filters.id === state.group.id ? { ...state.group } : null,
                 error: null,
@@ -145,7 +156,12 @@ function createMockSupabase(params: {
                 data: matched ? { ...state.group } : null,
                 error: null,
               })),
-              then: (resolve: (v: { data: MockGroupRow | null; error: null }) => unknown) =>
+              then: (
+                resolve: (v: {
+                  data: MockGroupRow | null;
+                  error: null;
+                }) => unknown,
+              ) =>
                 Promise.resolve({
                   data: matched ? { ...state.group } : null,
                   error: null,
@@ -184,8 +200,9 @@ function createMockSupabase(params: {
                 const { data } = await run();
                 return { data: data[0] ?? null, error: null };
               }),
-              then: (resolve: (v: { data: MockMemberRow[]; error: null }) => unknown) =>
-                run().then(resolve),
+              then: (
+                resolve: (v: { data: MockMemberRow[]; error: null }) => unknown,
+              ) => run().then(resolve),
             };
             return chain;
           }),
@@ -313,7 +330,12 @@ function createMockSupabase(params: {
                 data: matched ? { ...state.groupSettings } : null,
                 error: null,
               })),
-              then: (resolve: (v: { data: MockGroupSettingRow | null; error: null }) => unknown) =>
+              then: (
+                resolve: (v: {
+                  data: MockGroupSettingRow | null;
+                  error: null;
+                }) => unknown,
+              ) =>
                 Promise.resolve({
                   data: matched ? { ...state.groupSettings } : null,
                   error: null,
@@ -326,30 +348,34 @@ function createMockSupabase(params: {
 
       if (table === "group_invites") {
         return {
-          insert: vi.fn((rows: Record<string, unknown> | Array<Record<string, unknown>>) => {
-            const arr = Array.isArray(rows) ? rows : [rows];
-            const nowIso = new Date().toISOString();
-            const created = arr.map((r, i) => ({
-              id: `inv-${state.invites.length + i + 1}`,
-              created_at: nowIso,
-              ...r,
-            }));
-            state.invites.push(...created);
-            return {
-              select: vi.fn(() => ({
-                maybeSingle: vi.fn(async () => ({
-                  data: created[0] ?? null,
-                  error: null,
+          insert: vi.fn(
+            (
+              rows: Record<string, unknown> | Array<Record<string, unknown>>,
+            ) => {
+              const arr = Array.isArray(rows) ? rows : [rows];
+              const nowIso = new Date().toISOString();
+              const created = arr.map((r, i) => ({
+                id: `inv-${state.invites.length + i + 1}`,
+                created_at: nowIso,
+                ...r,
+              }));
+              state.invites.push(...created);
+              return {
+                select: vi.fn(() => ({
+                  maybeSingle: vi.fn(async () => ({
+                    data: created[0] ?? null,
+                    error: null,
+                  })),
+                  single: vi.fn(async () => ({
+                    data: created[0] ?? null,
+                    error: null,
+                  })),
                 })),
-                single: vi.fn(async () => ({
-                  data: created[0] ?? null,
-                  error: null,
-                })),
-              })),
-              then: (resolve: (v: { error: null }) => void) =>
-                resolve({ error: null }),
-            };
-          }),
+                then: (resolve: (v: { error: null }) => void) =>
+                  resolve({ error: null }),
+              };
+            },
+          ),
         };
       }
 
@@ -404,7 +430,10 @@ function createMockSupabase(params: {
           p_token?: string | null;
         },
       ) => {
-        if (fnName === "create_group_invite_atomic" && args?.p_group_id === state.group.id) {
+        if (
+          fnName === "create_group_invite_atomic" &&
+          args?.p_group_id === state.group.id
+        ) {
           const created = {
             id: `inv-${state.invites.length + 1}`,
             group_id: state.group.id,
@@ -412,7 +441,9 @@ function createMockSupabase(params: {
             invited_by: String(args.p_user_id ?? ""),
             token: args.p_token ?? `tok-${state.invites.length + 1}`,
             status: "PENDING",
-            expires_at: args.p_expires_at ?? new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+            expires_at:
+              args.p_expires_at ??
+              new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
             created_at: new Date().toISOString(),
           };
           state.invites.push(created);
@@ -424,7 +455,10 @@ function createMockSupabase(params: {
             error: null,
           };
         }
-        if (fnName === "get_group_invite_context_by_slug" && args?.p_slug === state.group.slug) {
+        if (
+          fnName === "get_group_invite_context_by_slug" &&
+          args?.p_slug === state.group.slug
+        ) {
           return {
             data: {
               id: state.group.id,
@@ -447,7 +481,8 @@ function createMockSupabase(params: {
             };
           }
           if (typeof args.p_auto_settle_on_reset === "boolean") {
-            state.groupSettings.auto_settle_on_reset = args.p_auto_settle_on_reset;
+            state.groupSettings.auto_settle_on_reset =
+              args.p_auto_settle_on_reset;
           }
           if (typeof args.p_allow_any_member_add_expense === "boolean") {
             state.groupSettings.allow_any_member_add_expense =

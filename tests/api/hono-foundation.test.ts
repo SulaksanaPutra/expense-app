@@ -17,7 +17,18 @@ const {
 vi.mock("@/lib/supabase/server", () => {
   const makeQueryBuilder = (rows: unknown[]) => {
     const builder: Record<string, unknown> = {};
-    for (const method of ["select", "eq", "neq", "in", "is", "order", "limit", "range", "single", "maybeSingle"]) {
+    for (const method of [
+      "select",
+      "eq",
+      "neq",
+      "in",
+      "is",
+      "order",
+      "limit",
+      "range",
+      "single",
+      "maybeSingle",
+    ]) {
       builder[method] = vi.fn(() => builder);
     }
     builder.then = (
@@ -101,7 +112,8 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     vi.restoreAllMocks();
     if (originalUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     else process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
-    if (originalAnon === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (originalAnon === undefined)
+      delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnon;
     if (originalCronSecret === undefined) delete process.env.CRON_SECRET;
     else process.env.CRON_SECRET = originalCronSecret;
@@ -112,7 +124,10 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     const healthRes = await app.request("/api/health");
     expect(healthRes.status).toBe(200);
     expect(healthRes.headers.get("cache-control")).toBe("no-store");
-    const healthBody = (await healthRes.json()) as { ok: boolean; status: string };
+    const healthBody = (await healthRes.json()) as {
+      ok: boolean;
+      status: string;
+    };
     expect(healthBody.ok).toBe(true);
     expect(healthBody.status).toBe("ok");
 
@@ -134,7 +149,10 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
   it("returns 404 NOT_FOUND for unknown /api routes and deleted legacy routes", async () => {
     const missingRes = await app.request("/api/does-not-exist");
     expect(missingRes.status).toBe(404);
-    expect(await missingRes.json()).toEqual({ error: "Not found", code: "NOT_FOUND" });
+    expect(await missingRes.json()).toEqual({
+      error: "Not found",
+      code: "NOT_FOUND",
+    });
 
     const dashboardRes = await app.request("/api/dashboard");
     expect(dashboardRes.status).toBe(404);
@@ -144,7 +162,10 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
   });
 
   it("maps ValidationError and malformed JSON to 400 VALIDATION_ERROR", async () => {
-    getUserMock.mockResolvedValue({ data: { user: { id: "user-123" } }, error: null });
+    getUserMock.mockResolvedValue({
+      data: { user: { id: "user-123" } },
+      error: null,
+    });
 
     const zodRes = await app.request("/api/expenses", {
       method: "POST",
@@ -166,7 +187,10 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
   });
 
   it("maps DomainError subclasses and redacts unexpected 500 errors", async () => {
-    getUserMock.mockResolvedValue({ data: { user: { id: "user-123" } }, error: null });
+    getUserMock.mockResolvedValue({
+      data: { user: { id: "user-123" } },
+      error: null,
+    });
     fxGetRateMock.mockRejectedValueOnce(new RecordNotFoundError());
     const notFoundRes = await app.request("/api/fx?from=USD&to=EUR");
     expect(notFoundRes.status).toBe(404);
@@ -208,7 +232,10 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     );
     const internalRes = await app.request("/api/fx?from=USD&to=EUR");
     expect(internalRes.status).toBe(500);
-    const internalBody = (await internalRes.json()) as { error: string; code: string };
+    const internalBody = (await internalRes.json()) as {
+      error: string;
+      code: string;
+    };
     expect(internalBody).toEqual({
       error: "An unexpected error occurred.",
       code: "INTERNAL_ERROR",

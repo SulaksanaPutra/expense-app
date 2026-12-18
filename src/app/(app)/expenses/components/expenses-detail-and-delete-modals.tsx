@@ -13,7 +13,26 @@ export interface ExpensesDetailAndDeleteModalsProps {
   inspectExpense: ExpenseResource | null;
   inspectIsSettled: boolean;
   onCloseInspect: () => void;
-  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
+  initialGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
   currentUserId: string;
   onEditExpense?: (exp: ExpenseResource) => void;
   onRequestDeleteExpense?: (exp: ExpenseResource) => void;
@@ -22,7 +41,26 @@ export interface ExpensesDetailAndDeleteModalsProps {
   closingCycle: boolean;
   closeCycleError: string | null;
   cycleLabel: string;
-  activeLedgerGroup: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> } | null;
+  activeLedgerGroup: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  } | null;
   onCloseCycleConfirm: () => void;
   onConfirmCloseCycle: () => void;
   deletingExpense: ExpenseResource | null;

@@ -19,7 +19,10 @@ function loadEnvLocal() {
     const eq = trimmed.indexOf("=");
     if (eq === -1) continue;
     const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    const val = trimmed
+      .slice(eq + 1)
+      .trim()
+      .replace(/^["']|["']$/g, "");
     if (!process.env[key]) process.env[key] = val;
   }
 }
@@ -71,7 +74,10 @@ const FIXTURES = {
   },
 };
 
-async function apiFetch(urlPath, { method = "GET", key, jwt, body, headers = {} } = {}) {
+async function apiFetch(
+  urlPath,
+  { method = "GET", key, jwt, body, headers = {} } = {},
+) {
   const res = await fetch(`${SUPABASE_URL}${urlPath}`, {
     method,
     headers: {
@@ -93,7 +99,9 @@ async function apiFetch(urlPath, { method = "GET", key, jwt, body, headers = {} 
 }
 
 async function assertRestUpsert(table, body, onConflict) {
-  const query = onConflict ? `?on_conflict=${encodeURIComponent(onConflict)}` : "";
+  const query = onConflict
+    ? `?on_conflict=${encodeURIComponent(onConflict)}`
+    : "";
   const res = await apiFetch(`/rest/v1/${table}${query}`, {
     method: "POST",
     key: SERVICE_KEY,
@@ -293,10 +301,14 @@ async function main() {
   );
 
   const now = new Date();
-  const periodStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+  const periodStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+  )
     .toISOString()
     .slice(0, 10);
-  const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0))
+  const periodEnd = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0),
+  )
     .toISOString()
     .slice(0, 10);
   const todayIso = now.toISOString().slice(0, 10);
@@ -453,7 +465,9 @@ async function main() {
       invited_by: tenantA.userId,
       token: "schemathesis-deterministic-invite-token",
       status: "PENDING",
-      expires_at: new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+      expires_at: new Date(
+        now.getTime() + 14 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
     },
     "id",
   );
@@ -486,11 +500,14 @@ async function main() {
   );
 
   for (const groupId of [tenantA.groupId, tenantB.groupId]) {
-    const recomputeRes = await apiFetch("/rest/v1/rpc/recompute_group_read_models", {
-      method: "POST",
-      key: SERVICE_KEY,
-      body: { p_group_id: groupId },
-    });
+    const recomputeRes = await apiFetch(
+      "/rest/v1/rpc/recompute_group_read_models",
+      {
+        method: "POST",
+        key: SERVICE_KEY,
+        body: { p_group_id: groupId },
+      },
+    );
     if (!recomputeRes.ok) {
       throw new Error(
         `Failed to recompute read models for ${groupId} (HTTP ${recomputeRes.status}): ${JSON.stringify(recomputeRes.data)}`,

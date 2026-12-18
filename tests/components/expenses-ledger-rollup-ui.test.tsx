@@ -10,9 +10,24 @@ import { serializeExpensesReportCsv } from "@/utils/export";
 import { convertMinorUnitsToCurrency } from "@/utils/money";
 
 const USERS: Record<string, UserResource> = {
-  "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
-  "u-elena": { id: "u-elena", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
-  "u-marcus": { id: "u-marcus", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
+  "u-alex": {
+    id: "u-alex",
+    fullName: "Alex Rivera",
+    email: "alex@example.com",
+    avatarUrl: null,
+  },
+  "u-elena": {
+    id: "u-elena",
+    fullName: "Elena Rostova",
+    email: "elena@example.com",
+    avatarUrl: null,
+  },
+  "u-marcus": {
+    id: "u-marcus",
+    fullName: "Marcus Vance",
+    email: "marcus@example.com",
+    avatarUrl: null,
+  },
 };
 
 const GROUPS: ExpensesClientProps["initialGroups"][number][] = [
@@ -63,7 +78,11 @@ describe("Expenses Ledger Rollups, Categories & CSV Export", () => {
         transactionCount: 2,
         categoryTotals: [
           { category: "Utilities", amountCents: 24000, transactionCount: 1 },
-          { category: "Groceries & Food", amountCents: 18000, transactionCount: 1 },
+          {
+            category: "Groceries & Food",
+            amountCents: 18000,
+            transactionCount: 1,
+          },
         ],
         memberTotals: [
           { userId: "u-alex", paidCents: 18000, shareCents: 14000 },
@@ -84,9 +103,15 @@ describe("Expenses Ledger Rollups, Categories & CSV Export", () => {
         totalSettledCents: 0,
         transactionCount: 1,
         categoryTotals: [
-          { category: "Groceries & Food", amountCents: 30000, transactionCount: 1 },
+          {
+            category: "Groceries & Food",
+            amountCents: 30000,
+            transactionCount: 1,
+          },
         ],
-        memberTotals: [{ userId: "u-alex", paidCents: 30000, shareCents: 10000 }],
+        memberTotals: [
+          { userId: "u-alex", paidCents: 30000, shareCents: 10000 },
+        ],
         updatedAt: "2026-10-31T00:00:00.000Z",
       },
     ];
@@ -146,7 +171,9 @@ describe("Expenses Ledger Rollups, Categories & CSV Export", () => {
 
   it("matches category quick-filter buckets", () => {
     expect(matchesExpenseCategory("Groceries & Food", "Groceries")).toBe(true);
-    expect(matchesExpenseCategory("Housing & Utilities", "Utilities")).toBe(true);
+    expect(matchesExpenseCategory("Housing & Utilities", "Utilities")).toBe(
+      true,
+    );
     expect(matchesExpenseCategory("Dining & Social", "Dining")).toBe(true);
     expect(matchesExpenseCategory("Travel & Fuel", "Travel")).toBe(true);
     expect(matchesExpenseCategory("Entertainment", "Travel")).toBe(false);
@@ -176,19 +203,44 @@ describe("Issue #117 — Display Currency FX rollup & KPI arithmetic", () => {
   it("converts minor units deterministically across 2-digit and 0-digit currencies without float drift", () => {
     expect(convertMinorUnitsToCurrency(10000, "USD", "USD")).toBe(10000);
     expect(convertMinorUnitsToCurrency(0, "EUR", "USD")).toBe(0);
-    expect(convertMinorUnitsToCurrency(10000, "EUR", "USD", { EUR: 1.1 })).toBe(11000);
-    expect(convertMinorUnitsToCurrency(-5000, "EUR", "USD", { EUR: 1.1 })).toBe(-5500);
-    expect(convertMinorUnitsToCurrency(15000, "JPY", "USD", { JPY: 0.006667 })).toBe(10001);
-    expect(convertMinorUnitsToCurrency(10000, "USD", "JPY", { USD: 150 })).toBe(15000);
+    expect(convertMinorUnitsToCurrency(10000, "EUR", "USD", { EUR: 1.1 })).toBe(
+      11000,
+    );
+    expect(convertMinorUnitsToCurrency(-5000, "EUR", "USD", { EUR: 1.1 })).toBe(
+      -5500,
+    );
+    expect(
+      convertMinorUnitsToCurrency(15000, "JPY", "USD", { JPY: 0.006667 }),
+    ).toBe(10001);
+    expect(convertMinorUnitsToCurrency(10000, "USD", "JPY", { USD: 150 })).toBe(
+      15000,
+    );
     expect(convertMinorUnitsToCurrency(10000, "EUR", "USD")).toBeGreaterThan(0);
-    expect(convertMinorUnitsToCurrency(10000, "EUR", "USD", {})).toBeGreaterThan(0);
+    expect(
+      convertMinorUnitsToCurrency(10000, "EUR", "USD", {}),
+    ).toBeGreaterThan(0);
   });
 
   it("rolls up All Groups KPIs into User.display_currency and keeps single-group strictly in Group.base_currency", () => {
-    const multiCurrencyGroups: ExpensesClientProps["initialGroups"][number][] = [
-      { ...GROUPS[0], id: "grp-usd", name: "Apartment 4B Shared", baseCurrency: "USD", operationalBudgetCents: 200000 },
-      { ...GROUPS[1], id: "grp-eur", name: "Lisbon Retreat", baseCurrency: "EUR", operationalBudgetCents: 100000, cycleResetDay: 10, billingCycleAnchorDay: 10 },
-    ];
+    const multiCurrencyGroups: ExpensesClientProps["initialGroups"][number][] =
+      [
+        {
+          ...GROUPS[0],
+          id: "grp-usd",
+          name: "Apartment 4B Shared",
+          baseCurrency: "USD",
+          operationalBudgetCents: 200000,
+        },
+        {
+          ...GROUPS[1],
+          id: "grp-eur",
+          name: "Lisbon Retreat",
+          baseCurrency: "EUR",
+          operationalBudgetCents: 100000,
+          cycleResetDay: 10,
+          billingCycleAnchorDay: 10,
+        },
+      ];
     const cycleSummaries: GroupCycleSummaryResource[] = [
       {
         id: "gcs-usd-nov",
@@ -199,8 +251,16 @@ describe("Issue #117 — Display Currency FX rollup & KPI arithmetic", () => {
         totalExpensesCents: 30000,
         totalSettledCents: 0,
         transactionCount: 1,
-        categoryTotals: [{ category: "Groceries & Food", amountCents: 30000, transactionCount: 1 }],
-        memberTotals: [{ userId: "u-alex", paidCents: 30000, shareCents: 10000 }],
+        categoryTotals: [
+          {
+            category: "Groceries & Food",
+            amountCents: 30000,
+            transactionCount: 1,
+          },
+        ],
+        memberTotals: [
+          { userId: "u-alex", paidCents: 30000, shareCents: 10000 },
+        ],
         updatedAt: "2026-11-12T12:00:00.000Z",
       },
       {
@@ -212,7 +272,13 @@ describe("Issue #117 — Display Currency FX rollup & KPI arithmetic", () => {
         totalExpensesCents: 20000,
         totalSettledCents: 0,
         transactionCount: 1,
-        categoryTotals: [{ category: "Travel & Fuel", amountCents: 20000, transactionCount: 1 }],
+        categoryTotals: [
+          {
+            category: "Travel & Fuel",
+            amountCents: 20000,
+            transactionCount: 1,
+          },
+        ],
         memberTotals: [{ userId: "u-alex", paidCents: 0, shareCents: 10000 }],
         updatedAt: "2026-11-15T12:00:00.000Z",
       },
@@ -227,8 +293,16 @@ describe("Issue #117 — Display Currency FX rollup & KPI arithmetic", () => {
         totalExpensesCents: 40000,
         totalSettledCents: 0,
         transactionCount: 1,
-        categoryTotals: [{ category: "Groceries & Food", amountCents: 40000, transactionCount: 1 }],
-        memberTotals: [{ userId: "u-alex", paidCents: 40000, shareCents: 20000 }],
+        categoryTotals: [
+          {
+            category: "Groceries & Food",
+            amountCents: 40000,
+            transactionCount: 1,
+          },
+        ],
+        memberTotals: [
+          { userId: "u-alex", paidCents: 40000, shareCents: 20000 },
+        ],
         updatedAt: "2026-10-10T12:00:00.000Z",
       },
     ];

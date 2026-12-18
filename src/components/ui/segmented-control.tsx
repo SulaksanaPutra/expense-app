@@ -221,7 +221,10 @@ export function SegmentedControl<T extends string = string>({
             )}
           >
             {option.icon && (
-              <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+              <span
+                className="inline-flex shrink-0 items-center"
+                aria-hidden="true"
+              >
                 {option.icon}
               </span>
             )}

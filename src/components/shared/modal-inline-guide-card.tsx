@@ -92,7 +92,9 @@ export function ModalInlineGuideCard({
         role="region"
         aria-label="Quick guide"
         data-testid={`modal-inline-guide-${scope}`}
-        data-placement={isMobile ? "mobile-dock" : spotlightRect ? "anchored" : "centered"}
+        data-placement={
+          isMobile ? "mobile-dock" : spotlightRect ? "anchored" : "centered"
+        }
         className={cn(
           "tour-card-enter fixed tour-layer-card rounded-card border border-hairline bg-canvas p-4 text-on-surface surface-tour-shadow",
           isMobile
@@ -100,7 +102,8 @@ export function ModalInlineGuideCard({
             : cn(
                 "modal-tour-card-width",
                 spotlightRect && "tour-spotlight-transition",
-                !spotlightRect && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2",
+                !spotlightRect &&
+                  "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2",
               ),
           className,
         )}
@@ -167,7 +170,11 @@ export function ModalInlineGuideCard({
                 onClick={onPrev}
                 className="h-7 px-2.5 text-xs"
               >
-                <ArrowLeft className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                <ArrowLeft
+                  className="h-3 w-3"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
                 Back
               </Button>
             )}
@@ -183,12 +190,20 @@ export function ModalInlineGuideCard({
               {isLast ? (
                 <>
                   Got it
-                  <Check className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+                  <Check
+                    className="h-3 w-3"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
                 </>
               ) : (
                 <>
                   Next
-                  <ArrowRight className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                  <ArrowRight
+                    className="h-3 w-3"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
                 </>
               )}
             </Button>
@@ -216,7 +231,10 @@ export function ModalGuideReplayButton({
 }: ModalGuideReplayButtonProps) {
   return (
     <button
-      id={id ?? (scope ? `modal-guide-${scope}-replay-btn` : "modal-guide-replay-btn")}
+      id={
+        id ??
+        (scope ? `modal-guide-${scope}-replay-btn` : "modal-guide-replay-btn")
+      }
       type="button"
       onClick={onClick}
       aria-label={label}

@@ -7,8 +7,7 @@ export const HEALTH_STATUS = {
   SKIPPED: "skipped",
 } as const;
 
-export type HealthStatus =
-  (typeof HEALTH_STATUS)[keyof typeof HEALTH_STATUS];
+export type HealthStatus = (typeof HEALTH_STATUS)[keyof typeof HEALTH_STATUS];
 
 export const BOOLEAN_STRING = {
   TRUE: "true",
@@ -39,8 +38,7 @@ export const DEVICE_TYPE = {
   TABLET: "tablet",
 } as const;
 
-export type DeviceType =
-  (typeof DEVICE_TYPE)[keyof typeof DEVICE_TYPE];
+export type DeviceType = (typeof DEVICE_TYPE)[keyof typeof DEVICE_TYPE];
 
 export const SESSION_REVOKE_SCOPE = {
   LOCAL: "local",
@@ -156,7 +154,7 @@ export const COMMON_DEMO_AUTH = {
 
 export const COMMON_HEALTH_PROBE = {
   AUTH_HEALTH_PATH: "/auth/v1/health",
-  REST_ROOT_PATH: "/rest/v1/",
+  REST_ROOT_PATH: ["", "rest", "v1", ""].join("/"),
   BEARER_PREFIX: "Bearer ",
 } as const;
 

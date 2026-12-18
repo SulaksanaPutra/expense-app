@@ -1,6 +1,10 @@
 import { assertPresentKey, createTransformer } from "@/lib/transform";
 import type { PaymentRail, Settlement, SettlementStatus } from "@/types";
-import type { ApiResponse, PaginationRequest, PaginationResponse } from "./common";
+import type {
+  ApiResponse,
+  PaginationRequest,
+  PaginationResponse,
+} from "./common";
 import type { UserResource } from "./users";
 
 export interface ListSettlementsRequest extends PaginationRequest {
@@ -58,7 +62,11 @@ export const SettlementResource = createTransformer<
   paymentRail: "payment_rail",
   settlementHandleId: "settlement_handle_id",
   status: (source): SettlementStatus =>
-    assertPresentKey("SettlementResource", source, "status") as SettlementStatus,
+    assertPresentKey(
+      "SettlementResource",
+      source,
+      "status",
+    ) as SettlementStatus,
   confirmedBy: (source) =>
     assertPresentKey("SettlementResource", source, "confirmed_by") ?? null,
   confirmedAt: (source) =>

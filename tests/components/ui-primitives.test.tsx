@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AlertBanner } from "@/components/ui/alert-banner";
@@ -267,7 +273,9 @@ describe("Dialog and ConfirmDialog", () => {
     expect(dialogEl).not.toBeNull();
     expect(dialogEl).toHaveAttribute("open");
     expect(dialogEl).toHaveAttribute("aria-modal", "true");
-    expect(screen.getByRole("heading", { name: "Add Expense" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Add Expense" }),
+    ).toBeInTheDocument();
 
     const closeBtn = screen.getByRole("button", { name: "Close dialog" });
     const descInput = screen.getByLabelText("Description");
@@ -381,7 +389,10 @@ describe("Switch", () => {
 
     const sw = screen.getByRole("switch", { name: "Notifications" });
     expect(sw).toBeDisabled();
-    expect(sw).toHaveAttribute("title", "Only group admins can edit this setting");
+    expect(sw).toHaveAttribute(
+      "title",
+      "Only group admins can edit this setting",
+    );
     fireEvent.click(sw);
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -455,7 +466,9 @@ describe("SegmentedControl / Tabs", () => {
     }
 
     render(<RadioHarness />);
-    const group = screen.getByRole("radiogroup", { name: "Default Split Mode" });
+    const group = screen.getByRole("radiogroup", {
+      name: "Default Split Mode",
+    });
     const radios = within(group).getAllByRole("radio");
     expect(radios[0]).toHaveAttribute("aria-checked", "true");
     expect(radios[1]).toHaveAttribute("aria-checked", "false");
@@ -499,7 +512,10 @@ describe("Card, Badge, and Avatar", () => {
         <StatusPill tone="danger">Action Needed</StatusPill>
       </div>,
     );
-    expect(screen.getByText("Settled")).toHaveClass("rounded-pill", "tabular-nums");
+    expect(screen.getByText("Settled")).toHaveClass(
+      "rounded-pill",
+      "tabular-nums",
+    );
     expect(screen.getByText("Action Needed")).toHaveClass("rounded-pill");
   });
 
@@ -614,7 +630,9 @@ describe("Card, Badge, and Avatar", () => {
           completeDescriptor,
         );
       } else {
-        delete (HTMLImageElement.prototype as unknown as Record<string, unknown>).complete;
+        delete (
+          HTMLImageElement.prototype as unknown as Record<string, unknown>
+        ).complete;
       }
       if (naturalWidthDescriptor) {
         Object.defineProperty(
@@ -623,11 +641,12 @@ describe("Card, Badge, and Avatar", () => {
           naturalWidthDescriptor,
         );
       } else {
-        delete (HTMLImageElement.prototype as unknown as Record<string, unknown>).naturalWidth;
+        delete (
+          HTMLImageElement.prototype as unknown as Record<string, unknown>
+        ).naturalWidth;
       }
     }
   });
-
 });
 
 describe("Table and Pagination", () => {
@@ -829,7 +848,9 @@ describe("Toast and AlertBanner", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Close notification" }));
+    await user.click(
+      screen.getByRole("button", { name: "Close notification" }),
+    );
     expect(onDismiss).toHaveBeenCalledWith("t1");
   });
 });

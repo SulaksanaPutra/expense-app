@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InfoNote } from "@/components/ui/info-note";
@@ -25,7 +31,9 @@ describe("InfoTooltip", () => {
     fireEvent.focus(trigger);
 
     const tooltip = screen.getByRole("tooltip");
-    expect(tooltip).toHaveTextContent("Splits are rounded to the nearest cent.");
+    expect(tooltip).toHaveTextContent(
+      "Splits are rounded to the nearest cent.",
+    );
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(trigger).toHaveAttribute("aria-describedby", tooltip.id);
   });
@@ -137,6 +145,11 @@ describe("InfoNote", () => {
     expect(note).toHaveTextContent(
       "Archived members remain visible in historical ledger entries.",
     );
-    expect(note).toHaveClass("rounded-panel", "border-hairline", "bg-surface-pearl", "mt-2");
+    expect(note).toHaveClass(
+      "rounded-panel",
+      "border-hairline",
+      "bg-surface-pearl",
+      "mt-2",
+    );
   });
 });

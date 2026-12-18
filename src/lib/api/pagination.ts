@@ -9,7 +9,9 @@ function normalizePositiveInt(
   max?: number,
 ): number {
   const safeMax =
-    max !== undefined ? Math.min(max, Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
+    max !== undefined
+      ? Math.min(max, Number.MAX_SAFE_INTEGER)
+      : Number.MAX_SAFE_INTEGER;
   const safeFallback = Math.min(Math.max(Math.trunc(fallback), 1), safeMax);
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return safeFallback;
@@ -28,10 +30,7 @@ export function getPaginationRange(
   request?: PaginationRequest,
   options?: { defaultPageSize?: number; maxPageSize?: number },
 ): { page: number; pageSize: number; from: number; to: number } {
-  const maxPageSize = normalizePositiveInt(
-    options?.maxPageSize,
-    MAX_PAGE_SIZE,
-  );
+  const maxPageSize = normalizePositiveInt(options?.maxPageSize, MAX_PAGE_SIZE);
   const defaultPageSize = normalizePositiveInt(
     options?.defaultPageSize,
     DEFAULT_PAGE_SIZE,
@@ -75,10 +74,7 @@ export function buildPaginationMeta(
     typeof totalItems === "number" && Number.isFinite(totalItems)
       ? Math.min(Math.max(0, Math.trunc(totalItems)), Number.MAX_SAFE_INTEGER)
       : 0;
-  const maxPageSize = normalizePositiveInt(
-    options?.maxPageSize,
-    MAX_PAGE_SIZE,
-  );
+  const maxPageSize = normalizePositiveInt(options?.maxPageSize, MAX_PAGE_SIZE);
   const defaultPageSize = normalizePositiveInt(
     options?.defaultPageSize,
     DEFAULT_PAGE_SIZE,
@@ -90,10 +86,7 @@ export function buildPaginationMeta(
     maxPageSize,
   );
   const totalPages = Math.max(1, Math.ceil(safeTotalItems / pageSize));
-  const page = Math.min(
-    normalizePositiveInt(requestedPage, 1),
-    totalPages,
-  );
+  const page = Math.min(normalizePositiveInt(requestedPage, 1), totalPages);
 
   return {
     page,

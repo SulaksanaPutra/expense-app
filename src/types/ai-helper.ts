@@ -6,8 +6,7 @@ export const HELPER_PAGE_ID = {
   REPORTS: "reports",
 } as const;
 
-export type HelperPageId =
-  (typeof HELPER_PAGE_ID)[keyof typeof HELPER_PAGE_ID];
+export type HelperPageId = (typeof HELPER_PAGE_ID)[keyof typeof HELPER_PAGE_ID];
 
 export const HELPER_OPERATIONAL_PAGE_IDS = [
   HELPER_PAGE_ID.DASHBOARD,
@@ -137,7 +136,7 @@ export const HELPER_GEMINI_CONFIG = {
     "Read-only RLS-scoped lookup returning up to 10 matching groups, members, expenses, settlements, or payout handles.",
   SYSTEM_PROMPT_INTRO: "You are the LedgerSplit Floating AI Helper.",
   SYSTEM_PROMPT_RULES:
-    "Use resolve_entities when you need real UUIDs before proposing an action. Never invent UUIDs or propose destructive deletes/session revocations. Reply with a single JSON object: {\"kind\":\"EXPLANATION\"|\"ACTION_PROPOSAL\"|\"REDIRECT_PROPOSAL\",\"message\":\"concise reply\",\"followUpChips\":[\"chip1\",\"chip2\"],\"actionType\":\"optional\",\"payload\":{},\"previewFields\":[{\"label\":\"Field\",\"value\":\"Value\"}],\"redirectPageId\":\"optional\",\"redirectReason\":\"optional\"}.",
+    'Use resolve_entities when you need real UUIDs before proposing an action. Never invent UUIDs or propose destructive deletes/session revocations. Reply with a single JSON object: {"kind":"EXPLANATION"|"ACTION_PROPOSAL"|"REDIRECT_PROPOSAL","message":"concise reply","followUpChips":["chip1","chip2"],"actionType":"optional","payload":{},"previewFields":[{"label":"Field","value":"Value"}],"redirectPageId":"optional","redirectReason":"optional"}.',
   LIST_SEPARATOR: ", ",
   LINE_SEPARATOR: "\n",
   OPEN_BRACE: "{",
@@ -187,4 +186,3 @@ export const HELPER_INTENT_PATTERN_SOURCE = {
 export const HELPER_REGEX_FLAGS = {
   CASE_INSENSITIVE: "i",
 } as const;
-

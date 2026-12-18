@@ -1,7 +1,6 @@
 import { createTransformer } from "@/lib/transform";
 import type { User } from "@/types";
 
-
 export interface UpdateUserProfileRequest {
   fullName?: string;
   phoneNumber?: string | null;

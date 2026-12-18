@@ -393,8 +393,13 @@ describe("Floating AI Helper domain contracts, Page & Action Registry, and paylo
       });
 
       expect(result.ok).toBe(false);
-      if (!result.ok && result.reason !== HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
-        expect(result.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD);
+      if (
+        !result.ok &&
+        result.reason !== HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE
+      ) {
+        expect(result.reason).toBe(
+          HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD,
+        );
         expect(result.issues.length).toBeGreaterThan(0);
       }
     });
@@ -412,8 +417,13 @@ describe("Floating AI Helper domain contracts, Page & Action Registry, and paylo
         previewFields: [{ label: "Amount", value: "-$1.00" }],
       });
       expect(negative.ok).toBe(false);
-      if (!negative.ok && negative.reason !== HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
-        expect(negative.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD);
+      if (
+        !negative.ok &&
+        negative.reason !== HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE
+      ) {
+        expect(negative.reason).toBe(
+          HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD,
+        );
       }
 
       const fractional = validateHelperActionProposal({
@@ -428,8 +438,13 @@ describe("Floating AI Helper domain contracts, Page & Action Registry, and paylo
         previewFields: [{ label: "Amount", value: "$0.125" }],
       });
       expect(fractional.ok).toBe(false);
-      if (!fractional.ok && fractional.reason !== HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
-        expect(fractional.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD);
+      if (
+        !fractional.ok &&
+        fractional.reason !== HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE
+      ) {
+        expect(fractional.reason).toBe(
+          HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD,
+        );
       }
     });
 
@@ -447,8 +462,13 @@ describe("Floating AI Helper domain contracts, Page & Action Registry, and paylo
       });
 
       expect(result.ok).toBe(false);
-      if (!result.ok && result.reason !== HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
-        expect(result.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD);
+      if (
+        !result.ok &&
+        result.reason !== HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE
+      ) {
+        expect(result.reason).toBe(
+          HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD,
+        );
       }
     });
 
@@ -572,7 +592,10 @@ describe("Floating AI Helper domain contracts, Page & Action Registry, and paylo
         });
 
         expect(result.ok).toBe(false);
-        if (!result.ok && result.reason !== HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
+        if (
+          !result.ok &&
+          result.reason !== HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE
+        ) {
           expect(result.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.DANGER_ZONE);
         }
       }
@@ -581,12 +604,24 @@ describe("Floating AI Helper domain contracts, Page & Action Registry, and paylo
 
   describe("Page basePath registry mapping", () => {
     it("maps operational pages to operational basePaths and marks /reports non-operational", () => {
-      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.DASHBOARD].basePath).toBe("/dashboard");
-      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].basePath).toBe("/expenses");
-      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.SPLIT_GROUPS].basePath).toBe("/split-groups");
-      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.SETTINGS].basePath).toBe("/settings");
-      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.REPORTS].basePath).toBe("/reports");
-      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.REPORTS].isOperationalPage).toBe(false);
+      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.DASHBOARD].basePath).toBe(
+        "/dashboard",
+      );
+      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].basePath).toBe(
+        "/expenses",
+      );
+      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.SPLIT_GROUPS].basePath).toBe(
+        "/split-groups",
+      );
+      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.SETTINGS].basePath).toBe(
+        "/settings",
+      );
+      expect(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.REPORTS].basePath).toBe(
+        "/reports",
+      );
+      expect(
+        HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.REPORTS].isOperationalPage,
+      ).toBe(false);
     });
   });
 
@@ -595,8 +630,12 @@ describe("Floating AI Helper domain contracts, Page & Action Registry, and paylo
       const resource = HelperChatResource.from({
         kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
         message: "Ready to record this settlement in Apartment 4B.",
-        capabilities: [...HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.DASHBOARD].capabilities],
-        followUpChips: [...HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.DASHBOARD].quickChips],
+        capabilities: [
+          ...HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.DASHBOARD].capabilities,
+        ],
+        followUpChips: [
+          ...HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.DASHBOARD].quickChips,
+        ],
         actionProposal: {
           actionType: HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
           title: "Record Settlement",

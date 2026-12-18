@@ -40,11 +40,57 @@ export function useCreateGroupState({
   onClose: () => void;
   onCreated?: (result: {
     group: GroupResource;
-    shellGroup: (Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean };
+    shellGroup: (Pick<
+      GroupResource,
+      "id" | "name" | "status" | "groupType" | "baseCurrency"
+    > &
+      Partial<
+        Pick<
+          GroupResource,
+          "slug" | "category" | "splitMode" | "currentUserRole"
+        >
+      > & {
+        currentUserStatus?: ShellMembershipResource["status"] | null;
+        activeSplitCount: number;
+      }) & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+    };
   }) => void;
   onUpdated?: (result: {
     group: GroupResource;
-    shellGroup: (Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean };
+    shellGroup: (Pick<
+      GroupResource,
+      "id" | "name" | "status" | "groupType" | "baseCurrency"
+    > &
+      Partial<
+        Pick<
+          GroupResource,
+          "slug" | "category" | "splitMode" | "currentUserRole"
+        >
+      > & {
+        currentUserStatus?: ShellMembershipResource["status"] | null;
+        activeSplitCount: number;
+      }) & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+    };
     invitedEmails: string[];
     removedMemberIds: string[];
   }) => void;
@@ -54,13 +100,15 @@ export function useCreateGroupState({
     groupId: string | null;
     members: GroupMemberResource[];
   }>({ groupId: null, members: [] });
-  const [name, setName] = React.useState(() => (isEdit && group ? group.name : ""));
-  const [category, setCategory] = React.useState<GroupResource["category"]>(() =>
-    isEdit && group ? resolveGroupCategory(group) : "HOME",
+  const [name, setName] = React.useState(() =>
+    isEdit && group ? group.name : "",
   );
-  const [splitMethod, setSplitMethod] = React.useState<"EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM">(() =>
-    isEdit && group ? normalizeSplitMethod(group.splitMode) : "EQUAL",
+  const [category, setCategory] = React.useState<GroupResource["category"]>(
+    () => (isEdit && group ? resolveGroupCategory(group) : "HOME"),
   );
+  const [splitMethod, setSplitMethod] = React.useState<
+    "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM"
+  >(() => (isEdit && group ? normalizeSplitMethod(group.splitMode) : "EQUAL"));
   const [baseCurrency, setBaseCurrency] = React.useState(() =>
     isEdit && group ? group.baseCurrency : defaultCurrency,
   );
@@ -70,14 +118,23 @@ export function useCreateGroupState({
   const [addedGuests, setAddedGuests] = React.useState<string[]>([]);
   const [removedMemberIds, setRemovedMemberIds] = React.useState<string[]>([]);
   const [touched, setTouched] = React.useState<Record<string, boolean>>({});
-  const [errors, setErrors] = React.useState<{ name?: string; memberEmail?: string }>({});
+  const [errors, setErrors] = React.useState<{
+    name?: string;
+    memberEmail?: string;
+  }>({});
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const submittingRef = React.useRef(false);
   const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
 
   React.useEffect(() => {
-    if (!open || !isEdit || !groupId || providedMembers || typeof fetch !== "function") {
+    if (
+      !open ||
+      !isEdit ||
+      !groupId ||
+      providedMembers ||
+      typeof fetch !== "function"
+    ) {
       return;
     }
     const controller = new AbortController();
@@ -92,7 +149,10 @@ export function useCreateGroupState({
       })
       .catch((err) => {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
-          console.error("[create-group-modal] Failed to load group members:", err);
+          console.error(
+            "[create-group-modal] Failed to load group members:",
+            err,
+          );
         }
       });
     return () => controller.abort();
@@ -114,13 +174,18 @@ export function useCreateGroupState({
     ? existingActiveMembers.length + addedEmails.length
     : 1 + addedEmails.length + addedGuests.length;
 
-  const validateName = React.useCallback((rawName: string): string | undefined => {
-    const trimmed = rawName.trim();
-    if (!trimmed) return "Please enter a group name.";
-    if (trimmed.length < 2) return "Group name must be at least 2 characters.";
-    if (trimmed.length > 80) return "Group name must be 80 characters or fewer.";
-    return undefined;
-  }, []);
+  const validateName = React.useCallback(
+    (rawName: string): string | undefined => {
+      const trimmed = rawName.trim();
+      if (!trimmed) return "Please enter a group name.";
+      if (trimmed.length < 2)
+        return "Group name must be at least 2 characters.";
+      if (trimmed.length > 80)
+        return "Group name must be 80 characters or fewer.";
+      return undefined;
+    },
+    [],
+  );
 
   const handleClose = () => {
     if (isSubmitting || submittingRef.current) return;
@@ -130,11 +195,17 @@ export function useCreateGroupState({
   const handleAddMemberEmail = () => {
     const normalized = memberEmailInput.trim().toLowerCase();
     if (!normalized) {
-      setErrors((prev) => ({ ...prev, memberEmail: "Enter an email address to invite." }));
+      setErrors((prev) => ({
+        ...prev,
+        memberEmail: "Enter an email address to invite.",
+      }));
       return;
     }
     if (!EMAIL_REGEX.test(normalized)) {
-      setErrors((prev) => ({ ...prev, memberEmail: "Enter a valid email address." }));
+      setErrors((prev) => ({
+        ...prev,
+        memberEmail: "Enter a valid email address.",
+      }));
       return;
     }
     const existingEmails = new Set<string>(
@@ -145,7 +216,10 @@ export function useCreateGroupState({
       ].filter(Boolean),
     );
     if (existingEmails.has(normalized)) {
-      setErrors((prev) => ({ ...prev, memberEmail: "That member is already in this group." }));
+      setErrors((prev) => ({
+        ...prev,
+        memberEmail: "That member is already in this group.",
+      }));
       return;
     }
     setAddedEmails((prev) => [...prev, normalized]);
@@ -157,7 +231,10 @@ export function useCreateGroupState({
     const clean = guestNameInput.trim();
     if (!clean) return;
     if (clean.length > 80) {
-      setErrors((prev) => ({ ...prev, memberEmail: "Guest name must be 80 characters or fewer." }));
+      setErrors((prev) => ({
+        ...prev,
+        memberEmail: "Guest name must be 80 characters or fewer.",
+      }));
       return;
     }
     if (!addedGuests.some((g) => g.toLowerCase() === clean.toLowerCase())) {
@@ -239,12 +316,35 @@ export function useCreateGroupState({
   };
 
   return {
-    name, setName, category, setCategory, splitMethod, setSplitMethod,
-    baseCurrency, setBaseCurrency, memberEmailInput, setMemberEmailInput,
-    addedEmails, setAddedEmails, guestNameInput, setGuestNameInput,
-    addedGuests, setAddedGuests, setRemovedMemberIds, touched, setTouched,
-    errors, setErrors, serverError, isSubmitting,
-    existingActiveMembers, visibleMemberCount, validateName,
-    handleClose, handleAddMemberEmail, handleAddGuestName, handleSubmit,
+    name,
+    setName,
+    category,
+    setCategory,
+    splitMethod,
+    setSplitMethod,
+    baseCurrency,
+    setBaseCurrency,
+    memberEmailInput,
+    setMemberEmailInput,
+    addedEmails,
+    setAddedEmails,
+    guestNameInput,
+    setGuestNameInput,
+    addedGuests,
+    setAddedGuests,
+    setRemovedMemberIds,
+    touched,
+    setTouched,
+    errors,
+    setErrors,
+    serverError,
+    isSubmitting,
+    existingActiveMembers,
+    visibleMemberCount,
+    validateName,
+    handleClose,
+    handleAddMemberEmail,
+    handleAddGuestName,
+    handleSubmit,
   };
 }

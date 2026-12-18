@@ -35,7 +35,9 @@ export function ActionPreviewCard({
   id,
   testId,
 }: ActionPreviewCardProps) {
-  const [status, setStatus] = React.useState<"READY" | "EXECUTING" | "COMPLETED" | "FAILED" | "CANCELLED">("READY");
+  const [status, setStatus] = React.useState<
+    "READY" | "EXECUTING" | "COMPLETED" | "FAILED" | "CANCELLED"
+  >("READY");
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const resolvedTestId = testId ?? "action-preview-card";
 
@@ -84,7 +86,10 @@ export function ActionPreviewCard({
           }
         }
       } catch (parseError) {
-        console.warn("[ActionPreviewCard] Unable to parse error response:", parseError);
+        console.warn(
+          "[ActionPreviewCard] Unable to parse error response:",
+          parseError,
+        );
       }
       setErrorMessage(nextError);
       setStatus("FAILED");
@@ -244,7 +249,9 @@ export function ActionPreviewCard({
               data-testid={`${resolvedTestId}-retry`}
               variant="primary"
               size="sm"
-              leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+              leftIcon={
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              }
               onClick={() => void runAction()}
             >
               Retry

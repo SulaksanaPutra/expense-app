@@ -4,16 +4,70 @@ import * as React from "react";
 import type { NotificationResource } from "@/dto/notifications";
 
 export function useShellNotifications(
-  initialNotifications: Array<Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>,
+  initialNotifications: Array<
+    Pick<
+      NotificationResource,
+      "id" | "title" | "description" | "timestamp" | "unread"
+    > &
+      Partial<
+        Pick<
+          NotificationResource,
+          "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency"
+        >
+      >
+  >,
 ) {
   const [readNotificationIds, setReadNotificationIds] = React.useState<
     Set<string>
   >(() => new Set());
   const [realtimeAddedNotifications, setRealtimeAddedNotifications] =
-    React.useState<Array<Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>>([]);
+    React.useState<
+      Array<
+        Pick<
+          NotificationResource,
+          "id" | "title" | "description" | "timestamp" | "unread"
+        > &
+          Partial<
+            Pick<
+              NotificationResource,
+              | "createdAt"
+              | "isRead"
+              | "href"
+              | "type"
+              | "deltaCents"
+              | "currency"
+            >
+          >
+      >
+    >([]);
 
-  const notifications = React.useMemo<Array<Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>>(() => {
-    const byId = new Map<string, Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>();
+  const notifications = React.useMemo<
+    Array<
+      Pick<
+        NotificationResource,
+        "id" | "title" | "description" | "timestamp" | "unread"
+      > &
+        Partial<
+          Pick<
+            NotificationResource,
+            "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency"
+          >
+        >
+    >
+  >(() => {
+    const byId = new Map<
+      string,
+      Pick<
+        NotificationResource,
+        "id" | "title" | "description" | "timestamp" | "unread"
+      > &
+        Partial<
+          Pick<
+            NotificationResource,
+            "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency"
+          >
+        >
+    >();
     for (const item of realtimeAddedNotifications) byId.set(item.id, item);
     for (const item of initialNotifications) {
       if (!byId.has(item.id)) byId.set(item.id, item);

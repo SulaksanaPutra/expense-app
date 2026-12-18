@@ -136,7 +136,9 @@ if (
 ) {
   const opts = parseCliArgs(process.argv.slice(2));
   if (!fs.existsSync(opts.report)) {
-    console.error(`[stryker-per-file] Mutation report not found: ${opts.report}`);
+    console.error(
+      `[stryker-per-file] Mutation report not found: ${opts.report}`,
+    );
     process.exit(1);
   }
   const report = JSON.parse(fs.readFileSync(opts.report, "utf8"));

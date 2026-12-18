@@ -47,7 +47,8 @@ function parseArgs(argv) {
     if (arg === "--list") opts.list = true;
     else if (arg === "--json") opts.json = true;
     else if (arg === "--errors-only") opts.errorsOnly = true;
-    else if (arg.startsWith("--aspect=")) opts.aspect = arg.slice("--aspect=".length);
+    else if (arg.startsWith("--aspect="))
+      opts.aspect = arg.slice("--aspect=".length);
     else if (arg.startsWith("--gate=")) opts.gate = arg.slice("--gate=".length);
     else if (arg.startsWith("--base=")) opts.base = arg.slice("--base=".length);
     else if (arg.startsWith("--root=")) opts.root = arg.slice("--root=".length);
@@ -72,11 +73,11 @@ function resolveSelectedGates(opts, rootDir) {
   }
   if (opts.aspect === "changed") {
     try {
-      const diffOut = execFileSync(
-        "git",
-        ["diff", "--name-only", opts.base],
-        { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-      );
+      const diffOut = execFileSync("git", ["diff", "--name-only", opts.base], {
+        cwd: rootDir,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       const files = diffOut.split(/\r?\n/).filter(Boolean);
       const selected = new Set();
       for (const f of files) {
@@ -126,7 +127,12 @@ async function isUrlReachable(url) {
 async function runVisualCapture(rootDir, reportsDir) {
   const outDir = path.join(reportsDir, "visual");
   fs.mkdirSync(outDir, { recursive: true });
-  const checklistPath = path.join(CANONICAL_ROOT, "verifications", "checklists", "ui-ux.yaml");
+  const checklistPath = path.join(
+    CANONICAL_ROOT,
+    "verifications",
+    "checklists",
+    "ui-ux.yaml",
+  );
   const previewUrl = process.env.PREVIEW_URL || "http://127.0.0.1:3000";
 
   if (!(await isUrlReachable(previewUrl))) {
@@ -170,7 +176,10 @@ async function runVisualCapture(rootDir, reportsDir) {
     exit_code: proc.status ?? 1,
     artifacts,
     checklist: toRelPosix(rootDir, checklistPath),
-    stderr: proc.status === 0 ? undefined : (proc.stderr || proc.stdout || "").slice(-1500),
+    stderr:
+      proc.status === 0
+        ? undefined
+        : (proc.stderr || proc.stdout || "").slice(-1500),
   };
 }
 
@@ -179,8 +188,19 @@ function runSecurityBundle(rootDir, reportsDir, baseRef) {
   fs.mkdirSync(outDir, { recursive: true });
   const bundlePath = path.join(outDir, "security-triage-bundle.json");
   const sarifPath = path.join(outDir, "semgrep.sarif");
-  const rulesPath = path.join(CANONICAL_ROOT, "verifications", "tier1", "semgrep", "tenant-taint-rules.yaml");
-  const checklistPath = path.join(CANONICAL_ROOT, "verifications", "checklists", "security.yaml");
+  const rulesPath = path.join(
+    CANONICAL_ROOT,
+    "verifications",
+    "tier1",
+    "semgrep",
+    "tenant-taint-rules.yaml",
+  );
+  const checklistPath = path.join(
+    CANONICAL_ROOT,
+    "verifications",
+    "checklists",
+    "security.yaml",
+  );
 
   let semgrepStatus = "skipped";
   const semgrepCheck = spawnSync("semgrep", ["--version"], {
@@ -194,7 +214,8 @@ function runSecurityBundle(rootDir, reportsDir, baseRef) {
       ["scan", "--config", rulesPath, "--sarif", "--output", sarifPath, "."],
       { cwd: rootDir, encoding: "utf8", timeout: 90_000 },
     );
-    semgrepStatus = scan.status === 0 || fs.existsSync(sarifPath) ? "ran" : "failed";
+    semgrepStatus =
+      scan.status === 0 || fs.existsSync(sarifPath) ? "ran" : "failed";
   }
 
   const prevCwd = process.cwd();
@@ -238,13 +259,19 @@ function runDbExplain(rootDir, reportsDir) {
   const outDir = path.join(reportsDir, "db");
   fs.mkdirSync(outDir, { recursive: true });
   const outPath = path.join(outDir, "explain-hypopg-report.json");
-  const checklistPath = path.join(CANONICAL_ROOT, "verifications", "checklists", "database.yaml");
+  const checklistPath = path.join(
+    CANONICAL_ROOT,
+    "verifications",
+    "checklists",
+    "database.yaml",
+  );
 
   if (!dbUri) {
     return {
       gate: "db-explain",
       status: "skipped",
-      reason: "No STAGING_DB_RO_URI, SUPABASE_DB_URL, or PREVIEW_DB_RO_URI configured.",
+      reason:
+        "No STAGING_DB_RO_URI, SUPABASE_DB_URL, or PREVIEW_DB_RO_URI configured.",
       artifacts: [],
       checklist: toRelPosix(rootDir, checklistPath),
     };
@@ -252,20 +279,29 @@ function runDbExplain(rootDir, reportsDir) {
 
   const pyCmd = process.platform === "win32" ? "python" : "python3";
   const scriptPath = path.join(TIER2_DIR, "db-explain-hypopg.py");
-  const proc = spawnSync(pyCmd, [scriptPath, "--db-uri", dbUri, "--output", outPath], {
-    cwd: rootDir,
-    encoding: "utf8",
-    timeout: 60_000,
-  });
+  const proc = spawnSync(
+    pyCmd,
+    [scriptPath, "--db-uri", dbUri, "--output", outPath],
+    {
+      cwd: rootDir,
+      encoding: "utf8",
+      timeout: 60_000,
+    },
+  );
 
-  const artifacts = fs.existsSync(outPath) ? [toRelPosix(rootDir, outPath)] : [];
+  const artifacts = fs.existsSync(outPath)
+    ? [toRelPosix(rootDir, outPath)]
+    : [];
   return {
     gate: "db-explain",
     status: proc.status === 0 ? "passed" : "failed",
     exit_code: proc.status ?? 1,
     artifacts,
     checklist: toRelPosix(rootDir, checklistPath),
-    stderr: proc.status === 0 ? undefined : (proc.stderr || proc.stdout || "").slice(-1500),
+    stderr:
+      proc.status === 0
+        ? undefined
+        : (proc.stderr || proc.stdout || "").slice(-1500),
   };
 }
 
@@ -327,7 +363,9 @@ async function main() {
     failed_count: failed.length,
     artifacts: allArtifacts,
     pull_manifest: toRelPosix(rootDir, manifestPath),
-    results: opts.errorsOnly ? results.filter((r) => r.status !== "passed") : results,
+    results: opts.errorsOnly
+      ? results.filter((r) => r.status !== "passed")
+      : results,
   };
 
   fs.writeFileSync(manifestPath, JSON.stringify(summary, null, 2), "utf8");
@@ -342,10 +380,14 @@ async function main() {
   if (opts.json) {
     console.log(JSON.stringify(summary, null, 2));
   } else {
-    console.log(`Tier 2 Agentic-Pull Collector: ${summary.ok ? "OK" : "FAILED"}`);
+    console.log(
+      `Tier 2 Agentic-Pull Collector: ${summary.ok ? "OK" : "FAILED"}`,
+    );
     console.log(`Manifest: ${summary.pull_manifest}`);
     for (const r of results) {
-      console.log(`  - ${r.gate}: ${r.status}${r.reason ? ` (${r.reason})` : ""}`);
+      console.log(
+        `  - ${r.gate}: ${r.status}${r.reason ? ` (${r.reason})` : ""}`,
+      );
     }
   }
 

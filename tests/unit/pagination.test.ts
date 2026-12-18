@@ -36,7 +36,10 @@ describe("getPaginationRange", () => {
 
   it("handles NaN, Infinity, zero, negative, and oversized page values safely", () => {
     expect(
-      getPaginationRange({ page: Number.NaN, pageSize: Number.POSITIVE_INFINITY }),
+      getPaginationRange({
+        page: Number.NaN,
+        pageSize: Number.POSITIVE_INFINITY,
+      }),
     ).toEqual({
       page: 1,
       pageSize: DEFAULT_PAGE_SIZE,
@@ -60,14 +63,16 @@ describe("getPaginationRange", () => {
 
 describe("buildPaginationMeta", () => {
   it("clamps page to totalPages and respects maxPageSize < defaultPageSize", () => {
-    expect(buildPaginationMeta(25, 10, undefined, { maxPageSize: 10 })).toEqual({
-      page: 3,
-      pageSize: 10,
-      totalItems: 25,
-      totalPages: 3,
-      hasNextPage: false,
-      hasPreviousPage: true,
-    });
+    expect(buildPaginationMeta(25, 10, undefined, { maxPageSize: 10 })).toEqual(
+      {
+        page: 3,
+        pageSize: 10,
+        totalItems: 25,
+        totalPages: 3,
+        hasNextPage: false,
+        hasPreviousPage: true,
+      },
+    );
 
     expect(buildPaginationMeta(0, 5, 200)).toEqual({
       page: 1,
@@ -81,7 +86,9 @@ describe("buildPaginationMeta", () => {
 
   it("sanitizes non-finite and negative totalItems", () => {
     expect(buildPaginationMeta(Number.NaN, 1, 20).totalItems).toBe(0);
-    expect(buildPaginationMeta(Number.POSITIVE_INFINITY, 1, 20).totalItems).toBe(0);
+    expect(
+      buildPaginationMeta(Number.POSITIVE_INFINITY, 1, 20).totalItems,
+    ).toBe(0);
     expect(buildPaginationMeta(-42, 1, 20).totalItems).toBe(0);
   });
 });

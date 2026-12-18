@@ -104,7 +104,10 @@ export function formatShortCycleLabel(cycleSlug: string): string {
 }
 
 export function formatCycleRangePill(cycleSlug: string, anchorDay = 1): string {
-  const { periodStart, periodEnd } = getBillingCycleDateRange(cycleSlug, anchorDay);
+  const { periodStart, periodEnd } = getBillingCycleDateRange(
+    cycleSlug,
+    anchorDay,
+  );
   const start = new Date(`${periodStart}T00:00:00.000Z`);
   const end = new Date(`${periodEnd}T00:00:00.000Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {

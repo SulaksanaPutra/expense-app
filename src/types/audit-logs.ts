@@ -45,7 +45,8 @@ export interface GroupAuditLog {
   actor_id: string | null;
   event_type: GroupAuditEventType;
   summary: string;
-  metadata: Record<string, unknown> | unknown[] | string | number | boolean | null;
+  metadata:
+    Record<string, unknown> | unknown[] | string | number | boolean | null;
   created_at: string;
 }
 

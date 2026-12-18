@@ -250,7 +250,9 @@ describe("QuickReportChatDrawer (#246)", () => {
   it("handles 409 quota on Save as Template, UNSUPPORTED, 429, 503, and 10-turn history cap", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ data: makeReadyData() }));
 
-    render(<QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />);
+    render(
+      <QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />,
+    );
 
     fireEvent.click(screen.getByTestId("quick-chat-suggestion-0"));
     await waitFor(() => {
@@ -346,7 +348,9 @@ describe("QuickReportChatDrawer (#246)", () => {
       }),
     );
 
-    render(<QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />);
+    render(
+      <QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />,
+    );
 
     fireEvent.click(screen.getByTestId("quick-chat-suggestion-0"));
 

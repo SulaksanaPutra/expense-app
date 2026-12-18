@@ -37,9 +37,7 @@ vi.mock("next/link", () => ({
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
 import { AppShell } from "@/components/shell/app-shell";
-import {
-  SplitGroupsClient,
-} from "@/app/(app)/split-groups/components/split-groups-client";
+import { SplitGroupsClient } from "@/app/(app)/split-groups/components/split-groups-client";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource as ReminderCooldownInfo } from "@/dto/reminders";
@@ -116,7 +114,18 @@ function stubFetch(...responses: Response[]) {
   return fn;
 }
 
-const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+})[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -352,7 +361,11 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={EXPENSES}
@@ -367,7 +380,9 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
       </AppShell>,
     );
 
-    const elenaRemindBtn = screen.getByTestId("remind-peer-btn-grp-apt4b-u-elena");
+    const elenaRemindBtn = screen.getByTestId(
+      "remind-peer-btn-grp-apt4b-u-elena",
+    );
     expect(elenaRemindBtn).toBeEnabled();
     expect(elenaRemindBtn).toHaveTextContent("Remind");
 
@@ -381,7 +396,9 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     expect(screen.getByText("Push reminder sent")).toBeInTheDocument();
 
     // Click single Remind for Marcus (SMS)
-    const marcusRemindBtn = screen.getByTestId("remind-peer-btn-grp-tahoe-u-marcus");
+    const marcusRemindBtn = screen.getByTestId(
+      "remind-peer-btn-grp-tahoe-u-marcus",
+    );
     expect(marcusRemindBtn).toBeEnabled();
     await user.click(marcusRemindBtn);
 
@@ -397,7 +414,9 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     );
     expect(reminderCalls).toHaveLength(2);
     expect(reminderCalls[0]?.[0]).toBe("/api/reminders");
-    expect(reminderCalls[0]?.[1]).toEqual(expect.objectContaining({ method: "POST" }));
+    expect(reminderCalls[0]?.[1]).toEqual(
+      expect.objectContaining({ method: "POST" }),
+    );
     expect(reminderCalls[1]?.[0]).toBe("/api/reminders");
     expect(reminderCalls[1]?.[1]).toEqual(
       expect.objectContaining({
@@ -430,7 +449,8 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     stubFetch(
       new Response(
         JSON.stringify({
-          error: "Reminder already sent within the last 24 hours (19h remaining).",
+          error:
+            "Reminder already sent within the last 24 hours (19h remaining).",
           code: "REMINDER_COOLDOWN",
           details: {
             remainingHours: 19,
@@ -454,7 +474,11 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={EXPENSES}
@@ -469,11 +493,15 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
       </AppShell>,
     );
 
-    const elenaRemindBtn = screen.getByTestId("remind-peer-btn-grp-apt4b-u-elena");
+    const elenaRemindBtn = screen.getByTestId(
+      "remind-peer-btn-grp-apt4b-u-elena",
+    );
     expect(elenaRemindBtn).toBeDisabled();
     expect(elenaRemindBtn).toHaveTextContent("Reminded · 17h left");
 
-    const marcusRemindBtn = screen.getByTestId("remind-peer-btn-grp-tahoe-u-marcus");
+    const marcusRemindBtn = screen.getByTestId(
+      "remind-peer-btn-grp-tahoe-u-marcus",
+    );
     expect(marcusRemindBtn).toBeEnabled();
     await user.click(marcusRemindBtn);
 
@@ -604,7 +632,11 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <SplitGroupsClient initialData={pageData} defaultCurrency="USD" />
       </AppShell>,

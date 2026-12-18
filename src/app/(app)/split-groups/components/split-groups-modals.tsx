@@ -22,21 +22,43 @@ export interface SplitGroupsModalsProps {
   currentUserId: string;
   currentUserName: string;
   currentUserEmail: string;
-  selectedGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  selectedGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   settlementDebts: Array<GroupDebtResource & { groupName: string }>;
   groupModalState: {
     open: boolean;
     mode: "create" | "edit";
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+    group:
+      | (ReturnType<typeof composeSplitGroupViewModel> & {
+          isCurrentCycleClosed?: boolean;
+          auditLogs?: GroupAuditLogResource[];
+        })
+      | null;
   };
   onCloseGroupModal: () => void;
   onGroupCreated: (result: {
     group: GroupResource;
-    shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
+    shellGroup: ReturnType<typeof composeShellState>["groups"][number] & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        avatarUrl?: string | null;
+      }>;
+    };
   }) => void;
   onGroupUpdated: (result: {
     group: GroupResource;
-    shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
+    shellGroup: ReturnType<typeof composeShellState>["groups"][number] & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        avatarUrl?: string | null;
+      }>;
+    };
     invitedEmails: string[];
     removedMemberIds: string[];
   }) => void;
@@ -55,22 +77,45 @@ export interface SplitGroupsModalsProps {
   onCloseSettlementModal: () => void;
   onSettlementRecorded: (settlement: SettlementResource) => void;
   actionLoading: boolean;
-  archiveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  archiveTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   onCloseArchive: () => void;
   onConfirmArchive: () => void;
-  deleteTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  deleteTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   onCloseDelete: () => void;
   onConfirmDelete: () => void;
-  leaveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  leaveTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   onCloseLeave: () => void;
   onConfirmLeave: () => void;
   removeTarget: {
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    };
     member: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
   } | null;
   onCloseRemove: () => void;
   onConfirmRemove: () => void;
-  closeCycleTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  closeCycleTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   onCloseCloseCycle: () => void;
   onConfirmCloseCycle: () => void;
   toasts: ToastItemProps[];

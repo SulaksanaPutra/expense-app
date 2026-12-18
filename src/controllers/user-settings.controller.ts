@@ -75,7 +75,11 @@ async function update(rawInput: unknown): Promise<UpdateUserSettingsResponse> {
     }
   }
 
-  const setting = await userSettingsService.upsert(userId, request, existingPrefs);
+  const setting = await userSettingsService.upsert(
+    userId,
+    request,
+    existingPrefs,
+  );
 
   return {
     data: UserSettingResource.from(withDefaultSplitMethod(setting)),

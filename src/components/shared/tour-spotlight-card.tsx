@@ -196,13 +196,17 @@ export function TourSpotlightCard({
         aria-label={step.title}
         aria-describedby="tour-spotlight-description"
         data-testid="tour-tooltip-card"
-        data-placement={isMobile ? "mobile-dock" : spotlightRect ? "anchored" : "centered"}
+        data-placement={
+          isMobile ? "mobile-dock" : spotlightRect ? "anchored" : "centered"
+        }
         className={cn(
           "tour-card-enter fixed tour-layer-card overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface surface-tour-shadow",
           !spotlightRect &&
             "left-1/2 top-1/2 dialog-shell-width max-w-md -translate-x-1/2 -translate-y-1/2",
           spotlightRect && isMobile && "inset-x-3 max-w-none",
-          spotlightRect && !isMobile && "tour-card-width tour-spotlight-transition",
+          spotlightRect &&
+            !isMobile &&
+            "tour-card-width tour-spotlight-transition",
         )}
         style={
           spotlightRect && !isMobile && tooltipPos
@@ -282,7 +286,9 @@ export function TourSpotlightCard({
                     key={s.id}
                     className={cn(
                       "h-1.5 rounded-full transition-all duration-200 ease-out",
-                      isActive ? cn("w-5", toneStyle.pillActive) : "w-1.5 bg-hairline",
+                      isActive
+                        ? cn("w-5", toneStyle.pillActive)
+                        : "w-1.5 bg-hairline",
                     )}
                   />
                 );
@@ -314,7 +320,11 @@ export function TourSpotlightCard({
                 onClick={onPrev}
                 disabled={prevAvailableIndex === null}
               >
-                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <ArrowLeft
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
                 Back
               </Button>
             )}
@@ -344,12 +354,20 @@ export function TourSpotlightCard({
                 {isLastStep ? (
                   <>
                     Done
-                    <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                    <Check
+                      className="h-3.5 w-3.5"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
                   </>
                 ) : (
                   <>
                     Next
-                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    <ArrowRight
+                      className="h-3.5 w-3.5"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
                   </>
                 )}
               </Button>

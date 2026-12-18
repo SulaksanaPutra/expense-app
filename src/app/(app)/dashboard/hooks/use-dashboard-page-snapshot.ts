@@ -67,11 +67,9 @@ export function useDashboardPageSnapshot({
       visibleKpis: [
         {
           label: "Net Position",
-          value: formatMinorUnits(
-            kpi.netSettlementCents,
-            kpi.displayCurrency,
-            { showPlus: true },
-          ),
+          value: formatMinorUnits(kpi.netSettlementCents, kpi.displayCurrency, {
+            showPlus: true,
+          }),
         },
         {
           label: "Total Spent",

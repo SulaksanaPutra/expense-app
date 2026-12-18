@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  ServiceNotConfiguredError,
-  ValidationDomainError,
-} from "@/lib/errors";
-import {
-  wrapSupabaseClient,
-} from "@/lib/supabase/wrapper";
+import { ServiceNotConfiguredError, ValidationDomainError } from "@/lib/errors";
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { NOTIFICATION_TYPE, type Notification } from "@/types";
 
 const { getClientMock, getUserIdMock, hasSupabaseEnvMock } = vi.hoisted(() => ({
@@ -23,18 +18,57 @@ import { authService } from "@/services/auth.service";
 import { notificationsService } from "@/services/notifications.service";
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
-  "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "upsert",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createMockClient(
-  dbResults: { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null }[],
+  dbResults: {
+    data: unknown;
+    error: {
+      code?: string | null;
+      message?: string | null;
+      details?: string | null;
+      hint?: string | null;
+    } | null;
+    count?: number | null;
+  }[],
 ): {
   client: ReturnType<typeof wrapSupabaseClient>;
 } {
-  const next = (): { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null } =>
+  const next = (): {
+    data: unknown;
+    error: {
+      code?: string | null;
+      message?: string | null;
+      details?: string | null;
+      hint?: string | null;
+    } | null;
+    count?: number | null;
+  } =>
     dbResults.length > 0
-      ? (dbResults.shift() as { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null })
+      ? (dbResults.shift() as {
+          data: unknown;
+          error: {
+            code?: string | null;
+            message?: string | null;
+            details?: string | null;
+            hint?: string | null;
+          } | null;
+          count?: number | null;
+        })
       : { data: null, error: null };
   const builder: Record<string, unknown> = Object.fromEntries(
     BUILDER_METHODS.map((m) => [m, vi.fn(() => builder)]),
@@ -61,10 +95,21 @@ const NOTIF_ID = "44444444-4444-4444-8444-444444444444";
 const TS = "2026-12-05T10:00:00.000Z";
 
 const MOCK_NOTIFICATION: Notification = {
-  id: NOTIF_ID, user_id: USER_ID, group_id: GROUP_ID, actor_id: OTHER_USER_ID,
-  expense_id: null, revision_id: null, type: NOTIFICATION_TYPE.NEW_EXPENSE,
-  title: "New Expense", description: "Bob added Dinner", delta_cents: -2500,
-  currency: "USD", href: `/groups/${GROUP_ID}`, is_read: false, dedupe_key: null, created_at: TS,
+  id: NOTIF_ID,
+  user_id: USER_ID,
+  group_id: GROUP_ID,
+  actor_id: OTHER_USER_ID,
+  expense_id: null,
+  revision_id: null,
+  type: NOTIFICATION_TYPE.NEW_EXPENSE,
+  title: "New Expense",
+  description: "Bob added Dinner",
+  delta_cents: -2500,
+  currency: "USD",
+  href: `/groups/${GROUP_ID}`,
+  is_read: false,
+  dedupe_key: null,
+  created_at: TS,
 };
 
 beforeEach(() => {
@@ -81,7 +126,10 @@ describe("authService", () => {
 
     hasSupabaseEnvMock.mockReturnValue(false);
     await expect(
-      authService.sendMagicLink({ email: "alice@example.com" }, "https://app.test"),
+      authService.sendMagicLink(
+        { email: "alice@example.com" },
+        "https://app.test",
+      ),
     ).rejects.toThrow(ServiceNotConfiguredError);
   });
 });
@@ -96,7 +144,9 @@ describe("notificationsService", () => {
 
     const countRes = await notificationsService.getUnreadCount(USER_ID);
     expect(countRes.unreadCount).toBe(4);
-    const insertRes = await notificationsService.insertMany([MOCK_NOTIFICATION]);
+    const insertRes = await notificationsService.insertMany([
+      MOCK_NOTIFICATION,
+    ]);
     expect(insertRes.insertedCount).toBe(1);
   });
 });

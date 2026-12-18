@@ -106,8 +106,13 @@ function createInMemorySupabase(db: InMemoryDb) {
             const { data } = await run();
             return { data: data[0] ?? null, error: null };
           },
-          then: (onFulfilled: (val: { data: T[]; count: number; error: null }) => unknown) =>
-            run().then(onFulfilled),
+          then: (
+            onFulfilled: (val: {
+              data: T[];
+              count: number;
+              error: null;
+            }) => unknown,
+          ) => run().then(onFulfilled),
         };
         return builder;
       },
@@ -133,11 +138,16 @@ function createInMemorySupabase(db: InMemoryDb) {
     auth: { getUser: getUserMock },
     storage: {
       from: () => ({
-        upload: async () => ({ data: { path: "mock/receipt.png" }, error: null }),
+        upload: async () => ({
+          data: { path: "mock/receipt.png" },
+          error: null,
+        }),
         remove: async () => ({ data: [], error: null }),
         list: async () => ({ data: [], error: null }),
         createSignedUrl: async (storagePath: string) => ({
-          data: { signedUrl: `https://storage.example.test/${storagePath}?token=signed` },
+          data: {
+            signedUrl: `https://storage.example.test/${storagePath}?token=signed`,
+          },
           error: null,
         }),
       }),
@@ -187,6 +197,12 @@ vi.mock("@/lib/auth/guards", () => ({
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => createInMemorySupabase(activeDb)),
   createWrappedClient: vi.fn(async () => createInMemorySupabase(activeDb)),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: () => false,
+  createAdminClient: () => createInMemorySupabase(activeDb),
+  createWrappedAdminClient: () => createInMemorySupabase(activeDb),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -270,7 +286,11 @@ describe("FX & Receipt APIs", () => {
     activeDb = {
       users: [
         { id: "u-alex", email: "alex@example.com", full_name: "Alex Rivera" },
-        { id: "u-elena", email: "elena@example.com", full_name: "Elena Rostova" },
+        {
+          id: "u-elena",
+          email: "elena@example.com",
+          full_name: "Elena Rostova",
+        },
       ],
       groups: [
         {
@@ -284,8 +304,24 @@ describe("FX & Receipt APIs", () => {
         },
       ],
       group_members: [
-        { group_id: GRP_APT4B, user_id: "u-alex", role: "ADMIN", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: "2026-10-01T00:00:00Z" },
-        { group_id: GRP_APT4B, user_id: "u-elena", role: "MEMBER", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: "2026-10-02T00:00:00Z" },
+        {
+          group_id: GRP_APT4B,
+          user_id: "u-alex",
+          role: "ADMIN",
+          status: "ACTIVE",
+          share_percentage: 50,
+          share_units: 1,
+          joined_at: "2026-10-01T00:00:00Z",
+        },
+        {
+          group_id: GRP_APT4B,
+          user_id: "u-elena",
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 50,
+          share_units: 1,
+          joined_at: "2026-10-02T00:00:00Z",
+        },
       ],
       expenses: [],
     };
@@ -349,7 +385,10 @@ describe("FX & Receipt APIs", () => {
     const pngBytes = new Uint8Array(1200);
     pngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const fd1 = new FormData();
-    fd1.append("file", new File([pngBytes], "groceries.png", { type: "image/png" }));
+    fd1.append(
+      "file",
+      new File([pngBytes], "groceries.png", { type: "image/png" }),
+    );
     fd1.append("groupId", GRP_APT4B);
     const res1 = await app.request("http://localhost:3000/api/receipts", {
       method: "POST",
@@ -365,7 +404,10 @@ describe("FX & Receipt APIs", () => {
     );
 
     const fdSpoof = new FormData();
-    fdSpoof.append("file", new File(["<html>evil</html>"], "evil.png", { type: "image/png" }));
+    fdSpoof.append(
+      "file",
+      new File(["<html>evil</html>"], "evil.png", { type: "image/png" }),
+    );
     fdSpoof.append("groupId", GRP_APT4B);
     const spoofRes = await app.request("http://localhost:3000/api/receipts", {
       method: "POST",

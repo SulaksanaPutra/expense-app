@@ -73,15 +73,36 @@ async function create(
       expenseId: z.uuid(),
       paidBy: z.uuid().optional(),
       reason: z.string().trim().min(1).max(500),
-      deltaCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v) && v !== 0),
-      currency: z.string().trim().regex(/^[A-Za-z]{3}$/).transform((v: string): string => v.toUpperCase()),
-      splitMethod: z.enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES]).optional(),
-      splitBreakdown: z.array(z.object({
-        userId: z.uuid(),
-        shareCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v)),
-        percentage: z.number().min(0).max(100).optional(),
-        shares: z.number().min(0).optional(),
-      })).optional(),
+      deltaCents: z
+        .number()
+        .int()
+        .refine((v: number): boolean => Number.isSafeInteger(v) && v !== 0),
+      currency: z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z]{3}$/)
+        .transform((v: string): string => v.toUpperCase()),
+      splitMethod: z
+        .enum([
+          SPLIT_METHOD.EQUAL,
+          SPLIT_METHOD.PERCENTAGE,
+          SPLIT_METHOD.EXACT,
+          SPLIT_METHOD.SHARES,
+        ])
+        .optional(),
+      splitBreakdown: z
+        .array(
+          z.object({
+            userId: z.uuid(),
+            shareCents: z
+              .number()
+              .int()
+              .refine((v: number): boolean => Number.isSafeInteger(v)),
+            percentage: z.number().min(0).max(100).optional(),
+            shares: z.number().min(0).optional(),
+          }),
+        )
+        .optional(),
     }),
     rawInput,
   );
@@ -120,7 +141,8 @@ async function create(
     p_delta_cents: Math.trunc(request.deltaCents),
     p_currency: request.currency,
     p_split_method: splitMethod,
-    p_split_breakdown: breakdown as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null,
+    p_split_breakdown: breakdown as unknown as
+      Record<string, unknown> | unknown[] | string | number | boolean | null,
   });
 
   const userById = await hydrateMapById(

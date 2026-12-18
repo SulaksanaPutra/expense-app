@@ -36,7 +36,10 @@ function matchesCurrentUser(
   if (userId && currentUser.id && userId === currentUser.id) return true;
   const normalized = name.trim().toLowerCase();
   if (!normalized) return false;
-  if (currentUser.name && normalized === currentUser.name.trim().toLowerCase()) {
+  if (
+    currentUser.name &&
+    normalized === currentUser.name.trim().toLowerCase()
+  ) {
     return true;
   }
   if (currentUser.email) {
@@ -75,7 +78,9 @@ const TONE_PALETTE = [
 
 function splitGraphemes(str: string): string[] {
   if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
-    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    const segmenter = new Intl.Segmenter(undefined, {
+      granularity: "grapheme",
+    });
     return Array.from(segmenter.segment(str), (s) => s.segment);
   }
   return Array.from(str);
@@ -112,7 +117,8 @@ export function Avatar({
 }: AvatarProps) {
   const currentUser = React.useContext(CurrentUserAvatarContext);
   const isCurrentUser = matchesCurrentUser(currentUser, name, userId);
-  const resolvedSrc = src ?? (isCurrentUser ? currentUser?.avatarUrl ?? null : null);
+  const resolvedSrc =
+    src ?? (isCurrentUser ? (currentUser?.avatarUrl ?? null) : null);
   const resolvedTone =
     toneClassName ??
     (isCurrentUser ? "bg-primary text-on-primary" : getToneFromName(name));
@@ -153,10 +159,7 @@ export function Avatar({
           className: "h-full w-full object-cover",
         })
       ) : (
-        <span
-          aria-hidden="true"
-          className={cn(size === "sm" && "scale-85")}
-        >
+        <span aria-hidden="true" className={cn(size === "sm" && "scale-85")}>
           {displayInitials}
         </span>
       )}

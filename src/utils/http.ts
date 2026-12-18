@@ -46,9 +46,13 @@ export async function fetchJson<T>(
         parsed = JSON.parse(raw) as unknown;
       } catch (err) {
         if (!res.ok) {
-          throw new HttpRequestError(`Request failed (${res.status})`, res.status, {
-            cause: err,
-          });
+          throw new HttpRequestError(
+            `Request failed (${res.status})`,
+            res.status,
+            {
+              cause: err,
+            },
+          );
         }
         throw new Error("Invalid JSON response from server", { cause: err });
       }
@@ -58,9 +62,13 @@ export async function fetchJson<T>(
       parsed = (await res.json()) as unknown;
     } catch (err) {
       if (!res.ok) {
-        throw new HttpRequestError(`Request failed (${res.status})`, res.status, {
-          cause: err,
-        });
+        throw new HttpRequestError(
+          `Request failed (${res.status})`,
+          res.status,
+          {
+            cause: err,
+          },
+        );
       }
       throw new Error("Invalid JSON response from server", { cause: err });
     }

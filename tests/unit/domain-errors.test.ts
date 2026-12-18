@@ -153,7 +153,11 @@ describe("Transport-Agnostic Domain Error Registry (src/lib/errors.ts)", () => {
 describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
   it("maps every canonical domain error code to its expected HTTP status, code, and message", () => {
     const instances = [
-      { err: new ServiceNotConfiguredError(), status: 503, code: "SERVICE_NOT_CONFIGURED" },
+      {
+        err: new ServiceNotConfiguredError(),
+        status: 503,
+        code: "SERVICE_NOT_CONFIGURED",
+      },
       {
         err: new AdminServiceNotConfiguredError(),
         status: 503,
@@ -165,15 +169,43 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
         code: "AI_SERVICE_UNAVAILABLE",
       },
       { err: new UnauthenticatedError(), status: 401, code: "UNAUTHENTICATED" },
-      { err: new RecordNotFoundError({ table: "groups" }), status: 404, code: "RECORD_NOT_FOUND" },
-      { err: new DuplicateRecordError({ field: "email" }), status: 409, code: "DUPLICATE_RECORD" },
-      { err: new ReferenceConflictError(), status: 409, code: "REFERENCE_CONFLICT" },
-      { err: new DomainConflictError({ reason: "locked" }), status: 409, code: "DOMAIN_CONFLICT" },
+      {
+        err: new RecordNotFoundError({ table: "groups" }),
+        status: 404,
+        code: "RECORD_NOT_FOUND",
+      },
+      {
+        err: new DuplicateRecordError({ field: "email" }),
+        status: 409,
+        code: "DUPLICATE_RECORD",
+      },
+      {
+        err: new ReferenceConflictError(),
+        status: 409,
+        code: "REFERENCE_CONFLICT",
+      },
+      {
+        err: new DomainConflictError({ reason: "locked" }),
+        status: 409,
+        code: "DOMAIN_CONFLICT",
+      },
       { err: new AccessDeniedError(), status: 403, code: "ACCESS_DENIED" },
-      { err: new DatabaseOperationError(), status: 500, code: "DATABASE_OPERATION_ERROR" },
+      {
+        err: new DatabaseOperationError(),
+        status: 500,
+        code: "DATABASE_OPERATION_ERROR",
+      },
       { err: new QueryTimeoutError(), status: 504, code: "QUERY_TIMEOUT" },
-      { err: new ValidationDomainError({ field: "amount" }), status: 400, code: "VALIDATION_ERROR" },
-      { err: new RateLimitExceededError(), status: 429, code: "RATE_LIMIT_EXCEEDED" },
+      {
+        err: new ValidationDomainError({ field: "amount" }),
+        status: 400,
+        code: "VALIDATION_ERROR",
+      },
+      {
+        err: new RateLimitExceededError(),
+        status: 429,
+        code: "RATE_LIMIT_EXCEEDED",
+      },
       {
         err: new DomainError(DOMAIN_ERROR_CODES.TRANSFORM_MISSING_KEY),
         status: 500,
@@ -197,13 +229,19 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
 
   it("omits details from 5xx domain errors and redacts raw AppError 5xx messages", () => {
     const dbErr = mapDomainErrorToHttp(
-      new DatabaseOperationError({ query: "SELECT * FROM users", pgCode: "23505" }),
+      new DatabaseOperationError({
+        query: "SELECT * FROM users",
+        pgCode: "23505",
+      }),
     );
     expect(dbErr.status).toBe(500);
     expect(dbErr.details).toBeUndefined();
 
     const timeoutErr = mapDomainErrorToHttp(
-      new QueryTimeoutError({ code: "57014", supabaseMessage: "canceling statement due to statement timeout" }),
+      new QueryTimeoutError({
+        code: "57014",
+        supabaseMessage: "canceling statement due to statement timeout",
+      }),
     );
     expect(timeoutErr.status).toBe(504);
     expect(timeoutErr.code).toBe(DOMAIN_ERROR_CODES.QUERY_TIMEOUT);
@@ -219,20 +257,28 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
     expect(svcErr.details).toBeUndefined();
 
     const adminErr = mapDomainErrorToHttp(
-      new AdminServiceNotConfiguredError({ envVar: "SUPABASE_SERVICE_ROLE_KEY" }),
+      new AdminServiceNotConfiguredError({
+        envVar: "SUPABASE_SERVICE_ROLE_KEY",
+      }),
     );
     expect(adminErr.status).toBe(503);
     expect(adminErr.details).toBeUndefined();
 
     const internalErr = mapDomainErrorToHttp(
-      new InternalServerError("leaked stack trace", "INTERNAL_ERROR", { host: "10.0.0.1" }),
+      new InternalServerError("leaked stack trace", "INTERNAL_ERROR", {
+        host: "10.0.0.1",
+      }),
     );
     expect(internalErr.status).toBe(500);
     expect(internalErr.message).toBe("An unexpected error occurred.");
     expect(internalErr.details).toBeUndefined();
 
     const unavailableErr = mapDomainErrorToHttp(
-      new ServiceUnavailableError("redis down at 10.0.0.2", "SERVICE_UNAVAILABLE", { port: 6379 }),
+      new ServiceUnavailableError(
+        "redis down at 10.0.0.2",
+        "SERVICE_UNAVAILABLE",
+        { port: 6379 },
+      ),
     );
     expect(unavailableErr.status).toBe(503);
     expect(unavailableErr.message).toBe("Service is unavailable.");
@@ -250,7 +296,9 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
   });
 
   it("maps legacy AppError subclasses to their expected 4xx statuses and Retry-After header", () => {
-    expect(mapDomainErrorToHttp(new BadRequestError("Invalid input"))).toMatchObject({
+    expect(
+      mapDomainErrorToHttp(new BadRequestError("Invalid input")),
+    ).toMatchObject({
       status: 400,
       code: "BAD_REQUEST",
       message: "Bad request.",
@@ -265,7 +313,9 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
       code: "FORBIDDEN",
       message: "Access denied.",
     });
-    expect(mapDomainErrorToHttp(new NotFoundError("Missing item"))).toMatchObject({
+    expect(
+      mapDomainErrorToHttp(new NotFoundError("Missing item")),
+    ).toMatchObject({
       status: 404,
       code: "NOT_FOUND",
       message: "Record not found.",
@@ -281,7 +331,9 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
       message: "Unprocessable entity.",
     });
 
-    const rateLimited = mapDomainErrorToHttp(new RateLimitError("Slow down", 25));
+    const rateLimited = mapDomainErrorToHttp(
+      new RateLimitError("Slow down", 25),
+    );
     expect(rateLimited).toEqual({
       status: 429,
       code: "RATE_LIMITED",
@@ -359,11 +411,15 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
       message: "An unexpected error occurred.",
     };
 
-    expect(mapDomainErrorToHttp(new Error("sensitive db string"))).toEqual(expected);
+    expect(mapDomainErrorToHttp(new Error("sensitive db string"))).toEqual(
+      expected,
+    );
     expect(mapDomainErrorToHttp("unexpected")).toEqual(expected);
     expect(mapDomainErrorToHttp(null)).toEqual(expected);
     expect(mapDomainErrorToHttp(undefined)).toEqual(expected);
-    expect(mapDomainErrorToHttp(new DomainError("UNKNOWN_CUSTOM_CODE"))).toEqual(expected);
+    expect(
+      mapDomainErrorToHttp(new DomainError("UNKNOWN_CUSTOM_CODE")),
+    ).toEqual(expected);
   });
 });
 
@@ -373,15 +429,21 @@ describe("Shared SSR Error Boundary Helper (src/lib/errors/ssr.ts)", () => {
   });
 
   it("redirects to /login on UnauthenticatedError and UnauthorizedError", () => {
-    expect(() => handleSsrError(new UnauthenticatedError())).toThrow("NEXT_REDIRECT:/login");
+    expect(() => handleSsrError(new UnauthenticatedError())).toThrow(
+      "NEXT_REDIRECT:/login",
+    );
     expect(redirectMock).toHaveBeenCalledWith("/login");
 
-    expect(() => handleSsrError(new UnauthorizedError())).toThrow("NEXT_REDIRECT:/login");
+    expect(() => handleSsrError(new UnauthorizedError())).toThrow(
+      "NEXT_REDIRECT:/login",
+    );
     expect(redirectMock).toHaveBeenCalledTimes(2);
   });
 
   it("calls notFound() on RecordNotFoundError and NotFoundError", () => {
-    expect(() => handleSsrError(new RecordNotFoundError())).toThrow("NEXT_NOT_FOUND");
+    expect(() => handleSsrError(new RecordNotFoundError())).toThrow(
+      "NEXT_NOT_FOUND",
+    );
     expect(notFoundMock).toHaveBeenCalledTimes(1);
 
     expect(() => handleSsrError(new NotFoundError())).toThrow("NEXT_NOT_FOUND");

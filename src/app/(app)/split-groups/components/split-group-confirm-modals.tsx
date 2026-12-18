@@ -9,30 +9,76 @@ import { formatMinorUnits } from "@/utils/money";
 export interface SplitGroupConfirmModalsProps {
   actionLoading: boolean;
   cycleLabel: string;
-  archiveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
-  retainedArchiveGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  archiveTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
+  retainedArchiveGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   onCloseArchive: () => void;
   onConfirmArchive: () => void;
-  deleteTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
-  retainedDeleteGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  deleteTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
+  retainedDeleteGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   onCloseDelete: () => void;
   onConfirmDelete: () => void;
-  leaveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
-  retainedLeaveGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  leaveTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
+  retainedLeaveGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   onCloseLeave: () => void;
   onConfirmLeave: () => void;
   removeTarget: {
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    };
     member: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
   } | null;
   retainedRemoveTarget: {
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    };
     member: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
   } | null;
   onCloseRemove: () => void;
   onConfirmRemove: () => void;
-  closeCycleTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
-  retainedCloseCycleGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  closeCycleTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
+  retainedCloseCycleGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   onCloseCloseCycle: () => void;
   onConfirmCloseCycle: () => void;
 }
@@ -149,8 +195,7 @@ export function SplitGroupConfirmModals({
               (m) => m.isCurrentUser,
             );
             const balance =
-              selfMember?.balanceCents ??
-              retainedLeaveGroup.userNetLedgerCents;
+              selfMember?.balanceCents ?? retainedLeaveGroup.userNetLedgerCents;
             if (balance === 0) return undefined;
             const formattedAbs = formatMinorUnits(
               Math.abs(balance),
@@ -163,8 +208,7 @@ export function SplitGroupConfirmModals({
               (m) => m.isCurrentUser,
             );
             const balance =
-              selfMember?.balanceCents ??
-              retainedLeaveGroup.userNetLedgerCents;
+              selfMember?.balanceCents ?? retainedLeaveGroup.userNetLedgerCents;
             if (balance !== 0) {
               return `Your current net balance in ${retainedLeaveGroup.name} is ${formatMinorUnits(balance, retainedLeaveGroup.baseCurrency, { showPlus: true })}.`;
             }

@@ -34,7 +34,9 @@ afterEach(() => {
   cleanup();
 });
 
-function buildExpense(overrides: Partial<ExpenseResource> = {}): ExpenseResource {
+function buildExpense(
+  overrides: Partial<ExpenseResource> = {},
+): ExpenseResource {
   return {
     id: "22222222-2222-4222-8222-222222222222",
     groupId: "11111111-1111-4111-8111-111111111111",
@@ -71,7 +73,11 @@ describe("Issue #128: Dashboard locked expense status badge", () => {
         isDesktop={true}
         recentExpenses={[
           buildExpense({ id: "exp-locked", isLocked: true }),
-          buildExpense({ id: "exp-open", description: "Groceries", isLocked: false }),
+          buildExpense({
+            id: "exp-open",
+            description: "Groceries",
+            isLocked: false,
+          }),
         ]}
         totalCycleExpensesCount={2}
         hasAnyGroups={true}

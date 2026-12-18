@@ -12,7 +12,10 @@ function loadEnvLocal(): void {
     const eq = trimmed.indexOf("=");
     if (eq === -1) continue;
     const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    const val = trimmed
+      .slice(eq + 1)
+      .trim()
+      .replace(/^["']|["']$/g, "");
     if (!process.env[key]) process.env[key] = val;
   }
 }
@@ -90,7 +93,9 @@ async function createTempUser(label: string, stamp: number): Promise<TempUser> {
     },
   });
   if (!created.ok || !created.data?.id) {
-    throw new Error(`Failed to create ${label} user: ${JSON.stringify(created.data)}`);
+    throw new Error(
+      `Failed to create ${label} user: ${JSON.stringify(created.data)}`,
+    );
   }
   const userId = created.data.id;
 
@@ -152,7 +157,9 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
         },
       });
       if (!grpRes.ok || !grpRes.data?.[0]?.id) {
-        throw new Error(`Failed to create test group: ${JSON.stringify(grpRes.data)}`);
+        throw new Error(
+          `Failed to create test group: ${JSON.stringify(grpRes.data)}`,
+        );
       }
       groupId = grpRes.data[0].id;
 
@@ -160,33 +167,48 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
         method: "POST",
         key: SERVICE_KEY!,
         body: [
-          { group_id: groupId, user_id: admin.id, role: "ADMIN", status: "ACTIVE" },
-          { group_id: groupId, user_id: member.id, role: "MEMBER", status: "ACTIVE" },
+          {
+            group_id: groupId,
+            user_id: admin.id,
+            role: "ADMIN",
+            status: "ACTIVE",
+          },
+          {
+            group_id: groupId,
+            user_id: member.id,
+            role: "MEMBER",
+            status: "ACTIVE",
+          },
         ],
       });
 
-      const expSeed = await apiFetch<Array<{ id: string }>>("/rest/v1/expenses", {
-        method: "POST",
-        key: SERVICE_KEY!,
-        headers: { Prefer: "return=representation" },
-        body: {
-          group_id: groupId,
-          paid_by: admin.id,
-          created_by: admin.id,
-          description: "RLS Seed Utility Bill",
-          category: "Utilities",
-          amount_cents: 10000,
-          currency: "USD",
-          expense_date: new Date().toISOString().slice(0, 10),
-          split_method: "EQUAL",
-          split_breakdown: [
-            { user_id: admin.id, share_cents: 5000 },
-            { user_id: member.id, share_cents: 5000 },
-          ],
+      const expSeed = await apiFetch<Array<{ id: string }>>(
+        "/rest/v1/expenses",
+        {
+          method: "POST",
+          key: SERVICE_KEY!,
+          headers: { Prefer: "return=representation" },
+          body: {
+            group_id: groupId,
+            paid_by: admin.id,
+            created_by: admin.id,
+            description: "RLS Seed Utility Bill",
+            category: "Utilities",
+            amount_cents: 10000,
+            currency: "USD",
+            expense_date: new Date().toISOString().slice(0, 10),
+            split_method: "EQUAL",
+            split_breakdown: [
+              { user_id: admin.id, share_cents: 5000 },
+              { user_id: member.id, share_cents: 5000 },
+            ],
+          },
         },
-      });
+      );
       if (!expSeed.ok || !expSeed.data?.[0]?.id) {
-        throw new Error(`Failed to seed expense: ${JSON.stringify(expSeed.data)}`);
+        throw new Error(
+          `Failed to seed expense: ${JSON.stringify(expSeed.data)}`,
+        );
       }
       expenseId = expSeed.data[0].id;
     }, 30_000);
@@ -205,16 +227,22 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
         }).catch(() => {});
       }
       if (expenseId) {
-        await apiFetch(`/rest/v1/expense_revisions?expense_id=eq.${expenseId}`, {
-          method: "DELETE",
-          key: SERVICE_KEY!,
-        }).catch(() => {});
+        await apiFetch(
+          `/rest/v1/expense_revisions?expense_id=eq.${expenseId}`,
+          {
+            method: "DELETE",
+            key: SERVICE_KEY!,
+          },
+        ).catch(() => {});
       }
       for (const targetGroupId of [eurGroupId, groupId].filter(Boolean)) {
-        await apiFetch(`/rest/v1/expense_reports?group_id=eq.${targetGroupId}`, {
-          method: "DELETE",
-          key: SERVICE_KEY!,
-        }).catch(() => {});
+        await apiFetch(
+          `/rest/v1/expense_reports?group_id=eq.${targetGroupId}`,
+          {
+            method: "DELETE",
+            key: SERVICE_KEY!,
+          },
+        ).catch(() => {});
         await apiFetch(`/rest/v1/notifications?group_id=eq.${targetGroupId}`, {
           method: "DELETE",
           key: SERVICE_KEY!,
@@ -251,10 +279,13 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
     }, 30_000);
 
     it("prevents outsider from reading another user's group", async () => {
-      const res = await apiFetch<unknown[]>(`/rest/v1/groups?id=eq.${groupId}`, {
-        key: ANON_KEY!,
-        jwt: outsider.jwt,
-      });
+      const res = await apiFetch<unknown[]>(
+        `/rest/v1/groups?id=eq.${groupId}`,
+        {
+          key: ANON_KEY!,
+          jwt: outsider.jwt,
+        },
+      );
       expect(res.ok).toBe(true);
       expect(res.data).toEqual([]);
     });
@@ -287,10 +318,13 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
     });
 
     it("allows active group member to read group expenses", async () => {
-      const res = await apiFetch<unknown[]>(`/rest/v1/expenses?group_id=eq.${groupId}`, {
-        key: ANON_KEY!,
-        jwt: member.jwt,
-      });
+      const res = await apiFetch<unknown[]>(
+        `/rest/v1/expenses?group_id=eq.${groupId}`,
+        {
+          key: ANON_KEY!,
+          jwt: member.jwt,
+        },
+      );
       expect(res.ok).toBe(true);
       expect(res.data).toHaveLength(1);
     });
@@ -348,7 +382,9 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
         },
       });
       expect(res.ok).toBe(false);
-      expect(res.data?.code === "23514" || res.data?.code === "42501").toBe(true);
+      expect(res.data?.code === "23514" || res.data?.code === "42501").toBe(
+        true,
+      );
     });
 
     it("prevents authenticated user from reading or tampering with api_rate_limits", async () => {
@@ -384,10 +420,13 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
 
       it("prevents non-member from reading guest user row", async () => {
         expect(guestId).toBeTruthy();
-        const res = await apiFetch<unknown[]>(`/rest/v1/users?id=eq.${guestId}`, {
-          key: ANON_KEY!,
-          jwt: outsider.jwt,
-        });
+        const res = await apiFetch<unknown[]>(
+          `/rest/v1/users?id=eq.${guestId}`,
+          {
+            key: ANON_KEY!,
+            jwt: outsider.jwt,
+          },
+        );
         expect(res.ok).toBe(true);
         expect(res.data).toEqual([]);
       });
@@ -413,7 +452,9 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
             headers: { Prefer: "return=representation" },
           },
         );
-        expect(!res.ok || (Array.isArray(res.data) && res.data.length === 0)).toBe(true);
+        expect(
+          !res.ok || (Array.isArray(res.data) && res.data.length === 0),
+        ).toBe(true);
       });
     });
 
@@ -444,20 +485,25 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
       });
 
       it("blocks non-member from inserting expense revision", async () => {
-        const res = await apiFetch<{ code?: string }>("/rest/v1/expense_revisions", {
-          method: "POST",
-          key: ANON_KEY!,
-          jwt: outsider.jwt,
-          body: {
-            expense_id: expenseId,
-            updated_by: outsider.id,
-            old_snapshot: {},
-            new_snapshot: { tampered: true },
+        const res = await apiFetch<{ code?: string }>(
+          "/rest/v1/expense_revisions",
+          {
+            method: "POST",
+            key: ANON_KEY!,
+            jwt: outsider.jwt,
+            body: {
+              expense_id: expenseId,
+              updated_by: outsider.id,
+              old_snapshot: {},
+              new_snapshot: { tampered: true },
+            },
           },
-        });
+        );
         expect(res.ok).toBe(false);
         expect(
-          res.data?.code === "42501" || res.status === 401 || res.status === 403,
+          res.data?.code === "42501" ||
+            res.status === 401 ||
+            res.status === 403,
         ).toBe(true);
       });
     });
@@ -509,7 +555,9 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
             body: { handle: "@hijacked-handle" },
           },
         );
-        expect(!res.ok || (Array.isArray(res.data) && res.data.length === 0)).toBe(true);
+        expect(
+          !res.ok || (Array.isArray(res.data) && res.data.length === 0),
+        ).toBe(true);
       });
 
       it("prevents non-owner from deleting another user's handle", async () => {
@@ -522,7 +570,9 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
             headers: { Prefer: "return=representation" },
           },
         );
-        expect(!res.ok || (Array.isArray(res.data) && res.data.length === 0)).toBe(true);
+        expect(
+          !res.ok || (Array.isArray(res.data) && res.data.length === 0),
+        ).toBe(true);
       });
     });
 
@@ -531,21 +581,24 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
       let pendingDismissId: string | undefined;
 
       it("allows debtor to log PENDING_CONFIRMATION settlement", async () => {
-        const res = await apiFetch<Array<{ id: string }>>("/rest/v1/settlements", {
-          method: "POST",
-          key: ANON_KEY!,
-          jwt: member.jwt,
-          headers: { Prefer: "return=representation" },
-          body: {
-            group_id: groupId,
-            payment_rail: "VENMO",
-            payer_id: member.id,
-            recipient_id: admin.id,
-            amount_cents: 1500,
-            currency: "USD",
-            status: "PENDING_CONFIRMATION",
+        const res = await apiFetch<Array<{ id: string }>>(
+          "/rest/v1/settlements",
+          {
+            method: "POST",
+            key: ANON_KEY!,
+            jwt: member.jwt,
+            headers: { Prefer: "return=representation" },
+            body: {
+              group_id: groupId,
+              payment_rail: "VENMO",
+              payer_id: member.id,
+              recipient_id: admin.id,
+              amount_cents: 1500,
+              currency: "USD",
+              status: "PENDING_CONFIRMATION",
+            },
           },
-        });
+        );
         pendingId = res.ok ? res.data?.[0]?.id : undefined;
         expect(res.ok).toBe(true);
         expect(res.status).toBe(201);
@@ -577,7 +630,9 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
             body: { status: "CONFIRMED", confirmed_by: member.id },
           },
         );
-        expect(!res.ok || (Array.isArray(res.data) && res.data.length === 0)).toBe(true);
+        expect(
+          !res.ok || (Array.isArray(res.data) && res.data.length === 0),
+        ).toBe(true);
       });
 
       it("allows creditor/admin to confirm pending settlement", async () => {
@@ -597,21 +652,24 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
       });
 
       it("prevents outsider from deleting/rejecting pending settlement", async () => {
-        const seedRes = await apiFetch<Array<{ id: string }>>("/rest/v1/settlements", {
-          method: "POST",
-          key: ANON_KEY!,
-          jwt: member.jwt,
-          headers: { Prefer: "return=representation" },
-          body: {
-            group_id: groupId,
-            payment_rail: "VENMO",
-            payer_id: member.id,
-            recipient_id: admin.id,
-            amount_cents: 500,
-            currency: "USD",
-            status: "PENDING_CONFIRMATION",
+        const seedRes = await apiFetch<Array<{ id: string }>>(
+          "/rest/v1/settlements",
+          {
+            method: "POST",
+            key: ANON_KEY!,
+            jwt: member.jwt,
+            headers: { Prefer: "return=representation" },
+            body: {
+              group_id: groupId,
+              payment_rail: "VENMO",
+              payer_id: member.id,
+              recipient_id: admin.id,
+              amount_cents: 500,
+              currency: "USD",
+              status: "PENDING_CONFIRMATION",
+            },
           },
-        });
+        );
         pendingDismissId = seedRes.ok ? seedRes.data?.[0]?.id : undefined;
         expect(pendingDismissId).toBeTruthy();
 
@@ -624,7 +682,9 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
             headers: { Prefer: "return=representation" },
           },
         );
-        expect(!res.ok || (Array.isArray(res.data) && res.data.length === 0)).toBe(true);
+        expect(
+          !res.ok || (Array.isArray(res.data) && res.data.length === 0),
+        ).toBe(true);
       });
 
       it("allows debtor to cancel own PENDING_CONFIRMATION settlement", async () => {
@@ -694,21 +754,26 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
       });
 
       it("blocks non-owner from inserting template for another user", async () => {
-        const res = await apiFetch<{ code?: string }>("/rest/v1/report_templates", {
-          method: "POST",
-          key: ANON_KEY!,
-          jwt: member.jwt,
-          body: {
-            user_id: admin.id,
-            name: "Forged Template",
-            dataset: "EXPENSE_REPORTS",
-            schema_version: 1,
-            spec_json: sampleSpec,
+        const res = await apiFetch<{ code?: string }>(
+          "/rest/v1/report_templates",
+          {
+            method: "POST",
+            key: ANON_KEY!,
+            jwt: member.jwt,
+            body: {
+              user_id: admin.id,
+              name: "Forged Template",
+              dataset: "EXPENSE_REPORTS",
+              schema_version: 1,
+              spec_json: sampleSpec,
+            },
           },
-        });
+        );
         expect(res.ok).toBe(false);
         expect(
-          res.data?.code === "42501" || res.status === 401 || res.status === 403,
+          res.data?.code === "42501" ||
+            res.status === 401 ||
+            res.status === 403,
         ).toBe(true);
       });
 
@@ -724,7 +789,9 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
             body: { name: "Hijacked Report" },
           },
         );
-        expect(!res.ok || (Array.isArray(res.data) && res.data.length === 0)).toBe(true);
+        expect(
+          !res.ok || (Array.isArray(res.data) && res.data.length === 0),
+        ).toBe(true);
       });
 
       it("prevents non-owner from deleting another user's template", async () => {
@@ -738,7 +805,9 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
             headers: { Prefer: "return=representation" },
           },
         );
-        expect(!res.ok || (Array.isArray(res.data) && res.data.length === 0)).toBe(true);
+        expect(
+          !res.ok || (Array.isArray(res.data) && res.data.length === 0),
+        ).toBe(true);
       });
 
       it("allows owner to update own template", async () => {
@@ -750,7 +819,10 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
             key: ANON_KEY!,
             jwt: admin.jwt,
             headers: { Prefer: "return=representation" },
-            body: { name: `RLS Owner Report Updated ${stamp}`, is_pinned: true },
+            body: {
+              name: `RLS Owner Report Updated ${stamp}`,
+              is_pinned: true,
+            },
           },
         );
         expect(res.ok).toBe(true);
@@ -829,18 +901,21 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
       const reportCycle = "2026-11";
 
       beforeAll(async () => {
-        const eurGrpRes = await apiFetch<Array<{ id: string }>>("/rest/v1/groups", {
-          method: "POST",
-          key: SERVICE_KEY!,
-          headers: { Prefer: "return=representation" },
-          body: {
-            name: `[RLS-TEST] EUR Group ${stamp}`,
-            slug: `rls-test-eur-${stamp}`,
-            group_type: "TRIP",
-            base_currency: "EUR",
-            created_by: admin.id,
+        const eurGrpRes = await apiFetch<Array<{ id: string }>>(
+          "/rest/v1/groups",
+          {
+            method: "POST",
+            key: SERVICE_KEY!,
+            headers: { Prefer: "return=representation" },
+            body: {
+              name: `[RLS-TEST] EUR Group ${stamp}`,
+              slug: `rls-test-eur-${stamp}`,
+              group_type: "TRIP",
+              base_currency: "EUR",
+              created_by: admin.id,
+            },
           },
-        });
+        );
         if (!eurGrpRes.ok || !eurGrpRes.data?.[0]?.id) {
           throw new Error(
             `Failed to create EUR test group: ${JSON.stringify(eurGrpRes.data)}`,
@@ -852,8 +927,18 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
           method: "POST",
           key: SERVICE_KEY!,
           body: [
-            { group_id: eurGroupId, user_id: admin.id, role: "ADMIN", status: "ACTIVE" },
-            { group_id: eurGroupId, user_id: member.id, role: "MEMBER", status: "ACTIVE" },
+            {
+              group_id: eurGroupId,
+              user_id: admin.id,
+              role: "ADMIN",
+              status: "ACTIVE",
+            },
+            {
+              group_id: eurGroupId,
+              user_id: member.id,
+              role: "MEMBER",
+              status: "ACTIVE",
+            },
           ],
         });
 
@@ -922,10 +1007,14 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
               split_method: spec.split_method,
               is_locked: spec.is_locked,
               split_breakdown: [
-                { user_id: admin.id, share_cents: Math.floor(spec.amount_cents / 2) },
+                {
+                  user_id: admin.id,
+                  share_cents: Math.floor(spec.amount_cents / 2),
+                },
                 {
                   user_id: member.id,
-                  share_cents: spec.amount_cents - Math.floor(spec.amount_cents / 2),
+                  share_cents:
+                    spec.amount_cents - Math.floor(spec.amount_cents / 2),
                 },
               ],
             })),

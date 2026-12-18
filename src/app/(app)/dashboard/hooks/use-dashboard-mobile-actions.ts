@@ -195,8 +195,7 @@ export function useDashboardMobileActions({
           onPushToast({
             tone: "error",
             title: "Could not send reminder",
-            description:
-              payload.error || "Unable to send settlement reminder.",
+            description: payload.error || "Unable to send settlement reminder.",
           });
           return;
         }
@@ -245,10 +244,7 @@ export function useDashboardMobileActions({
   );
 
   const handlePendingSettlementAction = React.useCallback(
-    async (
-      settlement: SettlementResource,
-      action: "confirm" | "dismiss",
-    ) => {
+    async (settlement: SettlementResource, action: "confirm" | "dismiss") => {
       if (
         pendingActionRefs.current.has(settlement.id) ||
         pendingActionIds[settlement.id]
@@ -280,8 +276,7 @@ export function useDashboardMobileActions({
               action === "confirm"
                 ? "Could not confirm payment"
                 : "Could not dismiss payment",
-            description:
-              payload.error || "Unable to update settlement status.",
+            description: payload.error || "Unable to update settlement status.",
           });
           return;
         }

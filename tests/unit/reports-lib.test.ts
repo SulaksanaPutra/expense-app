@@ -133,9 +133,9 @@ describe("Dataset Registry (EXPENSE_REPORTS)", () => {
       "avgAmountCents",
       "maxExpenseDate",
     ]);
-    expect(grouped3WithLock.find((c) => c.key === "avgAmountCents")?.currencyKey).toBe(
-      "currency",
-    );
+    expect(
+      grouped3WithLock.find((c) => c.key === "avgAmountCents")?.currencyKey,
+    ).toBe("currency");
   });
 
   it("derives active inline filters reflecting spec filter state", () => {
@@ -177,7 +177,14 @@ describe("Anchor-cycle timeWindow resolver", () => {
 
     expect(
       resolveTimeWindowCycles("2026-02", REPORT_TIME_WINDOW.TRAILING_6_CYCLES),
-    ).toEqual(["2025-09", "2025-10", "2025-11", "2025-12", "2026-01", "2026-02"]);
+    ).toEqual([
+      "2025-09",
+      "2025-10",
+      "2025-11",
+      "2025-12",
+      "2026-01",
+      "2026-02",
+    ]);
 
     expect(
       resolveTimeWindowCycles("2026-03", REPORT_TIME_WINDOW.YEAR_TO_DATE),
@@ -252,8 +259,8 @@ describe("Deterministic Sample Data Preview generator", () => {
     expect(groupedThreeDims.columns.map((c) => c.key)).toContain("groupId");
     expect(groupedThreeDims.columns.map((c) => c.key)).toContain("paidById");
     expect(groupedThreeDims.columns.map((c) => c.key)).toContain("category");
-    expect(groupedThreeDims.rows.every((r) => typeof r.sumAmountCents === "number")).toBe(
-      true,
-    );
+    expect(
+      groupedThreeDims.rows.every((r) => typeof r.sumAmountCents === "number"),
+    ).toBe(true);
   });
 });

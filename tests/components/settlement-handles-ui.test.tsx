@@ -141,7 +141,18 @@ const INITIAL_HANDLES: SettlementHandleItem[] = [
   },
 ];
 
-const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+})[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -282,7 +293,9 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
       within(dialog).queryByRole("button", { name: /^Delete$/i }),
     ).not.toBeInTheDocument();
 
-    await user.click(within(dialog).getByRole("button", { name: "Save Handle" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save Handle" }),
+    );
 
     await waitFor(() => {
       expect(fetchStub).toHaveBeenCalledWith(
@@ -402,7 +415,9 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
 
     await user.clear(handleInput);
     await user.type(handleInput, "@jordan-updated");
-    await user.click(within(dialog).getByRole("button", { name: "Save Handle" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save Handle" }),
+    );
 
     await waitFor(() => {
       expect(fetchStub).toHaveBeenCalledWith(
@@ -421,7 +436,9 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     const editDialog = screen.getByRole("dialog", {
       name: "Edit Settlement Handle",
     });
-    await user.click(within(editDialog).getByRole("button", { name: "Delete" }));
+    await user.click(
+      within(editDialog).getByRole("button", { name: "Delete" }),
+    );
 
     await waitFor(() => {
       expect(fetchStub).toHaveBeenCalledWith(

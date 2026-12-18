@@ -160,7 +160,9 @@ describe("expensesService.computeEqualSplit", () => {
       { user_id: "u2", share_cents: -34, percentage: 33.34 },
       { user_id: "u3", share_cents: -33, percentage: 33.33 },
     ]);
-    expect(negativeResult.reduce((sum, item) => sum + item.share_cents, 0)).toBe(-100);
+    expect(
+      negativeResult.reduce((sum, item) => sum + item.share_cents, 0),
+    ).toBe(-100);
   });
 
   it("deduplicates participant IDs, filters empty strings, and truncates fractional amounts", () => {
@@ -272,7 +274,9 @@ describe("expensesService.computePercentageSplit", () => {
       paidBy: "u1",
       participants: [{ userId: "u1", percentage: 100 }],
     });
-    expect(single).toEqual([{ user_id: "u1", share_cents: 1, percentage: 100 }]);
+    expect(single).toEqual([
+      { user_id: "u1", share_cents: 1, percentage: 100 },
+    ]);
 
     const negative = computePercentageSplit({
       amountCents: -101,
@@ -396,7 +400,9 @@ describe("expensesService.computePercentageSplit", () => {
         computePercentageSplit({
           amountCents: 100,
           paidBy: "u1",
-          participants: [{ userId: "u1", percentage: Number.POSITIVE_INFINITY }],
+          participants: [
+            { userId: "u1", percentage: Number.POSITIVE_INFINITY },
+          ],
         }),
       "INVALID_PERCENTAGE",
     );

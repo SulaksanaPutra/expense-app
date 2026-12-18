@@ -5,7 +5,10 @@ import {
   RecordNotFoundError,
   ValidationDomainError,
 } from "@/lib/errors";
-import { computeEqualSplit, resolveSplitBreakdown } from "@/lib/transform/expense-splits";
+import {
+  computeEqualSplit,
+  resolveSplitBreakdown,
+} from "@/lib/transform/expense-splits";
 import {
   requireGroup,
   resolveLedgerSplit,
@@ -42,7 +45,9 @@ describe("ledger-guards edge cases and invariants", () => {
     });
 
     it("rethrows non-RecordNotFoundError domain and runtime errors untouched", async () => {
-      const accessErr = new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
+      const accessErr = new AccessDeniedError({
+        code: "GROUP_MEMBER_REQUIRED",
+      });
       await expect(
         requireGroup(async () => {
           throw accessErr;
@@ -114,9 +119,17 @@ describe("ledger-guards edge cases and invariants", () => {
 
       expect(omitted.paidBy).toBe("u2");
       expect(omitted.splitMethod).toBe(SPLIT_METHOD.EQUAL);
-      expect(omitted.breakdown.map((b) => b.user_id)).toEqual(["u1", "u2", "u3"]);
-      expect(omitted.breakdown.find((b) => b.user_id === "u2")?.share_cents).toBe(34);
-      expect(omitted.breakdown.reduce((sum, b) => sum + b.share_cents, 0)).toBe(100);
+      expect(omitted.breakdown.map((b) => b.user_id)).toEqual([
+        "u1",
+        "u2",
+        "u3",
+      ]);
+      expect(
+        omitted.breakdown.find((b) => b.user_id === "u2")?.share_cents,
+      ).toBe(34);
+      expect(omitted.breakdown.reduce((sum, b) => sum + b.share_cents, 0)).toBe(
+        100,
+      );
 
       const emptyArray = resolveLedgerSplit(
         {
@@ -182,8 +195,12 @@ describe("ledger-guards edge cases and invariants", () => {
         instrumentedHandlers,
       );
       expect(equalCalls).toBe(0);
-      expect(pct.breakdown.find((b) => b.user_id === "u2")?.share_cents).toBe(51);
-      expect(pct.breakdown.reduce((sum, b) => sum + b.share_cents, 0)).toBe(101);
+      expect(pct.breakdown.find((b) => b.user_id === "u2")?.share_cents).toBe(
+        51,
+      );
+      expect(pct.breakdown.reduce((sum, b) => sum + b.share_cents, 0)).toBe(
+        101,
+      );
 
       const shares = resolveLedgerSplit(
         {
@@ -243,8 +260,12 @@ describe("ledger-guards edge cases and invariants", () => {
         },
         REAL_HANDLERS,
       );
-      expect(allowed.breakdown.reduce((sum, b) => sum + b.share_cents, 0)).toBe(-100);
-      expect(allowed.breakdown.find((b) => b.user_id === "u3")?.share_cents).toBe(-34);
+      expect(allowed.breakdown.reduce((sum, b) => sum + b.share_cents, 0)).toBe(
+        -100,
+      );
+      expect(
+        allowed.breakdown.find((b) => b.user_id === "u3")?.share_cents,
+      ).toBe(-34);
     });
 
     it("rejects former-member participants, empty active member lists, duplicate participants, zero amounts, and sum mismatches", () => {
@@ -330,9 +351,15 @@ describe("ledger-guards edge cases and invariants", () => {
     it("maintains conservation and active-membership invariants across varied member counts, amounts, and payers", () => {
       const amounts = [1, 2, 7, 100, 999, 1003, -1, -100, -997];
       for (let memberCount = 1; memberCount <= 6; memberCount += 1) {
-        const activeIds = Array.from({ length: memberCount }, (_, idx) => `u${idx + 1}`);
+        const activeIds = Array.from(
+          { length: memberCount },
+          (_, idx) => `u${idx + 1}`,
+        );
         const members = [
-          ...activeIds.map((user_id) => ({ status: MEMBER_STATUS.ACTIVE, user_id })),
+          ...activeIds.map((user_id) => ({
+            status: MEMBER_STATUS.ACTIVE,
+            user_id,
+          })),
           { status: MEMBER_STATUS.FORMER_MEMBER, user_id: "u-former" },
         ];
         const activeSet = new Set(activeIds);
@@ -353,9 +380,15 @@ describe("ledger-guards edge cases and invariants", () => {
           expect(res.paidBy).toBe(paidBy);
           expect(res.splitMethod).toBe(SPLIT_METHOD.EQUAL);
           expect(res.breakdown).toHaveLength(memberCount);
-          expect(res.breakdown.reduce((sum, item) => sum + item.share_cents, 0)).toBe(amountCents);
-          expect(new Set(res.breakdown.map((item) => item.user_id)).size).toBe(memberCount);
-          expect(res.breakdown.every((item) => activeSet.has(item.user_id))).toBe(true);
+          expect(
+            res.breakdown.reduce((sum, item) => sum + item.share_cents, 0),
+          ).toBe(amountCents);
+          expect(new Set(res.breakdown.map((item) => item.user_id)).size).toBe(
+            memberCount,
+          );
+          expect(
+            res.breakdown.every((item) => activeSet.has(item.user_id)),
+          ).toBe(true);
         }
       }
     });

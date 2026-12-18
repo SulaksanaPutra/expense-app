@@ -20,9 +20,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+const CODE_EXTENSIONS = new Set([
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+]);
 const SCAN_DIRS = ["src", "tests", "scripts", "supabase/functions"];
-const ROOT_CONFIG_RE = /^(?:eslint\.config\.|tsconfig(?:\.[^.]+)?\.json$|next\.config\.|vitest\.config\.|playwright\.config\.|biome\.json$)/i;
+const ROOT_CONFIG_RE =
+  /^(?:eslint\.config\.|tsconfig(?:\.[^.]+)?\.json$|next\.config\.|vitest\.config\.|playwright\.config\.|biome\.json$)/i;
 const UNTYPED_JS_IN_SRC_RE = /\.(?:js|jsx|mjs|cjs)$/i;
 const IGNORED_DIRS = new Set([
   "node_modules",
@@ -45,7 +55,8 @@ const DEFAULT_ALLOWLIST_REL = path.join(
 export const SUPPRESSION_RULES = [
   {
     id: "eslint-disable",
-    pattern: /(?:\beslint-disable(?:-next-line|-line)?\b|\/\*\s*eslint\s+[^*]*:\s*(?:\[\s*)?(?:["']?(?:off|warn)["']?|[01])\b)/i,
+    pattern:
+      /(?:\beslint-disable(?:-next-line|-line)?\b|\/\*\s*eslint\s+[^*]*:\s*(?:\[\s*)?(?:["']?(?:off|warn)["']?|[01])\b)/i,
     label: "ESLint disable/downgrade directive",
   },
   {
@@ -75,7 +86,8 @@ export const SUPPRESSION_RULES = [
   },
   {
     id: "coverage-ignore",
-    pattern: /\b(?:(?:v8|c8|istanbul)\s+ignore|node:coverage\s+(?:disable|ignore))\b/i,
+    pattern:
+      /\b(?:(?:v8|c8|istanbul)\s+ignore|node:coverage\s+(?:disable|ignore))\b/i,
     label: "Coverage ignore directive",
   },
   {
@@ -155,8 +167,12 @@ function extractComments(sourceFile) {
 
   visit(sourceFile);
   if (sourceFile.endOfFileToken) {
-    recordRanges(ts.getLeadingCommentRanges(fullText, sourceFile.endOfFileToken.pos));
-    recordRanges(ts.getTrailingCommentRanges(fullText, sourceFile.endOfFileToken.end));
+    recordRanges(
+      ts.getLeadingCommentRanges(fullText, sourceFile.endOfFileToken.pos),
+    );
+    recordRanges(
+      ts.getTrailingCommentRanges(fullText, sourceFile.endOfFileToken.end),
+    );
   }
 
   comments.sort((a, b) => a.pos - b.pos);
@@ -316,7 +332,8 @@ function parseAllowlistData(rawObj, sourceLabel) {
       continue;
     }
 
-    const file = typeof item.file === "string" ? item.file.replace(/\\/g, "/").trim() : "";
+    const file =
+      typeof item.file === "string" ? item.file.replace(/\\/g, "/").trim() : "";
     const rule = typeof item.rule === "string" ? item.rule.trim() : "";
     const count = item.count;
     const reason = typeof item.reason === "string" ? item.reason.trim() : "";
@@ -474,7 +491,10 @@ export function auditSuppressions(rootDir = process.cwd(), options = {}) {
 
   const allowlist = explicitAllowlist
     ? loadAllowlistFile(allowlistPath, true, root)
-    : parseAllowlistData({ schemaVersion: 1, maxTotalCount: 0, entries: [] }, DEFAULT_ALLOWLIST_REL);
+    : parseAllowlistData(
+        { schemaVersion: 1, maxTotalCount: 0, entries: [] },
+        DEFAULT_ALLOWLIST_REL,
+      );
   const violations = [...allowlist.violations];
 
   // Zero-tolerance policy (SCN-186): default suppression-allowlist.json must not exist
@@ -495,7 +515,9 @@ export function auditSuppressions(rootDir = process.cwd(), options = {}) {
     violations.push(...baseline.violations);
 
     if (baseline.violations.length === 0 && allowlist.violations.length === 0) {
-      const allowlistRel = path.relative(root, allowlistPath).replace(/\\/g, "/");
+      const allowlistRel = path
+        .relative(root, allowlistPath)
+        .replace(/\\/g, "/");
 
       if (allowlist.maxTotalCount > baseline.maxTotalCount) {
         violations.push({

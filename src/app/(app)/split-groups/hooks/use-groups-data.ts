@@ -21,8 +21,22 @@ export function useGroupsData({
   initialCycleSlug: string;
   currentUserId?: string | null;
 }) {
-  const [serverData, setServerData] =
-    React.useState<{ cycleSlug: string; activeGroups: Array<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>; archivedGroups: Array<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>; reminderCooldowns: ReminderCooldownResource[] } | null>(null);
+  const [serverData, setServerData] = React.useState<{
+    cycleSlug: string;
+    activeGroups: Array<
+      ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      }
+    >;
+    archivedGroups: Array<
+      ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      }
+    >;
+    reminderCooldowns: ReminderCooldownResource[];
+  } | null>(null);
   const [refreshError, setRefreshError] = React.useState<string | null>(null);
   const [reloadTick, setReloadTick] = React.useState(0);
 

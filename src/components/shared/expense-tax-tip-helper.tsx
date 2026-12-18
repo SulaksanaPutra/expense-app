@@ -18,7 +18,10 @@ export interface ExpenseTaxTipHelperProps {
   onToggleTaxMode: () => void;
   onTipInputChange: (val: string) => void;
   onToggleTipMode: () => void;
-  onApplied: (nextExact: Record<string, string>, newTotalFormatted: string) => void;
+  onApplied: (
+    nextExact: Record<string, string>,
+    newTotalFormatted: string,
+  ) => void;
   onError: (message: string) => void;
 }
 
@@ -61,7 +64,8 @@ export function ExpenseTaxTipHelper({
       className="flex flex-col gap-2.5 rounded-panel border border-hairline bg-canvas p-3"
     >
       <p className="text-label-sm text-outline">
-        Enter each person&apos;s pre-tax dish below, then add shared tax and tip to distribute proportionally.
+        Enter each person&apos;s pre-tax dish below, then add shared tax and tip
+        to distribute proportionally.
       </p>
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <div className="flex items-center gap-1.5">

@@ -42,9 +42,9 @@ describe("Auth Redirect Sanitization & Protected Route Matching", () => {
     expect(
       resolveRedirectParam(new URLSearchParams("redirect=/settings")),
     ).toBe("/settings");
-    expect(
-      resolveRedirectParam({ next: "https://attacker.example" }),
-    ).toBe("/dashboard");
+    expect(resolveRedirectParam({ next: "https://attacker.example" })).toBe(
+      "/dashboard",
+    );
   });
 });
 

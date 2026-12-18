@@ -60,7 +60,13 @@ export function Badge({
             "h-1.5 w-1.5 shrink-0 rounded-full",
             !dotColor && DOT_COLOR_CLASSES[tone],
           )}
-          style={dotColor ? { backgroundColor: dotColor } : tone === "category" ? { backgroundColor: DESIGN_TOKENS.colors.primary } : undefined}
+          style={
+            dotColor
+              ? { backgroundColor: dotColor }
+              : tone === "category"
+                ? { backgroundColor: DESIGN_TOKENS.colors.primary }
+                : undefined
+          }
         />
       )}
       {children}

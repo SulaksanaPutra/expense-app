@@ -71,10 +71,18 @@ export function DashboardHeaderSection({
             )}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <Badge tone="info" size="sm" data-testid="dashboard-active-group-badge">
+            <Badge
+              tone="info"
+              size="sm"
+              data-testid="dashboard-active-group-badge"
+            >
               {activeGroupName ?? "All active groups"}
             </Badge>
-            <Badge tone="neutral" size="sm" data-testid="dashboard-active-cycle-badge">
+            <Badge
+              tone="neutral"
+              size="sm"
+              data-testid="dashboard-active-cycle-badge"
+            >
               {cycleLabel}
             </Badge>
           </div>

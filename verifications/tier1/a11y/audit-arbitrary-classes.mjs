@@ -75,7 +75,11 @@ function getUtilityCategory(token) {
 function isLikelyCssClassContext(line, matchIndex) {
   // Ignore lines that are pure comments
   const trimmed = line.trim();
-  if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+  if (
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("*") ||
+    trimmed.startsWith("/*")
+  ) {
     return false;
   }
   // Ignore console/logger prefix tags like `console.warn("[module:fn] ...")`
@@ -93,7 +97,9 @@ function isLikelyCssClassContext(line, matchIndex) {
 export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
   const root = path.resolve(rootDir);
   const srcDir = path.join(root, "src");
-  const allowedCategories = options.categories ? new Set(options.categories) : null;
+  const allowedCategories = options.categories
+    ? new Set(options.categories)
+    : null;
 
   const files = walk(srcDir);
   const occurrences = [];
@@ -190,7 +196,11 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
       };
       const localStyleObjects = new Map();
       const collectLocalStyles = (node) => {
-        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+        if (
+          ts.isVariableDeclaration(node) &&
+          ts.isIdentifier(node.name) &&
+          node.initializer
+        ) {
           const u = unwrapStyleExpr(node.initializer);
           if (u && ts.isObjectLiteralExpression(u)) {
             localStyleObjects.set(node.name.text, u);
@@ -215,7 +225,11 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
             key = prop.name.text;
           } else if (ts.isComputedPropertyName(prop.name)) {
             const kExpr = unwrapStyleExpr(prop.name.expression);
-            if (kExpr && (ts.isStringLiteral(kExpr) || ts.isNoSubstitutionTemplateLiteral(kExpr))) {
+            if (
+              kExpr &&
+              (ts.isStringLiteral(kExpr) ||
+                ts.isNoSubstitutionTemplateLiteral(kExpr))
+            ) {
               key = kExpr.text;
             }
           }
@@ -228,8 +242,11 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
           if (!key || !isStaticVal) continue;
           const isCssVarColor =
             key.startsWith("--") &&
-            (ts.isStringLiteral(valNode) || ts.isNoSubstitutionTemplateLiteral(valNode)) &&
-            /(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?|oklch|color-mix)\s*\()/i.test(valNode.text);
+            (ts.isStringLiteral(valNode) ||
+              ts.isNoSubstitutionTemplateLiteral(valNode)) &&
+            /(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?|oklch|color-mix)\s*\()/i.test(
+              valNode.text,
+            );
           if (!VISUAL_INLINE_STYLE_KEYS.has(key) && !isCssVarColor) continue;
           const category = "inline-style";
           if (allowedCategories && !allowedCategories.has(category)) continue;
@@ -256,7 +273,11 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
           const expr = unwrapStyleExpr(node.initializer.expression);
           if (expr && ts.isObjectLiteralExpression(expr)) {
             inspectStyleObj(expr);
-          } else if (expr && ts.isIdentifier(expr) && localStyleObjects.has(expr.text)) {
+          } else if (
+            expr &&
+            ts.isIdentifier(expr) &&
+            localStyleObjects.has(expr.text)
+          ) {
             inspectStyleObj(localStyleObjects.get(expr.text));
           }
         }
@@ -362,7 +383,8 @@ function main() {
 
 const isDirectExecution =
   process.argv[1] &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  path.resolve(process.argv[1]) ===
+    path.resolve(fileURLToPath(import.meta.url));
 
 if (isDirectExecution) {
   main();

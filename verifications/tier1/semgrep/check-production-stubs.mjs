@@ -23,7 +23,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+const CODE_EXTENSIONS = new Set([
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+]);
 const JSX_EXTENSIONS = new Set([".tsx", ".jsx"]);
 const IGNORED_DIRS = new Set([
   "node_modules",
@@ -153,13 +162,18 @@ const STRING_GENERAL_RULES = [
 
 const PLACEHOLDER_RE = /\bplaceholder\b/i;
 const NIL_UUID_RE = /\b00000000-0000-0000-0000-000000000000\b/;
-const AUTH_BYPASS_ENV_RE = /^(?:BYPASS_AUTH|SKIP_AUTH|DISABLE_AUTH|AUTH_BYPASS|DEV_AUTH_BYPASS)$/;
+const AUTH_BYPASS_ENV_RE =
+  /^(?:BYPASS_AUTH|SKIP_AUTH|DISABLE_AUTH|AUTH_BYPASS|DEV_AUTH_BYPASS)$/;
 const AUTH_SENSITIVE_FILE_RE =
   /(?:^|\/)(?:auth|session|middleware|proxy)\b|^src\/(?:controllers|app\/api|lib\/auth|lib\/security)\//i;
 const DEV_AUTH_BYPASS_BRANCH_RE =
   /\b(?:userId|user_id|session|authenticated|authorized|bypass|skipAuth|authUser|mockUser|devUser|fakeUser|admin|role\s*:|sub\s*:|email\s*:|00000000-0000-0000-0000-000000000000)\b|\breturn\s+(?:true|next\s*\()/i;
 
-function isProcessEnvNodeEnv(expr, processEnvAliases = new Set(), nodeEnvAliases = new Set()) {
+function isProcessEnvNodeEnv(
+  expr,
+  processEnvAliases = new Set(),
+  nodeEnvAliases = new Set(),
+) {
   if (!expr) return false;
   if (ts.isIdentifier(expr) && nodeEnvAliases.has(expr.text)) return true;
   const isEnvObj = (e) =>
@@ -168,7 +182,11 @@ function isProcessEnvNodeEnv(expr, processEnvAliases = new Set(), nodeEnvAliases
       e.expression.text === "process" &&
       e.name.text === "env") ||
     (ts.isIdentifier(e) && processEnvAliases.has(e.text));
-  if (ts.isPropertyAccessExpression(expr) && expr.name.text === "NODE_ENV" && isEnvObj(expr.expression)) {
+  if (
+    ts.isPropertyAccessExpression(expr) &&
+    expr.name.text === "NODE_ENV" &&
+    isEnvObj(expr.expression)
+  ) {
     return true;
   }
   if (
@@ -182,7 +200,12 @@ function isProcessEnvNodeEnv(expr, processEnvAliases = new Set(), nodeEnvAliases
   return false;
 }
 
-function getDevEnvGuardKind(cond, devEnvAliases = new Map(), processEnvAliases = new Set(), nodeEnvAliases = new Set()) {
+function getDevEnvGuardKind(
+  cond,
+  devEnvAliases = new Map(),
+  processEnvAliases = new Set(),
+  nodeEnvAliases = new Set(),
+) {
   if (!cond) return null;
   let cur = cond;
   while (ts.isParenthesizedExpression(cur)) cur = cur.expression;
@@ -190,8 +213,16 @@ function getDevEnvGuardKind(cond, devEnvAliases = new Map(), processEnvAliases =
   if (ts.isIdentifier(cur) && devEnvAliases.has(cur.text)) {
     return devEnvAliases.get(cur.text);
   }
-  if (ts.isPrefixUnaryExpression(cur) && cur.operator === ts.SyntaxKind.ExclamationToken) {
-    const inner = getDevEnvGuardKind(cur.operand, devEnvAliases, processEnvAliases, nodeEnvAliases);
+  if (
+    ts.isPrefixUnaryExpression(cur) &&
+    cur.operator === ts.SyntaxKind.ExclamationToken
+  ) {
+    const inner = getDevEnvGuardKind(
+      cur.operand,
+      devEnvAliases,
+      processEnvAliases,
+      nodeEnvAliases,
+    );
     if (inner === "then-is-dev") return "else-is-dev";
     if (inner === "else-is-dev") return "then-is-dev";
     return null;
@@ -204,9 +235,19 @@ function getDevEnvGuardKind(cond, devEnvAliases = new Map(), processEnvAliases =
     op === ts.SyntaxKind.AmpersandAmpersandToken ||
     op === ts.SyntaxKind.BarBarToken
   ) {
-    const leftKind = getDevEnvGuardKind(cur.left, devEnvAliases, processEnvAliases, nodeEnvAliases);
+    const leftKind = getDevEnvGuardKind(
+      cur.left,
+      devEnvAliases,
+      processEnvAliases,
+      nodeEnvAliases,
+    );
     if (leftKind) return leftKind;
-    return getDevEnvGuardKind(cur.right, devEnvAliases, processEnvAliases, nodeEnvAliases);
+    return getDevEnvGuardKind(
+      cur.right,
+      devEnvAliases,
+      processEnvAliases,
+      nodeEnvAliases,
+    );
   }
 
   const isEq =
@@ -218,9 +259,15 @@ function getDevEnvGuardKind(cond, devEnvAliases = new Map(), processEnvAliases =
   if (!isEq && !isNeq) return null;
 
   let lit = null;
-  if (isProcessEnvNodeEnv(cur.left, processEnvAliases, nodeEnvAliases) && ts.isStringLiteral(cur.right)) {
+  if (
+    isProcessEnvNodeEnv(cur.left, processEnvAliases, nodeEnvAliases) &&
+    ts.isStringLiteral(cur.right)
+  ) {
     lit = cur.right.text.toLowerCase();
-  } else if (isProcessEnvNodeEnv(cur.right, processEnvAliases, nodeEnvAliases) && ts.isStringLiteral(cur.left)) {
+  } else if (
+    isProcessEnvNodeEnv(cur.right, processEnvAliases, nodeEnvAliases) &&
+    ts.isStringLiteral(cur.left)
+  ) {
     lit = cur.left.text.toLowerCase();
   }
   if (!lit) return null;
@@ -247,10 +294,7 @@ function getScriptKind(filePath) {
 
 function hasUseClientDirective(sourceFile) {
   for (const stmt of sourceFile.statements) {
-    if (
-      ts.isExpressionStatement(stmt) &&
-      ts.isStringLiteral(stmt.expression)
-    ) {
+    if (ts.isExpressionStatement(stmt) && ts.isStringLiteral(stmt.expression)) {
       if (stmt.expression.text === "use client") {
         return true;
       }
@@ -287,12 +331,12 @@ export function isNonJsxServerFile(filePath, sourceOrContent) {
         )
       : Boolean(
           sourceOrContent &&
-            sourceOrContent.statements?.some(
-              (s) =>
-                ts.isExpressionStatement(s) &&
-                ts.isStringLiteral(s.expression) &&
-                s.expression.text === "use server",
-            ),
+          sourceOrContent.statements?.some(
+            (s) =>
+              ts.isExpressionStatement(s) &&
+              ts.isStringLiteral(s.expression) &&
+              s.expression.text === "use server",
+          ),
         );
   if (hasUseServer) {
     return true;
@@ -303,7 +347,9 @@ export function isNonJsxServerFile(filePath, sourceOrContent) {
   const isRouteHandler = /(?:^|\/)route\.(?:ts|js|mjs|cjs)$/i.test(rel);
   if (
     rel.startsWith("src/components/") ||
-    (rel.startsWith("src/app/") && !rel.startsWith("src/app/api/") && !isRouteHandler)
+    (rel.startsWith("src/app/") &&
+      !rel.startsWith("src/app/api/") &&
+      !isRouteHandler)
   ) {
     return false;
   }
@@ -466,7 +512,8 @@ export function analyzeProductionFileForStubs(filePath, content) {
         parent &&
         ts.isBinaryExpression(parent) &&
         (parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
-          parent.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+          parent.operatorToken.kind ===
+            ts.SyntaxKind.ExclamationEqualsEqualsToken ||
           parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsToken ||
           parent.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsToken) &&
         parent.parent &&
@@ -512,7 +559,10 @@ export function analyzeProductionFileForStubs(filePath, content) {
 
   function walk(node) {
     // Skip import/export module specifiers from prose marker scans, but check for test/mock imports
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
       const spec = node.moduleSpecifier.text;
       if (isMockModuleSpecifier(spec)) {
         violations.push({
@@ -612,8 +662,17 @@ export function analyzeProductionFileForStubs(filePath, content) {
     }
 
     // Track single-scope boolean aliases initialized from NODE_ENV checks (e.g., const isDev = process.env.NODE_ENV !== "production")
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-      const aliasKind = getDevEnvGuardKind(node.initializer, devEnvAliases, processEnvAliases, nodeEnvAliases);
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer
+    ) {
+      const aliasKind = getDevEnvGuardKind(
+        node.initializer,
+        devEnvAliases,
+        processEnvAliases,
+        nodeEnvAliases,
+      );
       if (aliasKind) {
         devEnvAliases.set(node.name.text, aliasKind);
       }
@@ -628,10 +687,16 @@ export function analyzeProductionFileForStubs(filePath, content) {
         expr.name.text === "env") ||
         (ts.isIdentifier(expr) && processEnvAliases.has(expr.text)));
 
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer
+    ) {
       if (isProcessEnvExpr(node.initializer)) {
         processEnvAliases.add(node.name.text);
-      } else if (isProcessEnvNodeEnv(node.initializer, processEnvAliases, nodeEnvAliases)) {
+      } else if (
+        isProcessEnvNodeEnv(node.initializer, processEnvAliases, nodeEnvAliases)
+      ) {
         nodeEnvAliases.add(node.name.text);
       }
     }
@@ -642,7 +707,8 @@ export function analyzeProductionFileForStubs(filePath, content) {
     ) {
       for (const el of node.name.elements) {
         const propName = el.propertyName
-          ? ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName)
+          ? ts.isIdentifier(el.propertyName) ||
+            ts.isStringLiteral(el.propertyName)
             ? el.propertyName.text
             : null
           : ts.isIdentifier(el.name)
@@ -686,7 +752,8 @@ export function analyzeProductionFileForStubs(filePath, content) {
     ) {
       for (const el of node.name.elements) {
         const propName = el.propertyName
-          ? ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName)
+          ? ts.isIdentifier(el.propertyName) ||
+            ts.isStringLiteral(el.propertyName)
             ? el.propertyName.text
             : null
           : ts.isIdentifier(el.name)
@@ -710,10 +777,17 @@ export function analyzeProductionFileForStubs(filePath, content) {
       (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
         node.operatorToken.kind === ts.SyntaxKind.BarBarToken)
     ) {
-      const leftGuard = getDevEnvGuardKind(node.left, devEnvAliases, processEnvAliases, nodeEnvAliases);
+      const leftGuard = getDevEnvGuardKind(
+        node.left,
+        devEnvAliases,
+        processEnvAliases,
+        nodeEnvAliases,
+      );
       const isDevShortCircuit =
-        (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && leftGuard === "then-is-dev") ||
-        (node.operatorToken.kind === ts.SyntaxKind.BarBarToken && leftGuard === "else-is-dev");
+        (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+          leftGuard === "then-is-dev") ||
+        (node.operatorToken.kind === ts.SyntaxKind.BarBarToken &&
+          leftGuard === "else-is-dev");
       if (isDevShortCircuit) {
         const rightText = node.right.getText(sourceFile);
         const isAuthFile = AUTH_SENSITIVE_FILE_RE.test(normalizedPath);
@@ -723,7 +797,8 @@ export function analyzeProductionFileForStubs(filePath, content) {
             line: lineAt(sourceFile, node.getStart(sourceFile)),
             rule: "stub-dev-auth-bypass",
             severity: "error",
-            message: "Logical short-circuit NODE_ENV dev/non-prod auth bypass is forbidden in production code.",
+            message:
+              "Logical short-circuit NODE_ENV dev/non-prod auth bypass is forbidden in production code.",
           });
         }
       }
@@ -731,7 +806,12 @@ export function analyzeProductionFileForStubs(filePath, content) {
 
     // Check NODE_ENV === 'development' / !== 'production' auth or session bypasses (including compound && / || and aliases)
     if (ts.isIfStatement(node) || ts.isConditionalExpression(node)) {
-      const guardKind = getDevEnvGuardKind(node.expression || node.condition, devEnvAliases, processEnvAliases, nodeEnvAliases);
+      const guardKind = getDevEnvGuardKind(
+        node.expression || node.condition,
+        devEnvAliases,
+        processEnvAliases,
+        nodeEnvAliases,
+      );
       if (guardKind) {
         const devBranch = ts.isIfStatement(node)
           ? guardKind === "then-is-dev"

@@ -10,10 +10,16 @@ import {
   ReferenceConflictError,
   ServiceNotConfiguredError,
 } from "@/lib/errors";
-import { createAdminClient, createWrappedAdminClient } from "@/lib/supabase/admin";
+import {
+  createAdminClient,
+  createWrappedAdminClient,
+} from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createWrappedClient } from "@/lib/supabase/server";
-import { translatePostgresError, wrapSupabaseClient } from "@/lib/supabase/wrapper";
+import {
+  translatePostgresError,
+  wrapSupabaseClient,
+} from "@/lib/supabase/wrapper";
 
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({
@@ -24,7 +30,12 @@ vi.mock("next/headers", () => ({
 
 interface MockQueryResult {
   data: unknown;
-  error: { code?: string; message?: string; details?: string; hint?: string } | null;
+  error: {
+    code?: string;
+    message?: string;
+    details?: string;
+    hint?: string;
+  } | null;
   count?: number | null;
 }
 
@@ -69,7 +80,10 @@ function createMockQueryBuilder(result: MockQueryResult): MockQueryBuilder {
 function createMockSupabaseClient(result: MockQueryResult) {
   const builder = createMockQueryBuilder(result);
   const auth = {
-    getUser: vi.fn(async () => ({ data: { user: { id: "user-1" } }, error: null })),
+    getUser: vi.fn(async () => ({
+      data: { user: { id: "user-1" } },
+      error: null,
+    })),
   };
   const storageBucket = {
     createSignedUrl: vi.fn<
@@ -137,9 +151,9 @@ describe("Supabase wrapper", () => {
       expect(translatePostgresError({ code: "42P01" })).toBeInstanceOf(
         DatabaseOperationError,
       );
-      expect(translatePostgresError({ message: "connection lost" })).toBeInstanceOf(
-        DatabaseOperationError,
-      );
+      expect(
+        translatePostgresError({ message: "connection lost" }),
+      ).toBeInstanceOf(DatabaseOperationError);
     });
 
     it("throws translated domain errors from .from() queries", async () => {
@@ -170,17 +184,27 @@ describe("Supabase wrapper", () => {
       const { client } = createMockSupabaseClient({ data: row, error: null });
       const wrapped = wrapSupabaseClient(client);
 
-      const result = await wrapped.from("groups").select("*").eq("id", "g-1").single();
+      const result = await wrapped
+        .from("groups")
+        .select("*")
+        .eq("id", "g-1")
+        .single();
       expect(result).toEqual(row);
     });
 
     it("throws RecordNotFoundError when .select() returns null or empty array", async () => {
-      const emptyArrayClient = createMockSupabaseClient({ data: [], error: null }).client;
+      const emptyArrayClient = createMockSupabaseClient({
+        data: [],
+        error: null,
+      }).client;
       await expect(
         wrapSupabaseClient(emptyArrayClient).from("groups").select("*"),
       ).rejects.toBeInstanceOf(RecordNotFoundError);
 
-      const nullClient = createMockSupabaseClient({ data: null, error: null }).client;
+      const nullClient = createMockSupabaseClient({
+        data: null,
+        error: null,
+      }).client;
       await expect(
         wrapSupabaseClient(nullClient).from("groups").select("*").maybeSingle(),
       ).rejects.toBeInstanceOf(RecordNotFoundError);
@@ -299,10 +323,12 @@ describe("Supabase wrapper", () => {
 
   describe("auth and storage passthrough", () => {
     it("forwards auth and storage calls cleanly", async () => {
-      const { client, auth, storage, storageBucket } = createMockSupabaseClient({
-        data: [],
-        error: null,
-      });
+      const { client, auth, storage, storageBucket } = createMockSupabaseClient(
+        {
+          data: [],
+          error: null,
+        },
+      );
       const wrapped = wrapSupabaseClient(client);
 
       const userRes = await wrapped.auth.getUser();

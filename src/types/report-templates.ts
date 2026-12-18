@@ -75,8 +75,7 @@ export const REPORT_METRIC = {
   MAX_EXPENSE_DATE: "MAX_EXPENSE_DATE",
 } as const;
 
-export type ReportMetric =
-  (typeof REPORT_METRIC)[keyof typeof REPORT_METRIC];
+export type ReportMetric = (typeof REPORT_METRIC)[keyof typeof REPORT_METRIC];
 
 export const REPORT_GROUP_BY = {
   GROUP_ID: "group_id",
@@ -96,8 +95,7 @@ export const REPORT_KPI_KEY = {
   LOCK_COVERAGE: "LOCK_COVERAGE",
 } as const;
 
-export type ReportKpiKey =
-  (typeof REPORT_KPI_KEY)[keyof typeof REPORT_KPI_KEY];
+export type ReportKpiKey = (typeof REPORT_KPI_KEY)[keyof typeof REPORT_KPI_KEY];
 
 export const REPORT_KPI_LABEL = {
   [REPORT_KPI_KEY.TOTAL_SPEND]: "Total Spend",
@@ -314,8 +312,6 @@ export type ReportTemplateInsert = Pick<
   ReportTemplate,
   "user_id" | "name" | "dataset" | "spec_json"
 > &
-  Partial<
-    Omit<ReportTemplate, "user_id" | "name" | "dataset" | "spec_json">
-  >;
+  Partial<Omit<ReportTemplate, "user_id" | "name" | "dataset" | "spec_json">>;
 
 export type ReportTemplateUpdate = Partial<ReportTemplate>;

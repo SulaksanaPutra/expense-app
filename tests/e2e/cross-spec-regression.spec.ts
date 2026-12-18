@@ -68,12 +68,17 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     await expect(page.getByText("SHARED", { exact: true })).toHaveCount(0);
 
     await page.screenshot({
-      path: path.join(screenshotDir, `v2-regression-dashboard-${isMobile ? "mobile" : "desktop"}.png`),
+      path: path.join(
+        screenshotDir,
+        `v2-regression-dashboard-${isMobile ? "mobile" : "desktop"}.png`,
+      ),
       fullPage: false,
     });
 
     // 2. Expenses Ledger
-    await page.goto(`/expenses?group=${group.id}`, { waitUntil: "networkidle" });
+    await page.goto(`/expenses?group=${group.id}`, {
+      waitUntil: "networkidle",
+    });
     await expect(
       page.getByRole("heading", {
         name: isMobile ? "Expenses" : "Expenses Ledger",
@@ -83,7 +88,9 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     await assertNoHorizontalOverflow(page, "expenses-ledger");
 
     // 3. Split Groups
-    await page.goto(`/split-groups?group=${group.id}`, { waitUntil: "networkidle" });
+    await page.goto(`/split-groups?group=${group.id}`, {
+      waitUntil: "networkidle",
+    });
     await expect(
       page.getByRole("heading", { name: "Split Groups", exact: true }),
     ).toBeVisible();

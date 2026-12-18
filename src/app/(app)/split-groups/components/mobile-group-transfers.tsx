@@ -15,17 +15,29 @@ import {
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 
 export interface MobileGroupTransfersProps {
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
-  currentMember: ReturnType<typeof composeSplitGroupViewModel>["members"][number] | undefined;
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
+  currentMember:
+    | ReturnType<typeof composeSplitGroupViewModel>["members"][number]
+    | undefined;
   currentUserId?: string;
-  simplifiedTransfers: { payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; amountCents: number }[];
+  simplifiedTransfers: {
+    payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
+    recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
+    amountCents: number;
+  }[];
   sendingReminderKeys: Record<string, boolean>;
   getActiveCooldown: (
     groupId: string,
     debtorId: string,
   ) => ReminderCooldownResource | null;
   onSendReminder: (
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
     member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onOpenSettlementModal: (debtKey: string) => void;
@@ -65,10 +77,7 @@ export function MobileGroupTransfers({
               group.id,
               transfer.payer.userId,
             );
-            const cooldown = getActiveCooldown(
-              group.id,
-              transfer.payer.userId,
-            );
+            const cooldown = getActiveCooldown(group.id, transfer.payer.userId);
             const isSending = Boolean(sendingReminderKeys[reminderKey]);
             const isRecipient =
               transfer.recipient.isCurrentUser ||

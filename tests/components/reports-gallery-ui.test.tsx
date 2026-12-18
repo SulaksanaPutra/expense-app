@@ -325,7 +325,9 @@ describe("ReportsGalleryClient (#241)", () => {
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     const renameInput = screen.getByTestId("rename-template-input");
-    fireEvent.change(renameInput, { target: { value: "Q2 Household Utilities" } });
+    fireEvent.change(renameInput, {
+      target: { value: "Q2 Household Utilities" },
+    });
     fireEvent.click(screen.getByTestId("rename-template-save-btn"));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -366,7 +368,10 @@ describe("ReportsGalleryClient (#241)", () => {
             tpl,
             makeTemplate({ id: "tpl-copy", name: "Copy of Utilities" }),
           ],
-          meta: { pagination: makePagination({ totalItems: 2 }), totalCount: 2 },
+          meta: {
+            pagination: makePagination({ totalItems: 2 }),
+            totalCount: 2,
+          },
         }),
       );
     openMenu();
@@ -386,7 +391,10 @@ describe("ReportsGalleryClient (#241)", () => {
       .mockResolvedValueOnce(
         jsonResponse({
           data: [makeTemplate({ id: "tpl-copy", name: "Copy of Utilities" })],
-          meta: { pagination: makePagination({ totalItems: 1 }), totalCount: 1 },
+          meta: {
+            pagination: makePagination({ totalItems: 1 }),
+            totalCount: 1,
+          },
         }),
       );
     openMenu();

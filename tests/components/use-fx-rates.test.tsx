@@ -168,7 +168,9 @@ describe("useDashboardFxRates", () => {
         effectiveGroups={foreignGroups}
       />,
     );
-    expect(screen.getByTestId("dashboard-rates")).toHaveTextContent("undefined");
+    expect(screen.getByTestId("dashboard-rates")).toHaveTextContent(
+      "undefined",
+    );
     expect(fetchMock).not.toHaveBeenCalled();
 
     rerender(
@@ -178,7 +180,9 @@ describe("useDashboardFxRates", () => {
         effectiveGroups={domesticGroups}
       />,
     );
-    expect(screen.getByTestId("dashboard-rates")).toHaveTextContent("undefined");
+    expect(screen.getByTestId("dashboard-rates")).toHaveTextContent(
+      "undefined",
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

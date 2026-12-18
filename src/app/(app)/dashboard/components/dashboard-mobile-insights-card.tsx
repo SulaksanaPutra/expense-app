@@ -25,8 +25,47 @@ import {
 export interface DashboardMobileInsightsCardProps {
   isDesktop: boolean;
   currentUserId: string;
-  scopedGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
-  debtsByGroup: Array<{ group: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }; edges: GroupDebtResource[] }>;
+  scopedGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupMemberResource["role"] | null;
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
+  debtsByGroup: Array<{
+    group: {
+      id: string;
+      name: string;
+      slug: string;
+      status: GroupResource["status"];
+      baseCurrency: string;
+      splitMode: GroupResource["splitMode"];
+      operationalBudgetCents: number | null;
+      billingCycleAnchorDay: number;
+      cycleResetDay: number;
+      autoSettleOnReset?: boolean;
+      currentUserRole?: GroupMemberResource["role"] | null;
+      currentUserStatus?: GroupMemberResource["status"] | null;
+      members: Array<{
+        userId: string;
+        fullName: string;
+        status: GroupMemberResource["status"];
+      }>;
+    };
+    edges: GroupDebtResource[];
+  }>;
   kpi: ReturnType<typeof computeDashboardKpiSummary>;
   cycleLabel: string;
   cycleRangePill: string;
@@ -57,7 +96,9 @@ export function DashboardMobileInsightsCard({
   onRefresh,
   buildNavHref,
 }: DashboardMobileInsightsCardProps) {
-  const [activeTab, setActiveTab] = React.useState<"peers" | "categories">("peers");
+  const [activeTab, setActiveTab] = React.useState<"peers" | "categories">(
+    "peers",
+  );
   const cardRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useLayoutEffect(() => {
@@ -91,7 +132,28 @@ export function DashboardMobileInsightsCard({
   const memberByGroupAndUserId = React.useMemo(() => {
     const outer = new Map<
       string,
-      Map<string, { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }["members"][number]>
+      Map<
+        string,
+        {
+          id: string;
+          name: string;
+          slug: string;
+          status: GroupResource["status"];
+          baseCurrency: string;
+          splitMode: GroupResource["splitMode"];
+          operationalBudgetCents: number | null;
+          billingCycleAnchorDay: number;
+          cycleResetDay: number;
+          autoSettleOnReset?: boolean;
+          currentUserRole?: GroupMemberResource["role"] | null;
+          currentUserStatus?: GroupMemberResource["status"] | null;
+          members: Array<{
+            userId: string;
+            fullName: string;
+            status: GroupMemberResource["status"];
+          }>;
+        }["members"][number]
+      >
     >();
     for (const g of scopedGroups) {
       outer.set(g.id, new Map(g.members.map((m) => [m.userId, m])));
@@ -127,7 +189,10 @@ export function DashboardMobileInsightsCard({
         tabClassName="min-w-0 px-2 text-xs tracking-normal sm:px-3"
         options={[
           { value: "peers", label: `Peer Balances (${peerRows.length})` },
-          { value: "categories", label: `Categories (${kpi.categoryTotals.length})` },
+          {
+            value: "categories",
+            label: `Categories (${kpi.categoryTotals.length})`,
+          },
         ]}
       />
 
@@ -248,7 +313,9 @@ export function DashboardMobileInsightsCard({
                         variant="secondary"
                         size="sm"
                         loading={isSendingReminder}
-                        disabled={Boolean(reminderCooldown) || isSendingReminder}
+                        disabled={
+                          Boolean(reminderCooldown) || isSendingReminder
+                        }
                         aria-label={
                           reminderCooldown
                             ? `${formatCooldownLabel(reminderCooldown.remainingHours)} for ${payerFullName}`
@@ -264,7 +331,9 @@ export function DashboardMobileInsightsCard({
                         }
                         className={cn(
                           "h-9 px-3 text-label-sm font-semibold whitespace-nowrap",
-                          reminderCooldown ? "text-ink-muted-48" : "text-ink-muted-80",
+                          reminderCooldown
+                            ? "text-ink-muted-48"
+                            : "text-ink-muted-80",
                         )}
                       >
                         {reminderCooldown

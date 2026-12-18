@@ -93,7 +93,8 @@ async function create(params: {
   actorId?: string | null;
   eventType: GroupAuditEventType;
   summary: string;
-  metadata?: Record<string, unknown> | unknown[] | string | number | boolean | null;
+  metadata?:
+    Record<string, unknown> | unknown[] | string | number | boolean | null;
   createdAt?: string;
   useAdminClient?: boolean;
 }): Promise<GroupAuditLog> {
@@ -116,11 +117,7 @@ async function create(params: {
     created_at: params.createdAt ?? new Date().toISOString(),
   };
 
-  return supabase
-    .from("group_audit_logs")
-    .insert(payload)
-    .select("*")
-    .single();
+  return supabase.from("group_audit_logs").insert(payload).select("*").single();
 }
 
 export const auditLogsService = {

@@ -44,10 +44,18 @@ describe("isValidCycleSlug", () => {
 
 describe("getCurrentCycleSlug", () => {
   it("formats UTC dates including leap-day and month-end boundaries", () => {
-    expect(getCurrentCycleSlug(new Date("2024-02-29T23:59:59.999Z"))).toBe("2024-02");
-    expect(getCurrentCycleSlug(new Date("2024-03-01T00:00:00.000Z"))).toBe("2024-03");
-    expect(getCurrentCycleSlug(new Date("2026-12-31T23:59:59.999Z"))).toBe("2026-12");
-    expect(getCurrentCycleSlug(new Date("2027-01-01T00:00:00.000Z"))).toBe("2027-01");
+    expect(getCurrentCycleSlug(new Date("2024-02-29T23:59:59.999Z"))).toBe(
+      "2024-02",
+    );
+    expect(getCurrentCycleSlug(new Date("2024-03-01T00:00:00.000Z"))).toBe(
+      "2024-03",
+    );
+    expect(getCurrentCycleSlug(new Date("2026-12-31T23:59:59.999Z"))).toBe(
+      "2026-12",
+    );
+    expect(getCurrentCycleSlug(new Date("2027-01-01T00:00:00.000Z"))).toBe(
+      "2027-01",
+    );
   });
 
   it("zero-pads sub-1000 years and falls back cleanly on invalid Date", () => {

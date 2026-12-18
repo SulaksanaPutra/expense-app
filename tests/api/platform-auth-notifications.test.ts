@@ -5,16 +5,9 @@ import {
   RecordNotFoundError,
 } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import {
-  NOTIFICATION_TYPE,
-  type Notification,
-} from "@/types";
+import { NOTIFICATION_TYPE, type Notification } from "@/types";
 
-const {
-  getClientMock,
-  getUserIdMock,
-  hasSupabaseEnvMock,
-} = vi.hoisted(() => ({
+const { getClientMock, getUserIdMock, hasSupabaseEnvMock } = vi.hoisted(() => ({
   getClientMock: vi.fn(),
   getUserIdMock: vi.fn(),
   hasSupabaseEnvMock: vi.fn(),
@@ -29,12 +22,33 @@ import { authController } from "@/controllers/auth.controller";
 import { notificationsController } from "@/controllers/notifications.controller";
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
-  "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "upsert",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createMockClient(
-  dbResults: { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null }[],
+  dbResults: {
+    data: unknown;
+    error: {
+      code?: string | null;
+      message?: string | null;
+      details?: string | null;
+      hint?: string | null;
+    } | null;
+    count?: number | null;
+  }[],
   overrides?: {
     auth?: Record<string, unknown>;
     storage?: Record<string, unknown>;
@@ -44,9 +58,27 @@ function createMockClient(
   calls: Array<{ method: string; args: unknown[] }>;
 } {
   const calls: Array<{ method: string; args: unknown[] }> = [];
-  const next = (): { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null } =>
+  const next = (): {
+    data: unknown;
+    error: {
+      code?: string | null;
+      message?: string | null;
+      details?: string | null;
+      hint?: string | null;
+    } | null;
+    count?: number | null;
+  } =>
     dbResults.length > 0
-      ? (dbResults.shift() as { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null })
+      ? (dbResults.shift() as {
+          data: unknown;
+          error: {
+            code?: string | null;
+            message?: string | null;
+            details?: string | null;
+            hint?: string | null;
+          } | null;
+          count?: number | null;
+        })
       : { data: null, error: null };
   const builder: Record<string, unknown> = Object.fromEntries(
     BUILDER_METHODS.map((m) => [
@@ -85,10 +117,21 @@ const NOTIF_ID = "44444444-4444-4444-8444-444444444444";
 const TS = "2026-12-05T10:00:00.000Z";
 
 const MOCK_NOTIFICATION: Notification = {
-  id: NOTIF_ID, user_id: USER_ID, group_id: GROUP_ID, actor_id: OTHER_USER_ID,
-  expense_id: null, revision_id: null, type: NOTIFICATION_TYPE.NEW_EXPENSE,
-  title: "New Expense", description: "Bob added Dinner", delta_cents: -2500,
-  currency: "USD", href: `/groups/${GROUP_ID}`, is_read: false, dedupe_key: null, created_at: TS,
+  id: NOTIF_ID,
+  user_id: USER_ID,
+  group_id: GROUP_ID,
+  actor_id: OTHER_USER_ID,
+  expense_id: null,
+  revision_id: null,
+  type: NOTIFICATION_TYPE.NEW_EXPENSE,
+  title: "New Expense",
+  description: "Bob added Dinner",
+  delta_cents: -2500,
+  currency: "USD",
+  href: `/groups/${GROUP_ID}`,
+  is_read: false,
+  dedupe_key: null,
+  created_at: TS,
 };
 
 beforeEach(() => {
@@ -103,14 +146,23 @@ describe("authController", () => {
     const { client } = createMockClient([], { auth: { signInWithOtp } });
     getClientMock.mockResolvedValue(client);
 
-    const res = await authController.sendMagicLink({ email: "alice@example.com", origin: "https://app.test" });
+    const res = await authController.sendMagicLink({
+      email: "alice@example.com",
+      origin: "https://app.test",
+    });
     expect(res.data.sent).toBe(true);
     expect(signInWithOtp).toHaveBeenCalledOnce();
   });
 
   it("handles OAuth callback, signOut, and unsupported passkey/demo endpoints", async () => {
     const exchangeCodeForSession = vi.fn().mockResolvedValue({
-      data: { user: { id: USER_ID, email: "alice@example.com", user_metadata: { full_name: "Alice" } } },
+      data: {
+        user: {
+          id: USER_ID,
+          email: "alice@example.com",
+          user_metadata: { full_name: "Alice" },
+        },
+      },
       error: null,
     });
     const signOut = vi.fn().mockResolvedValue({ error: null });
@@ -119,14 +171,23 @@ describe("authController", () => {
     });
     getClientMock.mockResolvedValue(client);
 
-    const cb = await authController.handleCallback({ code: "code-1", origin: "https://app.test" });
+    const cb = await authController.handleCallback({
+      code: "code-1",
+      origin: "https://app.test",
+    });
     expect(cb.redirectUrl).toBe("https://app.test/dashboard");
-    expect(calls.some((c) => c.method === "from" && c.args[0] === "users")).toBe(true);
+    expect(
+      calls.some((c) => c.method === "from" && c.args[0] === "users"),
+    ).toBe(true);
 
     const out = await authController.signOut({ origin: "https://app.test" });
     expect(out.clearSupabaseCookies).toBe(false);
-    await expect(authController.handlePasskeyProxy({})).rejects.toThrow(DomainConflictError);
-    await expect(authController.devDemoLogin({ origin: "https://app.test" })).rejects.toThrow(DomainConflictError);
+    await expect(authController.handlePasskeyProxy({})).rejects.toThrow(
+      DomainConflictError,
+    );
+    await expect(
+      authController.devDemoLogin({ origin: "https://app.test" }),
+    ).rejects.toThrow(DomainConflictError);
   });
 
   it("signs in demo user when LEDGERSPLIT_DEMO_MODE is enabled", async () => {
@@ -134,18 +195,31 @@ describe("authController", () => {
     process.env.LEDGERSPLIT_DEMO_MODE = "true";
     try {
       const signInWithPassword = vi.fn().mockResolvedValue({
-        data: { user: { id: USER_ID, email: "demo@ledgersplit.test", user_metadata: { full_name: "Jordan Doe" } } },
+        data: {
+          user: {
+            id: USER_ID,
+            email: "demo@ledgersplit.test",
+            user_metadata: { full_name: "Jordan Doe" },
+          },
+        },
         error: null,
       });
-      const { client, calls } = createMockClient([{ data: null, error: null }], {
-        auth: { signInWithPassword },
-      });
+      const { client, calls } = createMockClient(
+        [{ data: null, error: null }],
+        {
+          auth: { signInWithPassword },
+        },
+      );
       getClientMock.mockResolvedValue(client);
 
-      const res = await authController.devDemoLogin({ origin: "https://app.test" });
+      const res = await authController.devDemoLogin({
+        origin: "https://app.test",
+      });
       expect(res.redirectUrl).toBe("https://app.test/dashboard");
       expect(signInWithPassword).toHaveBeenCalledOnce();
-      expect(calls.some((c) => c.method === "from" && c.args[0] === "users")).toBe(true);
+      expect(
+        calls.some((c) => c.method === "from" && c.args[0] === "users"),
+      ).toBe(true);
     } finally {
       if (prevDemoMode === undefined) {
         delete process.env.LEDGERSPLIT_DEMO_MODE;
@@ -164,25 +238,44 @@ describe("notificationsController", () => {
     ]);
     getClientMock.mockResolvedValue(client);
 
-    const listRes = await notificationsController.list({ page: 2, limit: 10, unreadOnly: "true" });
+    const listRes = await notificationsController.list({
+      page: 2,
+      limit: 10,
+      unreadOnly: "true",
+    });
     expect(listRes.data).toHaveLength(1);
-    expect(calls.some((c) => c.method === "eq" && c.args[0] === "user_id" && c.args[1] === USER_ID)).toBe(true);
-    expect(calls.some((c) => c.method === "range" && c.args[0] === 10 && c.args[1] === 19)).toBe(true);
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "eq" && c.args[0] === "user_id" && c.args[1] === USER_ID,
+      ),
+    ).toBe(true);
+    expect(
+      calls.some(
+        (c) => c.method === "range" && c.args[0] === 10 && c.args[1] === 19,
+      ),
+    ).toBe(true);
 
     const markRes = await notificationsController.markRead({ ids: [NOTIF_ID] });
     expect(markRes.data.updatedCount).toBe(1);
   });
 
   it("propagates RecordNotFoundError on list and re-throws unexpected errors", async () => {
-    const { client: emptyClient } = createMockClient([{ data: [], error: null, count: 0 }]);
+    const { client: emptyClient } = createMockClient([
+      { data: [], error: null, count: 0 },
+    ]);
     getClientMock.mockResolvedValue(emptyClient);
 
-    await expect(notificationsController.list({})).rejects.toThrow(RecordNotFoundError);
+    await expect(notificationsController.list({})).rejects.toThrow(
+      RecordNotFoundError,
+    );
 
     const { client: brokenClient } = createMockClient([
       { data: null, error: { code: "XX000", message: "db down" } },
     ]);
     getClientMock.mockResolvedValue(brokenClient);
-    await expect(notificationsController.list({})).rejects.toThrow(DatabaseOperationError);
+    await expect(notificationsController.list({})).rejects.toThrow(
+      DatabaseOperationError,
+    );
   });
 });

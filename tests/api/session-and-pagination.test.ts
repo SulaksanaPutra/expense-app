@@ -75,13 +75,11 @@ describe("authSession (src/lib/auth/session.ts)", () => {
     const adminClient = { from: vi.fn() };
     createWrappedAdminClientMock.mockReturnValueOnce(adminClient);
 
-    const resolved = await authSession.runWithRequestSessionCache(
-      async () => {
-        const first = await authSession.getAdminClient();
-        const second = await authSession.getAdminClient();
-        return { first, second };
-      },
-    );
+    const resolved = await authSession.runWithRequestSessionCache(async () => {
+      const first = await authSession.getAdminClient();
+      const second = await authSession.getAdminClient();
+      return { first, second };
+    });
 
     expect(resolved.first).toBe(adminClient);
     expect(resolved.second).toBe(adminClient);

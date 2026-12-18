@@ -12,7 +12,10 @@ export function loadEnvLocal(): void {
     const eq = trimmed.indexOf("=");
     if (eq === -1) continue;
     const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    const val = trimmed
+      .slice(eq + 1)
+      .trim()
+      .replace(/^["']|["']$/g, "");
     if (!process.env[key]) process.env[key] = val;
   }
 }
@@ -94,16 +97,19 @@ export async function createRealDbUser(
   const email = `api-realdb-${label}-${stamp}@ledgersplit.test`;
   const password = `RealDbTest!${stamp}`;
 
-  const created = await supabaseRestFetch<{ id?: string }>("/auth/v1/admin/users", {
-    method: "POST",
-    key: serviceKey,
-    body: {
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { full_name: `API RealDB ${label}` },
+  const created = await supabaseRestFetch<{ id?: string }>(
+    "/auth/v1/admin/users",
+    {
+      method: "POST",
+      key: serviceKey,
+      body: {
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: `API RealDB ${label}` },
+      },
     },
-  });
+  );
 
   if (!created.ok || !created.data?.id) {
     throw new Error(
@@ -147,7 +153,9 @@ export async function deleteRealDbUser(userId: string): Promise<void> {
   }).catch(() => {});
 }
 
-export function createRealSupabaseClientForJwt(jwt: string | null): SupabaseClient {
+export function createRealSupabaseClientForJwt(
+  jwt: string | null,
+): SupabaseClient {
   const { url, anonKey } = getRealDbConfig();
   return createClient(url, anonKey, {
     auth: {

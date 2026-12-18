@@ -67,7 +67,12 @@ export default function ExpensesLoading() {
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {[0, 1, 2].map((idx) => (
-            <Card key={idx} variant="kpi" padding="md" className="flex flex-col gap-4">
+            <Card
+              key={idx}
+              variant="kpi"
+              padding="md"
+              className="flex flex-col gap-4"
+            >
               <div className="flex items-center justify-between">
                 <div className="h-3 w-36 animate-pulse rounded-full bg-hairline" />
                 <div className="h-8 w-8 animate-pulse rounded-full bg-surface-container-low" />
@@ -78,15 +83,25 @@ export default function ExpensesLoading() {
           ))}
         </div>
 
-        <Card variant="section" padding="sm" className="flex flex-wrap items-center justify-between gap-3">
+        <Card
+          variant="section"
+          padding="sm"
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
           <div className="flex flex-wrap items-center gap-2">
             {[0, 1, 2, 3, 4].map((chip) => (
-              <div key={chip} className="h-8 w-20 animate-pulse rounded-pill bg-surface-container-low" />
+              <div
+                key={chip}
+                className="h-8 w-20 animate-pulse rounded-pill bg-surface-container-low"
+              />
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {[0, 1, 2].map((sel) => (
-              <div key={sel} className="h-9 w-36 animate-pulse rounded-pill bg-surface-container-low" />
+              <div
+                key={sel}
+                className="h-9 w-36 animate-pulse rounded-pill bg-surface-container-low"
+              />
             ))}
           </div>
         </Card>
@@ -97,7 +112,10 @@ export default function ExpensesLoading() {
           </div>
           <div className="divide-y divide-divider-soft p-4">
             {[0, 1, 2, 3, 4, 5].map((row) => (
-              <div key={row} className="flex items-center justify-between gap-4 py-3">
+              <div
+                key={row}
+                className="flex items-center justify-between gap-4 py-3"
+              >
                 <div className="h-4 w-24 animate-pulse rounded-full bg-hairline/70" />
                 <div className="h-4 w-44 animate-pulse rounded-full bg-hairline" />
                 <div className="h-6 w-24 animate-pulse rounded-pill bg-surface-container-low" />

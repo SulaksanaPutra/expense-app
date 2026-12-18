@@ -29,23 +29,47 @@ import { reportOutboxController } from "@/controllers/report-outbox.controller";
 
 interface MockSupabaseResult {
   data: unknown;
-  error: { code?: string; message?: string; details?: string; hint?: string } | null;
+  error: {
+    code?: string;
+    message?: string;
+    details?: string;
+    hint?: string;
+  } | null;
   count?: number | null;
 }
 
 function createWrappedMockClient(resultQueue: MockSupabaseResult[]) {
   const calls: Array<{ method: string; args: unknown[] }> = [];
   const nextResult = () =>
-    resultQueue.length > 0 ? (resultQueue.shift() as MockSupabaseResult) : { data: null, error: null };
+    resultQueue.length > 0
+      ? (resultQueue.shift() as MockSupabaseResult)
+      : { data: null, error: null };
   const builder: Record<string, unknown> = {};
-  for (const method of ["select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "ilike", "order", "limit", "range", "single", "maybeSingle"]) {
+  for (const method of [
+    "select",
+    "insert",
+    "update",
+    "upsert",
+    "delete",
+    "eq",
+    "neq",
+    "in",
+    "ilike",
+    "order",
+    "limit",
+    "range",
+    "single",
+    "maybeSingle",
+  ]) {
     builder[method] = vi.fn((...args: unknown[]) => {
       calls.push({ method, args });
       return builder;
     });
   }
-  builder.then = (onFulfilled?: (v: unknown) => unknown, onRejected?: (r: unknown) => unknown) =>
-    Promise.resolve(nextResult()).then(onFulfilled, onRejected);
+  builder.then = (
+    onFulfilled?: (v: unknown) => unknown,
+    onRejected?: (r: unknown) => unknown,
+  ) => Promise.resolve(nextResult()).then(onFulfilled, onRejected);
   const rawClient = {
     from: vi.fn((table: string) => {
       calls.push({ method: "from", args: [table] });
@@ -118,13 +142,22 @@ describe("expenseReportsController", () => {
   });
 
   it("rejects invalid query params and non-active group members in list", async () => {
-    await expect(expenseReportsController.list({ groupId: "not-a-uuid" })).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      expenseReportsController.list({ groupId: "not-a-uuid" }),
+    ).rejects.toBeInstanceOf(ValidationError);
 
     getUserIdMock.mockResolvedValue(USER_ID);
-    const clientMock = createWrappedMockClient([{ data: { ...SAMPLE_MEMBERSHIP, status: MEMBER_STATUS.FORMER_MEMBER }, error: null }]);
+    const clientMock = createWrappedMockClient([
+      {
+        data: { ...SAMPLE_MEMBERSHIP, status: MEMBER_STATUS.FORMER_MEMBER },
+        error: null,
+      },
+    ]);
     getClientMock.mockResolvedValue(clientMock.client);
 
-    await expect(expenseReportsController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(
+      expenseReportsController.list({ groupId: GROUP_ID }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
   });
 
   it("returns hydrated ExpenseReportResource list for active group member", async () => {
@@ -136,7 +169,10 @@ describe("expenseReportsController", () => {
     ]);
     getClientMock.mockResolvedValue(clientMock.client);
 
-    const res = await expenseReportsController.list({ groupId: GROUP_ID, cycleSlug: "2026-12" });
+    const res = await expenseReportsController.list({
+      groupId: GROUP_ID,
+      cycleSlug: "2026-12",
+    });
     expect(res.meta?.totalCount).toBe(1);
     expect(res.meta?.groupId).toBe(GROUP_ID);
     expect(res.data).toHaveLength(1);
@@ -149,7 +185,9 @@ describe("expenseReportsController", () => {
   });
 
   it("rejects invalid CRON_SECRET in runCron", async () => {
-    await expect(reportOutboxController.runCron({ bearerToken: "wrong-secret" })).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(
+      reportOutboxController.runCron({ bearerToken: "wrong-secret" }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
   });
 
   it("processes outbox batch atomically via process_report_outbox_batch_atomic RPC", async () => {
@@ -169,7 +207,10 @@ describe("expenseReportsController", () => {
     ]);
     getAdminClientMock.mockResolvedValue(adminMock.client);
 
-    const res = await reportOutboxController.runCron({ bearerToken: "test-cron-secret", batchSize: 50 });
+    const res = await reportOutboxController.runCron({
+      bearerToken: "test-cron-secret",
+      batchSize: 50,
+    });
     expect(res.data).toMatchObject({
       claimedCount: 4,
       processedCount: 3,
@@ -181,7 +222,9 @@ describe("expenseReportsController", () => {
     expect(res.data.lastSyncedAt).toBe("2026-12-08T10:00:00Z");
     expect(
       adminMock.calls.some(
-        (c) => c.method === "rpc" && c.args[0] === "process_report_outbox_batch_atomic",
+        (c) =>
+          c.method === "rpc" &&
+          c.args[0] === "process_report_outbox_batch_atomic",
       ),
     ).toBe(true);
   });

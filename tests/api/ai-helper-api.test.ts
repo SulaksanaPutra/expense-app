@@ -91,10 +91,14 @@ describe("POST /api/ai-helper/chat — HTTP route, auth, validation & stacked ra
       role: MEMBER_ROLE.ADMIN,
       status: MEMBER_STATUS.ACTIVE,
     });
-    checkRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+    checkRateLimitMock.mockResolvedValue({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
     generateReplyMock.mockResolvedValue({
       kind: HELPER_RESPONSE_KIND.EXPLANATION,
-      message: "On the Expenses page you can log shared costs and track cycle totals.",
+      message:
+        "On the Expenses page you can log shared costs and track cycle totals.",
       capabilities: ["Add a new shared expense"],
       followUpChips: ["Add a shared expense", "Add an expense adjustment"],
       actionProposal: null,

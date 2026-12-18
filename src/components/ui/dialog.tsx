@@ -107,7 +107,10 @@ export function Dialog({
         try {
           if (!dialog.open) dialog.showModal();
         } catch (err) {
-          console.warn("[Dialog] showModal failed, falling back to open attribute:", err);
+          console.warn(
+            "[Dialog] showModal failed, falling back to open attribute:",
+            err,
+          );
           dialog.setAttribute("open", "");
         }
       } else {
@@ -232,7 +235,9 @@ export function Dialog({
       aria-modal="true"
       aria-label={ariaLabel}
       aria-labelledby={titleId}
-      aria-describedby={ariaDescribedBy ?? (description ? descriptionId : undefined)}
+      aria-describedby={
+        ariaDescribedBy ?? (description ? descriptionId : undefined)
+      }
       onCancel={handleCancel}
       onClose={() => {
         if (open) onClose();

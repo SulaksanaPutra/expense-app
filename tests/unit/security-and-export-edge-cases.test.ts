@@ -15,16 +15,15 @@ import {
   serializeExpensesReportCsv,
   type ReportExportRowInput,
 } from "@/utils/export";
-import {
-  DEFAULT_AUTH_REDIRECT,
-  sanitizeRedirectPath,
-} from "@/utils/url-state";
+import { DEFAULT_AUTH_REDIRECT, sanitizeRedirectPath } from "@/utils/url-state";
 
 const TEST_SIGNING_SECRET = "unit-test-invite-secret-do-not-use-in-prod";
 const BASE_NOW_MS = 1_765_790_000_000;
 
 function signRawPayload(payloadB64: string, secret: string): string {
-  const sig = createHmac("sha256", secret).update(payloadB64).digest("base64url");
+  const sig = createHmac("sha256", secret)
+    .update(payloadB64)
+    .digest("base64url");
   return `${payloadB64}.${sig}`;
 }
 
@@ -565,8 +564,8 @@ describe("CSV export formula-injection protection and sanitization helpers", () 
       { input: "@SUM(1+1)", expectedCell: "'@SUM(1+1)" },
       { input: "|calc", expectedCell: "'|calc" },
       { input: "\t=1+1", expectedCell: "'\t=1+1" },
-      { input: "\r=1+1", expectedCell: "\"'\r=1+1\"" },
-      { input: "\n=1+1", expectedCell: "\"'\n=1+1\"" },
+      { input: "\r=1+1", expectedCell: '"\'\r=1+1"' },
+      { input: "\n=1+1", expectedCell: '"\'\n=1+1"' },
       { input: "  =1+1", expectedCell: "'  =1+1" },
     ];
 
@@ -590,9 +589,7 @@ describe("CSV export formula-injection protection and sanitization helpers", () 
       }),
     ]);
 
-    expect(csv).toContain(
-      `"'=HYPERLINK(""http://evil.example"",""Click"")"`,
-    );
+    expect(csv).toContain(`"'=HYPERLINK(""http://evil.example"",""Click"")"`);
     expect(csv).toContain(`"Food, ""Organic""\nLocal"`);
     expect(csv).toContain(`"Bob ""The Builder"""`);
   });
@@ -641,7 +638,7 @@ describe("CSV export formula-injection protection and sanitization helpers", () 
       {
         entityType: "USER",
         id: "usr-1",
-        label: "+Evil, \"User\"",
+        label: '+Evil, "User"',
         secondaryLabel: null,
         avatarUrl: null,
       },

@@ -11,9 +11,7 @@ import {
   parseStatusParam,
 } from "@/app/(app)/expenses/utils/expenses-rollup";
 
-function parseFiltersFromSearchParams(
-  params: Pick<URLSearchParams, "get">,
-) {
+function parseFiltersFromSearchParams(params: Pick<URLSearchParams, "get">) {
   return {
     q: params.get("q") ?? "",
     ownership: parseOwnershipParam(params.get("ownership")),
@@ -89,7 +87,9 @@ export function useExpensesFilters() {
           ? window.location.search
           : searchParams.toString();
       const nextParams = new URLSearchParams(baseSearch);
-      const nextStatePatch: Partial<ReturnType<typeof parseFiltersFromSearchParams>> = {};
+      const nextStatePatch: Partial<
+        ReturnType<typeof parseFiltersFromSearchParams>
+      > = {};
 
       if (updates.q !== undefined) {
         const trimmed = updates.q.trim();

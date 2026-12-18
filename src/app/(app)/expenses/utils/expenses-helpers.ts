@@ -41,7 +41,26 @@ export function matchesExpenseCategory(
 
 export function getExpensePermissions(params: {
   expense: ExpenseResource;
-  group?: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> } | null;
+  group?: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  } | null;
   currentUserId: string;
 }): {
   canEdit: boolean;
@@ -77,7 +96,9 @@ export function isGroupSettledForUser(
     (b) => b.groupId === groupId && b.userId === currentUserId,
   );
   if (myBalance) {
-    return myBalance.balanceCents === 0 && myBalance.unsettledExpenseCount === 0;
+    return (
+      myBalance.balanceCents === 0 && myBalance.unsettledExpenseCount === 0
+    );
   }
   const hasOpenDebt = debts.some(
     (d) =>
@@ -139,17 +160,23 @@ export function isBillingCycleClosedForWindow(
   });
 }
 
-export function parseOwnershipParam(raw: string | null): NonNullable<ListExpensesRequest["ownership"]> {
+export function parseOwnershipParam(
+  raw: string | null,
+): NonNullable<ListExpensesRequest["ownership"]> {
   if (raw === "paid-by-me" || raw === "split-with-me") return raw;
   return "all";
 }
 
-export function parseStatusParam(raw: string | null): NonNullable<ListExpensesRequest["status"]> {
+export function parseStatusParam(
+  raw: string | null,
+): NonNullable<ListExpensesRequest["status"]> {
   if (raw === "settled" || raw === "pending") return raw;
   return "all";
 }
 
-export function parseSortParam(raw: string | null): NonNullable<ListExpensesRequest["sortBy"]> {
+export function parseSortParam(
+  raw: string | null,
+): NonNullable<ListExpensesRequest["sortBy"]> {
   if (
     raw === "date-desc" ||
     raw === "date-asc" ||

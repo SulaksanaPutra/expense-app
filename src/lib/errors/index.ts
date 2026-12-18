@@ -132,7 +132,9 @@ export class ValidationDomainError extends DomainError {
 }
 
 export class RateLimitExceededError extends DomainError {
-  constructor(details?: Record<string, unknown> & { retryAfterSeconds?: number }) {
+  constructor(
+    details?: Record<string, unknown> & { retryAfterSeconds?: number },
+  ) {
     super(DOMAIN_ERROR_CODES.RATE_LIMIT_EXCEEDED, details);
   }
 }
@@ -190,31 +192,19 @@ export class UnauthorizedError extends AppError {
 }
 
 export class ForbiddenError extends AppError {
-  constructor(
-    message = "FORBIDDEN",
-    code = "FORBIDDEN",
-    details?: unknown,
-  ) {
+  constructor(message = "FORBIDDEN", code = "FORBIDDEN", details?: unknown) {
     super(message, undefined, code, { details });
   }
 }
 
 export class NotFoundError extends AppError {
-  constructor(
-    message = "NOT_FOUND",
-    code = "NOT_FOUND",
-    details?: unknown,
-  ) {
+  constructor(message = "NOT_FOUND", code = "NOT_FOUND", details?: unknown) {
     super(message, undefined, code, { details });
   }
 }
 
 export class ConflictError extends AppError {
-  constructor(
-    message = "CONFLICT",
-    code = "CONFLICT",
-    details?: unknown,
-  ) {
+  constructor(message = "CONFLICT", code = "CONFLICT", details?: unknown) {
     super(message, undefined, code, { details });
   }
 }

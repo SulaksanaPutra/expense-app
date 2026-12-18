@@ -10,7 +10,10 @@ import {
   type MemberStatus,
 } from "@/types";
 
-export const PROVIDER_LABELS: Record<SettlementHandleResource["provider"], string> = {
+export const PROVIDER_LABELS: Record<
+  SettlementHandleResource["provider"],
+  string
+> = {
   VENMO: "Venmo",
   ZELLE: "Zelle",
   CASH_APP: "Cash App",
@@ -32,7 +35,10 @@ export const PROVIDER_OPTIONS: SelectOptionProps[] = [
   { value: "CUSTOM", label: "Custom (QRIS / Local / Other)" },
 ];
 
-export const HANDLE_PLACEHOLDERS: Record<SettlementHandleResource["provider"], string> = {
+export const HANDLE_PLACEHOLDERS: Record<
+  SettlementHandleResource["provider"],
+  string
+> = {
   VENMO: "@jordan-davis",
   ZELLE: "+1 (415) 890-3412",
   CASH_APP: "$jordandavis",
@@ -43,7 +49,10 @@ export const HANDLE_PLACEHOLDERS: Record<SettlementHandleResource["provider"], s
   CUSTOM: "e.g., GoPay +62 812... or QRIS ID",
 };
 
-export const NOTE_PLACEHOLDERS: Record<SettlementHandleResource["provider"], string> = {
+export const NOTE_PLACEHOLDERS: Record<
+  SettlementHandleResource["provider"],
+  string
+> = {
   VENMO: "e.g., Personal Venmo",
   ZELLE: "e.g., Chase Zelle",
   CASH_APP: "e.g., Main Cash App",
@@ -81,20 +90,26 @@ export function computeAccountBalances(
 
   const balances = groupIds.map((groupId) => {
     const group = groupsById.get(groupId);
-    const matchingBalance = groupBalances.find((row) => row.groupId === groupId);
+    const matchingBalance = groupBalances.find(
+      (row) => row.groupId === groupId,
+    );
     return {
       groupId,
       groupName: group?.name ?? COMMON_DEFAULT.GROUP_NAME,
       groupStatus: group?.status ?? GROUP_STATUS.ACTIVE,
       baseCurrency:
-        group?.baseCurrency ?? matchingBalance?.currency ?? COMMON_DEFAULT.CURRENCY,
+        group?.baseCurrency ??
+        matchingBalance?.currency ??
+        COMMON_DEFAULT.CURRENCY,
       memberStatus: MEMBER_STATUS.ACTIVE as MemberStatus,
       role: group?.currentUserRole ?? MEMBER_ROLE.MEMBER,
       balanceCents: balanceByGroup.get(groupId) ?? 0,
     };
   });
 
-  const unsettledGroups = balances.filter((balance) => balance.balanceCents !== 0);
+  const unsettledGroups = balances.filter(
+    (balance) => balance.balanceCents !== 0,
+  );
 
   return {
     canDelete: unsettledGroups.length === 0,

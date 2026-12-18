@@ -16,7 +16,10 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function generateDistinctCurrencyCodes(count: number, exclude: Set<string>): string[] {
+function generateDistinctCurrencyCodes(
+  count: number,
+  exclude: Set<string>,
+): string[] {
   const codes: string[] = [];
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   for (let i = 0; i < alphabet.length && codes.length < count; i += 1) {
@@ -113,14 +116,14 @@ describe("fxService.getRate edge cases", () => {
   it("evicts the oldest cache entry in FIFO order when exceeding 500 pairs", async () => {
     const targets = generateDistinctCurrencyCodes(501, new Set(["USD"]));
     let callCount = 0;
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
-      async (input) => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
         callCount += 1;
         const url = new URL(String(input));
         const to = url.searchParams.get("to") ?? "EUR";
         return jsonResponse({ rates: { [to]: 1 + callCount / 1000 } });
-      },
-    );
+      });
 
     for (let i = 0; i < 500; i += 1) {
       await fxService.getRate({ from: "USD", to: targets[i] });
@@ -128,7 +131,10 @@ describe("fxService.getRate edge cases", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(500);
 
     // Reading the first entry does not refresh its insertion order (FIFO, not LRU)
-    const firstCached = await fxService.getRate({ from: "USD", to: targets[0] });
+    const firstCached = await fxService.getRate({
+      from: "USD",
+      to: targets[0],
+    });
     expect(firstCached.source).toBe(FX_RATE_SOURCE.CACHE);
     expect(fetchSpy).toHaveBeenCalledTimes(500);
 
@@ -231,9 +237,9 @@ describe("fxService.getRate edge cases", () => {
 
 describe("convertMinorUnitsToCurrency edge cases", () => {
   it("converts accurately between 2-digit (USD) and 0-digit (JPY) currencies", () => {
-    expect(
-      convertMinorUnitsToCurrency(1000, "USD", "JPY", { USD: 150 }),
-    ).toBe(1500);
+    expect(convertMinorUnitsToCurrency(1000, "USD", "JPY", { USD: 150 })).toBe(
+      1500,
+    );
     expect(
       convertMinorUnitsToCurrency(1500, "JPY", "USD", { JPY: 0.006667 }),
     ).toBe(1000);
@@ -272,12 +278,12 @@ describe("convertMinorUnitsToCurrency edge cases", () => {
     expect(convertMinorUnitsToCurrency(1050.9, "USD", "USD")).toBe(1050);
 
     const expectedFallback = Math.round(10 * 1.085 * 100);
-    expect(
-      convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: 0 }),
-    ).toBe(expectedFallback);
-    expect(
-      convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: -1.5 }),
-    ).toBe(expectedFallback);
+    expect(convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: 0 })).toBe(
+      expectedFallback,
+    );
+    expect(convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: -1.5 })).toBe(
+      expectedFallback,
+    );
     expect(
       convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: Number.NaN }),
     ).toBe(expectedFallback);
@@ -307,9 +313,9 @@ describe("parseCurrencyInputToMinorUnits edge cases", () => {
   });
 
   it("enforces Number.MAX_SAFE_INTEGER boundary and rejects overflow", () => {
-    expect(
-      parseCurrencyInputToMinorUnits("90071992547409.91", "USD"),
-    ).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parseCurrencyInputToMinorUnits("90071992547409.91", "USD")).toBe(
+      Number.MAX_SAFE_INTEGER,
+    );
     expect(
       parseCurrencyInputToMinorUnits("90071992547409.92", "USD"),
     ).toBeNull();

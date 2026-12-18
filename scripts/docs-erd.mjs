@@ -299,10 +299,7 @@ function extractBalancedParens(str, openIdx) {
 }
 
 function normalizeMermaidType(rawType) {
-  const collapsed = rawType
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLowerCase();
+  const collapsed = rawType.trim().replace(/\s+/g, " ").toLowerCase();
 
   if (collapsed.startsWith("character varying")) return "varchar";
   if (collapsed.startsWith("varchar")) return "varchar";
@@ -316,11 +313,13 @@ function normalizeMermaidType(rawType) {
   if (collapsed.startsWith("double precision")) return "double_precision";
   if (collapsed.startsWith("bit varying")) return "varbit";
 
-  return collapsed
-    .replace(/\([^)]*\)/g, "")
-    .trim()
-    .replace(/[^a-z0-9_]+/g, "_")
-    .replace(/^_+|_+$/g, "") || "unknown";
+  return (
+    collapsed
+      .replace(/\([^)]*\)/g, "")
+      .trim()
+      .replace(/[^a-z0-9_]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "unknown"
+  );
 }
 
 const CONSTRAINT_START_RE =
@@ -328,7 +327,9 @@ const CONSTRAINT_START_RE =
 
 function parseColumnDefinition(defText) {
   const trimmed = defText.trim();
-  const identMatch = trimmed.match(/^("([^"]|"")+"|[A-Za-z_][A-Za-z0-9_$]*)\s+([\s\S]+)$/);
+  const identMatch = trimmed.match(
+    /^("([^"]|"")+"|[A-Za-z_][A-Za-z0-9_$]*)\s+([\s\S]+)$/,
+  );
   if (!identMatch) return null;
 
   const colName = unquoteIdent(identMatch[1]);
@@ -475,7 +476,7 @@ function parseCreateTable(stmt, tables) {
       localCols.forEach((localCol, idx) => {
         const col = table.columns.get(localCol);
         if (col) col.isFk = true;
-        table.relations.push({
+        table.relations[table.relations.length] = {
           fromSchema: table.schema,
           fromTable: table.name,
           fromCol: localCol,
@@ -483,7 +484,7 @@ function parseCreateTable(stmt, tables) {
           toTable: target.name,
           toCol: targetCols[idx] || targetCols[0] || "id",
           notNull: col ? col.notNull : false,
-        });
+        };
       });
       continue;
     }
@@ -553,7 +554,7 @@ function parseAlterTable(stmt, tables) {
       localCols.forEach((localCol, idx) => {
         const col = table.columns.get(localCol);
         if (col) col.isFk = true;
-        table.relations.push({
+        table.relations[table.relations.length] = {
           fromSchema: table.schema,
           fromTable: table.name,
           fromCol: localCol,
@@ -561,7 +562,7 @@ function parseAlterTable(stmt, tables) {
           toTable: target.name,
           toCol: targetCols[idx] || targetCols[0] || "id",
           notNull: col ? col.notNull : false,
-        });
+        };
       });
       continue;
     }
@@ -576,7 +577,6 @@ function parseAlterTable(stmt, tables) {
     }
   }
 }
-
 
 function parseDropTable(stmt, tables) {
   const match = stmt.match(

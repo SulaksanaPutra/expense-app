@@ -281,7 +281,7 @@ export function buildReportFilterUrl(
   filters: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
   defaults: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
 ): string {
-  const url = new URL(currentHref, "http://localhost");
+  const url = new URL(currentHref, "https://ledgersplit.invalid");
   const params = url.searchParams;
   const sameCategories =
     filters.categories.length === defaults.categories.length &&

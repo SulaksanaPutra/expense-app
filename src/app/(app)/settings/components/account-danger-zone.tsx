@@ -6,7 +6,12 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { DeleteAccountResponse } from "@/dto/account";
 import type { ListGroupBalancesResponse } from "@/dto/group-balances";
@@ -214,8 +219,7 @@ export function AccountDangerZone({
               zero net balance across{" "}
               {resolvedGroupCount > 0 ? (
                 <>
-                  all{" "}
-                  <span className="tabular-nums">{resolvedGroupCount}</span>{" "}
+                  all <span className="tabular-nums">{resolvedGroupCount}</span>{" "}
                   {resolvedGroupCount === 1 ? "group" : "groups"}
                 </>
               ) : (

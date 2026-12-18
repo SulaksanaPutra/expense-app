@@ -25,16 +25,14 @@ export interface ErrorGuard {
 }
 
 export async function stubExternalFonts(page: Page): Promise<void> {
-  await page.route(
-    /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
-    (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: route.request().url().includes("fonts.googleapis.com")
-          ? "text/css; charset=utf-8"
-          : "font/woff2",
-        body: "",
-      }),
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: route.request().url().includes("fonts.googleapis.com")
+        ? "text/css; charset=utf-8"
+        : "font/woff2",
+      body: "",
+    }),
   );
 }
 

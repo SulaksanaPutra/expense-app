@@ -42,10 +42,13 @@ async function generateReply(
   const apiKey = process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim();
   if (!apiKey) throw new AiServiceUnavailableError();
 
-  const model = process.env[HELPER_GEMINI_CONFIG.MODEL_ENV]?.trim() || HELPER_GEMINI_CONFIG.DEFAULT_MODEL;
+  const model =
+    process.env[HELPER_GEMINI_CONFIG.MODEL_ENV]?.trim() ||
+    HELPER_GEMINI_CONFIG.DEFAULT_MODEL;
   const endpointUrl = `${HELPER_GEMINI_CONFIG.API_BASE}/${encodeURIComponent(model)}${HELPER_GEMINI_CONFIG.GENERATE_CONTENT_SUFFIX}`;
   const headers: Record<string, string> = {
-    [HELPER_GEMINI_CONFIG.CONTENT_TYPE_HEADER]: HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON,
+    [HELPER_GEMINI_CONFIG.CONTENT_TYPE_HEADER]:
+      HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON,
     [HELPER_GEMINI_CONFIG.API_KEY_HEADER]: apiKey,
   };
 
@@ -62,17 +65,29 @@ async function generateReply(
 
   const initialContents: Array<{ role: string; parts: Array<object> }> = [
     ...request.history.map((turn) => ({
-      role: turn.role === HELPER_CHAT_ROLE.ASSISTANT ? HELPER_GEMINI_CONFIG.ROLE_MODEL : HELPER_GEMINI_CONFIG.ROLE_USER,
+      role:
+        turn.role === HELPER_CHAT_ROLE.ASSISTANT
+          ? HELPER_GEMINI_CONFIG.ROLE_MODEL
+          : HELPER_GEMINI_CONFIG.ROLE_USER,
       parts: [{ text: turn.content }],
     })),
-    { role: HELPER_GEMINI_CONFIG.ROLE_USER, parts: [{ text: request.message }] },
+    {
+      role: HELPER_GEMINI_CONFIG.ROLE_USER,
+      parts: [{ text: request.message }],
+    },
   ];
 
-  const fencePattern = new RegExp(HELPER_INTENT_PATTERN_SOURCE.JSON_FENCE, HELPER_REGEX_FLAGS.CASE_INSENSITIVE);
+  const fencePattern = new RegExp(
+    HELPER_INTENT_PATTERN_SOURCE.JSON_FENCE,
+    HELPER_REGEX_FLAGS.CASE_INSENSITIVE,
+  );
   const entityKinds = new Set<string>(Object.values(HELPER_ENTITY_KIND));
   const pageIds = new Set<string>(Object.values(HELPER_PAGE_ID));
 
-  const makeExplanation = (message: string, followUpChips: string[] = [...pageEntry.quickChips]): HelperChatOutput => ({
+  const makeExplanation = (
+    message: string,
+    followUpChips: string[] = [...pageEntry.quickChips],
+  ): HelperChatOutput => ({
     kind: HELPER_RESPONSE_KIND.EXPLANATION,
     message,
     capabilities: [...pageEntry.capabilities],
@@ -96,7 +111,10 @@ async function generateReply(
     redirectProposal,
   });
 
-  const runRound = async (contents: Array<{ role: string; parts: Array<object> }>, round: number): Promise<HelperChatOutput> => {
+  const runRound = async (
+    contents: Array<{ role: string; parts: Array<object> }>,
+    round: number,
+  ): Promise<HelperChatOutput> => {
     if (round >= HELPER_LIMITS.MAX_TOOL_ROUNDS) {
       return makeExplanation(HELPER_MESSAGES.TOOL_LOOP_LIMIT_FALLBACK);
     }
@@ -104,21 +122,28 @@ async function generateReply(
     const requestBody = JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents,
-      tools: [{
-        functionDeclarations: [{
-          name: HELPER_GEMINI_CONFIG.TOOL_NAME,
-          description: HELPER_GEMINI_CONFIG.TOOL_DESCRIPTION,
-          parameters: {
-            type: HELPER_GEMINI_CONFIG.PARAM_TYPE_OBJECT,
-            properties: {
-              entityKind: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING, enum: Object.values(HELPER_ENTITY_KIND) },
-              groupId: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
-              search: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
+      tools: [
+        {
+          functionDeclarations: [
+            {
+              name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+              description: HELPER_GEMINI_CONFIG.TOOL_DESCRIPTION,
+              parameters: {
+                type: HELPER_GEMINI_CONFIG.PARAM_TYPE_OBJECT,
+                properties: {
+                  entityKind: {
+                    type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING,
+                    enum: Object.values(HELPER_ENTITY_KIND),
+                  },
+                  groupId: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
+                  search: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
+                },
+                required: [HELPER_GEMINI_CONFIG.ENTITY_KIND_FIELD],
+              },
             },
-            required: [HELPER_GEMINI_CONFIG.ENTITY_KIND_FIELD],
-          },
-        }],
-      }],
+          ],
+        },
+      ],
       generationConfig: { temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE },
     });
 
@@ -134,38 +159,62 @@ async function generateReply(
         ? await fetcher(endpointUrl, fetchInit)
         : await fetch(endpointUrl, fetchInit);
     } catch (err) {
-      throw new AiServiceUnavailableError({ cause: err instanceof Error ? err.name : String(err) });
+      throw new AiServiceUnavailableError({
+        cause: err instanceof Error ? err.name : String(err),
+      });
     }
 
     if (!response || !response.ok) {
-      throw new AiServiceUnavailableError({ upstreamStatus: response ? response.status : 0 });
+      throw new AiServiceUnavailableError({
+        upstreamStatus: response ? response.status : 0,
+      });
     }
 
     let rawJson: unknown;
     try {
       rawJson = await response.json();
     } catch (err) {
-      throw new AiServiceUnavailableError({ cause: err instanceof Error ? err.name : String(err) });
+      throw new AiServiceUnavailableError({
+        cause: err instanceof Error ? err.name : String(err),
+      });
     }
 
-    const candidates = rawJson && typeof rawJson === "object" ? (rawJson as { candidates?: unknown }).candidates : undefined;
-    if (!Array.isArray(candidates) || candidates.length === 0) throw new AiServiceUnavailableError();
+    const candidates =
+      rawJson && typeof rawJson === "object"
+        ? (rawJson as { candidates?: unknown }).candidates
+        : undefined;
+    if (!Array.isArray(candidates) || candidates.length === 0)
+      throw new AiServiceUnavailableError();
 
     const firstCandidate = candidates[0] as { content?: { parts?: unknown } };
-    const parts = Array.isArray(firstCandidate?.content?.parts) ? (firstCandidate.content.parts as Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }>) : [];
+    const parts = Array.isArray(firstCandidate?.content?.parts)
+      ? (firstCandidate.content.parts as Array<{
+          text?: string;
+          functionCall?: { name: string; args?: Record<string, unknown> };
+        }>)
+      : [];
     if (parts.length === 0) throw new AiServiceUnavailableError();
 
-    const toolPart = parts.find((part) => part.functionCall?.name === HELPER_GEMINI_CONFIG.TOOL_NAME);
+    const toolPart = parts.find(
+      (part) => part.functionCall?.name === HELPER_GEMINI_CONFIG.TOOL_NAME,
+    );
     if (toolPart?.functionCall) {
       const args = toolPart.functionCall.args ?? {};
-      const rawKind = typeof args.entityKind === "string" ? args.entityKind : HELPER_GEMINI_CONFIG.EMPTY_STRING;
+      const rawKind =
+        typeof args.entityKind === "string"
+          ? args.entityKind
+          : HELPER_GEMINI_CONFIG.EMPTY_STRING;
       const entityKind: HelperEntityLookupKind = entityKinds.has(rawKind)
         ? (rawKind as HelperEntityLookupKind)
         : HELPER_ENTITY_KIND.GROUPS;
       const query: HelperEntityLookupRequest = {
         entityKind,
-        ...(typeof args.groupId === "string" && args.groupId.trim().length > 0 ? { groupId: args.groupId.trim() } : {}),
-        ...(typeof args.search === "string" && args.search.trim().length > 0 ? { search: args.search.trim() } : {}),
+        ...(typeof args.groupId === "string" && args.groupId.trim().length > 0
+          ? { groupId: args.groupId.trim() }
+          : {}),
+        ...(typeof args.search === "string" && args.search.trim().length > 0
+          ? { search: args.search.trim() }
+          : {}),
       };
       const lookupResult = await resolveEntities(query);
       return runRound(
@@ -174,15 +223,20 @@ async function generateReply(
           { role: HELPER_GEMINI_CONFIG.ROLE_MODEL, parts: [toolPart] },
           {
             role: HELPER_GEMINI_CONFIG.ROLE_USER,
-            parts: [{
-              functionResponse: {
-                name: HELPER_GEMINI_CONFIG.TOOL_NAME,
-                response: {
-                  entityKind: lookupResult.entityKind,
-                  items: lookupResult.items.slice(0, HELPER_LIMITS.ENTITY_LIMIT),
+            parts: [
+              {
+                functionResponse: {
+                  name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+                  response: {
+                    entityKind: lookupResult.entityKind,
+                    items: lookupResult.items.slice(
+                      0,
+                      HELPER_LIMITS.ENTITY_LIMIT,
+                    ),
+                  },
                 },
               },
-            }],
+            ],
           },
         ],
         round + 1,
@@ -190,7 +244,9 @@ async function generateReply(
     }
 
     const text = parts
-      .map((p) => (typeof p.text === "string" ? p.text : HELPER_GEMINI_CONFIG.EMPTY_STRING))
+      .map((p) =>
+        typeof p.text === "string" ? p.text : HELPER_GEMINI_CONFIG.EMPTY_STRING,
+      )
       .join(HELPER_GEMINI_CONFIG.EMPTY_STRING)
       .trim();
     if (text.length === 0) throw new AiServiceUnavailableError();
@@ -198,10 +254,17 @@ async function generateReply(
     const fenced = text.match(fencePattern);
     const jsonCandidate = fenced ? fenced[1].trim() : text;
     let structured: Record<string, unknown> | null = null;
-    if (jsonCandidate.startsWith(HELPER_GEMINI_CONFIG.OPEN_BRACE) && jsonCandidate.endsWith(HELPER_GEMINI_CONFIG.CLOSE_BRACE)) {
+    if (
+      jsonCandidate.startsWith(HELPER_GEMINI_CONFIG.OPEN_BRACE) &&
+      jsonCandidate.endsWith(HELPER_GEMINI_CONFIG.CLOSE_BRACE)
+    ) {
       try {
         const parsedObj: unknown = JSON.parse(jsonCandidate);
-        if (parsedObj && typeof parsedObj === "object" && !Array.isArray(parsedObj)) {
+        if (
+          parsedObj &&
+          typeof parsedObj === "object" &&
+          !Array.isArray(parsedObj)
+        ) {
           structured = parsedObj as Record<string, unknown>;
         }
       } catch (err) {
@@ -212,7 +275,8 @@ async function generateReply(
     if (!structured) return makeExplanation(text);
 
     const replyMessage =
-      typeof structured.message === "string" && structured.message.trim().length > 0
+      typeof structured.message === "string" &&
+      structured.message.trim().length > 0
         ? structured.message.trim()
         : HELPER_MESSAGES.DEFAULT_EXPLANATION;
     const rawChips = Array.isArray(structured.followUpChips)
@@ -222,7 +286,8 @@ async function generateReply(
           .filter((item) => item.length > 0)
           .slice(0, HELPER_LIMITS.MAX_FOLLOW_UP_CHIPS)
       : [];
-    const followUpChips = rawChips.length > 0 ? rawChips : [...pageEntry.quickChips];
+    const followUpChips =
+      rawChips.length > 0 ? rawChips : [...pageEntry.quickChips];
 
     if (
       structured.kind === HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL &&
@@ -231,7 +296,8 @@ async function generateReply(
     ) {
       const targetPageId = structured.redirectPageId as HelperPageId;
       const reason =
-        typeof structured.redirectReason === "string" && structured.redirectReason.trim().length > 0
+        typeof structured.redirectReason === "string" &&
+        structured.redirectReason.trim().length > 0
           ? structured.redirectReason.trim()
           : replyMessage;
       return makeRedirect(
@@ -244,35 +310,58 @@ async function generateReply(
       );
     }
 
-    if (structured.kind === HELPER_RESPONSE_KIND.ACTION_PROPOSAL && typeof structured.actionType === "string") {
+    if (
+      structured.kind === HELPER_RESPONSE_KIND.ACTION_PROPOSAL &&
+      typeof structured.actionType === "string"
+    ) {
       if (isAllowlistedHelperActionType(structured.actionType)) {
         const entry = HELPER_ACTION_REGISTRY[structured.actionType];
-        if (entry.requiresAdmin && snapshot.currentUserRole === MEMBER_ROLE.MEMBER) {
-          return makeExplanation(HELPER_MESSAGES.ADMIN_ROLE_DECLINE, followUpChips);
+        if (
+          entry.requiresAdmin &&
+          snapshot.currentUserRole === MEMBER_ROLE.MEMBER
+        ) {
+          return makeExplanation(
+            HELPER_MESSAGES.ADMIN_ROLE_DECLINE,
+            followUpChips,
+          );
         }
-        if (entry.blockedWhenArchived && snapshot.activeGroupStatus === GROUP_STATUS.ARCHIVED) {
-          return makeExplanation(HELPER_MESSAGES.ARCHIVED_GROUP_DECLINE, followUpChips);
+        if (
+          entry.blockedWhenArchived &&
+          snapshot.activeGroupStatus === GROUP_STATUS.ARCHIVED
+        ) {
+          return makeExplanation(
+            HELPER_MESSAGES.ARCHIVED_GROUP_DECLINE,
+            followUpChips,
+          );
         }
         if (entry.blockedWhenLocked && snapshot.isCycleLocked) {
           const isExpenses = snapshot.pageId === HELPER_PAGE_ID.EXPENSES;
           return makeExplanation(
-            isExpenses ? HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE : HELPER_MESSAGES.LOCKED_CYCLE_DECLINE,
-            isExpenses ? [HELPER_MESSAGES.LOCKED_CHIP_ADJUST, HELPER_MESSAGES.LOCKED_CHIP_EXPLAIN] : followUpChips,
+            isExpenses
+              ? HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE
+              : HELPER_MESSAGES.LOCKED_CYCLE_DECLINE,
+            isExpenses
+              ? [
+                  HELPER_MESSAGES.LOCKED_CHIP_ADJUST,
+                  HELPER_MESSAGES.LOCKED_CHIP_EXPLAIN,
+                ]
+              : followUpChips,
           );
         }
       }
 
-      const previewFields: Array<{ label: string; value: string }> = Array.isArray(structured.previewFields)
-        ? structured.previewFields
-            .filter(
-              (item): item is { label: string; value: string } =>
-                Boolean(item) &&
-                typeof item === "object" &&
-                typeof (item as { label?: unknown }).label === "string" &&
-                typeof (item as { value?: unknown }).value === "string",
-            )
-            .map((item) => ({ label: item.label, value: item.value }))
-        : [];
+      const previewFields: Array<{ label: string; value: string }> =
+        Array.isArray(structured.previewFields)
+          ? structured.previewFields
+              .filter(
+                (item): item is { label: string; value: string } =>
+                  Boolean(item) &&
+                  typeof item === "object" &&
+                  typeof (item as { label?: unknown }).label === "string" &&
+                  typeof (item as { value?: unknown }).value === "string",
+              )
+              .map((item) => ({ label: item.label, value: item.value }))
+          : [];
 
       const validation = validateHelperActionProposal({
         currentPageId: snapshot.pageId,
@@ -284,14 +373,15 @@ async function generateReply(
       });
 
       if (validation.ok) {
-        const actionProposal: NonNullable<HelperChatOutput["actionProposal"]> = {
-          actionType: validation.proposal.actionType,
-          title: validation.proposal.title,
-          targetMethod: validation.proposal.targetMethod,
-          targetEndpoint: validation.proposal.targetEndpoint,
-          confirmLabel: validation.proposal.confirmLabel,
-          payloadJson: validation.proposal.payloadJson,
-        };
+        const actionProposal: NonNullable<HelperChatOutput["actionProposal"]> =
+          {
+            actionType: validation.proposal.actionType,
+            title: validation.proposal.title,
+            targetMethod: validation.proposal.targetMethod,
+            targetEndpoint: validation.proposal.targetEndpoint,
+            confirmLabel: validation.proposal.confirmLabel,
+            payloadJson: validation.proposal.payloadJson,
+          };
         return {
           kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
           message: replyMessage,
@@ -304,7 +394,11 @@ async function generateReply(
       }
 
       if (validation.reason === HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
-        return makeRedirect(validation.redirectProposal.reason, followUpChips, validation.redirectProposal);
+        return makeRedirect(
+          validation.redirectProposal.reason,
+          followUpChips,
+          validation.redirectProposal,
+        );
       }
 
       return makeExplanation(

@@ -109,7 +109,10 @@ async function archive(
       ? { trip_auto_archive_days: options.tripAutoArchiveDays }
       : {}),
     ...(options?.residentialLeasePromptEnabled !== undefined
-      ? { residential_lease_prompt_enabled: options.residentialLeasePromptEnabled }
+      ? {
+          residential_lease_prompt_enabled:
+            options.residentialLeasePromptEnabled,
+        }
       : {}),
     ...(options?.leasePromptSnoozedUntil !== undefined
       ? { lease_prompt_snoozed_until: options.leasePromptSnoozedUntil }

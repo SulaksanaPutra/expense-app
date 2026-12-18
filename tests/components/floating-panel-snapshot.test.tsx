@@ -187,7 +187,9 @@ describe("PageSnapshotContext", () => {
     );
 
     expect(
-      JSON.parse(screen.getByTestId("snapshot-inspector").textContent ?? "null"),
+      JSON.parse(
+        screen.getByTestId("snapshot-inspector").textContent ?? "null",
+      ),
     ).toEqual(initial);
 
     const updated = makeSnapshot({
@@ -208,7 +210,9 @@ describe("PageSnapshotContext", () => {
     );
 
     expect(
-      JSON.parse(screen.getByTestId("snapshot-inspector").textContent ?? "null"),
+      JSON.parse(
+        screen.getByTestId("snapshot-inspector").textContent ?? "null",
+      ),
     ).toEqual(updated);
 
     rerender(
@@ -234,7 +238,9 @@ describe("PageSnapshotContext", () => {
     );
 
     expect(
-      JSON.parse(screen.getByTestId("snapshot-inspector").textContent ?? "null"),
+      JSON.parse(
+        screen.getByTestId("snapshot-inspector").textContent ?? "null",
+      ),
     ).toEqual(initial);
 
     mockPathname = "/expenses";

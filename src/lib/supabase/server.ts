@@ -24,7 +24,10 @@ export async function createClient(
           try {
             cookieStore.set(name, value, options as never);
           } catch (err) {
-            console.warn("[supabase/server] Mock cookie write skipped in RSC:", err);
+            console.warn(
+              "[supabase/server] Mock cookie write skipped in RSC:",
+              err,
+            );
           }
         },
       },

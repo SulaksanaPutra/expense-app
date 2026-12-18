@@ -25,7 +25,10 @@ export function computeTaxTipExactAllocation(params: {
   const dishById = new Map<string, number>();
   let subtotalCents = 0;
   for (const id of selectedMemberIds) {
-    const parsed = parseCurrencyInputToMinorUnits(exactInputs[id] ?? "", baseCurrency);
+    const parsed = parseCurrencyInputToMinorUnits(
+      exactInputs[id] ?? "",
+      baseCurrency,
+    );
     const dishCents = parsed !== null && parsed > 0 ? parsed : 0;
     dishById.set(id, dishCents);
     subtotalCents += dishCents;
@@ -54,13 +57,19 @@ export function computeTaxTipExactAllocation(params: {
       }
       const cents = Math.round((subtotalCents * pct) / 100);
       if (!Number.isSafeInteger(cents) || cents < 0) {
-        return { ok: false, error: `${label} amount exceeds safe currency limits.` };
+        return {
+          ok: false,
+          error: `${label} amount exceeds safe currency limits.`,
+        };
       }
       return { ok: true, cents };
     }
     const cents = parseCurrencyInputToMinorUnits(trimmed, baseCurrency);
     if (cents === null || !Number.isSafeInteger(cents) || cents < 0) {
-      return { ok: false, error: `${label} amount must be a valid non-negative number.` };
+      return {
+        ok: false,
+        error: `${label} amount must be a valid non-negative number.`,
+      };
     }
     return { ok: true, cents };
   };
@@ -72,8 +81,15 @@ export function computeTaxTipExactAllocation(params: {
 
   const extrasCents = taxResult.cents + tipResult.cents;
   const newTotalCents = subtotalCents + extrasCents;
-  if (!Number.isSafeInteger(extrasCents) || !Number.isSafeInteger(newTotalCents) || newTotalCents <= 0) {
-    return { ok: false, error: "Calculated total with tax & tip exceeds safe currency limits." };
+  if (
+    !Number.isSafeInteger(extrasCents) ||
+    !Number.isSafeInteger(newTotalCents) ||
+    newTotalCents <= 0
+  ) {
+    return {
+      ok: false,
+      error: "Calculated total with tax & tip exceeds safe currency limits.",
+    };
   }
 
   const allocations = selectedMemberIds.map((id, idx) => {
@@ -82,8 +98,11 @@ export function computeTaxTipExactAllocation(params: {
     const floorExtra = Math.floor(exactExtra);
     return { id, idx, dish, floorExtra, rem: exactExtra - floorExtra };
   });
-  let leftover = extrasCents - allocations.reduce((s, a) => s + a.floorExtra, 0);
-  const sorted = [...allocations].sort((a, b) => b.rem - a.rem || a.idx - b.idx);
+  let leftover =
+    extrasCents - allocations.reduce((s, a) => s + a.floorExtra, 0);
+  const sorted = [...allocations].sort(
+    (a, b) => b.rem - a.rem || a.idx - b.idx,
+  );
   for (const item of sorted) {
     if (leftover <= 0) break;
     item.floorExtra += 1;
@@ -92,7 +111,10 @@ export function computeTaxTipExactAllocation(params: {
 
   const nextExact: Record<string, string> = { ...exactInputs };
   for (const item of allocations) {
-    nextExact[item.id] = formatMinorUnitsPlain(item.dish + item.floorExtra, baseCurrency);
+    nextExact[item.id] = formatMinorUnitsPlain(
+      item.dish + item.floorExtra,
+      baseCurrency,
+    );
   }
   return {
     ok: true,

@@ -10,7 +10,10 @@ import {
   assertActiveGroupMember,
 } from "@/lib/auth/guards";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydration";
+import {
+  buildFallbackUserResource,
+  hydrateMapById,
+} from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { authSession } from "@/lib/auth/session";
@@ -50,7 +53,10 @@ async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
     });
   }
 
-  const output = await groupMembersService.listByGroup(request.groupId, request);
+  const output = await groupMembersService.listByGroup(
+    request.groupId,
+    request,
+  );
 
   const userById = await hydrateMapById(
     output.members.map((m) => m.user_id),
@@ -76,7 +82,9 @@ async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
   };
 }
 
-async function add(rawInput: unknown): Promise<ApiResponse<GroupMemberResource>> {
+async function add(
+  rawInput: unknown,
+): Promise<ApiResponse<GroupMemberResource>> {
   const request = parseInput(
     z.object({
       groupId: z.uuid(),
@@ -183,7 +191,8 @@ async function remove(
 
   if (request.userId !== currentUserId) {
     await assertActiveGroupAdmin(
-      () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
+      () =>
+        groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
       GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
     );
   }

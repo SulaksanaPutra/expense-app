@@ -42,7 +42,9 @@ async function navigateToReports(page: Page, isMobile: boolean): Promise<void> {
   if (isMobile) {
     await page.locator("#topbar-mobile-menu-button").click();
     const drawerReportsLink = page
-      .locator('#mobile-nav-drawer a[href^="/reports"], [role="dialog"] a[href^="/reports"]')
+      .locator(
+        '#mobile-nav-drawer a[href^="/reports"], [role="dialog"] a[href^="/reports"]',
+      )
       .first();
     await expect(drawerReportsLink).toBeVisible();
     await drawerReportsLink.click();
@@ -55,7 +57,9 @@ async function navigateToReports(page: Page, isMobile: boolean): Promise<void> {
   }
 
   await page.waitForURL(/\/reports(\?|$)/);
-  await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Reports", exact: true }),
+  ).toBeVisible();
 }
 
 async function switchGlobalActiveGroup(
@@ -68,17 +72,28 @@ async function switchGlobalActiveGroup(
     const trigger = page.locator("#mobile-sidebar-active-group-select");
     await expect(trigger).toBeVisible();
     await trigger.click();
-    await page.getByRole("option", { name: new RegExp(groupName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).click();
+    await page
+      .getByRole("option", {
+        name: new RegExp(groupName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+      })
+      .click();
     await page.keyboard.press("Escape");
   } else {
     const trigger = page.locator("#sidebar-active-group-select");
     await expect(trigger).toBeVisible();
     await trigger.click();
-    await page.getByRole("option", { name: new RegExp(groupName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).click();
+    await page
+      .getByRole("option", {
+        name: new RegExp(groupName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+      })
+      .click();
   }
 }
 
-async function stepGlobalCyclePrevious(page: Page, isMobile: boolean): Promise<void> {
+async function stepGlobalCyclePrevious(
+  page: Page,
+  isMobile: boolean,
+): Promise<void> {
   const selector = isMobile
     ? "#topbar-mobile-prev-cycle-button"
     : "#topbar-prev-cycle-button";
@@ -113,9 +128,28 @@ function buildDeterministicQuickChatPayload(cycleSlug: string) {
       ],
       clarificationCandidates: [],
       columns: [
-        { key: "category", label: "Category", type: "STRING", align: "LEFT", sortable: true },
-        { key: "sumAmountCents", label: "Total Spend", type: "MONEY", align: "RIGHT", sortable: true, currencyKey: "currency" },
-        { key: "count", label: "Expenses", type: "NUMBER", align: "RIGHT", sortable: true },
+        {
+          key: "category",
+          label: "Category",
+          type: "STRING",
+          align: "LEFT",
+          sortable: true,
+        },
+        {
+          key: "sumAmountCents",
+          label: "Total Spend",
+          type: "MONEY",
+          align: "RIGHT",
+          sortable: true,
+          currencyKey: "currency",
+        },
+        {
+          key: "count",
+          label: "Expenses",
+          type: "NUMBER",
+          align: "RIGHT",
+          sortable: true,
+        },
       ],
       rows: [
         {
@@ -135,11 +169,29 @@ function buildDeterministicQuickChatPayload(cycleSlug: string) {
       ],
       filters: [],
       summary: [
-        { kpiKey: "TOTAL_SPEND", label: "Total Spend", currency: "USD", amountCents: 18500, count: 2 },
-        { kpiKey: "TOTAL_SPEND", label: "Total Spend", currency: "EUR", amountCents: 9500, count: 1 },
+        {
+          kpiKey: "TOTAL_SPEND",
+          label: "Total Spend",
+          currency: "USD",
+          amountCents: 18500,
+          count: 2,
+        },
+        {
+          kpiKey: "TOTAL_SPEND",
+          label: "Total Spend",
+          currency: "EUR",
+          amountCents: 9500,
+          count: 1,
+        },
       ],
       entities: [
-        { entityType: "USER", id: e2eUserId, label: E2E_FULL_NAME, secondaryLabel: E2E_EMAIL, avatarUrl: null },
+        {
+          entityType: "USER",
+          id: e2eUserId,
+          label: E2E_FULL_NAME,
+          secondaryLabel: E2E_EMAIL,
+          avatarUrl: null,
+        },
       ],
     },
     meta: {
@@ -180,9 +232,28 @@ function buildDeterministicBuilderPayload(cycleSlug: string) {
       ],
       clarificationCandidates: [],
       previewColumns: [
-        { key: "category", label: "Category", type: "STRING", align: "LEFT", sortable: true },
-        { key: "sumAmountCents", label: "Total Spend", type: "MONEY", align: "RIGHT", sortable: true, currencyKey: "currency" },
-        { key: "count", label: "Expenses", type: "NUMBER", align: "RIGHT", sortable: true },
+        {
+          key: "category",
+          label: "Category",
+          type: "STRING",
+          align: "LEFT",
+          sortable: true,
+        },
+        {
+          key: "sumAmountCents",
+          label: "Total Spend",
+          type: "MONEY",
+          align: "RIGHT",
+          sortable: true,
+          currencyKey: "currency",
+        },
+        {
+          key: "count",
+          label: "Expenses",
+          type: "NUMBER",
+          align: "RIGHT",
+          sortable: true,
+        },
       ],
       previewRows: [
         {
@@ -195,10 +266,22 @@ function buildDeterministicBuilderPayload(cycleSlug: string) {
       ],
       previewFilters: [],
       previewSummary: [
-        { kpiKey: "TOTAL_SPEND", label: "Total Spend", currency: "USD", amountCents: 24000, count: 3 },
+        {
+          kpiKey: "TOTAL_SPEND",
+          label: "Total Spend",
+          currency: "USD",
+          amountCents: 24000,
+          count: 3,
+        },
       ],
       previewEntities: [
-        { entityType: "USER", id: e2eUserId, label: E2E_FULL_NAME, secondaryLabel: E2E_EMAIL, avatarUrl: null },
+        {
+          entityType: "USER",
+          id: e2eUserId,
+          label: E2E_FULL_NAME,
+          secondaryLabel: E2E_EMAIL,
+          avatarUrl: null,
+        },
       ],
     },
     meta: {
@@ -276,7 +359,9 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const page = await context.newPage();
     await loginAsDemo(page);
     for (const templateId of createdTemplateIds) {
-      await page.request.delete(`/api/report-templates/${templateId}`).catch(() => undefined);
+      await page.request
+        .delete(`/api/report-templates/${templateId}`)
+        .catch(() => undefined);
     }
     await deleteGroupViaApi(page, groupUsdId);
     await deleteGroupViaApi(page, groupEurId);
@@ -339,7 +424,9 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
       .fill("Top spending by category this month");
     await page.getByTestId("quick-chat-send-btn").click();
 
-    const answerCard = page.locator('[data-testid^="quick-chat-answer-card-"]').first();
+    const answerCard = page
+      .locator('[data-testid^="quick-chat-answer-card-"]')
+      .first();
     await expect(answerCard).toBeVisible();
     const quickRowCount = await answerCard.locator("tbody tr").count();
     expect(quickRowCount).toBeGreaterThan(0);
@@ -359,14 +446,17 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     await saveBtn.click();
     const saveRes = await saveResponsePromise;
     expect(saveRes.status()).toBe(201);
-    const savedPayload = (await saveRes.json().catch(() => null)) as
-      | { data?: { id?: string }; id?: string }
-      | null;
+    const savedPayload = (await saveRes.json().catch(() => null)) as {
+      data?: { id?: string };
+      id?: string;
+    } | null;
     const savedId = savedPayload?.data?.id ?? savedPayload?.id;
     if (savedId) createdTemplateIds.push(savedId);
     await expect(saveBtn).toHaveText(/Saved/i);
 
-    await answerCard.locator('[data-testid^="quick-chat-builder-btn-"]').click();
+    await answerCard
+      .locator('[data-testid^="quick-chat-builder-btn-"]')
+      .click();
     await expect(page.getByTestId("ai-report-builder-modal")).toBeVisible();
     await expect(page.getByTestId("ai-builder-title-input")).toHaveValue(
       `Quick Category Spend ${RUN_ID}`,
@@ -413,7 +503,9 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     await loginAsDemo(page);
     await suppressOnboarding(page, e2eUserId);
     await page.goto("/reports");
-    await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Reports", exact: true }),
+    ).toBeVisible();
 
     await page.route("**/api/ai/reports/builder", async (route) => {
       await route.fulfill({
@@ -463,12 +555,16 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
 
     await page.waitForURL(/\/reports\/[0-9a-f-]{36}/i);
     await expect(page.getByTestId("report-viewer-root")).toBeVisible();
-    await expect(page.getByRole("heading", { name: templateTitle })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: templateTitle }),
+    ).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
     const totalSpendKpi = page.getByTestId("report-kpi-total-spend");
     await expect(totalSpendKpi).toBeVisible();
-    await expect(page.getByTestId("report-kpi-secondary-currency-EUR")).toBeVisible();
+    await expect(
+      page.getByTestId("report-kpi-secondary-currency-EUR"),
+    ).toBeVisible();
 
     const filterBar = page.getByTestId("report-filter-bar");
     await expect(filterBar).toBeVisible();
@@ -476,14 +572,18 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     await expect(filterBar.getByLabel(/filter by cycle/i)).toHaveCount(0);
 
     await page.getByTestId("report-filter-locked").click();
-    await page.getByRole("option", { name: "Locked Only", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Locked Only", exact: true })
+      .click();
     await page.getByTestId("report-filter-description").fill("Groceries");
     await expect(page.getByTestId("report-filter-reset")).toBeEnabled();
     await page.getByTestId("report-filter-reset").click();
     await expect(page.getByTestId("report-filter-description")).toHaveValue("");
 
     await switchGlobalActiveGroup(page, isMobile, GROUP_USD_NAME);
-    await expect(page.getByTestId("report-viewer-subtitle")).toContainText(GROUP_USD_NAME);
+    await expect(page.getByTestId("report-viewer-subtitle")).toContainText(
+      GROUP_USD_NAME,
+    );
 
     const subtitleBeforeCycleStep = await page
       .getByTestId("report-viewer-subtitle")
@@ -495,7 +595,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
 
     const refreshResPromise = page.waitForResponse(
       (res) =>
-        /\/api\/report-templates\/[0-9a-f-]{36}\/run/i.test(res.url()) &&
+        /\/api\/reports\/execute(?:\?|$)/i.test(res.url()) &&
         res.request().method() === "POST",
     );
     await page.getByTestId("report-viewer-refresh-btn").click();
@@ -509,7 +609,9 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
 
     await page.getByTestId("report-viewer-breadcrumb-reports").click();
     await page.waitForURL(/\/reports(\?|$)/);
-    await expect(page.getByRole("heading", { name: templateTitle })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: templateTitle }),
+    ).toBeVisible();
 
     await page
       .getByRole("button", { name: `Template options for ${templateTitle}` })
@@ -525,6 +627,8 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const deleteRes = await deleteResPromise;
     expect(deleteRes.status()).toBe(200);
 
-    await expect(page.getByRole("heading", { name: templateTitle })).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: templateTitle }),
+    ).toHaveCount(0);
   });
 });

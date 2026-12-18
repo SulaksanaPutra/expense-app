@@ -98,7 +98,18 @@ const DEFAULT_SECURITY: SecuritySessionsResource = {
   sessions: [],
 };
 
-const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+})[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -198,7 +209,11 @@ beforeEach(() => {
 describe("Settings (/settings) v2 Core Cards UI", () => {
   it("renders v2 core cards and completely removes 500 MB quota ring, Simplify toggle, and SMS/phone-verify UI", () => {
     render(
-      <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
+      <AppShell
+        groups={SHELL_GROUPS}
+        user={SHELL_USER}
+        initialGroupId="grp-apt4b"
+      >
         <SettingsClient
           profileSummary={PROFILE_SUMMARY}
           initialUserSettings={INITIAL_USER_SETTINGS}
@@ -211,7 +226,9 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     );
 
     // Core v2 cards present
-    expect(screen.getByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Settings" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Profile & Identity" }),
     ).toBeInTheDocument();
@@ -261,7 +278,11 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
   it("discards unsaved edits back to last saved snapshot", async () => {
     const user = userEvent.setup();
     render(
-      <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
+      <AppShell
+        groups={SHELL_GROUPS}
+        user={SHELL_USER}
+        initialGroupId="grp-apt4b"
+      >
         <SettingsClient
           profileSummary={PROFILE_SUMMARY}
           initialUserSettings={INITIAL_USER_SETTINGS}
@@ -360,7 +381,11 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
             nextSettlementDateIso: "2026-12-01",
             nextSettlementDateLabel: "Dec 1, 2026",
             categoryTotals: [
-              { category: "Rent & Housing", amountCents: 160_000, transactionCount: 1 },
+              {
+                category: "Rent & Housing",
+                amountCents: 160_000,
+                transactionCount: 1,
+              },
             ],
           };
           return new Response(
@@ -386,12 +411,15 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
           );
         }
         if (url.startsWith("/api/settings/user")) {
-          return new Response(
-            JSON.stringify({ data: updatedSettings }),
-            { status: 200, headers: { "Content-Type": "application/json" } },
-          );
+          return new Response(JSON.stringify({ data: updatedSettings }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
         }
-        if (url.includes("/cycle-summaries") && url.includes("cycleSlug=2026-11")) {
+        if (
+          url.includes("/cycle-summaries") &&
+          url.includes("cycleSlug=2026-11")
+        ) {
           return new Response(
             JSON.stringify({
               data: [
@@ -403,11 +431,25 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
                   transactionCount: 1,
                   operationalBudgetCents: 400_000,
                   memberTotals: [
-                    { userId: "u-alex", paidCents: 160_000, shareCents: 80_000, netCents: 80_000 },
-                    { userId: "u-elena", paidCents: 0, shareCents: 80_000, netCents: -80_000 },
+                    {
+                      userId: "u-alex",
+                      paidCents: 160_000,
+                      shareCents: 80_000,
+                      netCents: 80_000,
+                    },
+                    {
+                      userId: "u-elena",
+                      paidCents: 0,
+                      shareCents: 80_000,
+                      netCents: -80_000,
+                    },
                   ],
                   categoryTotals: [
-                    { category: "Rent & Housing", amountCents: 160_000, transactionCount: 1 },
+                    {
+                      category: "Rent & Housing",
+                      amountCents: 160_000,
+                      transactionCount: 1,
+                    },
                   ],
                 },
               ],
@@ -422,7 +464,11 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
       function HarnessWrapper() {
         const [showExpenses, setShowExpenses] = React.useState(false);
         return (
-          <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
+          <AppShell
+            groups={SHELL_GROUPS}
+            user={SHELL_USER}
+            initialGroupId="grp-apt4b"
+          >
             <button type="button" onClick={() => setShowExpenses(true)}>
               Switch To Consumers
             </button>
@@ -453,7 +499,9 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
       render(<HarnessWrapper />);
 
       await user.click(
-        screen.getByRole("switch", { name: /Auto-include me in new expenses/i }),
+        screen.getByRole("switch", {
+          name: /Auto-include me in new expenses/i,
+        }),
       );
       await user.click(
         screen.getByRole("switch", { name: /Settlement recorded/i }),
@@ -500,7 +548,11 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
   it("blocks Delete Account inside Data & Account when a non-zero group balance exists", async () => {
     const user = userEvent.setup();
     render(
-      <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
+      <AppShell
+        groups={SHELL_GROUPS}
+        user={SHELL_USER}
+        initialGroupId="grp-apt4b"
+      >
         <SettingsClient
           profileSummary={PROFILE_SUMMARY}
           initialUserSettings={INITIAL_USER_SETTINGS}
@@ -548,7 +600,11 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
 
   it("shows provider-aware auth copy for email/magic-link vs Google SSO users", () => {
     const { rerender } = render(
-      <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
+      <AppShell
+        groups={SHELL_GROUPS}
+        user={SHELL_USER}
+        initialGroupId="grp-apt4b"
+      >
         <SettingsClient
           profileSummary={PROFILE_SUMMARY}
           initialUserSettings={INITIAL_USER_SETTINGS}
@@ -561,12 +617,18 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     );
 
     expect(screen.getByText("Verified account email")).toBeInTheDocument();
-    expect(screen.queryByText("Managed via Google SSO")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Managed via Google SSO"),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Email & Magic Link")).toBeInTheDocument();
     expect(screen.queryByText("Google Workspace SSO")).not.toBeInTheDocument();
 
     rerender(
-      <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
+      <AppShell
+        groups={SHELL_GROUPS}
+        user={SHELL_USER}
+        initialGroupId="grp-apt4b"
+      >
         <SettingsClient
           profileSummary={PROFILE_SUMMARY}
           initialUserSettings={INITIAL_USER_SETTINGS}

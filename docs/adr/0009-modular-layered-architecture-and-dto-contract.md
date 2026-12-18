@@ -6,6 +6,7 @@
 ## Context
 
 As LedgerSplit grew across Next.js 16 App Router, React 19, and Supabase, several structural boundary violations accumulated:
+
 - `src/lib/` became a flat catch-all bucket mixing platform infrastructure (`supabase/`, `auth/`, `security/`), domain services & queries (`expenses/`, `groups/`, `settings/`), and pure UI utilities (`cn.ts`, `money.ts`, `design-tokens.ts`).
 - Raw Supabase generated types (`src/types/database.ts`, 27 KB) and snake_case Postgres rows leaked out of API routes directly into client components (e.g., `ExpensesClient.tsx` typing API responses as `Database["public"]["Tables"]["expenses"]["Row"]` and running `evaluateExpenseLockAndSettlement` + `mapDbExpenseToLedgerRecord` in the browser).
 - Client components imported server domain math and services directly (`computeExpensesKpiSummary`, `split-engine.ts`, `simplifyBipartiteGroupDebts`, `toShellGroupSummary`) as well as the browser Supabase client (`@/lib/supabase/client`).
@@ -122,14 +123,14 @@ src/
 
 Each domain owns one file in `src/dto/` with pure TypeScript types (zero runtime code) defining six explicit boundaries:
 
-| Tier | Naming Pattern | Boundary | Responsibility |
-| :--- | :--- | :--- | :--- |
-| **1. API Request** | `<Op><Domain>Request` | Client → `src/app/api/**` | Raw HTTP request payload (JSON body / query params) |
-| **2. Service Input** | `<Op><Domain>Input` | `src/app/api/**` → `src/services/**` | Normalized service payload enriched with server-trusted context (`actorUserId`, `groupId`) |
-| **3. DB Entity** | `<Domain>` (or `<Domain>Row`) | `src/services/**` only | 1:1 map to `Database["public"]["Tables"]["..."]["Row"]` |
-| **4. Service Output** | `<Op><Domain>Output` | `src/services/**` → SSR / BFF | Domain result returned by a service (including computed KPIs, peer balances, metadata) |
-| **5. API Resource** | `<Domain>Resource` | `src/app/api/**` → Client UI | Serialized per-row/item representation exposed by the BFF |
-| **6. API Response** | `<Op><Domain>Response` | `src/app/api/**` → Client UI | Top-level HTTP envelope (e.g., `{ data: ExpenseResource[]; meta?: ... }`) |
+| Tier                  | Naming Pattern                | Boundary                             | Responsibility                                                                             |
+| :-------------------- | :---------------------------- | :----------------------------------- | :----------------------------------------------------------------------------------------- |
+| **1. API Request**    | `<Op><Domain>Request`         | Client → `src/app/api/**`            | Raw HTTP request payload (JSON body / query params)                                        |
+| **2. Service Input**  | `<Op><Domain>Input`           | `src/app/api/**` → `src/services/**` | Normalized service payload enriched with server-trusted context (`actorUserId`, `groupId`) |
+| **3. DB Entity**      | `<Domain>` (or `<Domain>Row`) | `src/services/**` only               | 1:1 map to `Database["public"]["Tables"]["..."]["Row"]`                                    |
+| **4. Service Output** | `<Op><Domain>Output`          | `src/services/**` → SSR / BFF        | Domain result returned by a service (including computed KPIs, peer balances, metadata)     |
+| **5. API Resource**   | `<Domain>Resource`            | `src/app/api/**` → Client UI         | Serialized per-row/item representation exposed by the BFF                                  |
+| **6. API Response**   | `<Op><Domain>Response`        | `src/app/api/**` → Client UI         | Top-level HTTP envelope (e.g., `{ data: ExpenseResource[]; meta?: ... }`)                  |
 
 - **Internal composition only**: Within a single `src/dto/<domain>.ts` file, tiers may `extends`, `Pick`, or `Omit` each other to avoid boilerplate duplication.
 - **Strict external separation**: Outside `src/dto/`, every layer imports and treats its own tier distinctly (e.g., client code only touches `*Request`, `*Resource`, `*Response`; services never accept raw HTTP envelopes; API routes never return raw DB rows).
@@ -140,20 +141,21 @@ Each domain owns one file in `src/dto/` with pure TypeScript types (zero runtime
 
 ### 4. Server Source of Truth & Zero-Supabase Client Boundary
 
-| Concern | Authoritative Location | Client Allowed? |
-| :--- | :--- | :--- |
-| Initial page & shell data loading | `src/services/*` called from SSR `page.tsx` / `(app)/layout.tsx` | No (receives hydrated props) |
-| Interactive filter / group / cycle reloads | BFF GET endpoints (`GET /api/dashboard`, `GET /api/expenses`, `GET /api/groups`) → `src/services/*` | Calls `fetch("/api/...")` ONLY |
-| All mutations (CRUD, join, settle, archive, settings) | `src/app/api/**` → `src/services/*` | Calls `fetch("/api/...")` ONLY |
-| Auth initiation (Magic Link, Google OAuth, Passkeys) | BFF endpoints (`/api/auth/magic-link`, `/api/auth/oauth/google`, `/api/auth/passkey/*`) | Calls `fetch("/api/auth/...")` + native `navigator.credentials` ONLY (zero `@supabase/*`) |
-| Live Sync / real-time updates (amending ADR-0001) | BFF SSE (`GET /api/realtime/events`) or interval/focus polling (`GET /api/notifications`) | Consumes BFF endpoint ONLY (zero `supabase.channel`) |
-| Supabase SDK / DB access | Server-only (`src/services/*`, `src/lib/supabase/{server,admin}.ts`); `src/lib/supabase/client.ts` **DELETED** | **FORBIDDEN** (zero `@supabase/*`, `@/lib/supabase/*`, or `createBrowserClient` anywhere) |
-| KPIs, category breakdowns, peer balances, debt simplification | `src/services/expenses/*`, `src/services/groups/*` | No (consumes server-computed DTOs) |
-| Business validation & permissions | `src/services/*` & `src/app/api/**` | Basic HTML/UX hints only; API is source of truth |
-| Currency/date formatting, class names, URL param parsing | `src/lib/utils/{money,formatters,cn,cycles,url-state}.ts` | Yes (pure stateless utilities) |
-| Live split typing preview (non-authoritative UI feedback) | `src/lib/utils/split-preview.ts` | Yes (visual preview only; server recalculates on save) |
+| Concern                                                       | Authoritative Location                                                                                         | Client Allowed?                                                                           |
+| :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------- |
+| Initial page & shell data loading                             | `src/services/*` called from SSR `page.tsx` / `(app)/layout.tsx`                                               | No (receives hydrated props)                                                              |
+| Interactive filter / group / cycle reloads                    | BFF GET endpoints (`GET /api/dashboard`, `GET /api/expenses`, `GET /api/groups`) → `src/services/*`            | Calls `fetch("/api/...")` ONLY                                                            |
+| All mutations (CRUD, join, settle, archive, settings)         | `src/app/api/**` → `src/services/*`                                                                            | Calls `fetch("/api/...")` ONLY                                                            |
+| Auth initiation (Magic Link, Google OAuth, Passkeys)          | BFF endpoints (`/api/auth/magic-link`, `/api/auth/oauth/google`, `/api/auth/passkey/*`)                        | Calls `fetch("/api/auth/...")` + native `navigator.credentials` ONLY (zero `@supabase/*`) |
+| Live Sync / real-time updates (amending ADR-0001)             | BFF SSE (`GET /api/realtime/events`) or interval/focus polling (`GET /api/notifications`)                      | Consumes BFF endpoint ONLY (zero `supabase.channel`)                                      |
+| Supabase SDK / DB access                                      | Server-only (`src/services/*`, `src/lib/supabase/{server,admin}.ts`); `src/lib/supabase/client.ts` **DELETED** | **FORBIDDEN** (zero `@supabase/*`, `@/lib/supabase/*`, or `createBrowserClient` anywhere) |
+| KPIs, category breakdowns, peer balances, debt simplification | `src/services/expenses/*`, `src/services/groups/*`                                                             | No (consumes server-computed DTOs)                                                        |
+| Business validation & permissions                             | `src/services/*` & `src/app/api/**`                                                                            | Basic HTML/UX hints only; API is source of truth                                          |
+| Currency/date formatting, class names, URL param parsing      | `src/lib/utils/{money,formatters,cn,cycles,url-state}.ts`                                                      | Yes (pure stateless utilities)                                                            |
+| Live split typing preview (non-authoritative UI feedback)     | `src/lib/utils/split-preview.ts`                                                                               | Yes (visual preview only; server recalculates on save)                                    |
 
 #### BFF Auth & Passkey Edge Cases
+
 - **Google OAuth & Magic Link**: `POST /api/auth/oauth/google` and `POST /api/auth/magic-link` use the server Supabase client (`@/lib/supabase/server`), which sets the PKCE verifier cookie on the HTTP response and returns `{ data: { redirectUrl } }` or `{ data: { sent: true } }`. The callback continues to terminate at `src/app/auth/callback/route.ts`.
 - **Passkeys (WebAuthn)**: `src/app/api/auth/passkey/*` proxies WebAuthn challenge/verification on the server while the browser invokes only native `navigator.credentials`. If the underlying Supabase Auth server does not expose server-side WebAuthn challenge endpoints, `/api/auth/passkey/*` returns `501 Not Implemented` with `{ error: "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.", code: "PASSKEY_UNSUPPORTED" }`, preserving zero `@supabase/*` imports in client bundles.
 

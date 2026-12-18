@@ -38,15 +38,22 @@ function computeCooldownTiming(
 ): { nextAllowedAt: string; remainingMs: number; remainingHours: number } {
   const sentAtMs = new Date(sentAt).getTime();
   const validSentMs = Number.isFinite(sentAtMs) ? sentAtMs : nowMs;
-  const remainingMs = Math.max(0, REMINDER_COOLDOWN_MS - Math.max(0, nowMs - validSentMs));
+  const remainingMs = Math.max(
+    0,
+    REMINDER_COOLDOWN_MS - Math.max(0, nowMs - validSentMs),
+  );
   return {
     nextAllowedAt: new Date(validSentMs + REMINDER_COOLDOWN_MS).toISOString(),
     remainingMs,
-    remainingHours: remainingMs > 0 ? Math.max(1, Math.ceil(remainingMs / MS_PER_HOUR)) : 0,
+    remainingHours:
+      remainingMs > 0 ? Math.max(1, Math.ceil(remainingMs / MS_PER_HOUR)) : 0,
   };
 }
 
-async function getOwnedReminder(reminderId: string, creditorId: string): Promise<ReminderLog> {
+async function getOwnedReminder(
+  reminderId: string,
+  creditorId: string,
+): Promise<ReminderLog> {
   const existing = await remindersService.getById(reminderId);
   await assertActiveGroupMember(
     async () => creditorId,
@@ -65,7 +72,9 @@ async function list(rawInput: unknown = {}): Promise<ListRemindersResponse> {
     rawInput,
   );
   const userId = await authSession.getUserId();
-  const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
+  const sentAfterIso = new Date(
+    Date.now() - REMINDER_COOLDOWN_MS,
+  ).toISOString();
   if (request.groupId) {
     const groupId = request.groupId;
     await assertActiveGroupMember(
@@ -82,10 +91,17 @@ async function list(rawInput: unknown = {}): Promise<ListRemindersResponse> {
   });
   return {
     data: ReminderCooldownResource.fromMany(
-      output.logs.map((log) => ({ ...log, ...computeCooldownTiming(log.sent_at) })),
+      output.logs.map((log) => ({
+        ...log,
+        ...computeCooldownTiming(log.sent_at),
+      })),
     ),
     meta: {
-      pagination: buildPaginationMeta(output.totalCount, request.page, request.pageSize),
+      pagination: buildPaginationMeta(
+        output.totalCount,
+        request.page,
+        request.pageSize,
+      ),
       ...(request.groupId ? { groupId: request.groupId } : {}),
       totalCount: output.totalCount,
     },
@@ -97,7 +113,13 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
     z.object({
       groupId: z.uuid(),
       debtorId: z.uuid(),
-      channel: z.enum([REMINDER_CHANNEL.PUSH, REMINDER_CHANNEL.EMAIL, REMINDER_CHANNEL.SMS]).optional(),
+      channel: z
+        .enum([
+          REMINDER_CHANNEL.PUSH,
+          REMINDER_CHANNEL.EMAIL,
+          REMINDER_CHANNEL.SMS,
+        ])
+        .optional(),
       amountCents: z.number().int().positive().nullable().optional(),
     }),
     rawInput,
@@ -108,9 +130,13 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
   if (creditorId === request.debtorId) {
-    throw new DomainConflictError({ code: ERROR_DETAIL_CODES.SELF_REMINDER_NOT_ALLOWED });
+    throw new DomainConflictError({
+      code: ERROR_DETAIL_CODES.SELF_REMINDER_NOT_ALLOWED,
+    });
   }
-  const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
+  const sentAfterIso = new Date(
+    Date.now() - REMINDER_COOLDOWN_MS,
+  ).toISOString();
   const result = await transactionsService.createReminderAtomic({
     groupId: request.groupId,
     creditorId,
@@ -119,7 +145,9 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
     sentAfterIso,
   });
   if (result.rateLimited) {
-    const timing = computeCooldownTiming(result.cooldownSentAt ?? new Date().toISOString());
+    const timing = computeCooldownTiming(
+      result.cooldownSentAt ?? new Date().toISOString(),
+    );
     throw new RateLimitExceededError({
       retryAfterSeconds: Math.max(1, Math.ceil(timing.remainingMs / 1000)),
       nextAllowedAt: timing.nextAllowedAt,
@@ -134,36 +162,65 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
       reminderId: created.id,
       channel: created.channel,
       deliveryMode:
-        created.channel === REMINDER_CHANNEL.SMS ? REMINDER_DELIVERY_MODE.SMS : REMINDER_DELIVERY_MODE.PUSH,
+        created.channel === REMINDER_CHANNEL.SMS
+          ? REMINDER_DELIVERY_MODE.SMS
+          : REMINDER_DELIVERY_MODE.PUSH,
       sentAt: created.sent_at,
-      cooldown: ReminderCooldownResource.from({ ...created, ...computeCooldownTiming(created.sent_at) }),
+      cooldown: ReminderCooldownResource.from({
+        ...created,
+        ...computeCooldownTiming(created.sent_at),
+      }),
     }),
   };
 }
 
-async function update(rawInput: unknown): Promise<ApiResponse<ReminderCooldownResource>> {
+async function update(
+  rawInput: unknown,
+): Promise<ApiResponse<ReminderCooldownResource>> {
   const request = parseInput(
     z.object({
       reminderId: z.uuid(),
-      channel: z.enum([REMINDER_CHANNEL.PUSH, REMINDER_CHANNEL.EMAIL, REMINDER_CHANNEL.SMS]),
+      channel: z.enum([
+        REMINDER_CHANNEL.PUSH,
+        REMINDER_CHANNEL.EMAIL,
+        REMINDER_CHANNEL.SMS,
+      ]),
     }),
     rawInput,
   );
   const creditorId = await authSession.getUserId();
   await getOwnedReminder(request.reminderId, creditorId);
-  const updated = await remindersService.update(request.reminderId, creditorId, { channel: request.channel });
-  return { data: ReminderCooldownResource.from({ ...updated, ...computeCooldownTiming(updated.sent_at) }) };
+  const updated = await remindersService.update(
+    request.reminderId,
+    creditorId,
+    { channel: request.channel },
+  );
+  return {
+    data: ReminderCooldownResource.from({
+      ...updated,
+      ...computeCooldownTiming(updated.sent_at),
+    }),
+  };
 }
 
-async function remove(rawInput: unknown): Promise<ApiResponse<{ reminderId: string; dismissedAt: string }>> {
+async function remove(
+  rawInput: unknown,
+): Promise<ApiResponse<{ reminderId: string; dismissedAt: string }>> {
   const request = parseInput(z.object({ reminderId: z.uuid() }), rawInput);
   const creditorId = await authSession.getUserId();
   await getOwnedReminder(request.reminderId, creditorId);
-  const dismissed = await remindersService.remove(request.reminderId, creditorId);
-  return { data: { reminderId: dismissed.id, dismissedAt: new Date().toISOString() } };
+  const dismissed = await remindersService.remove(
+    request.reminderId,
+    creditorId,
+  );
+  return {
+    data: { reminderId: dismissed.id, dismissedAt: new Date().toISOString() },
+  };
 }
 
-async function sendBatch(rawInput: unknown): Promise<SendBatchRemindersResponse> {
+async function sendBatch(
+  rawInput: unknown,
+): Promise<SendBatchRemindersResponse> {
   const request = parseInput(
     z.object({
       targets: z
@@ -171,7 +228,13 @@ async function sendBatch(rawInput: unknown): Promise<SendBatchRemindersResponse>
           z.object({
             groupId: z.uuid(),
             debtorId: z.uuid(),
-            channel: z.enum([REMINDER_CHANNEL.PUSH, REMINDER_CHANNEL.EMAIL, REMINDER_CHANNEL.SMS]).optional(),
+            channel: z
+              .enum([
+                REMINDER_CHANNEL.PUSH,
+                REMINDER_CHANNEL.EMAIL,
+                REMINDER_CHANNEL.SMS,
+              ])
+              .optional(),
             amountCents: z.number().int().positive().nullable().optional(),
           }),
         )
@@ -180,7 +243,9 @@ async function sendBatch(rawInput: unknown): Promise<SendBatchRemindersResponse>
     rawInput,
   );
   const actorId = await authSession.getUserId();
-  const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
+  const sentAfterIso = new Date(
+    Date.now() - REMINDER_COOLDOWN_MS,
+  ).toISOString();
   const batchResult = await transactionsService.createRemindersBatchAtomic({
     creditorId: actorId,
     sentAfterIso,
@@ -192,28 +257,35 @@ async function sendBatch(rawInput: unknown): Promise<SendBatchRemindersResponse>
   });
 
   const rateLimitError = new RateLimitExceededError();
-  const rateLimited: SendBatchRemindersResponse["data"]["rateLimited"] = batchResult.rateLimited.map((item) => ({
-    groupId: item.groupId,
-    debtorId: item.debtorId,
-    message: rateLimitError.message,
-  }));
-
-  const failed: SendBatchRemindersResponse["data"]["failed"] = batchResult.failed.map((item) => {
-    const err =
-      item.reason === REMINDER_BATCH_FAILURE_REASON.RECORD_NOT_FOUND
-        ? new RecordNotFoundError()
-        : item.reason === REMINDER_BATCH_FAILURE_REASON.GROUP_MEMBER_REQUIRED
-          ? new AccessDeniedError({ code: ERROR_DETAIL_CODES.GROUP_MEMBER_REQUIRED })
-          : item.reason === REMINDER_BATCH_FAILURE_REASON.SELF_REMINDER_NOT_ALLOWED
-            ? new DomainConflictError({ code: ERROR_DETAIL_CODES.SELF_REMINDER_NOT_ALLOWED })
-            : new DomainConflictError();
-    return {
+  const rateLimited: SendBatchRemindersResponse["data"]["rateLimited"] =
+    batchResult.rateLimited.map((item) => ({
       groupId: item.groupId,
       debtorId: item.debtorId,
-      code: err.code,
-      message: err.message,
-    };
-  });
+      message: rateLimitError.message,
+    }));
+
+  const failed: SendBatchRemindersResponse["data"]["failed"] =
+    batchResult.failed.map((item) => {
+      const err =
+        item.reason === REMINDER_BATCH_FAILURE_REASON.RECORD_NOT_FOUND
+          ? new RecordNotFoundError()
+          : item.reason === REMINDER_BATCH_FAILURE_REASON.GROUP_MEMBER_REQUIRED
+            ? new AccessDeniedError({
+                code: ERROR_DETAIL_CODES.GROUP_MEMBER_REQUIRED,
+              })
+            : item.reason ===
+                REMINDER_BATCH_FAILURE_REASON.SELF_REMINDER_NOT_ALLOWED
+              ? new DomainConflictError({
+                  code: ERROR_DETAIL_CODES.SELF_REMINDER_NOT_ALLOWED,
+                })
+              : new DomainConflictError();
+      return {
+        groupId: item.groupId,
+        debtorId: item.debtorId,
+        code: err.code,
+        message: err.message,
+      };
+    });
 
   return {
     data: SendBatchRemindersResource.from({
@@ -221,7 +293,9 @@ async function sendBatch(rawInput: unknown): Promise<SendBatchRemindersResponse>
         reminderId: item.id,
         channel: item.channel,
         deliveryMode:
-          item.channel === REMINDER_CHANNEL.SMS ? REMINDER_DELIVERY_MODE.SMS : REMINDER_DELIVERY_MODE.PUSH,
+          item.channel === REMINDER_CHANNEL.SMS
+            ? REMINDER_DELIVERY_MODE.SMS
+            : REMINDER_DELIVERY_MODE.PUSH,
         sentAt: item.sent_at,
       })),
       rateLimited,

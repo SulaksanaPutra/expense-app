@@ -121,7 +121,10 @@ function createInMemorySupabase(db: InMemoryDb) {
     op: "eq" | "neq" | "in" | "is";
   };
 
-  function filterRows<T extends object>(rows: T[] = [], filters: Filter[]): T[] {
+  function filterRows<T extends object>(
+    rows: T[] = [],
+    filters: Filter[],
+  ): T[] {
     return rows.filter((row) =>
       filters.every((f) => {
         const value = (row as Record<string, unknown>)[f.col];
@@ -169,7 +172,11 @@ function createInMemorySupabase(db: InMemoryDb) {
           },
           async single() {
             const matched = filterRows(rows, filters);
-            if (!matched[0]) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+            if (!matched[0])
+              return {
+                data: null,
+                error: { code: "PGRST116", message: "No rows" },
+              };
             return { data: matched[0], error: null };
           },
           async maybeSingle() {
@@ -193,7 +200,9 @@ function createInMemorySupabase(db: InMemoryDb) {
         return builder;
       },
       upsert(row: Record<string, unknown>) {
-        const existingIdx = rows.findIndex((r) => (r as Record<string, unknown>).user_id === row.user_id);
+        const existingIdx = rows.findIndex(
+          (r) => (r as Record<string, unknown>).user_id === row.user_id,
+        );
         let target: Record<string, unknown>;
         if (existingIdx >= 0) {
           Object.assign(rows[existingIdx], row);
@@ -300,7 +309,9 @@ function createInMemorySupabase(db: InMemoryDb) {
     async rpc(fn: string, args: { p_user_id?: string }) {
       if (fn === "delete_account_atomic") {
         const hasOpenExpense = db.expenses.some(
-          (e) => !e.deleted_at && e.split_breakdown.some((b) => b.user_id === args.p_user_id),
+          (e) =>
+            !e.deleted_at &&
+            e.split_breakdown.some((b) => b.user_id === args.p_user_id),
         );
         if (hasOpenExpense) {
           return {
@@ -330,13 +341,15 @@ vi.mock("@/lib/auth/guards", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
-  createWrappedClient: async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
+  createWrappedClient: async () =>
+    wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: () => false,
-  createAdminClient: () => null,
-  createWrappedAdminClient: () => null,
+  createAdminClient: () => createInMemorySupabase(activeDb),
+  createWrappedAdminClient: () =>
+    wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -546,19 +559,22 @@ describe("Settings v2 API & Account Guard Integration", () => {
   });
 
   it("persists user settings via PATCH /api/settings/user and reloads cleanly via GET", async () => {
-    const patchRes = await app.request("http://localhost:3000/api/settings/user", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        autoIncludeInExpenses: false,
-        notificationPrefs: {
-          newExpenseAdded: false,
-          settlementRecorded: true,
-          cycleCloseReminder: false,
-          monthlySummaryDigest: true,
-        },
-      }),
-    });
+    const patchRes = await app.request(
+      "http://localhost:3000/api/settings/user",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          autoIncludeInExpenses: false,
+          notificationPrefs: {
+            newExpenseAdded: false,
+            settlementRecorded: true,
+            cycleCloseReminder: false,
+            monthlySummaryDigest: true,
+          },
+        }),
+      },
+    );
     expect(patchRes.status).toBe(200);
     const patchBody = (await patchRes.json()) as {
       data: {
@@ -592,23 +608,33 @@ describe("Settings v2 API & Account Guard Integration", () => {
   });
 
   it("rejects invalid autoIncludeInExpenses and defaultSplitMethod on PATCH /api/settings/user", async () => {
-    const badAuto = await app.request("http://localhost:3000/api/settings/user", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ autoIncludeInExpenses: "yes" }),
-    });
+    const badAuto = await app.request(
+      "http://localhost:3000/api/settings/user",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoIncludeInExpenses: "yes" }),
+      },
+    );
     expect(badAuto.status).toBe(400);
 
-    const badSplit = await app.request("http://localhost:3000/api/settings/user", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ notificationPrefs: { defaultSplitMethod: "INVALID" } }),
-    });
+    const badSplit = await app.request(
+      "http://localhost:3000/api/settings/user",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notificationPrefs: { defaultSplitMethod: "INVALID" },
+        }),
+      },
+    );
     expect(badSplit.status).toBe(400);
   });
 
   it("exports full ledger history across all groups via GET /api/expenses/report", async () => {
-    const jsonRes = await app.request("http://localhost:3000/api/expenses/report");
+    const jsonRes = await app.request(
+      "http://localhost:3000/api/expenses/report",
+    );
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.headers.get("content-type")).toContain("application/json");
     const jsonBody = (await jsonRes.json()) as {

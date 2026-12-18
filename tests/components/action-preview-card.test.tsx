@@ -37,9 +37,7 @@ describe("ActionPreviewCard", () => {
 
   it("renders eyebrow title, Ready status badge, tabular-nums previewFields, and action buttons", () => {
     const proposal = makeProposal();
-    render(
-      <ActionPreviewCard proposal={proposal} onEditDetails={vi.fn()} />,
-    );
+    render(<ActionPreviewCard proposal={proposal} onEditDetails={vi.fn()} />);
 
     expect(screen.getByText("ACTION · Record Settlement")).toBeInTheDocument();
     expect(screen.getByTestId("action-preview-card-status")).toHaveTextContent(
@@ -271,7 +269,10 @@ describe("ActionPreviewCard", () => {
       "Action completed. This preview card cannot be re-run.",
     );
     expect(executeRequest).toHaveBeenCalledTimes(1);
-    const [endpoint, init] = executeRequest.mock.calls[0] as [string, RequestInit];
+    const [endpoint, init] = executeRequest.mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
     expect(endpoint).toBe("/api/groups");
     expect(JSON.parse(String(init.body))).toEqual(payload);
     expect(onExecuted).toHaveBeenCalledTimes(1);

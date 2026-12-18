@@ -13,12 +13,43 @@ import {
 } from "./expense-modal-helpers";
 
 export function buildExpenseInitialSeed(params: {
-  nonArchivedGroups: ReadonlyArray<(Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  nonArchivedGroups: ReadonlyArray<
+    (Pick<
+      GroupResource,
+      "id" | "name" | "status" | "groupType" | "baseCurrency"
+    > &
+      Partial<
+        Pick<
+          GroupResource,
+          "slug" | "category" | "splitMode" | "currentUserRole"
+        >
+      > & {
+        currentUserStatus?: ShellMembershipResource["status"] | null;
+        activeSplitCount: number;
+      }) & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+    }
+  >;
   initialGroupId: string;
   expense: ExpenseResource | null;
   isEditMode: boolean;
   isAdjustmentMode: boolean;
-  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number; defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"] }) | null;
+  currentUser:
+    | (ShellUserResource & {
+        autoIncludeInExpenses?: boolean;
+        receiptStorageUsedBytes?: number;
+        defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"];
+      })
+    | null;
 }) {
   const {
     nonArchivedGroups,
@@ -28,11 +59,24 @@ export function buildExpenseInitialSeed(params: {
     isAdjustmentMode,
     currentUser,
   } = params;
-  const initGroup = nonArchivedGroups.find((g) => g.id === initialGroupId) ?? null;
-  const initMembers: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> = initGroup?.members ?? [];
+  const initGroup =
+    nonArchivedGroups.find((g) => g.id === initialGroupId) ?? null;
+  const initMembers: ReadonlyArray<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }> = initGroup?.members ?? [];
 
   if (expense && (isEditMode || isAdjustmentMode)) {
-    const base = buildInitialEditState(initGroup, initMembers, expense, currentUser);
+    const base = buildInitialEditState(
+      initGroup,
+      initMembers,
+      expense,
+      currentUser,
+    );
     if (!isAdjustmentMode) return base;
     const bc = initGroup?.baseCurrency ?? expense.currency;
     const negatedExact: Record<string, string> = {};
@@ -60,9 +104,41 @@ export function buildExpenseInitialSeed(params: {
 }
 
 export function buildExpenseSelectOptions(params: {
-  nonArchivedGroups: ReadonlyArray<(Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  nonArchivedGroups: ReadonlyArray<
+    (Pick<
+      GroupResource,
+      "id" | "name" | "status" | "groupType" | "baseCurrency"
+    > &
+      Partial<
+        Pick<
+          GroupResource,
+          "slug" | "category" | "splitMode" | "currentUserRole"
+        >
+      > & {
+        currentUserStatus?: ShellMembershipResource["status"] | null;
+        activeSplitCount: number;
+      }) & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+    }
+  >;
   category: string;
-  groupMembers: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>;
+  groupMembers: ReadonlyArray<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
   currentUserId?: string;
 }): {
   groupOptions: SelectOptionProps[];

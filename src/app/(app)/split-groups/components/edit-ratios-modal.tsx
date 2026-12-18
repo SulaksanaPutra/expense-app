@@ -14,7 +14,10 @@ import { EditRatiosMemberList } from "@/app/(app)/split-groups/components/edit-r
 export interface EditRatiosModalProps {
   open: boolean;
   onClose: () => void;
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
   onSaved: (result: {
     groupId: string;
     groupStatus: GroupResource["status"];

@@ -1,11 +1,25 @@
 import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AccessDeniedError, DatabaseOperationError, DomainConflictError, RecordNotFoundError } from "@/lib/errors";
+import {
+  AccessDeniedError,
+  DatabaseOperationError,
+  DomainConflictError,
+  RecordNotFoundError,
+} from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
-  GROUP_CATEGORY, GROUP_INVITE_STATUS, GROUP_STATUS, GROUP_TYPE,
-  MEMBER_ROLE, MEMBER_STATUS, SPLIT_MODE,
-  type Group, type GroupInvite, type GroupMember, type GroupSetting, type User,
+  GROUP_CATEGORY,
+  GROUP_INVITE_STATUS,
+  GROUP_STATUS,
+  GROUP_TYPE,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
+  SPLIT_MODE,
+  type Group,
+  type GroupInvite,
+  type GroupMember,
+  type GroupSetting,
+  type User,
 } from "@/types";
 
 const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
@@ -14,7 +28,11 @@ const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/session", () => ({
-  authSession: { getClient: getClientMock, getUserId: getUserIdMock },
+  authSession: {
+    getClient: getClientMock,
+    getAdminClient: getClientMock,
+    getUserId: getUserIdMock,
+  },
 }));
 
 import { groupInvitesController } from "@/controllers/group-invites.controller";
@@ -30,14 +48,32 @@ interface MockSupabaseResult {
 type CallLog = Array<{ method: string; args: unknown[] }>;
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
-  "gte", "lt", "lte", "ilike", "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "upsert",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "gte",
+  "lt",
+  "lte",
+  "ilike",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createWrappedMockClient(resultQueue: MockSupabaseResult[]) {
   const calls: CallLog = [];
   const nextResult = () =>
-    resultQueue.length > 0 ? (resultQueue.shift() as MockSupabaseResult) : { data: null, error: null };
+    resultQueue.length > 0
+      ? (resultQueue.shift() as MockSupabaseResult)
+      : { data: null, error: null };
   const builder: Record<string, unknown> = {};
   for (const method of BUILDER_METHODS) {
     builder[method] = vi.fn((...args: unknown[]) => {
@@ -45,24 +81,49 @@ function createWrappedMockClient(resultQueue: MockSupabaseResult[]) {
       return builder;
     });
   }
-  builder.then = (onFulfilled?: (v: unknown) => unknown, onRejected?: (r: unknown) => unknown) =>
-    Promise.resolve(nextResult()).then(onFulfilled, onRejected);
+  builder.then = (
+    onFulfilled?: (v: unknown) => unknown,
+    onRejected?: (r: unknown) => unknown,
+  ) => Promise.resolve(nextResult()).then(onFulfilled, onRejected);
 
   const rawClient = {
-    from: vi.fn((table: string) => { calls.push({ method: "from", args: [table] }); return builder; }),
-    rpc: vi.fn((fn: string, args?: unknown) => { calls.push({ method: "rpc", args: [fn, args] }); return builder; }),
+    from: vi.fn((table: string) => {
+      calls.push({ method: "from", args: [table] });
+      return builder;
+    }),
+    rpc: vi.fn((fn: string, args?: unknown) => {
+      calls.push({ method: "rpc", args: [fn, args] });
+      return builder;
+    }),
   };
   return { client: wrapSupabaseClient(rawClient), calls };
 }
 
 const hasCall = (calls: CallLog, method: string, ...args: unknown[]) =>
-  calls.some((c) => c.method === method && args.every((a, i) => c.args[i] === a));
+  calls.some(
+    (c) => c.method === method && args.every((a, i) => c.args[i] === a),
+  );
 
-function makeSignedInviteToken(params: { groupId: string; slug: string; version: number }): string {
-  const payload = { g: params.groupId, s: params.slug, v: params.version, iat: Date.now() };
-  const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const secret = process.env.INVITE_TOKEN_SECRET?.trim() || "ledgersplit-dev-invite-signing-secret-v1";
-  const sigB64 = createHmac("sha256", secret).update(payloadB64).digest("base64url");
+function makeSignedInviteToken(params: {
+  groupId: string;
+  slug: string;
+  version: number;
+}): string {
+  const payload = {
+    g: params.groupId,
+    s: params.slug,
+    v: params.version,
+    iat: Date.now(),
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString(
+    "base64url",
+  );
+  const secret =
+    process.env.INVITE_TOKEN_SECRET?.trim() ||
+    "ledgersplit-dev-invite-signing-secret-v1";
+  const sigB64 = createHmac("sha256", secret)
+    .update(payloadB64)
+    .digest("base64url");
   return `${payloadB64}.${sigB64}`;
 }
 
@@ -74,38 +135,79 @@ const HANDLE_ID = "55555555-5555-4555-8555-555555555555";
 const TS = "2026-12-01T00:00:00.000Z";
 
 const MOCK_GROUP: Group = {
-  id: GROUP_ID, name: "Apartment 4B", slug: "apartment-4b",
-  group_type: GROUP_TYPE.RESIDENTIAL, category: GROUP_CATEGORY.HOME, status: GROUP_STATUS.ACTIVE,
-  base_currency: "USD", split_mode: SPLIT_MODE.EQUAL, operational_budget_cents: null,
-  billing_cycle_anchor_day: 1, cycle_reset_day: 1, trip_auto_archive_enabled: false,
-  trip_auto_archive_days: 14, residential_lease_prompt_enabled: true, zero_balance_since: null,
-  lease_prompt_snoozed_until: null, archived_at: null, archived_by: null,
-  invite_token: "token-123", invite_token_version: 1, created_by: ADMIN_ID,
-  created_at: TS, updated_at: TS,
+  id: GROUP_ID,
+  name: "Apartment 4B",
+  slug: "apartment-4b",
+  group_type: GROUP_TYPE.RESIDENTIAL,
+  category: GROUP_CATEGORY.HOME,
+  status: GROUP_STATUS.ACTIVE,
+  base_currency: "USD",
+  split_mode: SPLIT_MODE.EQUAL,
+  operational_budget_cents: null,
+  billing_cycle_anchor_day: 1,
+  cycle_reset_day: 1,
+  trip_auto_archive_enabled: false,
+  trip_auto_archive_days: 14,
+  residential_lease_prompt_enabled: true,
+  zero_balance_since: null,
+  lease_prompt_snoozed_until: null,
+  archived_at: null,
+  archived_by: null,
+  invite_token: "token-123",
+  invite_token_version: 1,
+  created_by: ADMIN_ID,
+  created_at: TS,
+  updated_at: TS,
 };
 
 const MOCK_SETTING: GroupSetting = {
-  group_id: GROUP_ID, auto_settle_on_reset: true, allow_any_member_add_expense: true,
-  require_receipt_over_100: false, send_cycle_close_reminders: true, updated_at: TS,
+  group_id: GROUP_ID,
+  auto_settle_on_reset: true,
+  allow_any_member_add_expense: true,
+  require_receipt_over_100: false,
+  send_cycle_close_reminders: true,
+  updated_at: TS,
 };
 
 const MOCK_ADMIN_MEMBER: GroupMember = {
-  group_id: GROUP_ID, user_id: ADMIN_ID, role: MEMBER_ROLE.ADMIN,
-  status: MEMBER_STATUS.ACTIVE, share_percentage: 50, share_units: 1, joined_at: TS,
+  group_id: GROUP_ID,
+  user_id: ADMIN_ID,
+  role: MEMBER_ROLE.ADMIN,
+  status: MEMBER_STATUS.ACTIVE,
+  share_percentage: 50,
+  share_units: 1,
+  joined_at: TS,
 };
 
 const MOCK_REGULAR_MEMBER: GroupMember = {
-  group_id: GROUP_ID, user_id: MEMBER_ID, role: MEMBER_ROLE.MEMBER,
-  status: MEMBER_STATUS.ACTIVE, share_percentage: 50, share_units: 1, joined_at: TS,
+  group_id: GROUP_ID,
+  user_id: MEMBER_ID,
+  role: MEMBER_ROLE.MEMBER,
+  status: MEMBER_STATUS.ACTIVE,
+  share_percentage: 50,
+  share_units: 1,
+  joined_at: TS,
 };
 
-const MOCK_FORMER_MEMBER: GroupMember = { ...MOCK_REGULAR_MEMBER, status: MEMBER_STATUS.FORMER_MEMBER };
+const MOCK_FORMER_MEMBER: GroupMember = {
+  ...MOCK_REGULAR_MEMBER,
+  status: MEMBER_STATUS.FORMER_MEMBER,
+};
 
 const makeUser = (id: string, email: string, full_name: string): User => ({
-  id, email, full_name, phone_number: null, phone_verified: false,
-  timezone: "UTC", base_currency: "USD", display_currency: "USD",
-  personal_share_cap_cents: null, is_guest: false, guest_created_by: null,
-  created_at: TS, updated_at: TS,
+  id,
+  email,
+  full_name,
+  phone_number: null,
+  phone_verified: false,
+  timezone: "UTC",
+  base_currency: "USD",
+  display_currency: "USD",
+  personal_share_cap_cents: null,
+  is_guest: false,
+  guest_created_by: null,
+  created_at: TS,
+  updated_at: TS,
 });
 
 const MOCK_USERS: User[] = [
@@ -114,9 +216,14 @@ const MOCK_USERS: User[] = [
 ];
 
 const MOCK_INVITE: GroupInvite = {
-  id: INVITE_ID, group_id: GROUP_ID, invited_email: "new@example.com",
-  invited_by: ADMIN_ID, token: "signed-token", status: GROUP_INVITE_STATUS.PENDING,
-  expires_at: "2026-12-20T00:00:00.000Z", created_at: TS,
+  id: INVITE_ID,
+  group_id: GROUP_ID,
+  invited_email: "new@example.com",
+  invited_by: ADMIN_ID,
+  token: "signed-token",
+  status: GROUP_INVITE_STATUS.PENDING,
+  expires_at: "2026-12-20T00:00:00.000Z",
+  created_at: TS,
 };
 
 const mockClientWith = (results: MockSupabaseResult[]) => {
@@ -139,16 +246,27 @@ describe("groupsController", () => {
       { data: null, error: { code: "42P01", message: "relation missing" } },
     ]);
 
-    await expect(groupsController.list({})).rejects.toBeInstanceOf(RecordNotFoundError);
-    await expect(groupsController.list({})).rejects.toBeInstanceOf(DatabaseOperationError);
+    await expect(groupsController.list({})).rejects.toBeInstanceOf(
+      RecordNotFoundError,
+    );
+    await expect(groupsController.list({})).rejects.toBeInstanceOf(
+      DatabaseOperationError,
+    );
   });
 
   it("requires active membership on getById", async () => {
-    mockClientWith([{ data: MOCK_REGULAR_MEMBER, error: null }, { data: MOCK_GROUP, error: null }]);
-    expect((await groupsController.getById({ groupId: GROUP_ID })).data.inviteToken).toBe("token-123");
+    mockClientWith([
+      { data: MOCK_REGULAR_MEMBER, error: null },
+      { data: MOCK_GROUP, error: null },
+    ]);
+    expect(
+      (await groupsController.getById({ groupId: GROUP_ID })).data.inviteToken,
+    ).toBe("token-123");
 
     mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
-    await expect(groupsController.getById({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(
+      groupsController.getById({ groupId: GROUP_ID }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
   });
 
   it("delegates create to create_group_with_admin RPC and returns GroupResource", async () => {
@@ -158,8 +276,11 @@ describe("groupsController", () => {
     ]);
 
     const res = await groupsController.create({
-      name: "Apartment 4B", category: GROUP_CATEGORY.HOME, baseCurrency: "usd",
-      splitMode: SPLIT_MODE.EQUAL, billingCycleAnchorDay: 1,
+      name: "Apartment 4B",
+      category: GROUP_CATEGORY.HOME,
+      baseCurrency: "usd",
+      splitMode: SPLIT_MODE.EQUAL,
+      billingCycleAnchorDay: 1,
     });
 
     expect(res.data.id).toBe(GROUP_ID);
@@ -171,14 +292,18 @@ describe("groupsController", () => {
 describe("groupSettingsController", () => {
   it("requires active membership on get and updates settings atomically via RPC", async () => {
     mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
-    await expect(groupSettingsController.get({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(
+      groupSettingsController.get({ groupId: GROUP_ID }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
 
     const calls = mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
       { data: { ...MOCK_SETTING, auto_settle_on_reset: false }, error: null },
     ]);
     const res = await groupSettingsController.update({
-      groupId: GROUP_ID, autoSettleOnReset: false, defaultSettlementHandleId: HANDLE_ID,
+      groupId: GROUP_ID,
+      autoSettleOnReset: false,
+      defaultSettlementHandleId: HANDLE_ID,
     });
     expect(res.data.autoSettleOnReset).toBe(false);
     expect(hasCall(calls, "rpc", "update_group_settings_atomic")).toBe(true);
@@ -187,7 +312,10 @@ describe("groupSettingsController", () => {
   it("rejects non-admin updates with AccessDeniedError", async () => {
     mockClientWith([{ data: MOCK_REGULAR_MEMBER, error: null }]);
     await expect(
-      groupSettingsController.update({ groupId: GROUP_ID, autoSettleOnReset: false }),
+      groupSettingsController.update({
+        groupId: GROUP_ID,
+        autoSettleOnReset: false,
+      }),
     ).rejects.toBeInstanceOf(AccessDeniedError);
   });
 });
@@ -195,15 +323,17 @@ describe("groupSettingsController", () => {
 describe("groupMembersController", () => {
   it("enforces active membership, propagates RecordNotFoundError, and batch-hydrates UserResource on list", async () => {
     mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
-    await expect(groupMembersController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(
+      groupMembersController.list({ groupId: GROUP_ID }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
 
     mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
       { data: null, error: { code: "PGRST116", message: "No rows" } },
     ]);
-    await expect(groupMembersController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(
-      RecordNotFoundError,
-    );
+    await expect(
+      groupMembersController.list({ groupId: GROUP_ID }),
+    ).rejects.toBeInstanceOf(RecordNotFoundError);
 
     const calls = mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
@@ -216,17 +346,23 @@ describe("groupMembersController", () => {
     expect(res.data[0].user.fullName).toBe("Alice Doe");
     expect(res.data[0].isCurrentUser).toBe(true);
     expect(res.data[1].user.fullName).toBe("Bob Smith");
-    expect(calls.filter((c) => c.method === "from" && c.args[0] === "users")).toHaveLength(1);
+    expect(
+      calls.filter((c) => c.method === "from" && c.args[0] === "users"),
+    ).toHaveLength(1);
   });
 });
 
 describe("groupInvitesController", () => {
   it("requires active membership on list and rejects revoked invites on accept", async () => {
     mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
-    await expect(groupInvitesController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(
+      groupInvitesController.list({ groupId: GROUP_ID }),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
 
     const token = makeSignedInviteToken({
-      groupId: GROUP_ID, slug: MOCK_GROUP.slug, version: MOCK_GROUP.invite_token_version,
+      groupId: GROUP_ID,
+      slug: MOCK_GROUP.slug,
+      version: MOCK_GROUP.invite_token_version,
     });
     mockClientWith([
       { data: null, error: { code: "P0001", message: "INVITE_NOT_PENDING" } },
@@ -238,15 +374,23 @@ describe("groupInvitesController", () => {
 
   it("creates and accepts a signed invite atomically via RPC", async () => {
     const token = makeSignedInviteToken({
-      groupId: GROUP_ID, slug: MOCK_GROUP.slug, version: MOCK_GROUP.invite_token_version,
+      groupId: GROUP_ID,
+      slug: MOCK_GROUP.slug,
+      version: MOCK_GROUP.invite_token_version,
     });
     const createdInvite: GroupInvite = { ...MOCK_INVITE, token };
 
     mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
-      { data: { invite: createdInvite, group_slug: MOCK_GROUP.slug }, error: null },
+      {
+        data: { invite: createdInvite, group_slug: MOCK_GROUP.slug },
+        error: null,
+      },
     ]);
-    const created = await groupInvitesController.create({ groupId: GROUP_ID, email: "new@example.com" });
+    const created = await groupInvitesController.create({
+      groupId: GROUP_ID,
+      email: "new@example.com",
+    });
     expect(created.data.id).toBe(INVITE_ID);
     expect(created.data.invitePath).toContain(MOCK_GROUP.slug);
 
@@ -262,9 +406,14 @@ describe("groupInvitesController", () => {
         error: null,
       },
     ]);
-    const joined = await groupInvitesController.accept({ slug: MOCK_GROUP.slug, token });
+    const joined = await groupInvitesController.accept({
+      slug: MOCK_GROUP.slug,
+      token,
+    });
     expect(joined.data.groupId).toBe(GROUP_ID);
     expect(joined.data.joinedSharePercentage).toBe(50);
-    expect(hasCall(acceptCalls, "rpc", "accept_group_invite_atomic")).toBe(true);
+    expect(hasCall(acceptCalls, "rpc", "accept_group_invite_atomic")).toBe(
+      true,
+    );
   });
 });

@@ -2,7 +2,11 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import { MODAL_GUIDES, PAGE_TOURS, getRouteTourScope } from "@/components/shared/utils/tour-steps";
+import {
+  MODAL_GUIDES,
+  PAGE_TOURS,
+  getRouteTourScope,
+} from "@/components/shared/utils/tour-steps";
 
 export interface OnboardingProviderProps {
   userId?: string | null;
@@ -13,7 +17,8 @@ const STORAGE_KEY_PREFIX = "ledgersplit:onboarding:v2:";
 const ONBOARDING_STORAGE_EVENT = "ledgersplit:onboarding-change";
 
 export function getOnboardingStorageKey(userId?: string | null): string {
-  const normalized = userId && userId.trim().length > 0 ? userId.trim() : "guest";
+  const normalized =
+    userId && userId.trim().length > 0 ? userId.trim() : "guest";
   return `${STORAGE_KEY_PREFIX}${normalized}`;
 }
 
@@ -32,14 +37,18 @@ const DEFAULT_CONTEXT_VALUE = {
   goToStep: (_idx: number) => {
     void _idx;
   },
-  hasSeenScope: (_scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => {
+  hasSeenScope: (
+    _scope: keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES,
+  ) => {
     void _scope;
     return false;
   },
-  markScopeSeen: (_scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => {
+  markScopeSeen: (
+    _scope: keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES,
+  ) => {
     void _scope;
   },
-  resetScope: (_scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => {
+  resetScope: (_scope: keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES) => {
     void _scope;
   },
   hydrated: false,
@@ -51,17 +60,27 @@ function subscribeNoop(): () => void {
   return () => {};
 }
 
-function parsePersistedSeenScopes(raw: string | null): Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> {
+function parsePersistedSeenScopes(
+  raw: string | null,
+): Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> {
   if (!raw) {
     return {};
   }
   try {
-    const parsed = JSON.parse(raw) as Partial<{ seenScopes: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> }>;
-    const seenScopes: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> = {};
+    const parsed = JSON.parse(raw) as Partial<{
+      seenScopes: Partial<
+        Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>
+      >;
+    }>;
+    const seenScopes: Partial<
+      Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>
+    > = {};
     if (parsed.seenScopes && typeof parsed.seenScopes === "object") {
       for (const [key, val] of Object.entries(parsed.seenScopes)) {
         if (val === true) {
-          seenScopes[key as (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)] = true;
+          seenScopes[
+            key as keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES
+          ] = true;
         }
       }
     }
@@ -69,11 +88,20 @@ function parsePersistedSeenScopes(raw: string | null): Partial<Record<keyof type
   } catch (err) {
     console.warn("Onboarding parse error:", err);
   }
-  const emptyScopes: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> = {};
+  const emptyScopes: Partial<
+    Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>
+  > = {};
   return emptyScopes;
 }
 
-function writePersistedState(storageKey: string, state: { seenScopes: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> }): void {
+function writePersistedState(
+  storageKey: string,
+  state: {
+    seenScopes: Partial<
+      Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>
+    >;
+  },
+): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(storageKey, JSON.stringify(state));
@@ -82,14 +110,27 @@ function writePersistedState(storageKey: string, state: { seenScopes: Partial<Re
   }
 }
 
-export function OnboardingProvider({ userId, children }: OnboardingProviderProps) {
+export function OnboardingProvider({
+  userId,
+  children,
+}: OnboardingProviderProps) {
   const pathname = usePathname();
-  const storageKey = React.useMemo(() => getOnboardingStorageKey(userId), [userId]);
+  const storageKey = React.useMemo(
+    () => getOnboardingStorageKey(userId),
+    [userId],
+  );
 
   const [isTourOpen, setIsTourOpen] = React.useState(false);
-  const [activeScope, setActiveScope] = React.useState<keyof typeof PAGE_TOURS | null>(null);
+  const [activeScope, setActiveScope] = React.useState<
+    keyof typeof PAGE_TOURS | null
+  >(null);
   const [activeStepIndex, setActiveStepIndex] = React.useState(0);
-  const [inMemorySeenByKey, setInMemorySeenByKey] = React.useState<Record<string, Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>>>>({});
+  const [inMemorySeenByKey, setInMemorySeenByKey] = React.useState<
+    Record<
+      string,
+      Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>>
+    >
+  >({});
 
   const hydrated = React.useSyncExternalStore(
     subscribeNoop,
@@ -134,7 +175,9 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
     () => null,
   );
 
-  const seenScopes = React.useMemo<Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>>>(
+  const seenScopes = React.useMemo<
+    Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>>
+  >(
     () => ({
       ...parsePersistedSeenScopes(rawPersisted),
       ...(inMemorySeenByKey[storageKey] ?? {}),
@@ -143,7 +186,7 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
   );
 
   const markScopeSeen = React.useCallback(
-    (scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => {
+    (scope: keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES) => {
       setInMemorySeenByKey((prev) => {
         const currentForKey = prev[storageKey];
         if (currentForKey?.[scope]) return prev;
@@ -154,7 +197,9 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
       });
       const current = parsePersistedSeenScopes(getOnboardingSnapshot());
       if (current[scope]) return;
-      const next: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> = { ...current, [scope]: true };
+      const next: Partial<
+        Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>
+      > = { ...current, [scope]: true };
       writePersistedState(storageKey, { seenScopes: next });
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event(ONBOARDING_STORAGE_EVENT));
@@ -164,17 +209,21 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
   );
 
   const resetScope = React.useCallback(
-    (scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => {
+    (scope: keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES) => {
       setInMemorySeenByKey((prev) => {
         const currentForKey = prev[storageKey];
         if (!currentForKey?.[scope]) return prev;
-        const nextForKey: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> = { ...currentForKey };
+        const nextForKey: Partial<
+          Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>
+        > = { ...currentForKey };
         delete nextForKey[scope];
         return { ...prev, [storageKey]: nextForKey };
       });
       const current = parsePersistedSeenScopes(getOnboardingSnapshot());
       if (!current[scope]) return;
-      const next: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> = { ...current };
+      const next: Partial<
+        Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>
+      > = { ...current };
       delete next[scope];
       writePersistedState(storageKey, { seenScopes: next });
       if (typeof window !== "undefined") {
@@ -185,8 +234,9 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
   );
 
   const hasSeenScope = React.useCallback(
-    (scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => Boolean(seenScopes[scope]),
-    [seenScopes]
+    (scope: keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES) =>
+      Boolean(seenScopes[scope]),
+    [seenScopes],
   );
 
   const startTour = React.useCallback(
@@ -197,7 +247,7 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
       setActiveStepIndex(0);
       setIsTourOpen(true);
     },
-    [pathname]
+    [pathname],
   );
 
   const closeTour = React.useCallback(
@@ -207,7 +257,7 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
         markScopeSeen(activeScope);
       }
     },
-    [activeScope, markScopeSeen]
+    [activeScope, markScopeSeen],
   );
 
   const maxStepIndex = activeScope ? PAGE_TOURS[activeScope].length - 1 : 0;
@@ -225,7 +275,7 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
       const clamped = Math.max(0, Math.min(idx, maxStepIndex));
       setActiveStepIndex(clamped);
     },
-    [maxStepIndex]
+    [maxStepIndex],
   );
 
   const value = React.useMemo(
@@ -256,10 +306,14 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
       markScopeSeen,
       resetScope,
       hydrated,
-    ]
+    ],
   );
 
-  return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;
+  return (
+    <OnboardingContext.Provider value={value}>
+      {children}
+    </OnboardingContext.Provider>
+  );
 }
 
 export function useOnboarding() {

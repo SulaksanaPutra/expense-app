@@ -7,12 +7,12 @@ runs:
     - name: Setup pinned Supabase CLI
       uses: supabase/setup-cli@3c2f5e2ae34c34e428e8e206e2c4d21fa2d20fbf # v2.1.1
       with:
-        version: "2.22.6"
+        version: "3.6.0"
 
     - name: Boot minimal ephemeral Supabase Postgres 17 instance
       shell: bash
       run: |
-        supabase start --exclude studio,inbucket,realtime,edge-runtime,storage
+        supabase start --exclude studio,mailpit,realtime,edge-runtime,storage-api,imgproxy
         DB_URL=$(supabase status -o env | grep '^DB_URL=' | cut -d= -f2- | tr -d '"')
         if [ -z "$DB_URL" ]; then
           echo "::error::Failed to resolve DB_URL from ephemeral Supabase stack."

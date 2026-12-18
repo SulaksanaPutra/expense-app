@@ -38,17 +38,40 @@ import {
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
 async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
-  const request = parseInput(z.object({
+  const request = parseInput(
+    z.object({
       groupId: z.string().optional(),
       cycleSlug: z.string().optional(),
       category: z.string().trim().max(80).optional(),
-      ownership: z.enum([EXPENSE_OWNERSHIP_FILTER.ALL, EXPENSE_OWNERSHIP_FILTER.PAID_BY_ME, EXPENSE_OWNERSHIP_FILTER.SPLIT_WITH_ME]).optional(),
-      status: z.enum([EXPENSE_STATUS_FILTER.ALL, EXPENSE_STATUS_FILTER.SETTLED, EXPENSE_STATUS_FILTER.PENDING]).optional(),
+      ownership: z
+        .enum([
+          EXPENSE_OWNERSHIP_FILTER.ALL,
+          EXPENSE_OWNERSHIP_FILTER.PAID_BY_ME,
+          EXPENSE_OWNERSHIP_FILTER.SPLIT_WITH_ME,
+        ])
+        .optional(),
+      status: z
+        .enum([
+          EXPENSE_STATUS_FILTER.ALL,
+          EXPENSE_STATUS_FILTER.SETTLED,
+          EXPENSE_STATUS_FILTER.PENDING,
+        ])
+        .optional(),
       searchQuery: z.string().trim().max(200).optional(),
-      sortBy: z.enum([EXPENSE_SORT_BY.DATE_DESC, EXPENSE_SORT_BY.DATE_ASC, EXPENSE_SORT_BY.AMOUNT_DESC, EXPENSE_SORT_BY.AMOUNT_ASC, EXPENSE_SORT_BY.SHARE_DESC]).optional(),
+      sortBy: z
+        .enum([
+          EXPENSE_SORT_BY.DATE_DESC,
+          EXPENSE_SORT_BY.DATE_ASC,
+          EXPENSE_SORT_BY.AMOUNT_DESC,
+          EXPENSE_SORT_BY.AMOUNT_ASC,
+          EXPENSE_SORT_BY.SHARE_DESC,
+        ])
+        .optional(),
       page: z.coerce.number().int().positive().optional(),
       pageSize: z.coerce.number().int().positive().optional(),
-    }), rawInput);
+    }),
+    rawInput,
+  );
 
   const userId = await authSession.getUserId();
   const requestedGroupId = request.groupId?.trim();
@@ -58,11 +81,16 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
       async () => userId,
       (uid) => groupMembersService.getByGroupAndUser(requestedGroupId, uid),
     );
-    output = await expensesService.list({ ...request, groupId: requestedGroupId });
+    output = await expensesService.list({
+      ...request,
+      groupId: requestedGroupId,
+    });
   } else {
     const memberships = await groupMembersService.listByUser(userId);
     const activeGroupIds = new Set(
-      memberships.filter((m) => m.status === MEMBER_STATUS.ACTIVE).map((m) => m.group_id),
+      memberships
+        .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+        .map((m) => m.group_id),
     );
     const rawOutput = await expensesService.list({
       cycleSlug: request.cycleSlug,
@@ -74,7 +102,9 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
       page: request.page,
       pageSize: request.pageSize,
     });
-    const scopedExpenses = rawOutput.expenses.filter((expense) => activeGroupIds.has(expense.group_id));
+    const scopedExpenses = rawOutput.expenses.filter((expense) =>
+      activeGroupIds.has(expense.group_id),
+    );
     output = { expenses: scopedExpenses, totalCount: scopedExpenses.length };
   }
 
@@ -87,14 +117,20 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
   const data = ExpenseResource.fromMany(
     output.expenses.map((expense) => ({
       ...expense,
-      payer: userById.get(expense.paid_by) ?? buildFallbackUserResource(expense.paid_by),
+      payer:
+        userById.get(expense.paid_by) ??
+        buildFallbackUserResource(expense.paid_by),
     })),
   );
 
   return {
     data,
     meta: {
-      pagination: buildPaginationMeta(output.totalCount, request.page, request.pageSize),
+      pagination: buildPaginationMeta(
+        output.totalCount,
+        request.page,
+        request.pageSize,
+      ),
       totalCount: output.totalCount,
       ...(request.groupId ? { groupId: request.groupId } : {}),
       ...(request.cycleSlug ? { cycleSlug: request.cycleSlug } : {}),
@@ -109,16 +145,42 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
       paidBy: z.uuid().optional(),
       description: z.string().trim().min(1).max(500),
       category: z.string().trim().min(1).max(80),
-      amountCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v) && v > 0),
-      currency: z.string().trim().regex(/^[A-Za-z]{3}$/).transform((v: string): string => v.toUpperCase()).optional(),
-      expenseDate: z.string().trim().pipe(z.union([z.iso.date(), z.iso.datetime({ offset: true })])).optional(),
-      splitMethod: z.enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES]).optional(),
-      splitBreakdown: z.array(z.object({
-        userId: z.uuid(),
-        shareCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v)),
-        percentage: z.number().min(0).max(100).optional(),
-        shares: z.number().min(0).optional(),
-      })).optional(),
+      amountCents: z
+        .number()
+        .int()
+        .refine((v: number): boolean => Number.isSafeInteger(v) && v > 0),
+      currency: z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z]{3}$/)
+        .transform((v: string): string => v.toUpperCase())
+        .optional(),
+      expenseDate: z
+        .string()
+        .trim()
+        .pipe(z.union([z.iso.date(), z.iso.datetime({ offset: true })]))
+        .optional(),
+      splitMethod: z
+        .enum([
+          SPLIT_METHOD.EQUAL,
+          SPLIT_METHOD.PERCENTAGE,
+          SPLIT_METHOD.EXACT,
+          SPLIT_METHOD.SHARES,
+        ])
+        .optional(),
+      splitBreakdown: z
+        .array(
+          z.object({
+            userId: z.uuid(),
+            shareCents: z
+              .number()
+              .int()
+              .refine((v: number): boolean => Number.isSafeInteger(v)),
+            percentage: z.number().min(0).max(100).optional(),
+            shares: z.number().min(0).optional(),
+          }),
+        )
+        .optional(),
       receiptUrl: z.string().max(2048).nullable().optional(),
     }),
     rawInput,
@@ -139,7 +201,8 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
       paidBy: request.paidBy,
       amountCents: request.amountCents,
       splitMethod: request.splitMethod,
-      splitBreakdown: request.splitBreakdown as ExpenseSplitItemRequest[] | undefined,
+      splitBreakdown: request.splitBreakdown as
+        ExpenseSplitItemRequest[] | undefined,
     },
     { computeEqualSplit, resolveSplitBreakdown },
   );
@@ -150,11 +213,13 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
     p_paid_by: paidBy,
     p_description: request.description.trim(),
     p_category: request.category.trim(),
-    p_expense_date: request.expenseDate?.trim() || new Date().toISOString().slice(0, 10),
+    p_expense_date:
+      request.expenseDate?.trim() || new Date().toISOString().slice(0, 10),
     p_amount_cents: Math.trunc(request.amountCents),
     p_currency: request.currency ?? COMMON_DEFAULT.CURRENCY,
     p_split_method: splitMethod,
-    p_split_breakdown: breakdown as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null,
+    p_split_breakdown: breakdown as unknown as
+      Record<string, unknown> | unknown[] | string | number | boolean | null,
     p_receipt_url: request.receiptUrl ?? null,
   });
 
@@ -163,11 +228,14 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
     (ids) => usersService.listByIds(ids),
     (rows) => UserResource.fromMany(rows),
   );
-  const data: CreateExpenseResponse["data"] & { splitBreakdown: ExpenseSplitItemResource[] } =
-    ExpenseResource.from({
-      ...expense,
-      payer: userById.get(expense.paid_by) ?? buildFallbackUserResource(expense.paid_by),
-    });
+  const data: CreateExpenseResponse["data"] & {
+    splitBreakdown: ExpenseSplitItemResource[];
+  } = ExpenseResource.from({
+    ...expense,
+    payer:
+      userById.get(expense.paid_by) ??
+      buildFallbackUserResource(expense.paid_by),
+  });
   return { data };
 }
 
@@ -179,15 +247,37 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
       paidBy: z.uuid().optional(),
       description: z.string().trim().min(1).max(500).optional(),
       category: z.string().trim().min(1).max(80).optional(),
-      amountCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v) && v > 0).optional(),
-      expenseDate: z.string().trim().pipe(z.union([z.iso.date(), z.iso.datetime({ offset: true })])).optional(),
-      splitMethod: z.enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES]).optional(),
-      splitBreakdown: z.array(z.object({
-        userId: z.uuid(),
-        shareCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v)),
-        percentage: z.number().min(0).max(100).optional(),
-        shares: z.number().min(0).optional(),
-      })).optional(),
+      amountCents: z
+        .number()
+        .int()
+        .refine((v: number): boolean => Number.isSafeInteger(v) && v > 0)
+        .optional(),
+      expenseDate: z
+        .string()
+        .trim()
+        .pipe(z.union([z.iso.date(), z.iso.datetime({ offset: true })]))
+        .optional(),
+      splitMethod: z
+        .enum([
+          SPLIT_METHOD.EQUAL,
+          SPLIT_METHOD.PERCENTAGE,
+          SPLIT_METHOD.EXACT,
+          SPLIT_METHOD.SHARES,
+        ])
+        .optional(),
+      splitBreakdown: z
+        .array(
+          z.object({
+            userId: z.uuid(),
+            shareCents: z
+              .number()
+              .int()
+              .refine((v: number): boolean => Number.isSafeInteger(v)),
+            percentage: z.number().min(0).max(100).optional(),
+            shares: z.number().min(0).optional(),
+          }),
+        )
+        .optional(),
       receiptUrl: z.string().max(2048).nullable().optional(),
     }),
     rawInput,
@@ -243,11 +333,20 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
     p_description: request.description?.trim() ?? null,
     p_category: request.category?.trim() ?? null,
     p_expense_date: request.expenseDate?.trim() ?? null,
-    p_amount_cents: request.amountCents !== undefined ? Math.trunc(request.amountCents) : null,
+    p_amount_cents:
+      request.amountCents !== undefined
+        ? Math.trunc(request.amountCents)
+        : null,
     p_currency: null,
     p_split_method: request.splitMethod ?? null,
     p_split_breakdown: resolvedBreakdown
-      ? (resolvedBreakdown as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null)
+      ? (resolvedBreakdown as unknown as
+          | Record<string, unknown>
+          | unknown[]
+          | string
+          | number
+          | boolean
+          | null)
       : null,
     p_receipt_url: request.receiptUrl !== undefined ? request.receiptUrl : null,
     p_clear_receipt_url: request.receiptUrl === null,
@@ -261,13 +360,18 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
   return {
     data: ExpenseResource.from({
       ...updated,
-      payer: userById.get(updated.paid_by) ?? buildFallbackUserResource(updated.paid_by),
+      payer:
+        userById.get(updated.paid_by) ??
+        buildFallbackUserResource(updated.paid_by),
     }),
   };
 }
 
 async function remove(rawInput: unknown): Promise<DeleteExpenseResponse> {
-  const request = parseInput(z.object({ groupId: z.uuid(), expenseId: z.uuid() }), rawInput);
+  const request = parseInput(
+    z.object({ groupId: z.uuid(), expenseId: z.uuid() }),
+    rawInput,
+  );
   const userId = await authSession.getUserId();
   await assertActiveGroupMember(
     async () => userId,

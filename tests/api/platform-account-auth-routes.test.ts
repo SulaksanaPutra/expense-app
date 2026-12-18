@@ -63,10 +63,20 @@ vi.mock("@/services/account.service", () => ({
 
 vi.mock("@/services/auth.service", () => ({
   authService: {
-    sendMagicLink: vi.fn(async () => ({ email: "jordan@example.com", sent: true })),
-    initiateGoogleOAuth: vi.fn(async () => ({ url: "https://accounts.google.com/o/oauth2/auth" })),
-    handleCallback: vi.fn(async () => ({ redirectUrl: "http://localhost:3000/dashboard" })),
-    signOut: vi.fn(async () => ({ redirectUrl: "http://localhost:3000/login", clearSupabaseCookies: false })),
+    sendMagicLink: vi.fn(async () => ({
+      email: "jordan@example.com",
+      sent: true,
+    })),
+    initiateGoogleOAuth: vi.fn(async () => ({
+      url: "https://accounts.google.com/o/oauth2/auth",
+    })),
+    handleCallback: vi.fn(async () => ({
+      redirectUrl: "http://localhost:3000/dashboard",
+    })),
+    signOut: vi.fn(async () => ({
+      redirectUrl: "http://localhost:3000/login",
+      clearSupabaseCookies: false,
+    })),
   },
 }));
 

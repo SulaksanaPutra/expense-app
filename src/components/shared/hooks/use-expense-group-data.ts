@@ -9,10 +9,45 @@ import { fetchJsonOrEmptyList, fetchJsonOrNull } from "@/utils/http";
 
 export function useExpenseGroupData(
   open: boolean,
-  selectedGroup: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null,
+  selectedGroup:
+    | ((Pick<
+        GroupResource,
+        "id" | "name" | "status" | "groupType" | "baseCurrency"
+      > &
+        Partial<
+          Pick<
+            GroupResource,
+            "slug" | "category" | "splitMode" | "currentUserRole"
+          >
+        > & {
+          currentUserStatus?: ShellMembershipResource["status"] | null;
+          activeSplitCount: number;
+        }) & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      })
+    | null,
 ) {
   const [membersByGroupId, setMembersByGroupId] = React.useState<
-    Record<string, Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>>
+    Record<
+      string,
+      Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>
+    >
   >({});
   const [settingsByGroupId, setSettingsByGroupId] = React.useState<
     Record<
@@ -33,7 +68,10 @@ export function useExpenseGroupData(
   const needMembers = !hasProvidedMembers && !membersByGroupId[groupId];
   const needSettings = !hasProvidedSettings && !settingsByGroupId[groupId];
   const needsFetch = Boolean(
-    open && groupId && typeof fetch === "function" && (needMembers || needSettings),
+    open &&
+    groupId &&
+    typeof fetch === "function" &&
+    (needMembers || needSettings),
   );
 
   React.useEffect(() => {
@@ -49,8 +87,16 @@ export function useExpenseGroupData(
           controller.signal,
         )
           .then((payload) => {
-            if (controller.signal.aborted || !Array.isArray(payload?.data)) return;
-            const activeMembers: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> = payload.data
+            if (controller.signal.aborted || !Array.isArray(payload?.data))
+              return;
+            const activeMembers: Array<{
+              id: string;
+              fullName: string;
+              email?: string;
+              avatarUrl?: string | null;
+              sharePercentage?: number;
+              shareUnits?: number;
+            }> = payload.data
               .filter((m) => m.status === "ACTIVE")
               .map((m) => ({
                 id: m.userId,
@@ -60,11 +106,17 @@ export function useExpenseGroupData(
                 sharePercentage: m.sharePercentage,
                 shareUnits: m.shareUnits,
               }));
-            setMembersByGroupId((prev) => ({ ...prev, [groupId]: activeMembers }));
+            setMembersByGroupId((prev) => ({
+              ...prev,
+              [groupId]: activeMembers,
+            }));
           })
           .catch((err) => {
             if (!(err instanceof DOMException && err.name === "AbortError")) {
-              console.error("[useExpenseGroupData] Failed to load members:", err);
+              console.error(
+                "[useExpenseGroupData] Failed to load members:",
+                err,
+              );
             }
           }),
       );
@@ -82,7 +134,8 @@ export function useExpenseGroupData(
               ...prev,
               [groupId]: payload?.data
                 ? {
-                    allowAnyMemberAddExpense: payload.data.allowAnyMemberAddExpense,
+                    allowAnyMemberAddExpense:
+                      payload.data.allowAnyMemberAddExpense,
                     requireReceiptOver100: payload.data.requireReceiptOver100,
                   }
                 : {
@@ -93,7 +146,10 @@ export function useExpenseGroupData(
           })
           .catch((err) => {
             if (!(err instanceof DOMException && err.name === "AbortError")) {
-              console.error("[useExpenseGroupData] Failed to load settings:", err);
+              console.error(
+                "[useExpenseGroupData] Failed to load settings:",
+                err,
+              );
             }
           }),
       );

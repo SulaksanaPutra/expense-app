@@ -51,17 +51,19 @@ import { fileURLToPath } from "node:url";
  */
 export function assertTypeScriptCompilerApi(tsModule) {
   const version =
-    tsModule && typeof tsModule === "object" && typeof tsModule.version === "string"
+    tsModule &&
+    typeof tsModule === "object" &&
+    typeof tsModule.version === "string"
       ? tsModule.version
       : null;
 
   const hasApi = Boolean(
     tsModule &&
-      typeof tsModule === "object" &&
-      tsModule.ScriptTarget &&
-      typeof tsModule.ScriptTarget.Latest !== "undefined" &&
-      typeof tsModule.createSourceFile === "function" &&
-      tsModule.SyntaxKind,
+    typeof tsModule === "object" &&
+    tsModule.ScriptTarget &&
+    typeof tsModule.ScriptTarget.Latest !== "undefined" &&
+    typeof tsModule.createSourceFile === "function" &&
+    tsModule.SyntaxKind,
   );
 
   if (!hasApi) {
@@ -90,7 +92,9 @@ export function checkTypeScriptCompilerRuntime(rootDir = process.cwd()) {
   let loadError = null;
 
   try {
-    const pkgReq = createRequire(path.join(path.resolve(rootDir), "package.json"));
+    const pkgReq = createRequire(
+      path.join(path.resolve(rootDir), "package.json"),
+    );
     tsModule = pkgReq("typescript");
   } catch (err) {
     loadError = err;
@@ -399,13 +403,18 @@ export function parseChecklistTriggers(yamlText) {
       continue;
     }
 
-    const inlineTriggersMatch = rawLine.match(/^path_triggers\s*:\s*\[(.*)\]\s*(?:#.*)?$/);
+    const inlineTriggersMatch = rawLine.match(
+      /^path_triggers\s*:\s*\[(.*)\]\s*(?:#.*)?$/,
+    );
     if (inlineTriggersMatch) {
       inTriggers = false;
       const body = inlineTriggersMatch[1].trim();
       if (body) {
         for (const token of body.split(",")) {
-          const cleaned = token.trim().replace(/^["']|["']$/g, "").trim();
+          const cleaned = token
+            .trim()
+            .replace(/^["']|["']$/g, "")
+            .trim();
           if (cleaned) triggers.push(cleaned);
         }
       }
@@ -499,9 +508,13 @@ export function routeChangedFilesToAspects(changedFiles, checklistsDir) {
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
     for (const entry of entries) {
-      const yamlText = fs.readFileSync(path.join(checklistsDir, entry.name), "utf8");
+      const yamlText = fs.readFileSync(
+        path.join(checklistsDir, entry.name),
+        "utf8",
+      );
       const parsed = parseChecklistTriggers(yamlText);
-      const aspectName = parsed.aspect || entry.name.replace(/\.(?:ya?ml)$/, "");
+      const aspectName =
+        parsed.aspect || entry.name.replace(/\.(?:ya?ml)$/, "");
       if (parsed.path_triggers.length > 0) {
         triggerMap.set(aspectName, parsed.path_triggers);
       }
@@ -744,7 +757,12 @@ function runInlineArbitraryClassCheck(rootDir) {
   return {
     ok: count === 0,
     summary: `Scanned src/components/**/*.tsx (${count} arbitrary bracket class occurrence(s) found)`,
-    details: count > 0 ? [`Found ${count} arbitrary Tailwind bracket class occurrence(s) in src/components/`] : [],
+    details:
+      count > 0
+        ? [
+            `Found ${count} arbitrary Tailwind bracket class occurrence(s) in src/components/`,
+          ]
+        : [],
   };
 }
 
@@ -793,7 +811,10 @@ function resolveNodeBin(rootDir, relJsEntry, binName, args) {
  *   existingFileCheck?: (relPath: string) => boolean
  * }} [options]
  */
-export function resolveTrustedVerificationsDir(rootDir, trustedRootOption = null) {
+export function resolveTrustedVerificationsDir(
+  rootDir,
+  trustedRootOption = null,
+) {
   const raw = trustedRootOption || process.env.TIER1_TRUSTED_ROOT || null;
   if (!raw) {
     return {
@@ -824,7 +845,8 @@ export function buildGateRegistry(rootDir, options = {}) {
     .map((f) => String(f).replace(/\\/g, "/").replace(/^\.\//, ""))
     .filter(Boolean);
   const fileExists =
-    options.existingFileCheck || ((relPath) => fs.existsSync(path.join(rootDir, relPath)));
+    options.existingFileCheck ||
+    ((relPath) => fs.existsSync(path.join(rootDir, relPath)));
 
   const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
   const nodeCmd = process.execPath;
@@ -835,17 +857,30 @@ export function buildGateRegistry(rootDir, options = {}) {
     process.platform === "win32" ? "supabase.cmd" : "supabase",
   );
   const hasLocalSupabase = fs.existsSync(supabaseBin);
-  const trustedInfo = resolveTrustedVerificationsDir(rootDir, options.trustedRoot);
+  const trustedInfo = resolveTrustedVerificationsDir(
+    rootDir,
+    options.trustedRoot,
+  );
   const vDir = trustedInfo.verificationsDir;
   const vPath = (...parts) => path.join(vDir, ...parts);
   const a11yDomIdsScript = vPath("tier1", "a11y", "audit-a11y-dom-ids.mjs");
-  const arbitraryClassesScript = vPath("tier1", "a11y", "audit-arbitrary-classes.mjs");
+  const arbitraryClassesScript = vPath(
+    "tier1",
+    "a11y",
+    "audit-arbitrary-classes.mjs",
+  );
 
   const existingChangedFiles = changedFiles.filter((file) => fileExists(file));
 
   // Typecheck: incremental `tsc --noEmit --incremental` in fast mode, full `tsc --noEmit` in full mode.
-  const tscArgs = mode === "fast" ? ["--noEmit", "--incremental"] : ["--noEmit"];
-  const tscCommand = resolveNodeBin(rootDir, "node_modules/typescript/bin/tsc", "tsc", tscArgs);
+  const tscArgs =
+    mode === "fast" ? ["--noEmit", "--incremental"] : ["--noEmit"];
+  const tscCommand = resolveNodeBin(
+    rootDir,
+    "node_modules/typescript/bin/tsc",
+    "tsc",
+    tscArgs,
+  );
 
   // ESLint:
   // - Full mode (--aspect=all, CI, --gate=lint): strictly uncached `eslint --max-warnings=0 .`.
@@ -856,18 +891,22 @@ export function buildGateRegistry(rootDir, options = {}) {
   let eslintStrategy;
   const trustedEslintArgs = [];
   if (trustedInfo.isTrustedOverride) {
-    const repoEslint = path.join(trustedInfo.trustedRepoRoot, "eslint.config.mjs");
+    const repoEslint = path.join(
+      trustedInfo.trustedRepoRoot,
+      "eslint.config.mjs",
+    );
     const cfgPath = fs.existsSync(repoEslint)
       ? repoEslint
       : vPath("tier1", "configs", "eslint.config.recommended.mjs");
     trustedEslintArgs.push("--no-config-lookup", "--config", cfgPath);
   }
   if (mode === "full") {
-    const eslintCommand = resolveNodeBin(rootDir, "node_modules/eslint/bin/eslint.js", "eslint", [
-      ...trustedEslintArgs,
-      "--max-warnings=0",
-      ".",
-    ]);
+    const eslintCommand = resolveNodeBin(
+      rootDir,
+      "node_modules/eslint/bin/eslint.js",
+      "eslint",
+      [...trustedEslintArgs, "--max-warnings=0", "."],
+    );
     eslintStrategy = "full-uncached";
     lintGate = {
       name: "lint",
@@ -878,15 +917,20 @@ export function buildGateRegistry(rootDir, options = {}) {
   } else {
     const eslintFallback = shouldFallbackToFullEslint(changedFiles);
     if (eslintFallback.fallback) {
-      const eslintCommand = resolveNodeBin(rootDir, "node_modules/eslint/bin/eslint.js", "eslint", [
-        "--max-warnings=0",
-        "--cache",
-        "--cache-strategy",
-        "content",
-        "--cache-location",
-        ESLINT_LOCAL_CACHE_LOCATION,
-        ".",
-      ]);
+      const eslintCommand = resolveNodeBin(
+        rootDir,
+        "node_modules/eslint/bin/eslint.js",
+        "eslint",
+        [
+          "--max-warnings=0",
+          "--cache",
+          "--cache-strategy",
+          "content",
+          "--cache-location",
+          ESLINT_LOCAL_CACHE_LOCATION,
+          ".",
+        ],
+      );
       eslintStrategy = "full-cached-local-heuristic";
       lintGate = {
         name: "lint",
@@ -898,7 +942,8 @@ export function buildGateRegistry(rootDir, options = {}) {
     } else {
       const lintableChanged = filterLintableFiles(existingChangedFiles);
       const lintableDeletedOnly =
-        lintableChanged.length === 0 && filterLintableFiles(changedFiles).length > 0;
+        lintableChanged.length === 0 &&
+        filterLintableFiles(changedFiles).length > 0;
       if (lintableDeletedOnly) {
         const eslintCommand = resolveNodeBin(
           rootDir,
@@ -930,7 +975,8 @@ export function buildGateRegistry(rootDir, options = {}) {
           strategy: eslintStrategy,
           run: () => ({
             ok: true,
-            summary: "Skipped ESLint in local fast loop (no lintable changed files)",
+            summary:
+              "Skipped ESLint in local fast loop (no lintable changed files)",
             details: [],
           }),
         };
@@ -991,9 +1037,12 @@ export function buildGateRegistry(rootDir, options = {}) {
   let vitestStrategy;
   let vitestFallbackTriggers = [];
   if (mode === "full") {
-    const vitestCommand = resolveNodeBin(rootDir, "node_modules/vitest/vitest.mjs", "vitest", [
-      "run",
-    ]);
+    const vitestCommand = resolveNodeBin(
+      rootDir,
+      "node_modules/vitest/vitest.mjs",
+      "vitest",
+      ["run"],
+    );
     vitestStrategy = "full";
     vitestGate = {
       name: "vitest",
@@ -1010,9 +1059,12 @@ export function buildGateRegistry(rootDir, options = {}) {
       existingChangedFiles.length === 0 ||
       exceedsCliArgBudget(existingChangedFiles)
     ) {
-      const vitestCommand = resolveNodeBin(rootDir, "node_modules/vitest/vitest.mjs", "vitest", [
-        "run",
-      ]);
+      const vitestCommand = resolveNodeBin(
+        rootDir,
+        "node_modules/vitest/vitest.mjs",
+        "vitest",
+        ["run"],
+      );
       vitestStrategy = "full";
       vitestGate = {
         name: "vitest",
@@ -1027,12 +1079,12 @@ export function buildGateRegistry(rootDir, options = {}) {
             : "changed-files-exceed-cli-arg-budget"),
       };
     } else {
-      const vitestCommand = resolveNodeBin(rootDir, "node_modules/vitest/vitest.mjs", "vitest", [
-        "related",
-        ...existingChangedFiles,
-        "--run",
-        "--passWithNoTests",
-      ]);
+      const vitestCommand = resolveNodeBin(
+        rootDir,
+        "node_modules/vitest/vitest.mjs",
+        "vitest",
+        ["related", ...existingChangedFiles, "--run", "--passWithNoTests"],
+      );
       vitestStrategy = "related";
       vitestGate = {
         name: "vitest",
@@ -1050,7 +1102,12 @@ export function buildGateRegistry(rootDir, options = {}) {
       trustedKnipArgs.push("--config", repoKnip);
     }
   }
-  const knipCommand = resolveNodeBin(rootDir, "node_modules/knip/bin/knip.js", "knip", trustedKnipArgs);
+  const knipCommand = resolveNodeBin(
+    rootDir,
+    "node_modules/knip/bin/knip.js",
+    "knip",
+    trustedKnipArgs,
+  );
   const depcruiseCommand = resolveNodeBin(
     rootDir,
     "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs",
@@ -1061,7 +1118,11 @@ export function buildGateRegistry(rootDir, options = {}) {
     rootDir,
     "node_modules/@stryker-mutator/core/bin/stryker.js",
     "stryker",
-    ["run", vPath("tier1", "business-logic", "stryker.config.mjs"), "--incremental"],
+    [
+      "run",
+      vPath("tier1", "business-logic", "stryker.config.mjs"),
+      "--incremental",
+    ],
   );
 
   return {
@@ -1080,28 +1141,34 @@ export function buildGateRegistry(rootDir, options = {}) {
       },
       "a11y-dom-ids": fs.existsSync(a11yDomIdsScript)
         ? {
-          name: "a11y-dom-ids",
-          type: "command",
-          cmd: nodeCmd,
-          args: [vPath("tier1", "a11y", "audit-a11y-dom-ids.mjs"), "--fail-on-violation"],
-        }
+            name: "a11y-dom-ids",
+            type: "command",
+            cmd: nodeCmd,
+            args: [
+              vPath("tier1", "a11y", "audit-a11y-dom-ids.mjs"),
+              "--fail-on-violation",
+            ],
+          }
         : {
-          name: "a11y-dom-ids",
-          type: "inline",
-          run: () => runInlineA11yDomIdCheck(rootDir),
-        },
+            name: "a11y-dom-ids",
+            type: "inline",
+            run: () => runInlineA11yDomIdCheck(rootDir),
+          },
       "arbitrary-classes": fs.existsSync(arbitraryClassesScript)
         ? {
-          name: "arbitrary-classes",
-          type: "command",
-          cmd: nodeCmd,
-          args: [vPath("tier1", "a11y", "audit-arbitrary-classes.mjs"), "--fail-on-match"],
-        }
+            name: "arbitrary-classes",
+            type: "command",
+            cmd: nodeCmd,
+            args: [
+              vPath("tier1", "a11y", "audit-arbitrary-classes.mjs"),
+              "--fail-on-match",
+            ],
+          }
         : {
-          name: "arbitrary-classes",
-          type: "inline",
-          run: () => runInlineArbitraryClassCheck(rootDir),
-        },
+            name: "arbitrary-classes",
+            type: "inline",
+            run: () => runInlineArbitraryClassCheck(rootDir),
+          },
       "verify-layer-boundaries": {
         name: "verify-layer-boundaries",
         type: "command",
@@ -1342,7 +1409,9 @@ export function resolveExecutionPlan(options) {
           selectedAspects = routed.aspects;
           matchedByAspect = routed.matchedByAspect;
           routingSource =
-            aspect === "changed" ? "cli:--aspect=changed" : "git-diff:checklist-triggers";
+            aspect === "changed"
+              ? "cli:--aspect=changed"
+              : "git-diff:checklist-triggers";
         }
       }
     }
@@ -1433,7 +1502,9 @@ function summarizeVitestOutput(cleanText) {
         if (
           !nextTrimmed ||
           /^[-─]{4,}/.test(nextTrimmed) ||
-          /^(?:FAIL|✓|×|stderr\s+\||stdout\s+\||Test Files|Tests|Errors)\b/.test(nextTrimmed)
+          /^(?:FAIL|✓|×|stderr\s+\||stdout\s+\||Test Files|Tests|Errors)\b/.test(
+            nextTrimmed,
+          )
         ) {
           if (details.length > 0) break;
           j += 1;
@@ -1465,7 +1536,10 @@ function summarizeVitestOutput(cleanText) {
           j += 1;
           continue;
         }
-        if (/^(?:Error|TypeError|ReferenceError|RangeError):/.test(nextTrimmed) && !message) {
+        if (
+          /^(?:Error|TypeError|ReferenceError|RangeError):/.test(nextTrimmed) &&
+          !message
+        ) {
           message = nextTrimmed;
           const workerFileMatch = nextTrimmed.match(/for test files?\s+(.+)$/i);
           if (workerFileMatch) {
@@ -1487,7 +1561,11 @@ function summarizeVitestOutput(cleanText) {
     }
   }
 
-  if (failedTests.length === 0 && unhandledErrors.length === 0 && summaryLines.length === 0) {
+  if (
+    failedTests.length === 0 &&
+    unhandledErrors.length === 0 &&
+    summaryLines.length === 0
+  ) {
     return null;
   }
 
@@ -1581,7 +1659,9 @@ function executeGateAsync(gate, rootDir, dryRun) {
       exitCode: 0,
       durationMs: 0,
       command:
-        gate.type === "command" ? `${gate.cmd} ${gate.args.join(" ")}` : "inline",
+        gate.type === "command"
+          ? `${gate.cmd} ${gate.args.join(" ")}`
+          : "inline",
       ...(gate.strategy ? { strategy: gate.strategy } : {}),
     });
   }
@@ -1643,7 +1723,9 @@ function executeGateAsync(gate, rootDir, dryRun) {
       if (killTimer) clearTimeout(killTimer);
       const stdout = Buffer.concat(stdoutChunks).toString("utf8");
       const stderr = Buffer.concat(stderrChunks).toString("utf8");
-      const timeoutMsg = timedOut ? `Gate timed out after ${timeoutMs}ms` : null;
+      const timeoutMsg = timedOut
+        ? `Gate timed out after ${timeoutMs}ms`
+        : null;
       const combinedOutput = [errorMessage, timeoutMsg, stdout, stderr]
         .filter(Boolean)
         .join("\n")
@@ -1672,7 +1754,12 @@ function executeGateAsync(gate, rootDir, dryRun) {
 }
 
 export function groupGatesBySpeed(orderedGates) {
-  const mediumSet = new Set(["typecheck", "lint", "knip", "dependency-cruiser"]);
+  const mediumSet = new Set([
+    "typecheck",
+    "lint",
+    "knip",
+    "dependency-cruiser",
+  ]);
   const heavySet = new Set(["vitest"]);
   const heaviestSet = new Set(["stryker", "stryker-per-file"]);
 
@@ -1700,7 +1787,12 @@ export function groupGatesBySpeed(orderedGates) {
 /**
  * Executes a list of async tasks with a bounded concurrency limit.
  */
-async function runWithConcurrency(items, concurrency, worker, shouldStop = () => false) {
+async function runWithConcurrency(
+  items,
+  concurrency,
+  worker,
+  shouldStop = () => false,
+) {
   const results = new Array(items.length);
   let nextIndex = 0;
 
@@ -1743,9 +1835,12 @@ function parseCliArgs(argv) {
     else if (arg === "--list") args.list = true;
     else if (arg === "--errors-only") args.errorsOnly = true;
     else if (arg === "--strict") args.strict = true;
-    else if (arg.startsWith("--baseline-allowlist=")) args.baselineAllowlist = arg.slice("--baseline-allowlist=".length);
-    else if (arg.startsWith("--trusted-root=")) args.trustedRoot = arg.slice("--trusted-root=".length);
-    else if (arg.startsWith("--aspect=")) args.aspect = arg.slice("--aspect=".length);
+    else if (arg.startsWith("--baseline-allowlist="))
+      args.baselineAllowlist = arg.slice("--baseline-allowlist=".length);
+    else if (arg.startsWith("--trusted-root="))
+      args.trustedRoot = arg.slice("--trusted-root=".length);
+    else if (arg.startsWith("--aspect="))
+      args.aspect = arg.slice("--aspect=".length);
     else if (arg.startsWith("--gate=")) args.gate = arg.slice("--gate=".length);
     else if (arg.startsWith("--root=")) args.root = arg.slice("--root=".length);
   }
@@ -1873,7 +1968,11 @@ async function main() {
       activeGates.delete(gateName);
       if (showProgress) {
         const icon =
-          res.status === "passed" ? "PASS" : res.status === "skipped" ? "SKIP" : "FAIL";
+          res.status === "passed"
+            ? "PASS"
+            : res.status === "skipped"
+              ? "SKIP"
+              : "FAIL";
         const secs = (res.durationMs / 1000).toFixed(1);
         logProgress(
           `[tier1:local] [${completedCount}/${totalGates}] ${icon}  ${res.gate}${strategyNote} (${secs}s)`,
@@ -1991,7 +2090,9 @@ async function main() {
     return {
       ...res,
       output: summarized.formatted,
-      ...(summarized.failureSummary ? { failureSummary: summarized.failureSummary } : {}),
+      ...(summarized.failureSummary
+        ? { failureSummary: summarized.failureSummary }
+        : {}),
     };
   });
   const totalDurationMs = Date.now() - runStartedAt;
@@ -2015,7 +2116,9 @@ async function main() {
     gatesFailed: failed.length,
     passedGates: passed.map((r) => r.gate),
     ...(skipped.length > 0 ? { skippedGates: skipped.map((r) => r.gate) } : {}),
-    ...(plan.excludedGates.length > 0 ? { excludedGates: plan.excludedGates } : {}),
+    ...(plan.excludedGates.length > 0
+      ? { excludedGates: plan.excludedGates }
+      : {}),
     failedGates: failed.map((r) => r.gate),
     fastLoopDetails: {
       eslintStrategy: plan.eslintStrategy,
@@ -2042,7 +2145,11 @@ async function main() {
         continue;
       }
       const icon =
-        r.status === "passed" ? "PASS" : r.status === "skipped" ? "SKIP" : "FAIL";
+        r.status === "passed"
+          ? "PASS"
+          : r.status === "skipped"
+            ? "SKIP"
+            : "FAIL";
       const strategyNote = r.strategy ? ` [${r.strategy}]` : "";
       console.log(`  [${icon}] ${r.gate}${strategyNote} (${r.durationMs}ms)`);
       if (r.status === "failed" && r.output) {
@@ -2064,7 +2171,9 @@ const isDirectExecution =
 
 if (isDirectExecution) {
   main().catch((err) => {
-    console.error(`[tier1:local] FATAL: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(
+      `[tier1:local] FATAL: ${err instanceof Error ? err.message : String(err)}`,
+    );
     process.exit(1);
   });
 }

@@ -23,33 +23,37 @@
 ## Considered Options
 
 ### Ephemeral CI Database Stack
+
 1. **Pinned `supabase/setup-cli` + `supabase start -x` (with Atlas isolated on a separate clean PG 17 DB) (Chosen)**
-   - *Good*, because one secret-free CI stack unlocks upstream `splinter.sql` (including lints beyond CLI v3.3.0's `0024` cap), live `test:rls`, the 3 existing authenticated Playwright specs, Schemathesis, and `hypopg`/`pg_stat_statements`.
-   - *Good*, because isolating Atlas on a clean PG 17 DB avoids Atlas's `connected database is not clean: found schema "auth"` abort.
-   - *Neutral*, because CI runners must budget Docker memory/startup time (mitigated by excluding unused services via `-x`).
+   - _Good_, because one secret-free CI stack unlocks upstream `splinter.sql` (including lints beyond CLI v3.3.0's `0024` cap), live `test:rls`, the 3 existing authenticated Playwright specs, Schemathesis, and `hypopg`/`pg_stat_statements`.
+   - _Good_, because isolating Atlas on a clean PG 17 DB avoids Atlas's `connected database is not clean: found schema "auth"` abort.
+   - _Neutral_, because CI runners must budget Docker memory/startup time (mitigated by excluding unused services via `-x`).
 2. **Bare `postgres:17-alpine` service container for everything (Rejected)**
-   - *Bad*, because it lacks Supabase's `auth`/`storage` schemas, `anon`/`authenticated` roles, PostgREST, GoTrue (needed for authenticated E2E), and `hypopg`.
+   - _Bad_, because it lacks Supabase's `auth`/`storage` schemas, `anon`/`authenticated` roles, PostgREST, GoTrue (needed for authenticated E2E), and `hypopg`.
 3. **Staging Supabase secrets on PRs (Rejected)**
-   - *Bad*, because untrusted PRs cannot safely access staging secrets and shared staging state causes cross-PR flakiness.
+   - _Bad_, because untrusted PRs cannot safely access staging secrets and shared staging state causes cross-PR flakiness.
 
 ### Scale Query-Plan Verification
+
 1. **Post-E2E CI-only `generate_series()` (50k–100k rows) + `VACUUM ANALYZE` + authenticated `db-explain-hypopg.py` (Chosen)**
-   - *Good*, because it keeps `supabase/seed.sql` small for local dev and E2E while giving PostgreSQL realistic table cardinality, populated visibility maps, and true RLS-enforced plans.
-   - *Neutral*, because `pggate` can be evaluated later as a complement (`pggate check` is free under FSL-1.1-MIT; `--base` PR diff gating is a paid commercial `Guard` feature at \$19/repo/month).
+   - _Good_, because it keeps `supabase/seed.sql` small for local dev and E2E while giving PostgreSQL realistic table cardinality, populated visibility maps, and true RLS-enforced plans.
+   - _Neutral_, because `pggate` can be evaluated later as a complement (`pggate check` is free under FSL-1.1-MIT; `--base` PR diff gating is a paid commercial `Guard` feature at \$19/repo/month).
 2. **Expanding `supabase/seed.sql` to 100k rows (Rejected)**
-   - *Bad*, because it slows local `supabase start` and breaks deterministic small-fixture E2E tests.
+   - _Bad_, because it slows local `supabase start` and breaks deterministic small-fixture E2E tests.
 
 ### Local Fast Loop vs. Full CI
+
 1. **Two-speed harness + Wave 1 `TIMING=1` ESLint profiling (Chosen)**
-   - *Good*, because workers get ~10–20s feedback from fast static gates + changed-file `eslint --cache` + `vitest related` while CI runs full uncached `eslint`, full `vitest`, `knip`, and `stryker`.
+   - _Good_, because workers get ~10–20s feedback from fast static gates + changed-file `eslint --cache` + `vitest related` while CI runs full uncached `eslint`, full `vitest`, `knip`, and `stryker`.
 2. **Running full `lint` + full `vitest` + `stryker` on every `.hook/server.mjs` call (Rejected)**
-   - *Bad*, because ~1.5–3m round-trips stall parallel workers and encourage bypasses.
+   - _Bad_, because ~1.5–3m round-trips stall parallel workers and encourage bypasses.
 
 ## Decision
 
 ### 1. Retroactive Baseline (Already Shipped in Tier 1)
 
 This ADR formally adopts the following Tier 1 gates already implemented in `verifications/tier1/` as permanent baseline controls:
+
 - **`verifications/tier1/arch/verify-client-http-contracts.mjs`:** AST guard enforcing `fetchJsonOrEmptyList` / `fetchJsonOrNull` on 404-for-empty collection/report/search/optional-singleton GET endpoints and forbidding `res.ok ? res.json() : null` and silent `catch` blocks around `fetch`.
 - **Expanded `verifications/tier1/semgrep/check-anti-mocking.mjs`:** Audits both `tests/**/*.test.{ts,tsx}` and `e2e/**/*.spec.ts`, detecting direct `globalThis.fetch =` / `window.fetch =` stale-`200` mocks without `404 RECORD_NOT_FOUND` coverage and requiring `./helpers/error-guard` in every E2E spec.
 - **Expanded `verifications/tier1/business-logic/stryker.config.mjs`:** Mutates `src/utils/http.ts`, `src/lib/errors/http.ts`, and `src/lib/supabase/wrapper.ts` alongside the 4 core ledger math/cycle modules, with canonical host config resolution in `run-tier1-local.mjs`.
@@ -71,7 +75,7 @@ This ADR formally adopts the following Tier 1 gates already implemented in `veri
      ```bash
      supabase start -x studio,imgproxy,logflare,vector,mailpit,postgres-meta,edge-runtime,supavisor
      ```
-     *(CLI v3.0.0 removed `inbucket` in favor of `mailpit` / `[local_smtp]`; exact `-x` service names MUST be verified against `supabase start --help` for the pinned CLI version in Wave 2. Note also that standard GitHub Actions runners sit near Supabase's ~7 GB RAM recommendation, and services still enabled in `supabase/config.jsonc` may still pull images on clean CI volumes.)*
+     _(CLI v3.0.0 removed `inbucket` in favor of `mailpit` / `[local_smtp]`; exact `-x` service names MUST be verified against `supabase start --help` for the pinned CLI version in Wave 2. Note also that standard GitHub Actions runners sit near Supabase's ~7 GB RAM recommendation, and services still enabled in `supabase/config.jsonc` may still pull images on clean CI volumes.)_
 2. **Isolate Atlas `migrate lint` on a dedicated clean PG 17 DB:**
    - Never point `atlas migrate lint --dev-url` at the running `supabase start` database—Atlas aborts on non-empty databases with `connected database is not clean: found schema "auth"`. Keep Atlas pointed at its own dedicated clean PG 17 database (with a baseline SQL file if migrations reference `auth.users`).
 3. **Severity-gated upstream `splinter.sql`:**
@@ -120,17 +124,17 @@ This ADR formally adopts the following Tier 1 gates already implemented in `veri
 
 ## 2-Wave Verification Harness Rollout Plan
 
-| Wave | Scope | Immediate Value |
-| --- | --- | --- |
-| **Wave 1** | Anti-bypass suppression/stub gates, `eslint` strictness + `TIMING=1` audit, Knip category ratchet, `CODEOWNERS` expansion, two-speed local runner, **AND** zero-infra static atomicity ratchet (`verify-ledger-atomicity.mjs` + `migration-audit` `SECURITY DEFINER` rule from [ADR-0014](./0014-ledger-atomicity-and-concurrency-via-postgres-rpcs.md)). | Stops suppression bypasses, dead code, AI stubs, and new multi-mutation service/controller debt immediately while cutting local `.hook` latency to ~10–20s. |
-| **Wave 2** | Pinned ephemeral Supabase CI stack (`supabase start -x ... mailpit`) isolated from Atlas's clean PG 17 DB, severity-gated upstream `splinter.sql` (with temporary legacy baseline + permanent `0029` allowlist), live `test:rls`, CI authenticated E2E (3 existing specs + `empty-states.spec.ts`), automatic Schemathesis, and post-E2E 50k–100k seed (`VACUUM ANALYZE` + `hypopg` + authenticated `EXPLAIN`). | Establishes the full secret-free DB + RLS + E2E + query-plan safety net on every PR without touching application or SQL RPC code. |
+| Wave       | Scope                                                                                                                                                                                                                                                                                                                                                                                                           | Immediate Value                                                                                                                                             |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Wave 1** | Anti-bypass suppression/stub gates, `eslint` strictness + `TIMING=1` audit, Knip category ratchet, `CODEOWNERS` expansion, two-speed local runner, **AND** zero-infra static atomicity ratchet (`verify-ledger-atomicity.mjs` + `migration-audit` `SECURITY DEFINER` rule from [ADR-0014](./0014-ledger-atomicity-and-concurrency-via-postgres-rpcs.md)).                                                       | Stops suppression bypasses, dead code, AI stubs, and new multi-mutation service/controller debt immediately while cutting local `.hook` latency to ~10–20s. |
+| **Wave 2** | Pinned ephemeral Supabase CI stack (`supabase start -x ... mailpit`) isolated from Atlas's clean PG 17 DB, severity-gated upstream `splinter.sql` (with temporary legacy baseline + permanent `0029` allowlist), live `test:rls`, CI authenticated E2E (3 existing specs + `empty-states.spec.ts`), automatic Schemathesis, and post-E2E 50k–100k seed (`VACUUM ANALYZE` + `hypopg` + authenticated `EXPLAIN`). | Establishes the full secret-free DB + RLS + E2E + query-plan safety net on every PR without touching application or SQL RPC code.                           |
 
-*(Remediating legacy allowlisted RPCs and controller flows is strictly out of scope for ADR-0015 and handled separately under [ADR-0014](./0014-ledger-atomicity-and-concurrency-via-postgres-rpcs.md).)*
+_(Remediating legacy allowlisted RPCs and controller flows is strictly out of scope for ADR-0015 and handled separately under [ADR-0014](./0014-ledger-atomicity-and-concurrency-via-postgres-rpcs.md).)_
 
 ## Consequences
 
 - **Positive:** Closes agent self-grading loopholes (suppressions, stubs, dead code, stale mocks, unguarded E2E); brings real RLS, Splinter, E2E, and scale-accurate `EXPLAIN`/`HypoPG` checks into secret-free PR CI; keeps `.hook/server.mjs` inner loops fast (~10–20s) without weakening CI enforcement.
 - **Negative:** Adds CI runner startup/memory overhead for `supabase start -x` and post-E2E synthetic seeding; requires maintaining a pinned Supabase CLI version and `CODEOWNERS`-governed ratchet baselines.
 - **Risks & Mitigations:**
-  - *Stale local ESLint cache masking cross-file type errors:* Mitigated by restricting `--cache` strictly to the local fast loop and always running uncached `eslint --max-warnings=0` in CI.
-  - *`vitest related` missing dynamic/fixture-driven tests:* Mitigated by explicit fallback triggers to full `vitest --run` on config/fixture/migration edits and full `vitest --run` in CI.
+  - _Stale local ESLint cache masking cross-file type errors:_ Mitigated by restricting `--cache` strictly to the local fast loop and always running uncached `eslint --max-warnings=0` in CI.
+  - _`vitest related` missing dynamic/fixture-driven tests:_ Mitigated by explicit fallback triggers to full `vitest --run` on config/fixture/migration edits and full `vitest --run` in CI.

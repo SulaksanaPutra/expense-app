@@ -279,14 +279,25 @@ describe("debt netting and balance calculation edge cases", () => {
     });
 
     it("distributes 6-cent remainder across 7 participants payer-first with exact cent conservation", () => {
-      const members = ["u-1", "u-2", "u-3", "u-4", "u-5", "u-6", "u-7"] as const;
+      const members = [
+        "u-1",
+        "u-2",
+        "u-3",
+        "u-4",
+        "u-5",
+        "u-6",
+        "u-7",
+      ] as const;
       const breakdown = computeEqualSplit({
         amountCents: 1_000,
         paidBy: "u-4",
         participantIds: members,
       });
 
-      const sumCents = breakdown.reduce((acc, item) => acc + item.share_cents, 0);
+      const sumCents = breakdown.reduce(
+        (acc, item) => acc + item.share_cents,
+        0,
+      );
       expect(sumCents).toBe(1_000);
       expect(breakdown.find((b) => b.user_id === "u-4")?.share_cents).toBe(143);
       expect(breakdown.filter((b) => b.share_cents === 143)).toHaveLength(6);
@@ -312,7 +323,9 @@ describe("debt netting and balance calculation edge cases", () => {
         allowNegative: true,
       });
       expect(minusHundred.map((b) => b.share_cents)).toEqual([-34, -33, -33]);
-      expect(minusHundred.reduce((sum, b) => sum + b.share_cents, 0)).toBe(-100);
+      expect(minusHundred.reduce((sum, b) => sum + b.share_cents, 0)).toBe(
+        -100,
+      );
     });
 
     it("never assigns dust remainders to 0% or 0-share participants", () => {
@@ -587,8 +600,16 @@ describe("debt netting and balance calculation edge cases", () => {
       const bob = makeUser("u-bob", "Bob");
       const carol = makeUser("u-carol", "Carol");
 
-      const groupA = makeGroup({ id: "grp-a", name: "Group A", baseCurrency: "USD" });
-      const groupB = makeGroup({ id: "grp-b", name: "Group B", baseCurrency: "EUR" });
+      const groupA = makeGroup({
+        id: "grp-a",
+        name: "Group A",
+        baseCurrency: "USD",
+      });
+      const groupB = makeGroup({
+        id: "grp-b",
+        name: "Group B",
+        baseCurrency: "EUR",
+      });
 
       const kpi = computeDashboardKpiSummary({
         scopedGroups: [
@@ -822,7 +843,9 @@ describe("billing cycle anchor day and UTC boundary edge cases", () => {
           const curRange = getBillingCycleDateRange(current, anchor);
           const nextRange = getBillingCycleDateRange(next, anchor);
           const curEndMs = Date.parse(`${curRange.periodEnd}T00:00:00.000Z`);
-          const nextStartMs = Date.parse(`${nextRange.periodStart}T00:00:00.000Z`);
+          const nextStartMs = Date.parse(
+            `${nextRange.periodStart}T00:00:00.000Z`,
+          );
           expect(nextStartMs - curEndMs).toBe(MS_PER_DAY);
 
           current = next;
@@ -860,9 +883,7 @@ describe("billing cycle anchor day and UTC boundary edge cases", () => {
         iso: "2026-01-15",
         label: "Jan 15, 2026",
       });
-      expect(formatCycleRangePill("2025-12", 15)).toBe(
-        "Cycle: Dec 15-Jan 14",
-      );
+      expect(formatCycleRangePill("2025-12", 15)).toBe("Cycle: Dec 15-Jan 14");
 
       expect(getBillingCycleDateRange("2025-12", 31)).toEqual({
         periodStart: "2025-12-28",
@@ -903,9 +924,9 @@ describe("billing cycle anchor day and UTC boundary edge cases", () => {
       const lastMsOfFeb = Date.parse("2024-02-29T23:59:59.999Z");
       const firstMsOfMar = Date.parse("2024-03-01T00:00:00.000Z");
 
-      expect(lastMsOfFeb >= feb2024.startMs && lastMsOfFeb < feb2024.endMs).toBe(
-        true,
-      );
+      expect(
+        lastMsOfFeb >= feb2024.startMs && lastMsOfFeb < feb2024.endMs,
+      ).toBe(true);
       expect(
         firstMsOfMar >= feb2024.startMs && firstMsOfMar < feb2024.endMs,
       ).toBe(false);
@@ -961,7 +982,12 @@ describe("billing cycle anchor day and UTC boundary edge cases", () => {
         },
       ];
       expect(
-        isBillingCycleClosedForWindow("grp-1", "2026-02", 15, withCurrentClosed),
+        isBillingCycleClosedForWindow(
+          "grp-1",
+          "2026-02",
+          15,
+          withCurrentClosed,
+        ),
       ).toBe(true);
     });
 
@@ -987,9 +1013,7 @@ describe("billing cycle anchor day and UTC boundary edge cases", () => {
           "u-a",
         ),
       ).toBe(334);
-      expect(
-        getUserShareCents({ splitBreakdown: [] }, "u-missing"),
-      ).toBe(0);
+      expect(getUserShareCents({ splitBreakdown: [] }, "u-missing")).toBe(0);
     });
   });
 });

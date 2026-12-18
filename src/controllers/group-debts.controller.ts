@@ -5,7 +5,10 @@ import {
 } from "@/dto/group-debts";
 import { UserResource } from "@/dto/users";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydration";
+import {
+  buildFallbackUserResource,
+  hydrateMapById,
+} from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupDebtsService } from "@/services/group-debts.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -37,8 +40,7 @@ async function list(rawInput: unknown): Promise<ListGroupDebtsResponse> {
     debts.map((debt) => ({
       ...debt,
       payer:
-        userById.get(debt.payer_id) ??
-        buildFallbackUserResource(debt.payer_id),
+        userById.get(debt.payer_id) ?? buildFallbackUserResource(debt.payer_id),
       recipient:
         userById.get(debt.recipient_id) ??
         buildFallbackUserResource(debt.recipient_id),

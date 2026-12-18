@@ -8,6 +8,7 @@
 [ADR-0009](./0009-modular-layered-architecture-and-dto-contract.md) aimed to isolate Supabase on the server and clean up `src/` into layered modules, but an end-to-end post-migration audit revealed both **architectural flaws in ADR-0009's design** and **6 guardrail loopholes** that let shortcuts merge green:
 
 ### Architectural Flaws
+
 1. **Entities Trapped Inside `src/dto/` & Backward Dependency Direction:** `src/types/database.ts` (913 lines, hand-maintained) defined every table struct while `src/dto/<domain>.ts` re-aliased them with noisy `*Entity` suffixes (`ExpenseEntity` + `Expense`, `ShellUserEntity`, `ShellGroupEntity`).
 2. **Tier 4 / Tier 5 Layer Inversion & SSR Parity Gap:** Because SSR `page.tsx` called `src/services/*` directly instead of sharing the API response layer, services were forced to return `*Resource` shapes and perform `PaginationMeta` slicing—inverting `*Output` and `*Resource` and breaking separation of concerns.
 3. **Fragmented Request/Filter Types & Redundant `*Input` Wrappers:** `src/dto/` exported standalone UI filter helpers (`ExpenseOwnershipFilter`, `ExpenseStatusFilter`, `ExpenseSortOption`, `PaginationParams`) plus `*Input` wrappers that only existed to tack `actorUserId` onto `*Request`.
@@ -16,6 +17,7 @@
 6. **Dead v1 Legacy Baggage & Domain-in-Utils Smuggling:** Columns/tables dropped in `20261128000002_v2_schema_migration.sql` (`exchangeRateSource`, `originalAmountCents`, `originalCurrency`, `exchangeRate`, `isRecurringGenerated`, `recurringRuleId`, `recurring_rules` + `/api/groups/[groupId]/recurring-rules`, `receiptStorageUsedBytes`, `instantSettlementTag`, `simplifyDebts`, `leaseEndDate`), unused orphan exports (`ExpenseCategoryName`), legacy `src/lib/{expenses,groups,settings}/` directories (21 files), and 1-line `export * from "@/utils/..."` shims (hiding `debt-simplification.ts`, `expense-ledger.ts`, and `split-engine.ts` inside `src/utils/`) all lingered in the repo.
 
 ### Guardrail Loopholes That Let Shortcuts Slip Through
+
 1. **CI Tier 1 in Shadow Mode:** Every job in `.github/workflows/tier1-aspect-router.yml` ran with `continue-on-error: true`, and `verify-layer-boundaries.mjs` was not wired into CI at all.
 2. **Gate Self-Weakening:** `verifications/tier1/arch/verify-layer-boundaries.mjs` whitelisted `src/app/api/` and `src/lib/`, hiding 7 API routes still executing direct `.from()` / `.storage.from()` queries and 21 abandoned `src/lib/` domain files.
 3. **ESLint Blind Spot:** `eslint.config.mjs` only covered `src/components/**` and `src/utils/**`, missing all colocated `src/app/**/components/**` client files.
@@ -53,7 +55,12 @@ export type BillingCycleInsert = Omit<
   BillingCycle,
   "id" | "status" | "closed_by" | "closed_at" | "created_at"
 > &
-  Partial<Pick<BillingCycle, "id" | "status" | "closed_by" | "closed_at" | "created_at">>;
+  Partial<
+    Pick<
+      BillingCycle,
+      "id" | "status" | "closed_by" | "closed_at" | "created_at"
+    >
+  >;
 
 export type BillingCycleUpdate = Partial<BillingCycle>;
 ```
@@ -209,13 +216,13 @@ src/
 
 Removing redundant `*Input` wrappers yields a crisp **5-tier contract** with strict one-way data flow (`*Request` → `Entity` → `*Output` → `*Resource` → `*Response`):
 
-| Tier | Naming Pattern | Canonical Location | Allowed Consumers |
-| :--- | :--- | :--- | :--- |
-| **1. API Request** | `<Op><Domain>Request` | `src/dto/<domain>.ts` | Client UI, `src/routes/**`, `src/controllers/**`, `src/services/**` |
-| **2. Domain Entity** | `<Domain>` (unsuffixed) | `src/types/<domain>.ts` | `src/services/**`, `src/types/database.ts` (never Client UI or API responses) |
-| **3. Service Output** | `<Op><Domain>Output` | `src/dto/<domain>.ts` | `src/services/**` → `src/controllers/**` ONLY (**never references `*Resource` or `*Response`**) |
-| **4. API Resource** | `<Domain>Resource` | `src/dto/<domain>.ts` | `src/routes/**`, `src/controllers/**`, SSR props, Client UI |
-| **5. API Response** | `<Op><Domain>Response` | `src/dto/<domain>.ts` | `src/routes/**`, `src/controllers/**`, SSR `page.tsx`/`layout.tsx`, Client UI (**never references `*Output`**) |
+| Tier                  | Naming Pattern          | Canonical Location      | Allowed Consumers                                                                                              |
+| :-------------------- | :---------------------- | :---------------------- | :------------------------------------------------------------------------------------------------------------- |
+| **1. API Request**    | `<Op><Domain>Request`   | `src/dto/<domain>.ts`   | Client UI, `src/routes/**`, `src/controllers/**`, `src/services/**`                                            |
+| **2. Domain Entity**  | `<Domain>` (unsuffixed) | `src/types/<domain>.ts` | `src/services/**`, `src/types/database.ts` (never Client UI or API responses)                                  |
+| **3. Service Output** | `<Op><Domain>Output`    | `src/dto/<domain>.ts`   | `src/services/**` → `src/controllers/**` ONLY (**never references `*Resource` or `*Response`**)                |
+| **4. API Resource**   | `<Domain>Resource`      | `src/dto/<domain>.ts`   | `src/routes/**`, `src/controllers/**`, SSR props, Client UI                                                    |
+| **5. API Response**   | `<Op><Domain>Response`  | `src/dto/<domain>.ts`   | `src/routes/**`, `src/controllers/**`, SSR `page.tsx`/`layout.tsx`, Client UI (**never references `*Output`**) |
 
 ### 4. One `*Request` DTO per API Endpoint & View-Layer State Splitting
 
@@ -231,7 +238,8 @@ Removing redundant `*Input` wrappers yields a crisp **5-tier contract** with str
     ownership?: "all" | "paid-by-me" | "split-with-me";
     status?: "all" | "settled" | "pending";
     searchQuery?: string;
-    sortBy?: "date-desc" | "date-asc" | "amount-desc" | "amount-asc" | "share-desc";
+    sortBy?:
+      "date-desc" | "date-asc" | "amount-desc" | "amount-asc" | "share-desc";
   }
   ```
 - **Client Consumes ONE `*Request`; Spread Locally Only if Needed:** Client views import and assemble the single `*Request` interface for API calls. Local UI state slices or dropdown props are derived inside the colocated view layer (`src/app/<route>/components/use<Name>.ts`), **never** fragmented in `src/dto/`.
@@ -272,23 +280,23 @@ Removing redundant `*Input` wrappers yields a crisp **5-tier contract** with str
 - **Manual Hono Routing (`src/app/api/[[...route]]/route.ts`) & Flattened Top-Level API URLs:**
   Replace Next.js's nested file-system API folders with **one single catch-all file** (`src/app/api/[[...route]]/route.ts` exporting `GET`, `POST`, `PUT`, `PATCH`, `DELETE` via `handle(app)` from `hono/vercel`), while flattening nested sub-resources to clean top-level REST paths in `src/routes/*.routes.ts`:
 
-| Legacy Nested URL | Flattened Canonical URL |
-| :--- | :--- |
-| `/api/groups/[groupId]/expenses` | `/api/expenses` (`GET`, `POST`) |
-| `/api/groups/[groupId]/expenses/[expenseId]` | `/api/expenses/[expenseId]` (`PATCH`, `DELETE`) |
-| `/api/expenses/export` | `/api/expenses/report` (`GET`) |
-| `/api/groups/[groupId]/settlements` | `/api/settlements` (`GET`, `POST`) |
-| `/api/groups/[groupId]/settlements/[settlementId]` | `/api/settlements/[settlementId]` (`PATCH`, `DELETE`) |
-| `/api/groups/[groupId]/billing-cycles/close` | `/api/billing-cycles/close` (`POST`) |
-| `/api/groups/[groupId]/audit-log` | `/api/audit-logs` (`GET`) |
-| `/api/groups/[groupId]/reminders` | `/api/reminders` (`POST`) |
-| `/api/groups/[groupId]/members/[userId]` | `/api/group-members/[userId]` (`DELETE` / `PATCH`) |
-| `/api/groups/[groupId]/guests`, `.../guests/claim` | `/api/group-members/guests`, `/api/group-members/guests/claim` |
-| `/api/groups/[groupId]/invite`, `.../invite/regenerate` | `/api/group-invites`, `/api/group-invites/regenerate` |
-| `/api/groups/join` | `/api/group-invites/join` (`POST`) |
-| `/api/settings/export` | `/api/settings/report` (`GET`) |
-| `/api/groups/[groupId]/recurring-rules` | **DELETED** (dead v1 table) |
-| `/api/groups/[groupId]/{route,archive,restore,leave,ratios}` | Kept under `/api/groups/[groupId]/` (group-entity actions) |
+| Legacy Nested URL                                            | Flattened Canonical URL                                        |
+| :----------------------------------------------------------- | :------------------------------------------------------------- |
+| `/api/groups/[groupId]/expenses`                             | `/api/expenses` (`GET`, `POST`)                                |
+| `/api/groups/[groupId]/expenses/[expenseId]`                 | `/api/expenses/[expenseId]` (`PATCH`, `DELETE`)                |
+| `/api/expenses/export`                                       | `/api/expenses/report` (`GET`)                                 |
+| `/api/groups/[groupId]/settlements`                          | `/api/settlements` (`GET`, `POST`)                             |
+| `/api/groups/[groupId]/settlements/[settlementId]`           | `/api/settlements/[settlementId]` (`PATCH`, `DELETE`)          |
+| `/api/groups/[groupId]/billing-cycles/close`                 | `/api/billing-cycles/close` (`POST`)                           |
+| `/api/groups/[groupId]/audit-log`                            | `/api/audit-logs` (`GET`)                                      |
+| `/api/groups/[groupId]/reminders`                            | `/api/reminders` (`POST`)                                      |
+| `/api/groups/[groupId]/members/[userId]`                     | `/api/group-members/[userId]` (`DELETE` / `PATCH`)             |
+| `/api/groups/[groupId]/guests`, `.../guests/claim`           | `/api/group-members/guests`, `/api/group-members/guests/claim` |
+| `/api/groups/[groupId]/invite`, `.../invite/regenerate`      | `/api/group-invites`, `/api/group-invites/regenerate`          |
+| `/api/groups/join`                                           | `/api/group-invites/join` (`POST`)                             |
+| `/api/settings/export`                                       | `/api/settings/report` (`GET`)                                 |
+| `/api/groups/[groupId]/recurring-rules`                      | **DELETED** (dead v1 table)                                    |
+| `/api/groups/[groupId]/{route,archive,restore,leave,ratios}` | Kept under `/api/groups/[groupId]/` (group-entity actions)     |
 
 ### 8. Manual Hono Routing (`hono` + `@hono/zod-openapi`), Middleware & Deterministic OpenAPI
 

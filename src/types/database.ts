@@ -606,14 +606,22 @@ export type Database = {
       };
       create_group_guest_member: {
         Args: { p_group_id: string; p_name: string };
-        Returns: Array<{ user_id: string; full_name: string; is_guest: boolean }>;
+        Returns: Array<{
+          user_id: string;
+          full_name: string;
+          is_guest: boolean;
+        }>;
       };
       claim_group_guest_member: {
         Args: { p_group_id: string; p_guest_user_id: string };
         Returns: boolean;
       };
       consume_rate_limit: {
-        Args: { p_bucket_key: string; p_limit: number; p_window_seconds: number };
+        Args: {
+          p_bucket_key: string;
+          p_limit: number;
+          p_window_seconds: number;
+        };
         Returns: Array<{
           allowed: boolean;
           remaining: number;

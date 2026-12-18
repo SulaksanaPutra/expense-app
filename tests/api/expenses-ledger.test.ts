@@ -43,17 +43,27 @@ function createInMemorySupabase(db: InMemorySearchDb) {
               if (f.op === "is") return row[f.col] === f.val;
               if (f.op === "ilike") {
                 const needle = f.pattern.replace(/%/g, "").toLowerCase();
-                return String(row[f.col] ?? "").toLowerCase().includes(needle);
+                return String(row[f.col] ?? "")
+                  .toLowerCase()
+                  .includes(needle);
               }
               if (f.op === "or") {
                 const match = /%([^%]+)%/.exec(f.expr);
                 if (!match) return true;
                 const needle = match[1].toLowerCase();
                 return (
-                  String(row.description ?? "").toLowerCase().includes(needle) ||
-                  String(row.category ?? "").toLowerCase().includes(needle) ||
-                  String(row.name ?? "").toLowerCase().includes(needle) ||
-                  String(row.slug ?? "").toLowerCase().includes(needle)
+                  String(row.description ?? "")
+                    .toLowerCase()
+                    .includes(needle) ||
+                  String(row.category ?? "")
+                    .toLowerCase()
+                    .includes(needle) ||
+                  String(row.name ?? "")
+                    .toLowerCase()
+                    .includes(needle) ||
+                  String(row.slug ?? "")
+                    .toLowerCase()
+                    .includes(needle)
                 );
               }
               return true;
@@ -120,8 +130,13 @@ function createInMemorySupabase(db: InMemorySearchDb) {
             const { data } = await run();
             return { data: data[0] ?? null, error: null };
           },
-          then: (onFulfilled: (val: { data: T[]; count: number; error: null }) => unknown) =>
-            run().then(onFulfilled),
+          then: (
+            onFulfilled: (val: {
+              data: T[];
+              count: number;
+              error: null;
+            }) => unknown,
+          ) => run().then(onFulfilled),
         };
 
         return builder;
@@ -142,7 +157,9 @@ function createInMemorySupabase(db: InMemorySearchDb) {
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => createInMemorySupabase(activeDb)),
-  createWrappedClient: vi.fn(async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never)),
+  createWrappedClient: vi.fn(async () =>
+    wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
+  ),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";

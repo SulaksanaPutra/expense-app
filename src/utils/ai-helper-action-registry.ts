@@ -77,7 +77,9 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     blockedWhenLocked: false,
     buildEndpoint: (payload: Record<string, unknown>): string =>
       `/api/settlements/${encodeURIComponent(String(payload.settlementId))}/confirm`,
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => ({
+    extractBody: (
+      payload: Record<string, unknown>,
+    ): Record<string, unknown> => ({
       groupId: payload.groupId,
     }),
   },

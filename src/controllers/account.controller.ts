@@ -5,9 +5,7 @@ import { parseInput } from "@/lib/validation";
 import { accountService } from "@/services/account.service";
 import { transactionsService } from "@/services/transactions.service";
 
-async function remove(
-  rawInput: unknown = {},
-): Promise<DeleteAccountResponse> {
+async function remove(rawInput: unknown = {}): Promise<DeleteAccountResponse> {
   parseInput(
     z
       .object({

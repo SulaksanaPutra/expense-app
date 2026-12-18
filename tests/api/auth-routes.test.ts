@@ -22,7 +22,9 @@ const mockAuthClient = async () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(() => mockAuthClient()),
-  createWrappedClient: vi.fn(async () => wrapSupabaseClient((await mockAuthClient()) as never)),
+  createWrappedClient: vi.fn(async () =>
+    wrapSupabaseClient((await mockAuthClient()) as never),
+  ),
 }));
 
 import { GET as authCallbackGet } from "@/app/auth/callback/route";
@@ -127,7 +129,9 @@ describe("Auth Callback, Sign-Out & BFF Auth Route Handlers", () => {
     expect(failedRes.status).toBe(307);
     const failedLoc = new URL(failedRes.headers.get("location")!);
     expect(failedLoc.pathname).toBe("/login");
-    expect(failedLoc.searchParams.get("error")).toBe(AUTH_ERROR_CODES.OTP_EXPIRED);
+    expect(failedLoc.searchParams.get("error")).toBe(
+      AUTH_ERROR_CODES.OTP_EXPIRED,
+    );
   });
 
   it("signs out user via POST /auth/signout and redirects 303 to /login", async () => {
@@ -144,23 +148,29 @@ describe("Auth Callback, Sign-Out & BFF Auth Route Handlers", () => {
   });
 
   it("POST /api/auth/magic-link validates email, sanitizes redirectTo, and returns { data: { sent: true } }", async () => {
-    const invalidRes = await app.request("http://localhost:3000/api/auth/magic-link", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "not-an-email" }),
-    });
+    const invalidRes = await app.request(
+      "http://localhost:3000/api/auth/magic-link",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "not-an-email" }),
+      },
+    );
     expect(invalidRes.status).toBe(400);
     expect(signInWithOtpMock).not.toHaveBeenCalled();
 
     signInWithOtpMock.mockResolvedValueOnce({ error: null });
-    const validRes = await app.request("http://localhost:3000/api/auth/magic-link", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email: "alex@example.com",
-        redirectTo: "/split-groups?group=apt4b",
-      }),
-    });
+    const validRes = await app.request(
+      "http://localhost:3000/api/auth/magic-link",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "alex@example.com",
+          redirectTo: "/split-groups?group=apt4b",
+        }),
+      },
+    );
     expect(validRes.status).toBe(200);
     expect(await validRes.json()).toEqual({ data: { sent: true } });
     expect(signInWithOtpMock).toHaveBeenCalledWith({
@@ -174,15 +184,20 @@ describe("Auth Callback, Sign-Out & BFF Auth Route Handlers", () => {
 
   it("POST /api/auth/oauth/google initiates OAuth on server, sanitizes open redirects, and returns { data: { url } }", async () => {
     signInWithOAuthMock.mockResolvedValueOnce({
-      data: { url: "https://accounts.google.com/o/oauth2/v2/auth?state=pkce-1" },
+      data: {
+        url: "https://accounts.google.com/o/oauth2/v2/auth?state=pkce-1",
+      },
       error: null,
     });
 
-    const safeRes = await app.request("http://localhost:3000/api/auth/oauth/google", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ redirectTo: "/expenses" }),
-    });
+    const safeRes = await app.request(
+      "http://localhost:3000/api/auth/oauth/google",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ redirectTo: "/expenses" }),
+      },
+    );
     expect(safeRes.status).toBe(200);
     expect(await safeRes.json()).toEqual({
       data: {
@@ -197,14 +212,19 @@ describe("Auth Callback, Sign-Out & BFF Auth Route Handlers", () => {
     });
 
     signInWithOAuthMock.mockResolvedValueOnce({
-      data: { url: "https://accounts.google.com/o/oauth2/v2/auth?state=pkce-2" },
+      data: {
+        url: "https://accounts.google.com/o/oauth2/v2/auth?state=pkce-2",
+      },
       error: null,
     });
-    const unsafeRes = await app.request("http://localhost:3000/api/auth/oauth/google", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ redirectTo: "//evil.com/steal" }),
-    });
+    const unsafeRes = await app.request(
+      "http://localhost:3000/api/auth/oauth/google",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ redirectTo: "//evil.com/steal" }),
+      },
+    );
     expect(unsafeRes.status).toBe(200);
     expect(signInWithOAuthMock).toHaveBeenLastCalledWith({
       provider: "google",
@@ -215,9 +235,12 @@ describe("Auth Callback, Sign-Out & BFF Auth Route Handlers", () => {
   });
 
   it("POST /api/auth/passkey and /api/auth/passkey/* return 409 DOMAIN_CONFLICT with PASSKEY_UNSUPPORTED details", async () => {
-    const rootRes = await app.request("http://localhost:3000/api/auth/passkey", {
-      method: "POST",
-    });
+    const rootRes = await app.request(
+      "http://localhost:3000/api/auth/passkey",
+      {
+        method: "POST",
+      },
+    );
     expect(rootRes.status).toBe(409);
     expect(await rootRes.json()).toEqual({
       error: "Operation conflicts with current domain state.",

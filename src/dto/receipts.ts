@@ -50,7 +50,6 @@ export const ReceiptUploadResource = createTransformer<
   sizeBytes: "sizeBytes",
 });
 
-export type GetReceiptSignedUrlResponse =
-  ApiResponse<ReceiptSignedUrlResource>;
+export type GetReceiptSignedUrlResponse = ApiResponse<ReceiptSignedUrlResource>;
 
 export type UploadReceiptResponse = ApiResponse<ReceiptUploadResource>;

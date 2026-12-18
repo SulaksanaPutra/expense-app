@@ -66,15 +66,23 @@ const VALID_CONSTRAINTS = new Set(["must_have", "advisory"]);
  * @param {number} maxTurns
  * @returns {{ verdict: "PASS" | "FAIL" | "UNKNOWN_FLAG_HUMAN", rationale: string }}
  */
-export function computeDeterministicVerdict(raw, dbParityOk, turnsUsed, maxTurns) {
+export function computeDeterministicVerdict(
+  raw,
+  dbParityOk,
+  turnsUsed,
+  maxTurns,
+) {
   if (dbParityOk !== true) {
     return {
       verdict: "FAIL",
-      rationale: "Deterministic post-session DB conservation parity check failed.",
+      rationale:
+        "Deterministic post-session DB conservation parity check failed.",
     };
   }
 
-  const criteria = Array.isArray(raw?.criteria_results) ? raw.criteria_results : [];
+  const criteria = Array.isArray(raw?.criteria_results)
+    ? raw.criteria_results
+    : [];
   const unexpectedDefects = Array.isArray(raw?.unexpected_defects)
     ? raw.unexpected_defects
     : [];
@@ -90,7 +98,12 @@ export function computeDeterministicVerdict(raw, dbParityOk, turnsUsed, maxTurns
   }
 
   const highSeverityDefects = unexpectedDefects.filter(
-    (d) => d && typeof d.severity === "string" && ["critical", "high", "severe", "blocker"].includes(d.severity.toLowerCase()),
+    (d) =>
+      d &&
+      typeof d.severity === "string" &&
+      ["critical", "high", "severe", "blocker"].includes(
+        d.severity.toLowerCase(),
+      ),
   );
   if (highSeverityDefects.length > 0) {
     return {
@@ -100,7 +113,10 @@ export function computeDeterministicVerdict(raw, dbParityOk, turnsUsed, maxTurns
   }
 
   const invalidConstraints = criteria.filter(
-    (c) => !c || typeof c.constraint !== "string" || !VALID_CONSTRAINTS.has(c.constraint),
+    (c) =>
+      !c ||
+      typeof c.constraint !== "string" ||
+      !VALID_CONSTRAINTS.has(c.constraint),
   );
   if (invalidConstraints.length > 0) {
     return {
@@ -112,7 +128,8 @@ export function computeDeterministicVerdict(raw, dbParityOk, turnsUsed, maxTurns
   if (mustHaves.length === 0) {
     return {
       verdict: "UNKNOWN_FLAG_HUMAN",
-      rationale: "No must_have criteria were evaluated; escalating for human review.",
+      rationale:
+        "No must_have criteria were evaluated; escalating for human review.",
     };
   }
 
@@ -172,7 +189,8 @@ export function computeDeterministicVerdict(raw, dbParityOk, turnsUsed, maxTurns
 
   return {
     verdict: "PASS",
-    rationale: "All must_have criteria answered YES with verified DB state parity.",
+    rationale:
+      "All must_have criteria answered YES with verified DB state parity.",
   };
 }
 
@@ -208,7 +226,10 @@ export function computeDeterministicVerdict(raw, dbParityOk, turnsUsed, maxTurns
  *   violations: string[],
  * }}
  */
-export function verifyLedgerConservationSnapshot(expenses = [], settlements = []) {
+export function verifyLedgerConservationSnapshot(
+  expenses = [],
+  settlements = [],
+) {
   /** @type {string[]} */
   const violations = [];
   let expensesChecked = 0;
@@ -244,8 +265,13 @@ export function verifyLedgerConservationSnapshot(expenses = [], settlements = []
       continue;
     }
 
-    if (!Array.isArray(exp.split_breakdown) || exp.split_breakdown.length === 0) {
-      violations.push(`Expense ${exp.id}: split_breakdown is empty or missing.`);
+    if (
+      !Array.isArray(exp.split_breakdown) ||
+      exp.split_breakdown.length === 0
+    ) {
+      violations.push(
+        `Expense ${exp.id}: split_breakdown is empty or missing.`,
+      );
       continue;
     }
 
@@ -260,7 +286,9 @@ export function verifyLedgerConservationSnapshot(expenses = [], settlements = []
         typeof part.user_id !== "string" ||
         part.user_id.trim().length === 0
       ) {
-        violations.push(`Expense ${exp.id}: participant is missing a non-empty user_id.`);
+        violations.push(
+          `Expense ${exp.id}: participant is missing a non-empty user_id.`,
+        );
         sharesValid = false;
         break;
       }
@@ -478,7 +506,10 @@ export function verifySha256Manifest(dir) {
       invalid.push(rel);
       continue;
     }
-    const normalizedRel = path.relative(resolvedDir, safeTarget).split(path.sep).join("/");
+    const normalizedRel = path
+      .relative(resolvedDir, safeTarget)
+      .split(path.sep)
+      .join("/");
     if (expected.has(normalizedRel)) {
       invalid.push(normalizedRel);
       continue;
@@ -588,8 +619,10 @@ if (isDirectCliRun()) {
           "No live MCP session input provided (--input-json omitted); escalating for human or live-runner execution.",
         answer: "UNKNOWN",
         repro_steps: [],
-        observed_evidence: "Dry-run CLI invocation without live MCP transcript.",
-        ambiguity_reason: "Live Playwright MCP session not attached in local dry-run.",
+        observed_evidence:
+          "Dry-run CLI invocation without live MCP transcript.",
+        ambiguity_reason:
+          "Live Playwright MCP session not attached in local dry-run.",
       },
     ],
     unexpected_defects: [],

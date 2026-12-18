@@ -8,7 +8,9 @@ import { loadOptionalRecord } from "@/lib/errors/optional-record";
 
 describe("loadOptionalRecord", () => {
   it("returns resolved objects and falsy primitive values verbatim", async () => {
-    await expect(loadOptionalRecord(async () => ({ id: "rec-1" }))).resolves.toEqual({
+    await expect(
+      loadOptionalRecord(async () => ({ id: "rec-1" })),
+    ).resolves.toEqual({
       id: "rec-1",
     });
     await expect(loadOptionalRecord(async () => 0)).resolves.toBe(0);

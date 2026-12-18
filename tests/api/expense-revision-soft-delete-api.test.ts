@@ -131,12 +131,16 @@ interface InMemoryDb {
   group_audit_logs: Array<Record<string, unknown>>;
 }
 
-function computeActiveUserNetCents(expenses: InMemoryExpenseRow[], userId: string): number {
+function computeActiveUserNetCents(
+  expenses: InMemoryExpenseRow[],
+  userId: string,
+): number {
   let net = 0;
   for (const exp of expenses) {
     if (exp.deleted_at) continue;
     if (exp.paid_by === userId) net += exp.amount_cents;
-    const share = exp.split_breakdown.find((s) => s.user_id === userId)?.share_cents ?? 0;
+    const share =
+      exp.split_breakdown.find((s) => s.user_id === userId)?.share_cents ?? 0;
     net -= share;
   }
   return net;
@@ -155,19 +159,26 @@ function createInMemorySupabase(db: InMemoryDb) {
         const rec = row as Record<string, unknown>;
         if (f.op === "eq") return rec[f.col] === f.val;
         if (f.op === "neq") return rec[f.col] !== f.val;
-        if (f.op === "in" && Array.isArray(f.val)) return f.val.includes(rec[f.col]);
+        if (f.op === "in" && Array.isArray(f.val))
+          return f.val.includes(rec[f.col]);
         if (f.op === "is") return rec[f.col] === f.val;
         if (f.op === "ilike") {
           const needle = f.val.replace(/%/g, "").toLowerCase();
-          return String(rec[f.col] ?? "").toLowerCase().includes(needle);
+          return String(rec[f.col] ?? "")
+            .toLowerCase()
+            .includes(needle);
         }
         if (f.op === "or") {
           const match = /%([^%]+)%/.exec(f.expr);
           if (!match) return true;
           const needle = match[1].toLowerCase();
           return (
-            String(rec.description ?? "").toLowerCase().includes(needle) ||
-            String(rec.category ?? "").toLowerCase().includes(needle)
+            String(rec.description ?? "")
+              .toLowerCase()
+              .includes(needle) ||
+            String(rec.category ?? "")
+              .toLowerCase()
+              .includes(needle)
           );
         }
         return true;
@@ -245,7 +256,10 @@ function createInMemorySupabase(db: InMemoryDb) {
         });
         return {
           select: () => ({
-            maybeSingle: async () => ({ data: created[0] ?? null, error: null }),
+            maybeSingle: async () => ({
+              data: created[0] ?? null,
+              error: null,
+            }),
             single: async () => ({ data: created[0] ?? null, error: null }),
           }),
           then: (cb: (v: { data: T[]; error: null }) => unknown) =>
@@ -273,7 +287,10 @@ function createInMemorySupabase(db: InMemoryDb) {
             return builder;
           },
           select: () => ({
-            maybeSingle: async () => ({ data: apply()[0] ?? null, error: null }),
+            maybeSingle: async () => ({
+              data: apply()[0] ?? null,
+              error: null,
+            }),
             single: async () => ({ data: apply()[0] ?? null, error: null }),
           }),
           then: (cb: (v: { data: T[]; error: null }) => unknown) =>
@@ -315,25 +332,38 @@ function createInMemorySupabase(db: InMemoryDb) {
             e.deleted_at === null,
         );
         if (!exp) {
-          return { data: null, error: { code: "P0002", message: "EXPENSE_NOT_FOUND" } };
+          return {
+            data: null,
+            error: { code: "P0002", message: "EXPENSE_NOT_FOUND" },
+          };
         }
         if (isExpenseLocked(exp)) {
-          return { data: null, error: { code: "P0001", message: "EXPENSE_LOCKED" } };
+          return {
+            data: null,
+            error: { code: "P0001", message: "EXPENSE_LOCKED" },
+          };
         }
         if (args.p_paid_by != null) exp.paid_by = String(args.p_paid_by);
-        if (args.p_description != null) exp.description = String(args.p_description);
+        if (args.p_description != null)
+          exp.description = String(args.p_description);
         if (args.p_category != null) exp.category = String(args.p_category);
-        if (args.p_expense_date != null) exp.expense_date = String(args.p_expense_date);
-        if (args.p_amount_cents != null) exp.amount_cents = Number(args.p_amount_cents);
+        if (args.p_expense_date != null)
+          exp.expense_date = String(args.p_expense_date);
+        if (args.p_amount_cents != null)
+          exp.amount_cents = Number(args.p_amount_cents);
         if (args.p_currency != null) exp.currency = String(args.p_currency);
         if (args.p_split_method != null) {
-          exp.split_method = String(args.p_split_method) as InMemoryExpenseRow["split_method"];
+          exp.split_method = String(
+            args.p_split_method,
+          ) as InMemoryExpenseRow["split_method"];
         }
         if (args.p_split_breakdown != null) {
-          exp.split_breakdown = args.p_split_breakdown as InMemoryExpenseRow["split_breakdown"];
+          exp.split_breakdown =
+            args.p_split_breakdown as InMemoryExpenseRow["split_breakdown"];
         }
         if (args.p_clear_receipt_url === true) exp.receipt_url = null;
-        else if (args.p_receipt_url != null) exp.receipt_url = String(args.p_receipt_url);
+        else if (args.p_receipt_url != null)
+          exp.receipt_url = String(args.p_receipt_url);
         exp.updated_at = new Date().toISOString();
         return { data: { ...exp }, error: null };
       }
@@ -345,10 +375,16 @@ function createInMemorySupabase(db: InMemoryDb) {
             e.deleted_at === null,
         );
         if (!exp) {
-          return { data: null, error: { code: "P0002", message: "EXPENSE_NOT_FOUND" } };
+          return {
+            data: null,
+            error: { code: "P0002", message: "EXPENSE_NOT_FOUND" },
+          };
         }
         if (isExpenseLocked(exp)) {
-          return { data: null, error: { code: "P0001", message: "EXPENSE_LOCKED" } };
+          return {
+            data: null,
+            error: { code: "P0001", message: "EXPENSE_LOCKED" },
+          };
         }
         exp.deleted_at = new Date().toISOString();
         return { data: { ...exp }, error: null };
@@ -375,7 +411,15 @@ vi.mock("@/lib/auth/guards", async () => {
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
-  createWrappedClient: async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
+  createWrappedClient: async () =>
+    wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: () => false,
+  createAdminClient: () => createInMemorySupabase(activeDb),
+  createWrappedAdminClient: () =>
+    wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -671,9 +715,10 @@ describe("Expense Revision, Locking & Soft Delete APIs", () => {
       },
     );
     expect(adminEditRes.status).toBe(200);
-    expect(((await adminEditRes.json()) as { data: { amountCents: number } }).data.amountCents).toBe(
-      15000,
-    );
+    expect(
+      ((await adminEditRes.json()) as { data: { amountCents: number } }).data
+        .amountCents,
+    ).toBe(15000);
   });
 
   it("soft-deletes unlocked expense by setting deleted_at and excludes it from active balances and ledger lists", async () => {
@@ -712,7 +757,9 @@ describe("Expense Revision, Locking & Soft Delete APIs", () => {
       `http://localhost:3000/api/expenses?groupId=${GRP_APT4B}&searchQuery=Trader`,
     );
     expect(searchRes.status).toBe(404);
-    expect(((await searchRes.json()) as { code: string }).code).toBe("RECORD_NOT_FOUND");
+    expect(((await searchRes.json()) as { code: string }).code).toBe(
+      "RECORD_NOT_FOUND",
+    );
 
     expect(computeActiveUserNetCents(activeDb.expenses, U_ELENA)).toBe(6000);
 

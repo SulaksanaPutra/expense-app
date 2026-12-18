@@ -46,7 +46,8 @@ export const REPORT_OUTBOX_TABLE = {
 export interface ReportOutboxEvent {
   id: number;
   event_type: ReportOutboxEventType;
-  payload: Record<string, unknown> | unknown[] | string | number | boolean | null;
+  payload:
+    Record<string, unknown> | unknown[] | string | number | boolean | null;
   status: ReportOutboxStatus;
   claimed_at: string | null;
   created_at: string;

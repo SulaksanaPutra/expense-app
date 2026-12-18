@@ -11,7 +11,11 @@ import type {
   ReportTimeWindow,
   SplitMethod,
 } from "@/types";
-import type { ApiResponse, PaginationRequest, PaginationResponse } from "./common";
+import type {
+  ApiResponse,
+  PaginationRequest,
+  PaginationResponse,
+} from "./common";
 
 function cloneFilterList<T>(values: readonly T[] | undefined): T[] {
   if (values === undefined) {

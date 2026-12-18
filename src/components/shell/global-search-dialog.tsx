@@ -15,10 +15,7 @@ import { formatMinorUnits } from "@/utils/money";
 import { buildShellHref } from "@/utils/url-state";
 import { useActiveGroup } from "./active-group-context";
 
-function computeCycleSlugForDate(
-  expenseDate: string,
-  anchorDay = 1,
-): string {
+function computeCycleSlugForDate(expenseDate: string, anchorDay = 1): string {
   const parsed = new Date(expenseDate);
   if (Number.isNaN(parsed.getTime())) {
     return getCurrentCycleSlug();
@@ -135,26 +132,24 @@ export function GlobalSearchDialog() {
         )
           ? expensesPayload.data
           : [];
-        const expenseItems = rawExpenses
-          .slice(0, 8)
-          .map((exp) => {
-            const matchedGroup = matchedGroupById.get(exp.groupId);
-            const shellGroup = shellGroupById.get(exp.groupId);
-            return {
-              id: exp.id,
-              groupId: exp.groupId,
-              groupName: matchedGroup?.name ?? shellGroup?.name ?? "Group",
-              description: exp.description,
-              category: exp.category,
-              amountCents: exp.amountCents,
-              currency: exp.currency,
-              expenseDate: exp.expenseDate,
-              cycleSlug: computeCycleSlugForDate(
-                exp.expenseDate,
-                matchedGroup?.billingCycleAnchorDay ?? 1,
-              ),
-            };
-          });
+        const expenseItems = rawExpenses.slice(0, 8).map((exp) => {
+          const matchedGroup = matchedGroupById.get(exp.groupId);
+          const shellGroup = shellGroupById.get(exp.groupId);
+          return {
+            id: exp.id,
+            groupId: exp.groupId,
+            groupName: matchedGroup?.name ?? shellGroup?.name ?? "Group",
+            description: exp.description,
+            category: exp.category,
+            amountCents: exp.amountCents,
+            currency: exp.currency,
+            expenseDate: exp.expenseDate,
+            cycleSlug: computeCycleSlugForDate(
+              exp.expenseDate,
+              matchedGroup?.billingCycleAnchorDay ?? 1,
+            ),
+          };
+        });
 
         setSearchGroupsState({ query: q, groups: activeGroups });
         setSearchExpenses(expenseItems);

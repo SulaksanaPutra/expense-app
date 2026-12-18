@@ -39,8 +39,20 @@ const mockUser: User = {
 };
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
-  "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "upsert",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createTableMockClient(tableRows: Record<string, unknown[]>) {
@@ -72,41 +84,54 @@ function createTableMockClient(tableRows: Record<string, unknown[]>) {
       };
       return builder;
     }),
-    rpc: vi.fn((fnName: string, args?: { p_group_id?: string; p_creditor_id?: string; p_debtor_id?: string; p_channel?: string }) => {
-      if (fnName === "create_reminder_atomic") {
-        const debts = (tableRows.group_debts ?? []) as Array<{
-          group_id: string;
-          payer_id: string;
-          recipient_id: string;
-          amount_cents: number;
-        }>;
-        const hasDebt = debts.some(
-          (d) =>
-            d.amount_cents > 0 &&
-            d.group_id === args?.p_group_id &&
-            d.recipient_id === args?.p_creditor_id &&
-            d.payer_id === args?.p_debtor_id,
-        );
-        if (!hasDebt) {
-          return Promise.resolve({ data: null, error: { code: "P0001", message: "NO_POSITIVE_DEBT" } });
-        }
-        return Promise.resolve({
-          data: {
-            rate_limited: false,
-            reminder: {
-              id: "99999999-9999-4999-8999-999999999999",
-              creditor_id: args?.p_creditor_id ?? USER_ID,
-              debtor_id: args?.p_debtor_id ?? OTHER_USER_ID,
-              group_id: args?.p_group_id ?? GROUP_ID,
-              channel: args?.p_channel ?? "PUSH",
-              sent_at: NOW_ISO,
+    rpc: vi.fn(
+      (
+        fnName: string,
+        args?: {
+          p_group_id?: string;
+          p_creditor_id?: string;
+          p_debtor_id?: string;
+          p_channel?: string;
+        },
+      ) => {
+        if (fnName === "create_reminder_atomic") {
+          const debts = (tableRows.group_debts ?? []) as Array<{
+            group_id: string;
+            payer_id: string;
+            recipient_id: string;
+            amount_cents: number;
+          }>;
+          const hasDebt = debts.some(
+            (d) =>
+              d.amount_cents > 0 &&
+              d.group_id === args?.p_group_id &&
+              d.recipient_id === args?.p_creditor_id &&
+              d.payer_id === args?.p_debtor_id,
+          );
+          if (!hasDebt) {
+            return Promise.resolve({
+              data: null,
+              error: { code: "P0001", message: "NO_POSITIVE_DEBT" },
+            });
+          }
+          return Promise.resolve({
+            data: {
+              rate_limited: false,
+              reminder: {
+                id: "99999999-9999-4999-8999-999999999999",
+                creditor_id: args?.p_creditor_id ?? USER_ID,
+                debtor_id: args?.p_debtor_id ?? OTHER_USER_ID,
+                group_id: args?.p_group_id ?? GROUP_ID,
+                channel: args?.p_channel ?? "PUSH",
+                sent_at: NOW_ISO,
+              },
             },
-          },
-          error: null,
-        });
-      }
-      return Promise.resolve({ data: null, error: null });
-    }),
+            error: null,
+          });
+        }
+        return Promise.resolve({ data: null, error: null });
+      },
+    ),
   });
 }
 
@@ -122,7 +147,7 @@ vi.mock("@/lib/auth/session", () => ({
     getMemberships: vi.fn(async () => [mockMembership]),
     resolveRateLimitActorKey: vi.fn(async () => USER_ID),
     getClient: getClientMock,
-    getAdminClient: vi.fn(async () => null),
+    getAdminClient: getClientMock,
     runWithRequestSessionCache: <T>(fn: () => Promise<T>) => fn(),
   },
 }));
@@ -130,7 +155,10 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@/services/group-members.service", () => ({
   groupMembersService: {
     listByUser: vi.fn(async () => [mockMembership]),
-    listByGroup: vi.fn(async () => ({ members: [mockMembership], totalCount: 1 })),
+    listByGroup: vi.fn(async () => ({
+      members: [mockMembership],
+      totalCount: 1,
+    })),
     getByGroupAndUser: vi.fn(async () => mockMembership),
   },
 }));

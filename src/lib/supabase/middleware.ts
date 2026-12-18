@@ -111,9 +111,7 @@ export async function updateSession(
       request.nextUrl.searchParams,
       DEFAULT_AUTH_REDIRECT,
     );
-    const appRedirect = NextResponse.redirect(
-      new URL(targetPath, request.url),
-    );
+    const appRedirect = NextResponse.redirect(new URL(targetPath, request.url));
     return applyResponseCookies(supabaseResponse, appRedirect);
   }
 

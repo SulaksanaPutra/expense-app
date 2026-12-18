@@ -109,7 +109,9 @@ function makeMockSupabase() {
         rows.filter((r) => filters.every((fn) => fn(r)));
 
       const execute = async () => {
-        const list = (store[table] as unknown as Record<string, unknown>[] | undefined) ?? [];
+        const list =
+          (store[table] as unknown as Record<string, unknown>[] | undefined) ??
+          [];
         if (pendingOp === "insert" && insertPayload) {
           const created: Record<string, unknown> = {
             id: insertPayload.id ?? crypto.randomUUID(),
@@ -117,7 +119,8 @@ function makeMockSupabase() {
             settled_at: insertPayload.settled_at ?? new Date().toISOString(),
             is_locked: insertPayload.is_locked ?? false,
             deleted_at: insertPayload.deleted_at ?? null,
-            is_recurring_generated: insertPayload.is_recurring_generated ?? false,
+            is_recurring_generated:
+              insertPayload.is_recurring_generated ?? false,
             recurring_rule_id: insertPayload.recurring_rule_id ?? null,
             adjustment_for_expense_id:
               insertPayload.adjustment_for_expense_id ?? null,
@@ -198,12 +201,16 @@ function makeMockSupabase() {
         },
         async single() {
           const res = await execute();
-          const row = Array.isArray(res.data) ? (res.data[0] ?? null) : res.data;
+          const row = Array.isArray(res.data)
+            ? (res.data[0] ?? null)
+            : res.data;
           return { data: row, error: res.error };
         },
         async maybeSingle() {
           const res = await execute();
-          const row = Array.isArray(res.data) ? (res.data[0] ?? null) : res.data;
+          const row = Array.isArray(res.data)
+            ? (res.data[0] ?? null)
+            : res.data;
           return { data: row, error: res.error };
         },
         then(
@@ -296,8 +303,11 @@ function makeMockSupabase() {
         const recipientId = String(args.p_recipient_id ?? "");
         const amountCents = Number(args.p_amount_cents ?? 0);
         const currency = String(args.p_currency ?? "USD");
-        const paymentRail = String(args.p_payment_rail ?? "OTHER") as InMemorySettlementRow["payment_rail"];
-        const settlementHandleId = (args.p_settlement_handle_id as string | null | undefined) ?? null;
+        const paymentRail = String(
+          args.p_payment_rail ?? "OTHER",
+        ) as InMemorySettlementRow["payment_rail"];
+        const settlementHandleId =
+          (args.p_settlement_handle_id as string | null | undefined) ?? null;
         const nowIso = new Date().toISOString();
 
         const created = {
@@ -346,7 +356,10 @@ function makeMockSupabase() {
             exp.paid_by,
             ...exp.split_breakdown.map((b) => b.user_id),
           ]);
-          if (involved.has(target.payer_id) && involved.has(target.recipient_id)) {
+          if (
+            involved.has(target.payer_id) &&
+            involved.has(target.recipient_id)
+          ) {
             exp.is_locked = true;
           }
         }
@@ -369,7 +382,10 @@ function makeMockSupabase() {
         if (target.is_locked) {
           return {
             data: null,
-            error: { code: "P0001", message: "Locked expense cannot be edited" },
+            error: {
+              code: "P0001",
+              message: "Locked expense cannot be edited",
+            },
           };
         }
         return { data: target, error: null };
@@ -390,7 +406,10 @@ function makeMockSupabase() {
         if (target.is_locked) {
           return {
             data: null,
-            error: { code: "P0001", message: "Locked expense cannot be deleted" },
+            error: {
+              code: "P0001",
+              message: "Locked expense cannot be deleted",
+            },
           };
         }
         target.deleted_at = new Date().toISOString();
@@ -422,7 +441,8 @@ function makeMockSupabase() {
             data: null,
             error: {
               code: "P0001",
-              message: "Target expense must be locked before creating an adjustment",
+              message:
+                "Target expense must be locked before creating an adjustment",
             },
           };
         }
@@ -465,13 +485,15 @@ vi.mock("@/lib/auth/guards", async () => {
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => makeMockSupabase(),
-  createWrappedClient: async () => wrapSupabaseClient(makeMockSupabase() as never),
+  createWrappedClient: async () =>
+    wrapSupabaseClient(makeMockSupabase() as never),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: () => false,
   createAdminClient: () => makeMockSupabase(),
-  createWrappedAdminClient: () => wrapSupabaseClient(makeMockSupabase() as never),
+  createWrappedAdminClient: () =>
+    wrapSupabaseClient(makeMockSupabase() as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -489,7 +511,11 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
       users: [
         { id: aliceId, full_name: "Alice Admin", email: "alice@test.local" },
         { id: bobId, full_name: "Bob Member", email: "bob@test.local" },
-        { id: charlieId, full_name: "Charlie Member", email: "charlie@test.local" },
+        {
+          id: charlieId,
+          full_name: "Charlie Member",
+          email: "charlie@test.local",
+        },
         { id: liamId, full_name: "Liam Member", email: "liam@test.local" },
       ],
       groups: [
@@ -640,7 +666,11 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
     const adminJson = (await adminRes.json()) as {
       data: {
         lockedExpenseCount: number;
-        billingCycle: { status: string; periodStart: string; periodEnd: string };
+        billingCycle: {
+          status: string;
+          periodStart: string;
+          periodEnd: string;
+        };
       };
     };
     expect(adminJson.data.billingCycle.status).toBe("CLOSED");
@@ -649,7 +679,9 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
     expect(adminJson.data.lockedExpenseCount).toBe(2);
     expect(store.expenses.every((e) => e.is_locked)).toBe(true);
     expect(
-      store.group_audit_logs.some((l) => l.event_type === "BILLING_CYCLE_CLOSED"),
+      store.group_audit_logs.some(
+        (l) => l.event_type === "BILLING_CYCLE_CLOSED",
+      ),
     ).toBe(true);
 
     getUserMock.mockResolvedValue({
@@ -701,17 +733,20 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
       data: { user: { id: aliceId } },
       error: null,
     });
-    const settleRes = await app.request("http://localhost:3000/api/settlements", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        groupId,
-        payerId: bobId,
-        recipientId: aliceId,
-        amountCents: 3000,
-        paymentRail: "VENMO",
-      }),
-    });
+    const settleRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          groupId,
+          payerId: bobId,
+          recipientId: aliceId,
+          amountCents: 3000,
+          paymentRail: "VENMO",
+        }),
+      },
+    );
     expect(settleRes.status).toBe(201);
     const settleJson = (await settleRes.json()) as { data: { id: string } };
     const confirmRes = await app.request(

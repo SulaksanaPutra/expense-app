@@ -20,11 +20,33 @@ export interface DashboardModalsProps {
   currentUserId: string;
   adminGroupIds: string[];
   selectedDebtKey: string | null;
-  shellUser: (NonNullable<ReturnType<typeof composeShellState>["user"]> & { receiptStorageUsedBytes?: number }) | null;
+  shellUser:
+    | (NonNullable<ReturnType<typeof composeShellState>["user"]> & {
+        receiptStorageUsedBytes?: number;
+      })
+    | null;
   onSettled: (settlement: SettlementResource) => void;
   inspectExpense: ExpenseResource | null;
   onCloseInspect: () => void;
-  effectiveGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
+  effectiveGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupMemberResource["role"] | null;
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
   editingExpense: ExpenseResource | null;
   onCloseEditing: () => void;
   onEditExpense: (exp: ExpenseResource) => void;
@@ -37,7 +59,13 @@ export interface DashboardModalsProps {
   onRequestDeleteExpense: (exp: ExpenseResource) => void;
   onCloseDelete: () => void;
   onConfirmDelete: () => void;
-  modalGroups: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
+  modalGroups: (ReturnType<typeof composeShellState>["groups"][number] & {
+    members?: Array<{
+      id: string;
+      fullName: string;
+      avatarUrl?: string | null;
+    }>;
+  })[];
   activeGroupId: string;
   cycle: string;
   onReceiptStorageUsedBytesChange: (bytes: number) => void;

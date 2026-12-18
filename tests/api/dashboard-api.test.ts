@@ -11,14 +11,22 @@ describe("fetchJsonOrEmptyList", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: "Record not found.", code: "RECORD_NOT_FOUND" }), {
-          status: 404,
-          headers: { "Content-Type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            error: "Record not found.",
+            code: "RECORD_NOT_FOUND",
+          }),
+          {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
       ),
     );
 
-    const result = await fetchJsonOrEmptyList<{ data: unknown[] }>("/api/reminders");
+    const result = await fetchJsonOrEmptyList<{ data: unknown[] }>(
+      "/api/reminders",
+    );
     expect(result).toEqual({ data: [] });
   });
 

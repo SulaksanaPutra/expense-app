@@ -6,7 +6,13 @@ import extractDepcruiseOptions from "dependency-cruiser/config-utl/extract-depcr
 import extractTsConfig from "dependency-cruiser/config-utl/extract-ts-config";
 
 const ROOT = process.cwd();
-const CONFIG_PATH = path.join(ROOT, "verifications", "tier1", "arch", ".dependency-cruiser.mjs");
+const CONFIG_PATH = path.join(
+  ROOT,
+  "verifications",
+  "tier1",
+  "arch",
+  ".dependency-cruiser.mjs",
+);
 const TSCONFIG_PATH = path.join(ROOT, "tsconfig.json");
 const OUTPUT_PATH = path.join(ROOT, "docs", "architecture", "module-map.md");
 
@@ -26,7 +32,11 @@ function getFeatureModule(modulePath) {
 
   const [top, second, third] = parts;
   if (top === "app") {
-    if ((second === "(app)" || second === "api" || second === "auth") && third && !third.includes(".")) {
+    if (
+      (second === "(app)" || second === "api" || second === "auth") &&
+      third &&
+      !third.includes(".")
+    ) {
       return `${top}/${second}/${third}`;
     }
     if (second && !second.includes(".")) {
@@ -35,7 +45,11 @@ function getFeatureModule(modulePath) {
     return top;
   }
 
-  if ((top === "components" || top === "lib" || top === "services") && second && !second.includes(".")) {
+  if (
+    (top === "components" || top === "lib" || top === "services") &&
+    second &&
+    !second.includes(".")
+  ) {
     return `${top}/${second}`;
   }
 
@@ -44,8 +58,10 @@ function getFeatureModule(modulePath) {
 
 function getLayerName(moduleName) {
   if (moduleName.startsWith("app/api")) return "API Routes";
-  if (moduleName.startsWith("app/") || moduleName === "app") return "App Routes";
-  if (moduleName.startsWith("components/") || moduleName === "components") return "UI Components";
+  if (moduleName.startsWith("app/") || moduleName === "app")
+    return "App Routes";
+  if (moduleName.startsWith("components/") || moduleName === "components")
+    return "UI Components";
   if (
     moduleName === "controllers" ||
     moduleName === "services" ||
@@ -79,7 +95,9 @@ async function main() {
   );
 
   if (typeof result.output === "string") {
-    throw new Error("Expected structured ICruiseResult from dependency-cruiser");
+    throw new Error(
+      "Expected structured ICruiseResult from dependency-cruiser",
+    );
   }
 
   const cruiseData = result.output;
@@ -185,7 +203,7 @@ async function main() {
     lines.push(`    subgraph ${toMermaidId(layer)}["${layer}"]`);
     for (const bucket of layerBuckets) {
       const id = toMermaidId(bucket.name);
-      lines.push(`        ${id}["src/${bucket.name}"]`);
+      lines[lines.length] = `        ${id}["src/${bucket.name}"]`;
     }
     lines.push("    end");
   }
@@ -228,15 +246,9 @@ async function main() {
   lines.push("");
   lines.push("## Dependency Cruiser Diagnostics");
   lines.push("");
-  lines.push(
-    `- **Cruised Modules:** ${sortedModules.length}`,
-  );
-  lines.push(
-    `- **Errors:** ${cruiseData.summary?.error ?? 0}`,
-  );
-  lines.push(
-    `- **Warnings:** ${cruiseData.summary?.warn ?? 0}`,
-  );
+  lines.push(`- **Cruised Modules:** ${sortedModules.length}`);
+  lines.push(`- **Errors:** ${cruiseData.summary?.error ?? 0}`);
+  lines.push(`- **Warnings:** ${cruiseData.summary?.warn ?? 0}`);
 
   if (violations.length > 0) {
     lines.push("");
@@ -244,7 +256,9 @@ async function main() {
     lines.push("| --- | --- | --- | --- |");
     for (const v of violations) {
       const target =
-        v.cycle.length > 0 ? v.cycle.map((c) => `\`${c}\``).join(" -> ") : `\`${v.to}\``;
+        v.cycle.length > 0
+          ? v.cycle.map((c) => `\`${c}\``).join(" -> ")
+          : `\`${v.to}\``;
       lines.push(
         `| \`${v.severity}\` | \`${v.rule}\` | \`${v.from}\` | ${target} |`,
       );

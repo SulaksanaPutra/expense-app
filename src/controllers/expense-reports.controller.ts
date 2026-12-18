@@ -7,15 +7,15 @@ import { UserResource } from "@/dto/users";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydration";
+import {
+  buildFallbackUserResource,
+  hydrateMapById,
+} from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { expenseReportsService } from "@/services/expense-reports.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { usersService } from "@/services/users.service";
-import {
-  EXPENSE_REPORT_ERROR_CODES,
-  MEMBER_STATUS,
-} from "@/types";
+import { EXPENSE_REPORT_ERROR_CODES, MEMBER_STATUS } from "@/types";
 
 async function list(
   rawInput: unknown = {},
@@ -23,7 +23,10 @@ async function list(
   const request = parseInput(
     z.object({
       groupId: z.uuid().optional(),
-      cycleSlug: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+      cycleSlug: z
+        .string()
+        .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+        .optional(),
       category: z.string().min(1).optional(),
       paidBy: z.uuid().optional(),
       searchQuery: z.string().optional(),

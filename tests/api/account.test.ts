@@ -4,15 +4,13 @@ import {
   DatabaseOperationError,
 } from "@/lib/errors";
 
-const {
-  getUserIdMock,
-  getAdminClientMock,
-  deleteUserMock,
-} = vi.hoisted(() => ({
-  getUserIdMock: vi.fn(),
-  getAdminClientMock: vi.fn(),
-  deleteUserMock: vi.fn(),
-}));
+const { getUserIdMock, getAdminClientMock, deleteUserMock } = vi.hoisted(
+  () => ({
+    getUserIdMock: vi.fn(),
+    getAdminClientMock: vi.fn(),
+    deleteUserMock: vi.fn(),
+  }),
+);
 
 vi.mock("@/lib/auth/session", () => ({
   authSession: {

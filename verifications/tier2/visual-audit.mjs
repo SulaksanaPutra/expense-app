@@ -224,7 +224,9 @@ export function extractTier2Clauses(yamlText) {
       continue;
     }
 
-    const verifierMatch = /^\s+verifier:\s*["']?([^"'\s#]+)["']?\s*$/.exec(rawLine);
+    const verifierMatch = /^\s+verifier:\s*["']?([^"'\s#]+)["']?\s*$/.exec(
+      rawLine,
+    );
     if (verifierMatch) {
       current.verifier = verifierMatch[1];
       continue;
@@ -236,7 +238,9 @@ export function extractTier2Clauses(yamlText) {
       continue;
     }
 
-    const blockStart = /^(\s+)clause_injection_text:\s*\|[-+]?\s*$/.exec(rawLine);
+    const blockStart = /^(\s+)clause_injection_text:\s*\|[-+]?\s*$/.exec(
+      rawLine,
+    );
     if (blockStart) {
       inBlockScalar = true;
       blockParentIndent = blockStart[1].length;
@@ -311,7 +315,8 @@ export function normalizeVisualResponse(
 ) {
   const safeRoute = typeof route === "string" && route ? route : "/";
   const safeIds = Array.isArray(criteriaIds) ? criteriaIds : [];
-  const safeViewport = typeof viewport === "string" && viewport ? viewport : "390x844";
+  const safeViewport =
+    typeof viewport === "string" && viewport ? viewport : "390x844";
 
   if (!rawResponse || typeof rawResponse !== "object") {
     return buildUnknownReport(
@@ -322,9 +327,10 @@ export function normalizeVisualResponse(
     );
   }
 
-  const candidate = /** @type {{ candidates?: Array<{ finishReason?: string, content?: { parts?: Array<{ text?: string }> } }> }} */ (
-    rawResponse
-  ).candidates?.[0];
+  const candidate =
+    /** @type {{ candidates?: Array<{ finishReason?: string, content?: { parts?: Array<{ text?: string }> } }> }} */ (
+      rawResponse
+    ).candidates?.[0];
 
   const finishReason = candidate?.finishReason;
   const textPart = candidate?.content?.parts?.find(
@@ -353,7 +359,11 @@ export function normalizeVisualResponse(
     );
   }
 
-  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.findings)) {
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    !Array.isArray(parsed.findings)
+  ) {
     return buildUnknownReport(
       safeIds,
       safeRoute,
@@ -374,7 +384,7 @@ export function normalizeVisualResponse(
       criterion_id:
         typeof f.criterion_id === "string" && f.criterion_id
           ? f.criterion_id
-          : safeIds[0] ?? DEFAULT_CRITERION_ID,
+          : (safeIds[0] ?? DEFAULT_CRITERION_ID),
       verdict,
       defect_category: category,
       affected_selector_hint:
@@ -398,7 +408,10 @@ export function normalizeVisualResponse(
   }
 
   return {
-    route: typeof parsed.route === "string" && parsed.route ? parsed.route : safeRoute,
+    route:
+      typeof parsed.route === "string" && parsed.route
+        ? parsed.route
+        : safeRoute,
     viewport:
       typeof parsed.viewport === "string" && parsed.viewport
         ? parsed.viewport
@@ -416,7 +429,10 @@ export function normalizeVisualResponse(
  */
 function isUnexpectedLoginRedirect(requestedRoute, landedUrl) {
   const normalizedRequest = String(requestedRoute || "/").split("?")[0];
-  if (normalizedRequest === "/login" || normalizedRequest.startsWith("/login/")) {
+  if (
+    normalizedRequest === "/login" ||
+    normalizedRequest.startsWith("/login/")
+  ) {
     return false;
   }
   try {
@@ -453,14 +469,18 @@ export async function runVisualAudit(options = {}) {
     options.reportDir ??
     process.env.OUTPUT_DIR ??
     path.resolve(process.cwd(), "reports");
-  const captureOnly = Boolean(options.captureOnly || !process.env.GEMINI_API_KEY);
+  const captureOnly = Boolean(
+    options.captureOnly || !process.env.GEMINI_API_KEY,
+  );
 
   const yamlText = fs.existsSync(checklistPath)
     ? fs.readFileSync(checklistPath, "utf8")
     : "";
   const tier2Clauses = extractTier2Clauses(yamlText);
   const criteriaIds =
-    tier2Clauses.length > 0 ? tier2Clauses.map((c) => c.id) : [DEFAULT_CRITERION_ID];
+    tier2Clauses.length > 0
+      ? tier2Clauses.map((c) => c.id)
+      : [DEFAULT_CRITERION_ID];
 
   const injectedClauses =
     tier2Clauses.length > 0
@@ -506,7 +526,10 @@ export async function runVisualAudit(options = {}) {
         const landedUrl = page.url();
         const redirectedToLogin = isUnexpectedLoginRedirect(route, landedUrl);
 
-        const screenshotBuf = await page.screenshot({ type: "png", fullPage: false });
+        const screenshotBuf = await page.screenshot({
+          type: "png",
+          fullPage: false,
+        });
         fs.writeFileSync(screenshotPath, screenshotBuf);
 
         const domGeometry = await page.evaluate(() => {
@@ -559,7 +582,12 @@ export async function runVisualAudit(options = {}) {
       const modeReason = !process.env.GEMINI_API_KEY
         ? "Capture-only dry run: GEMINI_API_KEY not configured. Screenshot and DOM bounding boxes saved for human inspection."
         : "Capture-only mode requested (--capture-only). Screenshot and DOM bounding boxes saved for human inspection.";
-      report = buildUnknownReport(criteriaIds, route, modeReason, capture.viewport);
+      report = buildUnknownReport(
+        criteriaIds,
+        route,
+        modeReason,
+        capture.viewport,
+      );
     } else {
       const apiKey = process.env.GEMINI_API_KEY;
       const promptText = [
@@ -586,28 +614,28 @@ export async function runVisualAudit(options = {}) {
             "x-goog-api-key": apiKey,
           },
           body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                { text: promptText },
-                {
-                  inlineData: {
-                    mimeType: "image/png",
-                    data: capture.screenshotBuf.toString("base64"),
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { text: promptText },
+                  {
+                    inlineData: {
+                      mimeType: "image/png",
+                      data: capture.screenshotBuf.toString("base64"),
+                    },
                   },
-                },
-              ],
+                ],
+              },
+            ],
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseJsonSchema: VISUAL_AUDIT_RESPONSE_SCHEMA,
+              maxOutputTokens: 4096,
+              thinkingConfig: { thinkingBudget: 1024 },
+              temperature: 0.1,
             },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseJsonSchema: VISUAL_AUDIT_RESPONSE_SCHEMA,
-            maxOutputTokens: 4096,
-            thinkingConfig: { thinkingBudget: 1024 },
-            temperature: 0.1,
-          },
-        }),
+          }),
         });
       } catch (fetchErr) {
         res = null;
@@ -628,7 +656,12 @@ export async function runVisualAudit(options = {}) {
         );
       } else if (res) {
         const rawJson = await res.json();
-        report = normalizeVisualResponse(rawJson, criteriaIds, route, capture.viewport);
+        report = normalizeVisualResponse(
+          rawJson,
+          criteriaIds,
+          route,
+          capture.viewport,
+        );
       }
     }
 
@@ -689,14 +722,16 @@ function isDirectCliRun() {
 
 if (isDirectCliRun()) {
   const args = process.argv.slice(2);
-  const captureOnly = args.includes("--capture-only") || args.includes("--dry-run");
+  const captureOnly =
+    args.includes("--capture-only") || args.includes("--dry-run");
 
   runVisualAudit({
     captureOnly,
     route: getCliFlagValue(args, "--route"),
     viewport: getCliFlagValue(args, "--viewports", "--viewport"),
     baseUrl: getCliFlagValue(args, "--base-url"),
-    checklistPath: getCliFlagValue(args, "--checklist") ?? process.env.CHECKLIST_PATH,
+    checklistPath:
+      getCliFlagValue(args, "--checklist") ?? process.env.CHECKLIST_PATH,
     reportDir: getCliFlagValue(args, "--report-dir") ?? process.env.OUTPUT_DIR,
   })
     .then((report) => {

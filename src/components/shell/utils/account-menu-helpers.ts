@@ -107,9 +107,7 @@ export async function exportMonthlyLedger(params: {
       });
       return;
     }
-    const resolvedGroupNameById = new Map<string, string>(
-      groupNameById ?? [],
-    );
+    const resolvedGroupNameById = new Map<string, string>(groupNameById ?? []);
     if (
       activeGroupId &&
       activeGroupId !== ALL_GROUPS_VALUE &&

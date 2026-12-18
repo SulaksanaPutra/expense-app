@@ -52,7 +52,10 @@ function formatCompactMinorUnits(
       maximumFractionDigits: 1,
     }).format(majorAbs);
   } catch (err) {
-    console.warn("[split-group-card:formatCompactMinorUnits] Failed to format compact currency:", err);
+    console.warn(
+      "[split-group-card:formatCompactMinorUnits] Failed to format compact currency:",
+      err,
+    );
     formatted = `$${majorAbs.toFixed(1)}`;
   }
 
@@ -65,7 +68,10 @@ function formatCompactMinorUnits(
   return formatted;
 }
 
-export const GROUP_CATEGORY_LABELS: Record<NonNullable<GroupResource["category"]>, string> = {
+export const GROUP_CATEGORY_LABELS: Record<
+  NonNullable<GroupResource["category"]>,
+  string
+> = {
   HOME: "Home",
   TRIP: "Trip",
   DINING: "Dining",
@@ -84,7 +90,12 @@ const GROUP_CATEGORY_ICONS: Record<
   OTHER: MoreHorizontal,
 };
 
-export function formatSplitRuleLabel(group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })): string {
+export function formatSplitRuleLabel(
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  },
+): string {
   const activeCount = group.members.filter((m) => m.status === "ACTIVE").length;
 
   if (group.splitMode === "EQUAL") {
@@ -111,13 +122,36 @@ export function formatSplitRuleLabel(group: (ReturnType<typeof composeSplitGroup
 }
 
 export interface SplitGroupCardProps {
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
   isSelected: boolean;
   onSelectGroup: (groupId: string) => void;
-  onEditGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onOpenSplitRules: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onOpenAuditLog: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onArchiveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onEditGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onOpenSplitRules: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onOpenAuditLog: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onArchiveGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
 }
 
 export function SplitGroupCard({
@@ -154,7 +188,11 @@ export function SplitGroupCard({
         return { display: full, full, isCompact: false };
       }
       return {
-        display: formatCompactMinorUnits(minorUnits, group.baseCurrency, options),
+        display: formatCompactMinorUnits(
+          minorUnits,
+          group.baseCurrency,
+          options,
+        ),
         full,
         isCompact: true,
       };
@@ -253,7 +291,10 @@ export function SplitGroupCard({
               data-group-category={category}
               className="border-outline-variant/60 bg-surface-container-low text-on-surface-variant"
             >
-              <CategoryIcon className="h-3 w-3 shrink-0 text-outline" aria-hidden={true} />
+              <CategoryIcon
+                className="h-3 w-3 shrink-0 text-outline"
+                aria-hidden={true}
+              />
               <span>{categoryLabel}</span>
             </Badge>
             {group.status === "NEEDS_RATIO_UPDATE" && (
@@ -320,7 +361,9 @@ export function SplitGroupCard({
             </Badge>
           ) : (
             <span
-              title={netLedgerAmount.isCompact ? netLedgerAmount.full : undefined}
+              title={
+                netLedgerAmount.isCompact ? netLedgerAmount.full : undefined
+              }
               className={cn(
                 "mt-0.5 block whitespace-nowrap text-sm font-semibold",
                 netLedger > 0 ? "text-emerald-700" : "text-danger",

@@ -36,9 +36,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell/app-shell";
-import {
-  SplitGroupsClient,
-} from "@/app/(app)/split-groups/components/split-groups-client";
+import { SplitGroupsClient } from "@/app/(app)/split-groups/components/split-groups-client";
 import type { GroupAuditLogResource as GroupAuditLogEntry } from "@/dto/audit-logs";
 import type { ShellUserResource } from "@/dto/shell";
 import type { SplitGroupsClientProps } from "@/app/(app)/split-groups/components/split-groups-client";
@@ -46,7 +44,20 @@ import type { SplitGroupsClientProps } from "@/app/(app)/split-groups/components
 const TS = "2026-11-01T00:00:00.000Z";
 const originalFetch = globalThis.fetch;
 
-function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
+function toShellGroupSummary(
+  group: SplitGroupsClientProps["initialData"]["activeGroups"][number],
+): ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+} {
   return {
     id: group.id,
     name: group.name,
@@ -90,7 +101,8 @@ const INITIAL_AUDIT_LOGS: GroupAuditLogEntry[] = [
       email: "samira@example.com",
       avatarUrl: null,
     },
-    summary: "Samira Patel joined in PERCENTAGE mode (0% initial share; review required)",
+    summary:
+      "Samira Patel joined in PERCENTAGE mode (0% initial share; review required)",
     details: [
       "Assigned initial share: 0%",
       "Flagged group status as NEEDS_RATIO_UPDATE",
@@ -119,190 +131,228 @@ const INITIAL_AUDIT_LOGS: GroupAuditLogEntry[] = [
   },
 ];
 
-const GROUPS_FIXTURE: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = [
-  {
-    id: "grp-apt-4b",
-    name: "Apt 4B Roommates",
-    slug: "apt-4b",
-    groupType: "RESIDENTIAL",
-    category: "HOME",
-    status: "NEEDS_RATIO_UPDATE",
-    baseCurrency: "USD",
-    splitMode: "PERCENTAGE",
-    operationalBudgetCents: 450000,
-    billingCycleAnchorDay: 1,
-    cycleResetDay: 1,
-    autoSettleOnReset: true,
-    allowAnyMemberAddExpense: true,
-    requireReceiptOver100: false,
-    sendCycleCloseReminders: true,
-    tripAutoArchiveEnabled: false,
-    tripAutoArchiveDays: 14,
-    residentialLeasePromptEnabled: true,
-    zeroBalanceSince: null,
-    leasePromptSnoozedUntil: null,
-    archivedAt: null,
-    archivedBy: null,
-    inviteToken: "signed-token-v1",
-    inviteTokenVersion: 1,
-    createdBy: "usr-1",
-    createdAt: TS,
-    updatedAt: TS,
-    cycleTurnoverCents: 384250,
-    totalSettledCents: 0,
-    userNetLedgerCents: 46250,
-    isFullySettled: false,
-    currentUserRole: "ADMIN",
-    auditLogs: INITIAL_AUDIT_LOGS,
-    members: [
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-1",
-        user: { id: "usr-1", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
-        role: "ADMIN",
-        status: "ACTIVE",
-        sharePercentage: 60,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 46250,
-        paidThisPeriodCents: 238375,
-        shareThisPeriodCents: 192125,
-        isCurrentUser: true,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-2",
-        user: { id: "usr-2", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 40,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: -46250,
-        paidThisPeriodCents: 145875,
-        shareThisPeriodCents: 192125,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-3",
-        user: { id: "usr-3", fullName: "Samira Patel", email: "samira@example.com", avatarUrl: null },
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 0,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 0,
-        paidThisPeriodCents: 0,
-        shareThisPeriodCents: 0,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-    ],
-    debts: [
-      {
-        id: "debt-elena-alex",
-        groupId: "grp-apt-4b",
-        payerId: "usr-2",
-        payer: { id: "usr-2", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
-        recipientId: "usr-1",
-        recipient: { id: "usr-1", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
-        amountCents: 46250,
-        currency: "USD",
-        updatedAt: TS,
-      },
-    ],
-  },
-  {
-    id: "grp-tahoe",
-    name: "Tahoe Ski Cabin",
-    slug: "tahoe-ski",
-    groupType: "TRIP",
-    category: "TRIP",
-    status: "ACTIVE",
-    baseCurrency: "USD",
-    splitMode: "PERCENTAGE",
-    operationalBudgetCents: null,
-    billingCycleAnchorDay: 1,
-    cycleResetDay: 1,
-    autoSettleOnReset: true,
-    allowAnyMemberAddExpense: true,
-    requireReceiptOver100: false,
-    sendCycleCloseReminders: true,
-    tripAutoArchiveEnabled: false,
-    tripAutoArchiveDays: 14,
-    residentialLeasePromptEnabled: true,
-    zeroBalanceSince: null,
-    leasePromptSnoozedUntil: null,
-    archivedAt: null,
-    archivedBy: null,
-    inviteToken: "tahoe-token-v1",
-    inviteTokenVersion: 1,
-    createdBy: "usr-4",
-    createdAt: TS,
-    updatedAt: TS,
-    cycleTurnoverCents: 120000,
-    totalSettledCents: 0,
-    userNetLedgerCents: 0,
-    isFullySettled: true,
-    currentUserRole: "MEMBER",
-    debts: [],
-    auditLogs: [
-      {
-        id: "audit-tahoe-1",
-        groupId: "grp-tahoe",
-        category: "GOVERNANCE",
-        eventType: "GROUP_CREATED",
-        actorId: "usr-4",
-        actor: {
-          id: "usr-4",
-          fullName: "Marcus Vance",
-          email: "marcus@example.com",
-          avatarUrl: null,
+const GROUPS_FIXTURE: SplitGroupsClientProps["initialData"]["activeGroups"][number][] =
+  [
+    {
+      id: "grp-apt-4b",
+      name: "Apt 4B Roommates",
+      slug: "apt-4b",
+      groupType: "RESIDENTIAL",
+      category: "HOME",
+      status: "NEEDS_RATIO_UPDATE",
+      baseCurrency: "USD",
+      splitMode: "PERCENTAGE",
+      operationalBudgetCents: 450000,
+      billingCycleAnchorDay: 1,
+      cycleResetDay: 1,
+      autoSettleOnReset: true,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+      sendCycleCloseReminders: true,
+      tripAutoArchiveEnabled: false,
+      tripAutoArchiveDays: 14,
+      residentialLeasePromptEnabled: true,
+      zeroBalanceSince: null,
+      leasePromptSnoozedUntil: null,
+      archivedAt: null,
+      archivedBy: null,
+      inviteToken: "signed-token-v1",
+      inviteTokenVersion: 1,
+      createdBy: "usr-1",
+      createdAt: TS,
+      updatedAt: TS,
+      cycleTurnoverCents: 384250,
+      totalSettledCents: 0,
+      userNetLedgerCents: 46250,
+      isFullySettled: false,
+      currentUserRole: "ADMIN",
+      auditLogs: INITIAL_AUDIT_LOGS,
+      members: [
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-1",
+          user: {
+            id: "usr-1",
+            fullName: "Alex Rivera",
+            email: "alex@example.com",
+            avatarUrl: null,
+          },
+          role: "ADMIN",
+          status: "ACTIVE",
+          sharePercentage: 60,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 46250,
+          paidThisPeriodCents: 238375,
+          shareThisPeriodCents: 192125,
+          isCurrentUser: true,
+          isGuest: false,
         },
-        summary: "Created Tahoe Ski Cabin (TRIP) with Marcus Vance as Admin",
-        details: ["Base currency: USD"],
-        createdAt: "2026-11-01T09:00:00.000Z",
-      },
-    ],
-    members: [
-      {
-        groupId: "grp-tahoe",
-        userId: "usr-1",
-        user: { id: "usr-1", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 35,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 0,
-        paidThisPeriodCents: 42000,
-        shareThisPeriodCents: 42000,
-        isCurrentUser: true,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-tahoe",
-        userId: "usr-4",
-        user: { id: "usr-4", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
-        role: "ADMIN",
-        status: "ACTIVE",
-        sharePercentage: 65,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 0,
-        paidThisPeriodCents: 78000,
-        shareThisPeriodCents: 78000,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-    ],
-  },
-];
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-2",
+          user: {
+            id: "usr-2",
+            fullName: "Elena Rostova",
+            email: "elena@example.com",
+            avatarUrl: null,
+          },
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 40,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: -46250,
+          paidThisPeriodCents: 145875,
+          shareThisPeriodCents: 192125,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-3",
+          user: {
+            id: "usr-3",
+            fullName: "Samira Patel",
+            email: "samira@example.com",
+            avatarUrl: null,
+          },
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 0,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 0,
+          paidThisPeriodCents: 0,
+          shareThisPeriodCents: 0,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+      ],
+      debts: [
+        {
+          id: "debt-elena-alex",
+          groupId: "grp-apt-4b",
+          payerId: "usr-2",
+          payer: {
+            id: "usr-2",
+            fullName: "Elena Rostova",
+            email: "elena@example.com",
+            avatarUrl: null,
+          },
+          recipientId: "usr-1",
+          recipient: {
+            id: "usr-1",
+            fullName: "Alex Rivera",
+            email: "alex@example.com",
+            avatarUrl: null,
+          },
+          amountCents: 46250,
+          currency: "USD",
+          updatedAt: TS,
+        },
+      ],
+    },
+    {
+      id: "grp-tahoe",
+      name: "Tahoe Ski Cabin",
+      slug: "tahoe-ski",
+      groupType: "TRIP",
+      category: "TRIP",
+      status: "ACTIVE",
+      baseCurrency: "USD",
+      splitMode: "PERCENTAGE",
+      operationalBudgetCents: null,
+      billingCycleAnchorDay: 1,
+      cycleResetDay: 1,
+      autoSettleOnReset: true,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+      sendCycleCloseReminders: true,
+      tripAutoArchiveEnabled: false,
+      tripAutoArchiveDays: 14,
+      residentialLeasePromptEnabled: true,
+      zeroBalanceSince: null,
+      leasePromptSnoozedUntil: null,
+      archivedAt: null,
+      archivedBy: null,
+      inviteToken: "tahoe-token-v1",
+      inviteTokenVersion: 1,
+      createdBy: "usr-4",
+      createdAt: TS,
+      updatedAt: TS,
+      cycleTurnoverCents: 120000,
+      totalSettledCents: 0,
+      userNetLedgerCents: 0,
+      isFullySettled: true,
+      currentUserRole: "MEMBER",
+      debts: [],
+      auditLogs: [
+        {
+          id: "audit-tahoe-1",
+          groupId: "grp-tahoe",
+          category: "GOVERNANCE",
+          eventType: "GROUP_CREATED",
+          actorId: "usr-4",
+          actor: {
+            id: "usr-4",
+            fullName: "Marcus Vance",
+            email: "marcus@example.com",
+            avatarUrl: null,
+          },
+          summary: "Created Tahoe Ski Cabin (TRIP) with Marcus Vance as Admin",
+          details: ["Base currency: USD"],
+          createdAt: "2026-11-01T09:00:00.000Z",
+        },
+      ],
+      members: [
+        {
+          groupId: "grp-tahoe",
+          userId: "usr-1",
+          user: {
+            id: "usr-1",
+            fullName: "Alex Rivera",
+            email: "alex@example.com",
+            avatarUrl: null,
+          },
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 35,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 0,
+          paidThisPeriodCents: 42000,
+          shareThisPeriodCents: 42000,
+          isCurrentUser: true,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-tahoe",
+          userId: "usr-4",
+          user: {
+            id: "usr-4",
+            fullName: "Marcus Vance",
+            email: "marcus@example.com",
+            avatarUrl: null,
+          },
+          role: "ADMIN",
+          status: "ACTIVE",
+          sharePercentage: 65,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 0,
+          paidThisPeriodCents: 78000,
+          shareThisPeriodCents: 78000,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+      ],
+    },
+  ];
 
-function renderSplitGroups(groups: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = GROUPS_FIXTURE) {
+function renderSplitGroups(
+  groups: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = GROUPS_FIXTURE,
+) {
   const pageData: SplitGroupsClientProps["initialData"] = {
     activeGroups: groups,
     archivedGroups: [],
@@ -336,7 +386,9 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     renderSplitGroups();
 
     const spotlight = screen.getByTestId("spotlight-partition");
-    expect(within(spotlight).getByText("GROUP MEMBERS (3)")).toBeInTheDocument();
+    expect(
+      within(spotlight).getByText("GROUP MEMBERS (3)"),
+    ).toBeInTheDocument();
     expect(within(spotlight).getAllByText("Paid:").length).toBe(3);
     expect(within(spotlight).getAllByText("Share:").length).toBe(3);
     expect(within(spotlight).getAllByText("Net Position").length).toBe(3);
@@ -344,7 +396,9 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     expect(within(spotlight).getByText("-$462.50")).toBeInTheDocument();
     expect(within(spotlight).getByText("Settled")).toBeInTheDocument();
     expect(within(spotlight).getByText("WHO OWES WHOM")).toBeInTheDocument();
-    expect(within(spotlight).getByText("1 transfer to zero balances")).toBeInTheDocument();
+    expect(
+      within(spotlight).getByText("1 transfer to zero balances"),
+    ).toBeInTheDocument();
   });
 
   it("enforces view-only ratio display for MEMBER role and prevents saving changes", async () => {
@@ -499,9 +553,15 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       name: "Edit Split Rules & Ratios",
     });
 
-    const alexInput = within(dialog).getByLabelText("Alex Rivera share percentage");
-    const elenaInput = within(dialog).getByLabelText("Elena Rostova share percentage");
-    const samiraInput = within(dialog).getByLabelText("Samira Patel share percentage");
+    const alexInput = within(dialog).getByLabelText(
+      "Alex Rivera share percentage",
+    );
+    const elenaInput = within(dialog).getByLabelText(
+      "Elena Rostova share percentage",
+    );
+    const samiraInput = within(dialog).getByLabelText(
+      "Samira Patel share percentage",
+    );
 
     // Invalid total (50 + 30 + 10 = 90%) disables Save Ratios and shows 100.00% requirement
     await user.clear(alexInput);
@@ -539,7 +599,9 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     ).not.toBeInTheDocument();
 
     // Open Audit Log Drawer via "Log" button and verify recorded entries + filtering
-    await user.click(within(spotlight).getByRole("button", { name: "Audit Log" }));
+    await user.click(
+      within(spotlight).getByRole("button", { name: "Audit Log" }),
+    );
 
     const drawer = screen.getByTestId("audit-log-drawer");
     expect(
@@ -556,8 +618,9 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       ),
     ).toBeInTheDocument();
     expect(
-      within(drawer).getAllByText(/Existing expense split records remain unchanged\./i)
-        .length,
+      within(drawer).getAllByText(
+        /Existing expense split records remain unchanged\./i,
+      ).length,
     ).toBeGreaterThanOrEqual(1);
     expect(
       within(drawer).queryByText(/Expense\.split_breakdown/i),
@@ -593,10 +656,14 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
 
     // Filter to Expenses and Settlements tabs
     await user.click(within(drawer).getByRole("tab", { name: "Expenses" }));
-    expect(within(drawer).getByText("No matching audit events")).toBeInTheDocument();
+    expect(
+      within(drawer).getByText("No matching audit events"),
+    ).toBeInTheDocument();
 
     await user.click(within(drawer).getByRole("tab", { name: "Settlements" }));
-    expect(within(drawer).getByText("No matching audit events")).toBeInTheDocument();
+    expect(
+      within(drawer).getByText("No matching audit events"),
+    ).toBeInTheDocument();
 
     await user.click(within(drawer).getByRole("tab", { name: "All Events" }));
     expect(
@@ -642,9 +709,10 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       ...INITIAL_AUDIT_LOGS,
     ];
 
-    const groupsWithMixedLogs: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = GROUPS_FIXTURE.map((g, i) =>
-      i === 0 ? { ...g, auditLogs: mixedAuditLogs } : g,
-    );
+    const groupsWithMixedLogs: SplitGroupsClientProps["initialData"]["activeGroups"][number][] =
+      GROUPS_FIXTURE.map((g, i) =>
+        i === 0 ? { ...g, auditLogs: mixedAuditLogs } : g,
+      );
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
@@ -687,26 +755,44 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     const settleDialog = screen.getByRole("dialog", {
       name: "Record Settlement",
     });
-    expect(within(settleDialog).getByDisplayValue("462.50")).toBeInTheDocument();
-    await user.click(within(settleDialog).getByRole("button", { name: "Cancel" }));
+    expect(
+      within(settleDialog).getByDisplayValue("462.50"),
+    ).toBeInTheDocument();
+    await user.click(
+      within(settleDialog).getByRole("button", { name: "Cancel" }),
+    );
 
-    await user.click(within(spotlight).getByRole("button", { name: "Audit Log" }));
+    await user.click(
+      within(spotlight).getByRole("button", { name: "Audit Log" }),
+    );
     const auditDrawer = screen.getByTestId("audit-log-drawer");
 
-    await user.click(within(auditDrawer).getByRole("tab", { name: "Expenses" }));
+    await user.click(
+      within(auditDrawer).getByRole("tab", { name: "Expenses" }),
+    );
     expect(
-      within(auditDrawer).getByText('Alex Rivera added expense "Whole Foods Market"'),
+      within(auditDrawer).getByText(
+        'Alex Rivera added expense "Whole Foods Market"',
+      ),
     ).toBeInTheDocument();
     expect(
-      within(auditDrawer).queryByText("Elena Rostova settled $120.00 with Alex Rivera"),
+      within(auditDrawer).queryByText(
+        "Elena Rostova settled $120.00 with Alex Rivera",
+      ),
     ).not.toBeInTheDocument();
 
-    await user.click(within(auditDrawer).getByRole("tab", { name: "Settlements" }));
+    await user.click(
+      within(auditDrawer).getByRole("tab", { name: "Settlements" }),
+    );
     expect(
-      within(auditDrawer).getByText("Elena Rostova settled $120.00 with Alex Rivera"),
+      within(auditDrawer).getByText(
+        "Elena Rostova settled $120.00 with Alex Rivera",
+      ),
     ).toBeInTheDocument();
     expect(
-      within(auditDrawer).queryByText('Alex Rivera added expense "Whole Foods Market"'),
+      within(auditDrawer).queryByText(
+        'Alex Rivera added expense "Whole Foods Market"',
+      ),
     ).not.toBeInTheDocument();
   });
 
@@ -736,7 +822,9 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     renderSplitGroups(groupsWithoutLogs);
 
     const spotlight = screen.getByTestId("spotlight-partition");
-    await user.click(within(spotlight).getByRole("button", { name: "Audit Log" }));
+    await user.click(
+      within(spotlight).getByRole("button", { name: "Audit Log" }),
+    );
 
     const auditDrawer = screen.getByTestId("audit-log-drawer");
     expect(

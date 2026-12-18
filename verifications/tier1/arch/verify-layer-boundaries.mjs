@@ -31,7 +31,10 @@ function walkSourceFiles(dir, out = []) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       walkSourceFiles(fullPath, out);
-    } else if (entry.isFile() && CODE_EXTENSIONS.has(path.extname(entry.name))) {
+    } else if (
+      entry.isFile() &&
+      CODE_EXTENSIONS.has(path.extname(entry.name))
+    ) {
       out.push(fullPath);
     }
   }
@@ -170,7 +173,8 @@ function getTsScriptKind(relPath) {
   const ext = path.extname(relPath).toLowerCase();
   if (ext === ".tsx") return ts.ScriptKind.TSX;
   if (ext === ".jsx") return ts.ScriptKind.JSX;
-  if (ext === ".ts" || ext === ".mts" || ext === ".cts") return ts.ScriptKind.TS;
+  if (ext === ".ts" || ext === ".mts" || ext === ".cts")
+    return ts.ScriptKind.TS;
   return ts.ScriptKind.JS;
 }
 
@@ -199,7 +203,10 @@ function inspectZodUsage(relPath, content, existingSf = null) {
   const isZodSpec = (spec) => spec === "zod" || spec.startsWith("zod/");
 
   for (const stmt of sf.statements) {
-    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+    if (
+      ts.isImportDeclaration(stmt) &&
+      ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
       const spec = stmt.moduleSpecifier.text;
       if (!isZodSpec(spec)) continue;
       const clause = stmt.importClause;
@@ -293,7 +300,11 @@ function inspectZodUsage(relPath, content, existingSf = null) {
       } else if (ts.isPropertyAccessExpression(expr)) {
         const method = expr.name.text;
         const recv = expr.expression;
-        if (ts.isIdentifier(recv) && namespaceAliases.has(recv.text) && ZOD_SCHEMA_BUILDERS.has(method)) {
+        if (
+          ts.isIdentifier(recv) &&
+          namespaceAliases.has(recv.text) &&
+          ZOD_SCHEMA_BUILDERS.has(method)
+        ) {
           schemaCalls.push(node.getText(sf));
         } else if (
           ts.isPropertyAccessExpression(recv) &&
@@ -381,7 +392,8 @@ function extractBalancedParenBlocks(source, callPrefixRe) {
 
 function extractControllerMemberNames(cleanContent) {
   const names = new Set();
-  const objRe = /\bexport\s+const\s+[A-Za-z0-9_]+Controller\s*=\s*\{([\s\S]*?)\};/g;
+  const objRe =
+    /\bexport\s+const\s+[A-Za-z0-9_]+Controller\s*=\s*\{([\s\S]*?)\};/g;
   let match;
   while ((match = objRe.exec(cleanContent)) !== null) {
     const body = match[1];
@@ -418,7 +430,8 @@ function extractControllerFunctions(cleanContent) {
   const controllerMembers = extractControllerMemberNames(cleanContent);
   const fns = [];
 
-  const fnHeadRe = /\b(export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(/g;
+  const fnHeadRe =
+    /\b(export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(/g;
   let match;
   while ((match = fnHeadRe.exec(cleanContent)) !== null) {
     const isDirectExport = Boolean(match[1]);
@@ -433,7 +446,8 @@ function extractControllerFunctions(cleanContent) {
     fns.push({ name, params, returnType: retMatch ? retMatch[1] : null });
   }
 
-  const arrowHeadRe = /\b(export\s+)?const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?\(/g;
+  const arrowHeadRe =
+    /\b(export\s+)?const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?\(/g;
   while ((match = arrowHeadRe.exec(cleanContent)) !== null) {
     const isDirectExport = Boolean(match[1]);
     const name = match[2];
@@ -532,7 +546,12 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
-      if (entry.name === "api" || entry.name === "components" || entry.name === "hooks" || entry.name === "utils") {
+      if (
+        entry.name === "api" ||
+        entry.name === "components" ||
+        entry.name === "hooks" ||
+        entry.name === "utils"
+      ) {
         continue;
       }
       if (!entry.name.startsWith("(") && !entry.name.startsWith("[")) {
@@ -557,7 +576,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
   const ALLOWED_COMPONENTS_TOP_DIRS = new Set(["ui", "shared", "shell"]);
   const componentsDir = path.join(srcDir, "components");
   if (fs.existsSync(componentsDir)) {
-    for (const entry of fs.readdirSync(componentsDir, { withFileTypes: true })) {
+    for (const entry of fs.readdirSync(componentsDir, {
+      withFileTypes: true,
+    })) {
       const relEntry = `src/components/${entry.name}`;
       if (!entry.isDirectory()) {
         violations.push({
@@ -583,13 +604,18 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       } else {
         // Depth-2 enforcement inside src/components/{ui,shared,shell}/
         const allowedSubdirs =
-          entry.name === "ui" ? new Set(["utils"]) : new Set(["hooks", "utils"]);
+          entry.name === "ui"
+            ? new Set(["utils"])
+            : new Set(["hooks", "utils"]);
         const bucketDir = path.join(componentsDir, entry.name);
         for (const sub of fs.readdirSync(bucketDir, { withFileTypes: true })) {
           if (!sub.isDirectory()) continue;
           const relSub = `${relEntry}/${sub.name}`;
           if (!allowedSubdirs.has(sub.name)) {
-            if (appRouteNames.has(sub.name) || controllerDomainNames.has(sub.name)) {
+            if (
+              appRouteNames.has(sub.name) ||
+              controllerDomainNames.has(sub.name)
+            ) {
               violations.push({
                 rule: "components-colocation-boundary",
                 file: relSub,
@@ -605,7 +631,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           } else {
             // Depth-3 enforcement: no nested subdirectories inside hooks/ or utils/
             const subDir = path.join(bucketDir, sub.name);
-            for (const nested of fs.readdirSync(subDir, { withFileTypes: true })) {
+            for (const nested of fs.readdirSync(subDir, {
+              withFileTypes: true,
+            })) {
               if (!nested.isDirectory()) continue;
               const relNested = `${relSub}/${nested.name}`;
               violations.push({
@@ -642,7 +670,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         });
       } else {
         const catchAllDir = path.join(apiDir, "[[...route]]");
-        for (const sub of fs.readdirSync(catchAllDir, { withFileTypes: true })) {
+        for (const sub of fs.readdirSync(catchAllDir, {
+          withFileTypes: true,
+        })) {
           if (sub.name !== "route.ts" || !sub.isFile()) {
             violations.push({
               rule: "single-api-catchall",
@@ -725,7 +755,10 @@ export function auditLayerBoundaries(rootDir, options = {}) {
   const srcFiles = walkSourceFiles(srcDir);
   const fileContents = new Map();
   for (const fullPath of srcFiles) {
-    fileContents.set(toPosixRel(resolvedRoot, fullPath), fs.readFileSync(fullPath, "utf8"));
+    fileContents.set(
+      toPosixRel(resolvedRoot, fullPath),
+      fs.readFileSync(fullPath, "utf8"),
+    );
   }
 
   // Track exported DTO symbols for orphan-export check
@@ -761,7 +794,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       violations.push({
         rule: "no-dynamic-import-bypass",
         file: rel,
-        detail: "Dynamic non-literal import()/require() is forbidden in src/; use static module specifiers.",
+        detail:
+          "Dynamic non-literal import()/require() is forbidden in src/; use static module specifiers.",
       });
     }
 
@@ -810,7 +844,10 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       function checkUiNetwork(node) {
         if (ts.isCallExpression(node)) {
           const expr = node.expression;
-          if (ts.isIdentifier(expr) && (expr.text === "fetch" || /^fetchJson/i.test(expr.text))) {
+          if (
+            ts.isIdentifier(expr) &&
+            (expr.text === "fetch" || /^fetchJson/i.test(expr.text))
+          ) {
             networkHits.add(expr.text);
           } else if (
             ts.isPropertyAccessExpression(expr) &&
@@ -819,15 +856,20 @@ export function auditLayerBoundaries(rootDir, options = {}) {
             networkHits.add(expr.getText(sfUi));
           } else if (
             ts.isElementAccessExpression(expr) &&
-            (ts.isStringLiteral(expr.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(expr.argumentExpression)) &&
-            /^(?:fetch|fetchJson|sendBeacon)/i.test(expr.argumentExpression.text)
+            (ts.isStringLiteral(expr.argumentExpression) ||
+              ts.isNoSubstitutionTemplateLiteral(expr.argumentExpression)) &&
+            /^(?:fetch|fetchJson|sendBeacon)/i.test(
+              expr.argumentExpression.text,
+            )
           ) {
             networkHits.add(expr.getText(sfUi));
           }
         } else if (
           ts.isNewExpression(node) &&
           ts.isIdentifier(node.expression) &&
-          ["XMLHttpRequest", "Request", "WebSocket", "EventSource"].includes(node.expression.text)
+          ["XMLHttpRequest", "Request", "WebSocket", "EventSource"].includes(
+            node.expression.text,
+          )
         ) {
           networkHits.add(`new ${node.expression.text}()`);
         } else if (ts.isIdentifier(node) && node.text === "XMLHttpRequest") {
@@ -891,8 +933,10 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           }
           if (
             ts.isCallExpression(n) &&
-            ((ts.isIdentifier(n.expression) && n.expression.text === "updateSession") ||
-              (ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "updateSession"))
+            ((ts.isIdentifier(n.expression) &&
+              n.expression.text === "updateSession") ||
+              (ts.isPropertyAccessExpression(n.expression) &&
+                n.expression.name.text === "updateSession"))
           ) {
             found = true;
             return;
@@ -908,14 +952,28 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           if (ts.isPropertyAccessExpression(expr)) {
             const prop = expr.name.text;
             const objText = expr.expression.getText(sfProxy);
-            if ((objText === "NextResponse" || objText === "Response" || objText === "globalThis.Response") && prop === "json") {
+            if (
+              (objText === "NextResponse" ||
+                objText === "Response" ||
+                objText === "globalThis.Response") &&
+              prop === "json"
+            ) {
               violations.push({
                 rule: "proxy-and-middleware-purity",
                 file: rel,
                 detail: `${objText}.json(...) is forbidden in "${rel}"; proxy/middleware must not act as an API gateway.`,
               });
             }
-            if (["json", "formData", "text", "arrayBuffer", "blob", "bytes"].includes(prop)) {
+            if (
+              [
+                "json",
+                "formData",
+                "text",
+                "arrayBuffer",
+                "blob",
+                "bytes",
+              ].includes(prop)
+            ) {
               if (/^(?:req|request)$/i.test(objText)) {
                 violations.push({
                   rule: "proxy-and-middleware-purity",
@@ -939,7 +997,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
                 ts.isIdentifier(prop.name) &&
                 prop.name.text === "status" &&
                 ts.isNumericLiteral(prop.initializer) &&
-                (prop.initializer.text === "429" || prop.initializer.text === "403")
+                (prop.initializer.text === "429" ||
+                  prop.initializer.text === "403")
               ) {
                 allowedStatus = true;
               }
@@ -964,7 +1023,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
             for (const decl of node.declarationList.declarations) {
               if (
                 decl.initializer &&
-                (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer)) &&
+                (ts.isArrowFunction(decl.initializer) ||
+                  ts.isFunctionExpression(decl.initializer)) &&
                 ts.isBlock(decl.initializer.body)
               ) {
                 body = decl.initializer.body;
@@ -1070,7 +1130,10 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           detail: `API entrypoint must not import "${imp.specifier}"; Zod validation belongs in src/controllers/*.controller.ts.`,
         });
       }
-      if (zodUsage.schemaCalls.length > 0 || zodUsage.hasZodValidationDefaultHook) {
+      if (
+        zodUsage.schemaCalls.length > 0 ||
+        zodUsage.hasZodValidationDefaultHook
+      ) {
         violations.push({
           rule: "no-validation-in-api-entrypoint",
           file: rel,
@@ -1083,7 +1146,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         cleanContent,
         /\bapp\.(?:onError|notFound)\s*\(/g,
       );
-      const manualErrJsonRe = /(?:\bc\.json\s*\(\s*\{|\bnew\s+Response\s*\(\s*JSON\.stringify\s*\(\s*\{)[^}]*\berror\s*:/g;
+      const manualErrJsonRe =
+        /(?:\bc\.json\s*\(\s*\{|\bnew\s+Response\s*\(\s*JSON\.stringify\s*\(\s*\{)[^}]*\berror\s*:/g;
       let errJsonMatch;
       while ((errJsonMatch = manualErrJsonRe.exec(cleanContent)) !== null) {
         const idx = errJsonMatch.index;
@@ -1114,7 +1178,12 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         }
       }
 
-      const ctrlSf = ts.createSourceFile(rel, content, ts.ScriptTarget.Latest, true);
+      const ctrlSf = ts.createSourceFile(
+        rel,
+        content,
+        ts.ScriptTarget.Latest,
+        true,
+      );
       const localCtrlFns = new Map();
       for (const stmt of ctrlSf.statements) {
         if (ts.isFunctionDeclaration(stmt) && stmt.name && stmt.body) {
@@ -1124,7 +1193,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
             if (
               ts.isIdentifier(d.name) &&
               d.initializer &&
-              (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))
+              (ts.isArrowFunction(d.initializer) ||
+                ts.isFunctionExpression(d.initializer))
             ) {
               localCtrlFns.set(d.name.text, d.initializer);
             }
@@ -1151,7 +1221,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       if (!manualMapperFlagged) {
         for (const [fnName, fnNode] of localCtrlFns.entries()) {
           if (exportedCtrlMembers.has(fnName)) continue;
-          const isExported = fnNode.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+          const isExported = fnNode.modifiers?.some(
+            (m) => m.kind === ts.SyntaxKind.ExportKeyword,
+          );
           if (isExported) continue;
           if (!fnNode.parameters || fnNode.parameters.length === 0) continue;
           const firstParam = ts.isIdentifier(fnNode.parameters[0].name)
@@ -1168,9 +1240,15 @@ export function auditLayerBoundaries(rootDir, options = {}) {
                 : ts.isArrowFunction(n) && ts.isObjectLiteralExpression(n.body)
                   ? n.body
                   : null;
-            if (retObj && ts.isObjectLiteralExpression(retObj) && retObj.properties.length >= 3) {
+            if (
+              retObj &&
+              ts.isObjectLiteralExpression(retObj) &&
+              retObj.properties.length >= 3
+            ) {
               const propRe = new RegExp(`\\b${firstParam}\\.`);
-              const mappedCount = retObj.properties.filter((p) => propRe.test(p.getText(ctrlSf))).length;
+              const mappedCount = retObj.properties.filter((p) =>
+                propRe.test(p.getText(ctrlSf)),
+              ).length;
               if (mappedCount >= 3) returnsMappedObj = true;
             }
             ts.forEachChild(n, scanRet);
@@ -1190,7 +1268,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       // no-duplicate-controller-parse-helper (SCN-189: any local wrapper calling .safeParse/.parse)
       for (const [fnName, fnNode] of localCtrlFns.entries()) {
         if (exportedCtrlMembers.has(fnName)) continue;
-        const isExported = fnNode.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+        const isExported = fnNode.modifiers?.some(
+          (m) => m.kind === ts.SyntaxKind.ExportKeyword,
+        );
         if (isExported) continue;
         const bodyTxt = fnNode.getText(ctrlSf);
         if (
@@ -1212,7 +1292,10 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         if (!expr) return false;
         let curr = expr;
         while (ts.isCallExpression(curr)) {
-          if (ts.isIdentifier(curr.expression) && ctrlZod.directBuilderAliases.has(curr.expression.text)) {
+          if (
+            ts.isIdentifier(curr.expression) &&
+            ctrlZod.directBuilderAliases.has(curr.expression.text)
+          ) {
             return true;
           }
           if (ts.isPropertyAccessExpression(curr.expression)) {
@@ -1325,21 +1408,34 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         (spec) => spec === "zod" || spec.startsWith("zod/"),
       );
       const importsParseInput = specifiers.some(
-        (spec) => spec === "@/lib/validation" || spec.startsWith("@/lib/validation/"),
+        (spec) =>
+          spec === "@/lib/validation" || spec.startsWith("@/lib/validation/"),
       );
       const exportedParamFns = [];
       for (const stmt of ctrlSf.statements) {
-        const isExp = stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
-        if (ts.isFunctionDeclaration(stmt) && stmt.name && stmt.body && isExp && stmt.parameters.length > 0) {
+        const isExp = stmt.modifiers?.some(
+          (m) => m.kind === ts.SyntaxKind.ExportKeyword,
+        );
+        if (
+          ts.isFunctionDeclaration(stmt) &&
+          stmt.name &&
+          stmt.body &&
+          isExp &&
+          stmt.parameters.length > 0
+        ) {
           exportedParamFns.push({ name: stmt.name.text, node: stmt });
         } else if (ts.isVariableStatement(stmt) && isExp) {
           for (const decl of stmt.declarationList.declarations) {
             if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
             if (
-              (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer)) &&
+              (ts.isArrowFunction(decl.initializer) ||
+                ts.isFunctionExpression(decl.initializer)) &&
               decl.initializer.parameters.length > 0
             ) {
-              exportedParamFns.push({ name: decl.name.text, node: decl.initializer });
+              exportedParamFns.push({
+                name: decl.name.text,
+                node: decl.initializer,
+              });
             } else if (ts.isObjectLiteralExpression(decl.initializer)) {
               for (const prop of decl.initializer.properties) {
                 let mName = null;
@@ -1347,16 +1443,27 @@ export function auditLayerBoundaries(rootDir, options = {}) {
                 if (ts.isShorthandPropertyAssignment(prop)) {
                   mName = prop.name.text;
                   fnNode = localCtrlFns.get(mName);
-                } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+                } else if (
+                  ts.isPropertyAssignment(prop) &&
+                  ts.isIdentifier(prop.name)
+                ) {
                   mName = prop.name.text;
                   fnNode = ts.isIdentifier(prop.initializer)
                     ? localCtrlFns.get(prop.initializer.text)
                     : prop.initializer;
-                } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
+                } else if (
+                  ts.isMethodDeclaration(prop) &&
+                  ts.isIdentifier(prop.name)
+                ) {
                   mName = prop.name.text;
                   fnNode = prop;
                 }
-                if (mName && fnNode && fnNode.parameters && fnNode.parameters.length > 0) {
+                if (
+                  mName &&
+                  fnNode &&
+                  fnNode.parameters &&
+                  fnNode.parameters.length > 0
+                ) {
                   exportedParamFns.push({ name: mName, node: fnNode });
                 }
               }
@@ -1393,7 +1500,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       if (
         /\b(?:NextResponse|Response)\s*\.\s*json\s*\(/.test(cleanContent) ||
         /\bnew\s+Response\s*\(/.test(cleanContent) ||
-        /\{\s*(?:ok|success)\s*:\s*false\s*,\s*(?:[^}]*\b)?status\s*:/.test(cleanContent) ||
+        /\{\s*(?:ok|success)\s*:\s*false\s*,\s*(?:[^}]*\b)?status\s*:/.test(
+          cleanContent,
+        ) ||
         /\{\s*error\s*:[^}]*\bstatus\s*:\s*(?:4\d\d|5\d\d)\b/.test(cleanContent)
       ) {
         violations.push({
@@ -1415,7 +1524,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         violations.push({
           rule: "no-console-log-in-services-or-controllers",
           file: rel,
-          detail: "Use structured logging or omit `console.*` calls in services and controllers.",
+          detail:
+            "Use structured logging or omit `console.*` calls in services and controllers.",
         });
       }
     }
@@ -1489,7 +1599,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         detail: `Forbidden nested service god-file "${rel}"; use flat src/services/<domain>.service.ts.`,
       });
     }
-    if (/^\s*export\s+\*\s+from\s+["']@\/utils\/[^"']+["'];?\s*$/.test(content)) {
+    if (
+      /^\s*export\s+\*\s+from\s+["']@\/utils\/[^"']+["'];?\s*$/.test(content)
+    ) {
       violations.push({
         rule: "no-service-god-files",
         file: rel,
@@ -1525,7 +1637,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     }
 
     // 9. Client isolation & utils purity
-    const isClientModule = isUseClientFile(content) || isColocatedClientPath(rel);
+    const isClientModule =
+      isUseClientFile(content) || isColocatedClientPath(rel);
     const isUtilsModule =
       rel.startsWith("src/utils/") || rel.startsWith("src/lib/utils/");
 
@@ -1552,7 +1665,10 @@ export function auditLayerBoundaries(rootDir, options = {}) {
             file: rel,
             detail: `Forbidden client import "${spec}".`,
           });
-        } else if (spec === "@/types/database" || spec.startsWith("@/types/database/")) {
+        } else if (
+          spec === "@/types/database" ||
+          spec.startsWith("@/types/database/")
+        ) {
           violations.push({
             rule: "database-types-boundary",
             file: rel,
@@ -1587,7 +1703,10 @@ export function auditLayerBoundaries(rootDir, options = {}) {
 
     if (isUtilsModule) {
       for (const spec of specifiers) {
-        if (spec === "@/types/database" || spec.startsWith("@/types/database/")) {
+        if (
+          spec === "@/types/database" ||
+          spec.startsWith("@/types/database/")
+        ) {
           violations.push({
             rule: "database-types-boundary",
             file: rel,
@@ -1690,7 +1809,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     ) {
       for (const spec of specifiers) {
         const isSiblingType =
-          (spec.startsWith("./") && spec !== "./database" && spec !== "./database.ts") ||
+          (spec.startsWith("./") &&
+            spec !== "./database" &&
+            spec !== "./database.ts") ||
           (spec.startsWith("@/types/") &&
             spec !== "@/types/database" &&
             !spec.startsWith("@/types/database/"));
@@ -1704,7 +1825,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       }
 
       if (
-        /\bexport\s+(?:async\s+)?function\s+[A-Za-z0-9_]+\s*\(/.test(cleanContent) ||
+        /\bexport\s+(?:async\s+)?function\s+[A-Za-z0-9_]+\s*\(/.test(
+          cleanContent,
+        ) ||
         /\bexport\s+(?:const|let)\s+[A-Za-z0-9_]+\s*=\s*(?:async\s*)?\([^)]*\)\s*(?::[^=]+)?=>/.test(
           cleanContent,
         ) ||
@@ -1721,7 +1844,11 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         /\bexport\s+(?:interface|type)\s+([A-Z][A-Za-z0-9_]*)\b/g;
       let entityMatch;
       while ((entityMatch = entityExportRe.exec(cleanContent)) !== null) {
-        if (/(?:Entity|Row|DTO|Dto|Output|Resource|Response)$/.test(entityMatch[1])) {
+        if (
+          /(?:Entity|Row|DTO|Dto|Output|Resource|Response)$/.test(
+            entityMatch[1],
+          )
+        ) {
           violations.push({
             rule: "entity-naming-contract",
             file: rel,
@@ -1739,7 +1866,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       "src/lib/security/rate-limit.ts",
     ]);
     const isAllowedSupabaseQuery =
-      rel.startsWith("src/services/") || ALLOWED_SECURITY_SUPABASE_FILES.has(rel);
+      rel.startsWith("src/services/") ||
+      ALLOWED_SECURITY_SUPABASE_FILES.has(rel);
     const hasDirectSupabaseCall =
       /\b(?:supabase|admin|adminClient|serviceClient)\s*(?:\.\s*storage|\[\s*["'`]storage["'`]\s*\])?\s*(?:\.\s*(?:from|rpc)|\[\s*["'`](?:from|rpc)["'`]\s*\])\s*\(/.test(
         cleanContent,
@@ -1766,7 +1894,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       violations.push({
         rule: "api-no-raw-db-row",
         file: rel,
-        detail: 'API route references raw Database[...]["Row"] type instead of DTO.',
+        detail:
+          'API route references raw Database[...]["Row"] type instead of DTO.',
       });
     }
 
@@ -1804,7 +1933,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           (spec.startsWith("@/types/") &&
             spec !== "@/types/database" &&
             !spec.startsWith("@/types/database/")) ||
-          spec === "@/lib/transform" || spec.startsWith("@/lib/transform/");
+          spec === "@/lib/transform" ||
+          spec.startsWith("@/lib/transform/");
         if (!isAllowedDtoImport) {
           violations.push({
             rule: "no-dto-to-runtime",
@@ -1825,8 +1955,13 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         );
         function isFallbackLiteral(expr) {
           if (!expr) return false;
-          if (ts.isParenthesizedExpression(expr)) return isFallbackLiteral(expr.expression);
-          if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return true;
+          if (ts.isParenthesizedExpression(expr))
+            return isFallbackLiteral(expr.expression);
+          if (
+            ts.isStringLiteral(expr) ||
+            ts.isNoSubstitutionTemplateLiteral(expr)
+          )
+            return true;
           if (ts.isNumericLiteral(expr)) return true;
           if (
             ts.isPrefixUnaryExpression(expr) &&
@@ -1835,11 +1970,19 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           ) {
             return true;
           }
-          if (expr.kind === ts.SyntaxKind.TrueKeyword || expr.kind === ts.SyntaxKind.FalseKeyword) {
+          if (
+            expr.kind === ts.SyntaxKind.TrueKeyword ||
+            expr.kind === ts.SyntaxKind.FalseKeyword
+          ) {
             return true;
           }
-          if (ts.isArrayLiteralExpression(expr) && expr.elements.length === 0) return true;
-          if (ts.isObjectLiteralExpression(expr) && expr.properties.length === 0) return true;
+          if (ts.isArrayLiteralExpression(expr) && expr.elements.length === 0)
+            return true;
+          if (
+            ts.isObjectLiteralExpression(expr) &&
+            expr.properties.length === 0
+          )
+            return true;
           return false;
         }
         function isNullishLiteral(expr) {
@@ -1861,21 +2004,31 @@ export function auditLayerBoundaries(rootDir, options = {}) {
               detail: `Silent fallback "${node.getText(sfDto)}" in DTO file "${rel}" is forbidden; throw AppError or map explicitly.`,
             });
           } else if (ts.isConditionalExpression(node)) {
-          if (isFallbackLiteral(node.whenFalse) && !isFallbackLiteral(node.whenTrue)) {
-            violations.push({
-              rule: "no-silent-fallback-in-transformers",
-              file: rel,
-              detail: `Silent ternary fallback "${node.getText(sfDto).slice(0, 80)}" in "${rel}" is forbidden.`,
-            });
-          } else if (isFallbackLiteral(node.whenTrue) && !isFallbackLiteral(node.whenFalse)) {
-            violations.push({
-              rule: "no-silent-fallback-in-transformers",
-              file: rel,
-              detail: `Silent ternary fallback "${node.getText(sfDto).slice(0, 80)}" in "${rel}" is forbidden.`,
-            });
+            if (
+              isFallbackLiteral(node.whenFalse) &&
+              !isFallbackLiteral(node.whenTrue)
+            ) {
+              violations.push({
+                rule: "no-silent-fallback-in-transformers",
+                file: rel,
+                detail: `Silent ternary fallback "${node.getText(sfDto).slice(0, 80)}" in "${rel}" is forbidden.`,
+              });
+            } else if (
+              isFallbackLiteral(node.whenTrue) &&
+              !isFallbackLiteral(node.whenFalse)
+            ) {
+              violations.push({
+                rule: "no-silent-fallback-in-transformers",
+                file: rel,
+                detail: `Silent ternary fallback "${node.getText(sfDto).slice(0, 80)}" in "${rel}" is forbidden.`,
+              });
+            }
           }
-        }
-        if (false && ts.isConditionalExpression(node) && ts.isBinaryExpression(node.condition)) {
+          if (
+            false &&
+            ts.isConditionalExpression(node) &&
+            ts.isBinaryExpression(node.condition)
+          ) {
             const op = node.condition.operatorToken.kind;
             const isEq =
               op === ts.SyntaxKind.EqualsEqualsToken ||
@@ -1884,14 +2037,19 @@ export function auditLayerBoundaries(rootDir, options = {}) {
               op === ts.SyntaxKind.ExclamationEqualsToken ||
               op === ts.SyntaxKind.ExclamationEqualsEqualsToken;
             const checksNullish =
-              isNullishLiteral(node.condition.left) || isNullishLiteral(node.condition.right);
+              isNullishLiteral(node.condition.left) ||
+              isNullishLiteral(node.condition.right);
             if (checksNullish && isEq && isFallbackLiteral(node.whenTrue)) {
               violations.push({
                 rule: "no-silent-fallback-in-transformers",
                 file: rel,
                 detail: `Silent nullish ternary fallback "${node.getText(sfDto)}" in DTO file "${rel}" is forbidden; throw AppError or map explicitly.`,
               });
-            } else if (checksNullish && isNeq && isFallbackLiteral(node.whenFalse)) {
+            } else if (
+              checksNullish &&
+              isNeq &&
+              isFallbackLiteral(node.whenFalse)
+            ) {
               violations.push({
                 rule: "no-silent-fallback-in-transformers",
                 file: rel,
@@ -1938,7 +2096,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
             cleanContent,
             match.index + match[0].length,
           );
-          const refMatch = body.match(/\b[A-Z][A-Za-z0-9_]*(?:Resource|Response)\b/);
+          const refMatch = body.match(
+            /\b[A-Z][A-Za-z0-9_]*(?:Resource|Response)\b/,
+          );
           if (refMatch) {
             violations.push({
               rule: "dto-tier-separation",

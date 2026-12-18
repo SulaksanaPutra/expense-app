@@ -21,10 +21,30 @@ const BASE_CYCLE_RESET_OPTIONS: Array<{
   day: number;
   autoSettle: boolean;
 }> = [
-  { value: "1-auto", label: "1st of month (Auto-settle)", day: 1, autoSettle: true },
-  { value: "1-manual", label: "1st of month (Manual close)", day: 1, autoSettle: false },
-  { value: "15-manual", label: "15th of month (Manual close)", day: 15, autoSettle: false },
-  { value: "28-manual", label: "28th of month (Manual close)", day: 28, autoSettle: false },
+  {
+    value: "1-auto",
+    label: "1st of month (Auto-settle)",
+    day: 1,
+    autoSettle: true,
+  },
+  {
+    value: "1-manual",
+    label: "1st of month (Manual close)",
+    day: 1,
+    autoSettle: false,
+  },
+  {
+    value: "15-manual",
+    label: "15th of month (Manual close)",
+    day: 15,
+    autoSettle: false,
+  },
+  {
+    value: "28-manual",
+    label: "28th of month (Manual close)",
+    day: 28,
+    autoSettle: false,
+  },
 ];
 
 function getCycleResetValue(day: number, autoSettle: boolean): string {
@@ -58,23 +78,39 @@ export function useGroupsRulesForm({
   onSavingChange,
   onNotify,
 }: {
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
   canEdit: boolean;
   onRulesSaved: (
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
-    shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+    shellGroup: ReturnType<typeof composeShellState>["groups"][number] & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        avatarUrl?: string | null;
+      }>;
+    },
   ) => void;
   onSavingChange?: (saving: boolean) => void;
-  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+  onNotify: (toast: {
+    tone: "success" | "error" | "info" | "warning";
+    title: string;
+    description: string;
+  }) => void;
 }) {
   const activeMembers = React.useMemo(
     () => group.members.filter((m) => m.status === "ACTIVE"),
     [group.members],
   );
 
-  const [splitMethod, setSplitMethod] = React.useState<GroupResource["splitMode"]>(
-    group.splitMode,
-  );
+  const [splitMethod, setSplitMethod] = React.useState<
+    GroupResource["splitMode"]
+  >(group.splitMode);
   const [percentagesByUser, setPercentagesByUser] = React.useState<
     Record<string, string>
   >(() =>
@@ -270,7 +306,10 @@ export function useGroupsRulesForm({
         return;
       }
 
-      const nextGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) = {
+      const nextGroup: ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      } = {
         ...group,
         ...groupPayload.data,
         autoSettleOnReset: settingsPayload.data.autoSettleOnReset,

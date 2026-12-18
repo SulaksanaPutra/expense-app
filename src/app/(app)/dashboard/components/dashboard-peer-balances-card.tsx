@@ -24,9 +24,66 @@ import {
 export interface DashboardPeerBalancesCardProps {
   isDesktop?: boolean;
   currentUserId: string;
-  scopedGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
-  activeLedgerGroup: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> } | null;
-  debtsByGroup: Array<{ group: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }; edges: GroupDebtResource[] }>;
+  scopedGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupMemberResource["role"] | null;
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
+  activeLedgerGroup: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupMemberResource["role"] | null;
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      status: GroupMemberResource["status"];
+    }>;
+  } | null;
+  debtsByGroup: Array<{
+    group: {
+      id: string;
+      name: string;
+      slug: string;
+      status: GroupResource["status"];
+      baseCurrency: string;
+      splitMode: GroupResource["splitMode"];
+      operationalBudgetCents: number | null;
+      billingCycleAnchorDay: number;
+      cycleResetDay: number;
+      autoSettleOnReset?: boolean;
+      currentUserRole?: GroupMemberResource["role"] | null;
+      currentUserStatus?: GroupMemberResource["status"] | null;
+      members: Array<{
+        userId: string;
+        fullName: string;
+        status: GroupMemberResource["status"];
+      }>;
+    };
+    edges: GroupDebtResource[];
+  }>;
   netSettlementCents: number;
   displayCurrency: string;
   initialReminderCooldowns: ReminderCooldownResource[];
@@ -71,7 +128,28 @@ export function DashboardPeerBalancesCard({
     onRefresh,
   });
 
-  const renderEdgeRow = (edge: GroupDebtResource, group: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }) => {
+  const renderEdgeRow = (
+    edge: GroupDebtResource,
+    group: {
+      id: string;
+      name: string;
+      slug: string;
+      status: GroupResource["status"];
+      baseCurrency: string;
+      splitMode: GroupResource["splitMode"];
+      operationalBudgetCents: number | null;
+      billingCycleAnchorDay: number;
+      cycleResetDay: number;
+      autoSettleOnReset?: boolean;
+      currentUserRole?: GroupMemberResource["role"] | null;
+      currentUserStatus?: GroupMemberResource["status"] | null;
+      members: Array<{
+        userId: string;
+        fullName: string;
+        status: GroupMemberResource["status"];
+      }>;
+    },
+  ) => {
     const isYouOwe = edge.payerId === currentUserId;
     const isOwedToYou = edge.recipientId === currentUserId;
     const member = group.members.find((m) => m.userId === currentUserId);

@@ -210,7 +210,8 @@ export function DashboardClient({
 
   useDashboardPageSnapshot({
     activeGroupId,
-    activeGroupName: activeGroup?.name ?? derived.activeLedgerGroup?.name ?? null,
+    activeGroupName:
+      activeGroup?.name ?? derived.activeLedgerGroup?.name ?? null,
     activeGroupStatus:
       activeGroup?.status ?? derived.activeLedgerGroup?.status ?? null,
     currentUserRole:
@@ -229,7 +230,9 @@ export function DashboardClient({
 
   const cycleLabel = formatCycleLabel(cycle);
   const shortCycleLabel = formatShortCycleLabel(cycle);
-  const prevShortCycleLabel = formatShortCycleLabel(stepCycleSlugSafe(cycle, -1));
+  const prevShortCycleLabel = formatShortCycleLabel(
+    stepCycleSlugSafe(cycle, -1),
+  );
   const cycleRangePill = formatCycleRangePill(
     cycle,
     derived.activeLedgerGroup?.cycleResetDay ??

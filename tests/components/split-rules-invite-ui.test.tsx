@@ -48,7 +48,20 @@ import {
 
 const TS = "2026-11-01T00:00:00.000Z";
 
-function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
+function toShellGroupSummary(
+  group: SplitGroupsClientProps["initialData"]["activeGroups"][number],
+): ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+} {
   return {
     id: group.id,
     name: group.name,
@@ -116,144 +129,167 @@ const CURRENT_USER: ShellUserResource = {
   email: "jordan@example.com",
 };
 
-const GROUPS_FIXTURE: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = [
-  {
-    id: "grp-apt-4b",
-    name: "Apartment 4B Shared",
-    slug: "apt-4b-8x9k",
-    groupType: "RESIDENTIAL",
-    category: "HOME",
-    status: "ACTIVE",
-    baseCurrency: "USD",
-    splitMode: "EQUAL",
-    operationalBudgetCents: 400000,
-    billingCycleAnchorDay: 1,
-    cycleResetDay: 1,
-    autoSettleOnReset: true,
-    allowAnyMemberAddExpense: true,
-    requireReceiptOver100: false,
-    sendCycleCloseReminders: true,
-    tripAutoArchiveEnabled: false,
-    tripAutoArchiveDays: 14,
-    residentialLeasePromptEnabled: true,
-    zeroBalanceSince: null,
-    leasePromptSnoozedUntil: null,
-    archivedAt: null,
-    archivedBy: null,
-    inviteToken: "signed-tok-v1",
-    inviteTokenVersion: 1,
-    createdBy: "usr-1",
-    createdAt: TS,
-    updatedAt: TS,
-    cycleTurnoverCents: 283770,
-    totalSettledCents: 0,
-    userNetLedgerCents: 58000,
-    isFullySettled: false,
-    currentUserRole: "ADMIN",
-    debts: [],
-    members: [
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-1",
-        user: { id: "usr-1", fullName: "Jordan Doe", email: "jordan@example.com", avatarUrl: null },
-        role: "ADMIN",
-        status: "ACTIVE",
-        sharePercentage: 50,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 58000,
-        paidThisPeriodCents: 200000,
-        shareThisPeriodCents: 142000,
-        isCurrentUser: true,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-2",
-        user: { id: "usr-2", fullName: "Marcus Kim", email: "marcus@example.com", avatarUrl: null },
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 50,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: -58000,
-        paidThisPeriodCents: 83770,
-        shareThisPeriodCents: 141770,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-    ],
-  },
-  {
-    id: "grp-lunch",
-    name: "Friday Lunch Club",
-    slug: "friday-lunch",
-    groupType: "RECURRING",
-    category: "DINING",
-    status: "ACTIVE",
-    baseCurrency: "USD",
-    splitMode: "EQUAL",
-    operationalBudgetCents: null,
-    billingCycleAnchorDay: 1,
-    cycleResetDay: 1,
-    autoSettleOnReset: true,
-    allowAnyMemberAddExpense: true,
-    requireReceiptOver100: false,
-    sendCycleCloseReminders: true,
-    tripAutoArchiveEnabled: false,
-    tripAutoArchiveDays: 14,
-    residentialLeasePromptEnabled: true,
-    zeroBalanceSince: null,
-    leasePromptSnoozedUntil: null,
-    archivedAt: null,
-    archivedBy: null,
-    inviteToken: "lunch-tok-v1",
-    inviteTokenVersion: 1,
-    createdBy: "usr-3",
-    createdAt: TS,
-    updatedAt: TS,
-    cycleTurnoverCents: 34000,
-    totalSettledCents: 0,
-    userNetLedgerCents: 0,
-    isFullySettled: true,
-    currentUserRole: "MEMBER",
-    debts: [],
-    members: [
-      {
-        groupId: "grp-lunch",
-        userId: "usr-1",
-        user: { id: "usr-1", fullName: "Jordan Doe", email: "jordan@example.com", avatarUrl: null },
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 50,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 0,
-        paidThisPeriodCents: 17000,
-        shareThisPeriodCents: 17000,
-        isCurrentUser: true,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-lunch",
-        userId: "usr-3",
-        user: { id: "usr-3", fullName: "Alex Lee", email: "alex@example.com", avatarUrl: null },
-        role: "ADMIN",
-        status: "ACTIVE",
-        sharePercentage: 50,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 0,
-        paidThisPeriodCents: 17000,
-        shareThisPeriodCents: 17000,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-    ],
-  },
-];
+const GROUPS_FIXTURE: SplitGroupsClientProps["initialData"]["activeGroups"][number][] =
+  [
+    {
+      id: "grp-apt-4b",
+      name: "Apartment 4B Shared",
+      slug: "apt-4b-8x9k",
+      groupType: "RESIDENTIAL",
+      category: "HOME",
+      status: "ACTIVE",
+      baseCurrency: "USD",
+      splitMode: "EQUAL",
+      operationalBudgetCents: 400000,
+      billingCycleAnchorDay: 1,
+      cycleResetDay: 1,
+      autoSettleOnReset: true,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+      sendCycleCloseReminders: true,
+      tripAutoArchiveEnabled: false,
+      tripAutoArchiveDays: 14,
+      residentialLeasePromptEnabled: true,
+      zeroBalanceSince: null,
+      leasePromptSnoozedUntil: null,
+      archivedAt: null,
+      archivedBy: null,
+      inviteToken: "signed-tok-v1",
+      inviteTokenVersion: 1,
+      createdBy: "usr-1",
+      createdAt: TS,
+      updatedAt: TS,
+      cycleTurnoverCents: 283770,
+      totalSettledCents: 0,
+      userNetLedgerCents: 58000,
+      isFullySettled: false,
+      currentUserRole: "ADMIN",
+      debts: [],
+      members: [
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-1",
+          user: {
+            id: "usr-1",
+            fullName: "Jordan Doe",
+            email: "jordan@example.com",
+            avatarUrl: null,
+          },
+          role: "ADMIN",
+          status: "ACTIVE",
+          sharePercentage: 50,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 58000,
+          paidThisPeriodCents: 200000,
+          shareThisPeriodCents: 142000,
+          isCurrentUser: true,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-2",
+          user: {
+            id: "usr-2",
+            fullName: "Marcus Kim",
+            email: "marcus@example.com",
+            avatarUrl: null,
+          },
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 50,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: -58000,
+          paidThisPeriodCents: 83770,
+          shareThisPeriodCents: 141770,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+      ],
+    },
+    {
+      id: "grp-lunch",
+      name: "Friday Lunch Club",
+      slug: "friday-lunch",
+      groupType: "RECURRING",
+      category: "DINING",
+      status: "ACTIVE",
+      baseCurrency: "USD",
+      splitMode: "EQUAL",
+      operationalBudgetCents: null,
+      billingCycleAnchorDay: 1,
+      cycleResetDay: 1,
+      autoSettleOnReset: true,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+      sendCycleCloseReminders: true,
+      tripAutoArchiveEnabled: false,
+      tripAutoArchiveDays: 14,
+      residentialLeasePromptEnabled: true,
+      zeroBalanceSince: null,
+      leasePromptSnoozedUntil: null,
+      archivedAt: null,
+      archivedBy: null,
+      inviteToken: "lunch-tok-v1",
+      inviteTokenVersion: 1,
+      createdBy: "usr-3",
+      createdAt: TS,
+      updatedAt: TS,
+      cycleTurnoverCents: 34000,
+      totalSettledCents: 0,
+      userNetLedgerCents: 0,
+      isFullySettled: true,
+      currentUserRole: "MEMBER",
+      debts: [],
+      members: [
+        {
+          groupId: "grp-lunch",
+          userId: "usr-1",
+          user: {
+            id: "usr-1",
+            fullName: "Jordan Doe",
+            email: "jordan@example.com",
+            avatarUrl: null,
+          },
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 50,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 0,
+          paidThisPeriodCents: 17000,
+          shareThisPeriodCents: 17000,
+          isCurrentUser: true,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-lunch",
+          userId: "usr-3",
+          user: {
+            id: "usr-3",
+            fullName: "Alex Lee",
+            email: "alex@example.com",
+            avatarUrl: null,
+          },
+          role: "ADMIN",
+          status: "ACTIVE",
+          sharePercentage: 50,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 0,
+          paidThisPeriodCents: 17000,
+          shareThisPeriodCents: 17000,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+      ],
+    },
+  ];
 
-function renderSplitGroups(groups: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = GROUPS_FIXTURE) {
+function renderSplitGroups(
+  groups: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = GROUPS_FIXTURE,
+) {
   const pageData: SplitGroupsClientProps["initialData"] = {
     activeGroups: groups,
     archivedGroups: [],
@@ -280,137 +316,152 @@ afterEach(() => {
 });
 
 describe("Issue #110 — Split Rules & Invite Tab UI", () => {
-  it("validates 100% total in Percentage mode and saves Shares, policies, and currency for ADMIN", { timeout: 15000 }, async () => {
-    const user = userEvent.setup({ delay: null });
+  it(
+    "validates 100% total in Percentage mode and saves Shares, policies, and currency for ADMIN",
+    { timeout: 15000 },
+    async () => {
+      const user = userEvent.setup({ delay: null });
 
-    const updatedGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] = {
-      ...GROUPS_FIXTURE[0],
-      baseCurrency: "EUR",
-      splitMode: "SHARES",
-      cycleResetDay: 15,
-      autoSettleOnReset: false,
-      allowAnyMemberAddExpense: false,
-      requireReceiptOver100: true,
-      sendCycleCloseReminders: false,
-      members: [
-        { ...GROUPS_FIXTURE[0].members[0], sharePercentage: 75, shareUnits: 3 },
-        { ...GROUPS_FIXTURE[0].members[1], sharePercentage: 25, shareUnits: 1 },
-      ],
-    };
+      const updatedGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] =
+        {
+          ...GROUPS_FIXTURE[0],
+          baseCurrency: "EUR",
+          splitMode: "SHARES",
+          cycleResetDay: 15,
+          autoSettleOnReset: false,
+          allowAnyMemberAddExpense: false,
+          requireReceiptOver100: true,
+          sendCycleCloseReminders: false,
+          members: [
+            {
+              ...GROUPS_FIXTURE[0].members[0],
+              sharePercentage: 75,
+              shareUnits: 3,
+            },
+            {
+              ...GROUPS_FIXTURE[0].members[1],
+              sharePercentage: 25,
+              shareUnits: 1,
+            },
+          ],
+        };
 
-    const fetchStub = stubFetch(
-      new Response(
-        JSON.stringify({
-          data: updatedGroup,
-          meta: { shellGroup: toShellGroupSummary(updatedGroup) },
+      const fetchStub = stubFetch(
+        new Response(
+          JSON.stringify({
+            data: updatedGroup,
+            meta: { shellGroup: toShellGroupSummary(updatedGroup) },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+        new Response(
+          JSON.stringify({
+            data: {
+              groupId: "grp-apt-4b",
+              autoSettleOnReset: false,
+              allowAnyMemberAddExpense: false,
+              requireReceiptOver100: true,
+              sendCycleCloseReminders: false,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+      renderSplitGroups();
+
+      const spotlight = screen.getByTestId("spotlight-partition");
+      await user.click(
+        within(spotlight).getByRole("tab", { name: "Split Rules & Invite" }),
+      );
+
+      // 1. Switch to Percentage and test 100% validation
+      await user.click(
+        within(spotlight).getByRole("radio", { name: "Percentage" }),
+      );
+      expect(
+        within(spotlight).getByRole("button", { name: "Distribute evenly" }),
+      ).toBeInTheDocument();
+      const jordanPct = within(spotlight).getByLabelText(
+        "Jordan Doe split percentage",
+      );
+      await user.clear(jordanPct);
+      await user.type(jordanPct, "70");
+
+      await user.click(
+        within(spotlight).getByRole("button", { name: "Save Rules" }),
+      );
+      expect(
+        within(spotlight).getByText(/must sum to 100\.00%/i),
+      ).toBeInTheDocument();
+      const mutationCallsBefore = fetchStub.mock.calls.filter(
+        ([u, init]) =>
+          !String(u).startsWith("/api/realtime/events") &&
+          !String(u).startsWith("/api/groups?") &&
+          !String(u).startsWith("/api/group-invites?") &&
+          (init?.method ?? "GET") !== "GET",
+      );
+      expect(mutationCallsBefore).toHaveLength(0);
+
+      // 2. Switch to Shares and set 3x / 1x
+      await user.click(
+        within(spotlight).getByRole("radio", { name: "Shares" }),
+      );
+      const jordanShares = within(spotlight).getByLabelText(
+        "Jordan Doe split shares",
+      );
+      await user.clear(jordanShares);
+      await user.type(jordanShares, "3");
+
+      // 3. Toggle Automation & Policies switches
+      await user.click(
+        within(spotlight).getByRole("switch", {
+          name: "Allow any member to add expenses",
         }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-      new Response(
-        JSON.stringify({
-          data: {
-            groupId: "grp-apt-4b",
-            autoSettleOnReset: false,
-            allowAnyMemberAddExpense: false,
-            requireReceiptOver100: true,
-            sendCycleCloseReminders: false,
-          },
+      );
+      await user.click(
+        within(spotlight).getByRole("switch", {
+          name: "Require receipt for expenses over $100",
         }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+      );
 
-    renderSplitGroups();
+      await user.click(
+        within(spotlight).getByRole("button", { name: "Save Rules" }),
+      );
 
-    const spotlight = screen.getByTestId("spotlight-partition");
-    await user.click(
-      within(spotlight).getByRole("tab", { name: "Split Rules & Invite" }),
-    );
-
-    // 1. Switch to Percentage and test 100% validation
-    await user.click(
-      within(spotlight).getByRole("radio", { name: "Percentage" }),
-    );
-    expect(
-      within(spotlight).getByRole("button", { name: "Distribute evenly" }),
-    ).toBeInTheDocument();
-    const jordanPct = within(spotlight).getByLabelText(
-      "Jordan Doe split percentage",
-    );
-    await user.clear(jordanPct);
-    await user.type(jordanPct, "70");
-
-    await user.click(
-      within(spotlight).getByRole("button", { name: "Save Rules" }),
-    );
-    expect(
-      within(spotlight).getByText(/must sum to 100\.00%/i),
-    ).toBeInTheDocument();
-    const mutationCallsBefore = fetchStub.mock.calls.filter(
-      ([u, init]) =>
-        !String(u).startsWith("/api/realtime/events") &&
-        !String(u).startsWith("/api/groups?") &&
-        !String(u).startsWith("/api/group-invites?") &&
-        (init?.method ?? "GET") !== "GET",
-    );
-    expect(mutationCallsBefore).toHaveLength(0);
-
-    // 2. Switch to Shares and set 3x / 1x
-    await user.click(within(spotlight).getByRole("radio", { name: "Shares" }));
-    const jordanShares = within(spotlight).getByLabelText(
-      "Jordan Doe split shares",
-    );
-    await user.clear(jordanShares);
-    await user.type(jordanShares, "3");
-
-    // 3. Toggle Automation & Policies switches
-    await user.click(
-      within(spotlight).getByRole("switch", {
-        name: "Allow any member to add expenses",
-      }),
-    );
-    await user.click(
-      within(spotlight).getByRole("switch", {
-        name: "Require receipt for expenses over $100",
-      }),
-    );
-
-    await user.click(
-      within(spotlight).getByRole("button", { name: "Save Rules" }),
-    );
-
-    expect(fetchStub).toHaveBeenCalledWith(
-      "/api/groups/grp-apt-4b",
-      expect.objectContaining({
-        method: "PATCH",
-      }),
-    );
-    expect(fetchStub).toHaveBeenCalledWith(
-      "/api/groups/grp-apt-4b/settings",
-      expect.objectContaining({
-        method: "PATCH",
-      }),
-    );
-    const groupPatchCall = fetchStub.mock.calls.find(
-      ([u, init]) =>
-        String(u) === "/api/groups/grp-apt-4b" &&
-        (init?.method ?? "GET") === "PATCH",
-    );
-    const settingsPatchCall = fetchStub.mock.calls.find(
-      ([u, init]) =>
-        String(u) === "/api/groups/grp-apt-4b/settings" &&
-        (init?.method ?? "GET") === "PATCH",
-    );
-    const groupBody = JSON.parse(
-      (groupPatchCall?.[1] as RequestInit).body as string,
-    );
-    const settingsBody = JSON.parse(
-      (settingsPatchCall?.[1] as RequestInit).body as string,
-    );
-    expect(groupBody.splitMode).toBe("SHARES");
-    expect(settingsBody.allowAnyMemberAddExpense).toBe(false);
-    expect(settingsBody.requireReceiptOver100).toBe(true);
-  });
+      expect(fetchStub).toHaveBeenCalledWith(
+        "/api/groups/grp-apt-4b",
+        expect.objectContaining({
+          method: "PATCH",
+        }),
+      );
+      expect(fetchStub).toHaveBeenCalledWith(
+        "/api/groups/grp-apt-4b/settings",
+        expect.objectContaining({
+          method: "PATCH",
+        }),
+      );
+      const groupPatchCall = fetchStub.mock.calls.find(
+        ([u, init]) =>
+          String(u) === "/api/groups/grp-apt-4b" &&
+          (init?.method ?? "GET") === "PATCH",
+      );
+      const settingsPatchCall = fetchStub.mock.calls.find(
+        ([u, init]) =>
+          String(u) === "/api/groups/grp-apt-4b/settings" &&
+          (init?.method ?? "GET") === "PATCH",
+      );
+      const groupBody = JSON.parse(
+        (groupPatchCall?.[1] as RequestInit).body as string,
+      );
+      const settingsBody = JSON.parse(
+        (settingsPatchCall?.[1] as RequestInit).body as string,
+      );
+      expect(groupBody.splitMode).toBe("SHARES");
+      expect(settingsBody.allowAnyMemberAddExpense).toBe(false);
+      expect(settingsBody.requireReceiptOver100).toBe(true);
+    },
+  );
 
   it("allows ADMIN to send Email Invites and enforces MEMBER view-only gates", async () => {
     const user = userEvent.setup({ delay: null });
@@ -447,7 +498,10 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
     expect(fetchStub).toHaveBeenCalledWith("/api/group-invites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId: "grp-apt-4b", email: "alex.lee@example.com" }),
+      body: JSON.stringify({
+        groupId: "grp-apt-4b",
+        email: "alex.lee@example.com",
+      }),
     });
     expect(
       within(spotlight).getByText(
@@ -460,9 +514,7 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
     expect(
       within(spotlight).queryByRole("button", { name: "Save Rules" }),
     ).not.toBeInTheDocument();
-    expect(
-      within(spotlight).getByLabelText("Invite by email"),
-    ).toBeDisabled();
+    expect(within(spotlight).getByLabelText("Invite by email")).toBeDisabled();
     expect(
       within(spotlight).getByRole("button", { name: "Send Invite" }),
     ).toBeDisabled();

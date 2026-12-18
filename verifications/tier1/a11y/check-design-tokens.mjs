@@ -18,7 +18,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const CSS_COLOR_RE = /^(?:#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\)|oklch\([^)]+\))$/;
+const CSS_COLOR_RE =
+  /^(?:#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\)|oklch\([^)]+\))$/;
 const CSS_LENGTH_RE = /^(?:\d+(?:\.\d+)?(?:px|rem|em|%)|0)$/;
 
 const UNRESOLVABLE = Symbol("UNRESOLVABLE");
@@ -82,8 +83,10 @@ function evaluateStaticNode(rawNode, scope) {
   if (ts.isPrefixUnaryExpression(node)) {
     const val = evaluateStaticNode(node.operand, scope);
     if (val === UNRESOLVABLE) return UNRESOLVABLE;
-    if (node.operator === ts.SyntaxKind.MinusToken && typeof val === "number") return -val;
-    if (node.operator === ts.SyntaxKind.PlusToken && typeof val === "number") return +val;
+    if (node.operator === ts.SyntaxKind.MinusToken && typeof val === "number")
+      return -val;
+    if (node.operator === ts.SyntaxKind.PlusToken && typeof val === "number")
+      return +val;
     if (node.operator === ts.SyntaxKind.ExclamationToken) return !val;
     return UNRESOLVABLE;
   }
@@ -107,7 +110,11 @@ function evaluateStaticNode(rawNode, scope) {
 
   if (ts.isPropertyAccessExpression(node)) {
     const base = evaluateStaticNode(node.expression, scope);
-    if (base && typeof base === "object" && Object.prototype.hasOwnProperty.call(base, node.name.text)) {
+    if (
+      base &&
+      typeof base === "object" &&
+      Object.prototype.hasOwnProperty.call(base, node.name.text)
+    ) {
       return base[node.name.text];
     }
     return UNRESOLVABLE;
@@ -148,7 +155,11 @@ function evaluateStaticNode(rawNode, scope) {
     for (const prop of node.properties) {
       if (ts.isSpreadAssignment(prop)) {
         const spreadVal = evaluateStaticNode(prop.expression, scope);
-        if (!spreadVal || typeof spreadVal !== "object" || Array.isArray(spreadVal)) {
+        if (
+          !spreadVal ||
+          typeof spreadVal !== "object" ||
+          Array.isArray(spreadVal)
+        ) {
           continue;
         }
         Object.assign(out, spreadVal);
@@ -202,15 +213,23 @@ function evaluateStaticNode(rawNode, scope) {
         mapCb.parameters.length >= 1
       ) {
         const sourceObj = evaluateStaticNode(targetCall.arguments[0], scope);
-        if (sourceObj && typeof sourceObj === "object" && !Array.isArray(sourceObj)) {
+        if (
+          sourceObj &&
+          typeof sourceObj === "object" &&
+          !Array.isArray(sourceObj)
+        ) {
           const p0 = mapCb.parameters[0].name;
           if (ts.isArrayBindingPattern(p0) && p0.elements.length >= 2) {
-            const kName = ts.isBindingElement(p0.elements[0]) && ts.isIdentifier(p0.elements[0].name)
-              ? p0.elements[0].name.text
-              : null;
-            const vName = ts.isBindingElement(p0.elements[1]) && ts.isIdentifier(p0.elements[1].name)
-              ? p0.elements[1].name.text
-              : null;
+            const kName =
+              ts.isBindingElement(p0.elements[0]) &&
+              ts.isIdentifier(p0.elements[0].name)
+                ? p0.elements[0].name.text
+                : null;
+            const vName =
+              ts.isBindingElement(p0.elements[1]) &&
+              ts.isIdentifier(p0.elements[1].name)
+                ? p0.elements[1].name.text
+                : null;
             if (kName && vName) {
               const out = Object.create(null);
               for (const [k, v] of Object.entries(sourceObj)) {
@@ -237,7 +256,10 @@ function evaluateStaticNode(rawNode, scope) {
 function isDesignTokensImport(spec, rootDir, fromFile) {
   if (typeof spec !== "string") return false;
   const cleaned = spec.replace(/\.(?:ts|tsx|js|mjs|cjs)$/, "");
-  if (cleaned === "@/utils/design-tokens" || cleaned.endsWith("/utils/design-tokens")) {
+  if (
+    cleaned === "@/utils/design-tokens" ||
+    cleaned.endsWith("/utils/design-tokens")
+  ) {
     return true;
   }
   if (cleaned.startsWith(".")) {
@@ -263,14 +285,23 @@ function parseStaticTsExports(filePath, rootDir, externalModules = {}) {
 
   // Bind imported symbols from statically-evaluated sibling modules (e.g., DESIGN_TOKENS)
   for (const stmt of sf.statements) {
-    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+    if (
+      ts.isImportDeclaration(stmt) &&
+      ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
       const spec = stmt.moduleSpecifier.text;
       let modExports = null;
-      if (isDesignTokensImport(spec, rootDir, filePath) && externalModules.designTokens) {
+      if (
+        isDesignTokensImport(spec, rootDir, filePath) &&
+        externalModules.designTokens
+      ) {
         modExports = externalModules.designTokens;
       }
       if (!modExports || !stmt.importClause) continue;
-      if (stmt.importClause.name && Object.prototype.hasOwnProperty.call(modExports, "default")) {
+      if (
+        stmt.importClause.name &&
+        Object.prototype.hasOwnProperty.call(modExports, "default")
+      ) {
         scope[stmt.importClause.name.text] = modExports.default;
       }
       const nb = stmt.importClause.namedBindings;
@@ -303,7 +334,11 @@ function parseStaticTsExports(filePath, rootDir, externalModules = {}) {
           }
         }
       }
-    } else if (ts.isExportAssignment(stmt) && !stmt.isExportEquals && stmt.expression) {
+    } else if (
+      ts.isExportAssignment(stmt) &&
+      !stmt.isExportEquals &&
+      stmt.expression
+    ) {
       const val = evaluateStaticNode(stmt.expression, scope);
       if (val !== UNRESOLVABLE) {
         exportsObj.default = val;
@@ -337,7 +372,11 @@ export function auditDesignTokens(rootDir = process.cwd()) {
   const globalsPath = path.join(root, "src/app/globals.css");
 
   if (!fs.existsSync(tokensPath) || !fs.existsSync(tailwindPath)) {
-    add("design-tokens-missing", "tailwind.config.ts", "Missing src/utils/design-tokens.ts or tailwind.config.ts.");
+    add(
+      "design-tokens-missing",
+      "tailwind.config.ts",
+      "Missing src/utils/design-tokens.ts or tailwind.config.ts.",
+    );
     return { ok: false, totalViolations: violations.length, violations };
   }
 
@@ -349,7 +388,11 @@ export function auditDesignTokens(rootDir = process.cwd()) {
   const tailwindConfig = tailwindMod.default ?? tailwindMod;
 
   if (!DESIGN_TOKENS || typeof DESIGN_TOKENS !== "object") {
-    add("design-tokens-export", "src/utils/design-tokens.ts", "Missing statically-analyzable exported DESIGN_TOKENS object.");
+    add(
+      "design-tokens-export",
+      "src/utils/design-tokens.ts",
+      "Missing statically-analyzable exported DESIGN_TOKENS object.",
+    );
     return { ok: false, totalViolations: violations.length, violations };
   }
 
@@ -357,23 +400,47 @@ export function auditDesignTokens(rootDir = process.cwd()) {
   const extendColors = tailwindConfig?.theme?.extend?.colors ?? {};
   const tokenColors = DESIGN_TOKENS.colors ?? {};
   if (Object.keys(tokenColors).length === 0) {
-    add("design-tokens-non-empty", "src/utils/design-tokens.ts", "DESIGN_TOKENS.colors must not be empty.");
+    add(
+      "design-tokens-non-empty",
+      "src/utils/design-tokens.ts",
+      "DESIGN_TOKENS.colors must not be empty.",
+    );
   }
   if (Object.keys(DESIGN_TOKENS.fontFamily ?? {}).length === 0) {
-    add("design-tokens-non-empty", "src/utils/design-tokens.ts", "DESIGN_TOKENS.fontFamily must not be empty.");
+    add(
+      "design-tokens-non-empty",
+      "src/utils/design-tokens.ts",
+      "DESIGN_TOKENS.fontFamily must not be empty.",
+    );
   }
   if (Object.keys(DESIGN_TOKENS.rounded ?? {}).length === 0) {
-    add("design-tokens-non-empty", "src/utils/design-tokens.ts", "DESIGN_TOKENS.rounded must not be empty.");
+    add(
+      "design-tokens-non-empty",
+      "src/utils/design-tokens.ts",
+      "DESIGN_TOKENS.rounded must not be empty.",
+    );
   }
   if (Object.keys(DESIGN_TOKENS.spacing ?? {}).length === 0) {
-    add("design-tokens-non-empty", "src/utils/design-tokens.ts", "DESIGN_TOKENS.spacing must not be empty.");
+    add(
+      "design-tokens-non-empty",
+      "src/utils/design-tokens.ts",
+      "DESIGN_TOKENS.spacing must not be empty.",
+    );
   }
   for (const [token, val] of Object.entries(tokenColors)) {
     if (typeof val !== "string" || !CSS_COLOR_RE.test(val.trim())) {
-      add("design-tokens-color-format", "src/utils/design-tokens.ts", `Color token "${token}" has invalid CSS color value "${val}".`);
+      add(
+        "design-tokens-color-format",
+        "src/utils/design-tokens.ts",
+        `Color token "${token}" has invalid CSS color value "${val}".`,
+      );
     }
     if (extendColors[token] !== val) {
-      add("tailwind-color-parity", "tailwind.config.ts", `Tailwind extend.colors["${token}"] ("${extendColors[token]}") does not match DESIGN_TOKENS.colors["${token}"] ("${val}").`);
+      add(
+        "tailwind-color-parity",
+        "tailwind.config.ts",
+        `Tailwind extend.colors["${token}"] ("${extendColors[token]}") does not match DESIGN_TOKENS.colors["${token}"] ("${val}").`,
+      );
     }
   }
 
@@ -381,11 +448,19 @@ export function auditDesignTokens(rootDir = process.cwd()) {
   const extendFonts = tailwindConfig?.theme?.extend?.fontFamily ?? {};
   for (const [key, stack] of Object.entries(DESIGN_TOKENS.fontFamily ?? {})) {
     if (!Array.isArray(stack) || stack.length === 0) {
-      add("design-tokens-fonts", "src/utils/design-tokens.ts", `fontFamily["${key}"] must be a non-empty array.`);
+      add(
+        "design-tokens-fonts",
+        "src/utils/design-tokens.ts",
+        `fontFamily["${key}"] must be a non-empty array.`,
+      );
       continue;
     }
     if (JSON.stringify(extendFonts[key]) !== JSON.stringify(stack)) {
-      add("tailwind-font-parity", "tailwind.config.ts", `Tailwind extend.fontFamily["${key}"] does not match DESIGN_TOKENS.fontFamily["${key}"].`);
+      add(
+        "tailwind-font-parity",
+        "tailwind.config.ts",
+        `Tailwind extend.fontFamily["${key}"] does not match DESIGN_TOKENS.fontFamily["${key}"].`,
+      );
     }
   }
 
@@ -393,10 +468,18 @@ export function auditDesignTokens(rootDir = process.cwd()) {
   const extendRadius = tailwindConfig?.theme?.extend?.borderRadius ?? {};
   for (const [key, val] of Object.entries(DESIGN_TOKENS.rounded ?? {})) {
     if (typeof val !== "string" || !CSS_LENGTH_RE.test(val.trim())) {
-      add("design-tokens-radius-format", "src/utils/design-tokens.ts", `rounded["${key}"] has invalid length "${val}".`);
+      add(
+        "design-tokens-radius-format",
+        "src/utils/design-tokens.ts",
+        `rounded["${key}"] has invalid length "${val}".`,
+      );
     }
     if (extendRadius[key] !== val) {
-      add("tailwind-radius-parity", "tailwind.config.ts", `Tailwind extend.borderRadius["${key}"] ("${extendRadius[key]}") does not match DESIGN_TOKENS.rounded["${key}"] ("${val}").`);
+      add(
+        "tailwind-radius-parity",
+        "tailwind.config.ts",
+        `Tailwind extend.borderRadius["${key}"] ("${extendRadius[key]}") does not match DESIGN_TOKENS.rounded["${key}"] ("${val}").`,
+      );
     }
   }
 
@@ -404,15 +487,27 @@ export function auditDesignTokens(rootDir = process.cwd()) {
   const extendSpacing = tailwindConfig?.theme?.extend?.spacing ?? {};
   for (const [key, val] of Object.entries(DESIGN_TOKENS.spacing ?? {})) {
     if (typeof val !== "string" || !CSS_LENGTH_RE.test(val.trim())) {
-      add("design-tokens-spacing-format", "src/utils/design-tokens.ts", `spacing["${key}"] has invalid length "${val}".`);
+      add(
+        "design-tokens-spacing-format",
+        "src/utils/design-tokens.ts",
+        `spacing["${key}"] has invalid length "${val}".`,
+      );
     }
     if (extendSpacing[`ds-${key}`] !== val) {
-      add("tailwind-spacing-parity", "tailwind.config.ts", `Tailwind extend.spacing["ds-${key}"] ("${extendSpacing[`ds-${key}`]}") does not match DESIGN_TOKENS.spacing["${key}"] ("${val}").`);
+      add(
+        "tailwind-spacing-parity",
+        "tailwind.config.ts",
+        `Tailwind extend.spacing["ds-${key}"] ("${extendSpacing[`ds-${key}`]}") does not match DESIGN_TOKENS.spacing["${key}"] ("${val}").`,
+      );
     }
   }
   for (const reserved of ["sm", "md", "lg", "xl"]) {
     if (extendSpacing[reserved] !== undefined) {
-      add("tailwind-spacing-no-override", "tailwind.config.ts", `extend.spacing must not override built-in Tailwind key "${reserved}"; use "ds-${reserved}".`);
+      add(
+        "tailwind-spacing-no-override",
+        "tailwind.config.ts",
+        `extend.spacing must not override built-in Tailwind key "${reserved}"; use "ds-${reserved}".`,
+      );
     }
   }
 
@@ -423,10 +518,18 @@ export function auditDesignTokens(rootDir = process.cwd()) {
       c.replace(/[^\n]/g, " "),
     );
     if (!/@theme\b/.test(commentFreeCss)) {
-      add("globals-css-theme", "src/app/globals.css", "src/app/globals.css must declare an @theme block.");
+      add(
+        "globals-css-theme",
+        "src/app/globals.css",
+        "src/app/globals.css must declare an @theme block.",
+      );
     }
     if (!/tabular-nums/.test(commentFreeCss)) {
-      add("globals-css-tabular-nums", "src/app/globals.css", "src/app/globals.css must declare tabular-nums for financial numeral alignment.");
+      add(
+        "globals-css-tabular-nums",
+        "src/app/globals.css",
+        "src/app/globals.css must declare tabular-nums for financial numeral alignment.",
+      );
     }
     const cssColorVars = new Map();
     const seenColorDecls = new Map();
@@ -442,7 +545,8 @@ export function auditDesignTokens(rootDir = process.cwd()) {
     };
     const allCssFiles = walkCssFiles(path.join(root, "src"));
     const cssVarRe = /--color-([a-z0-9-]+)\s*:\s*([^;]+?)\s*;/g;
-    const functionalColorRe = /:\s*[^;{}]*?\b((?:rgba?|hsla?|oklch|color-mix)\s*\([^)]*\))/gi;
+    const functionalColorRe =
+      /:\s*[^;{}]*?\b((?:rgba?|hsla?|oklch|color-mix)\s*\([^)]*\))/gi;
     let m;
 
     for (const cssFilePath of allCssFiles) {
@@ -468,7 +572,10 @@ export function auditDesignTokens(rootDir = process.cwd()) {
 
         if (val.startsWith("var(")) {
           const refMatch = val.match(/^var\(\s*--color-([a-z0-9-]+)\s*\)$/);
-          if (!refMatch || !Object.prototype.hasOwnProperty.call(tokenColors, refMatch[1])) {
+          if (
+            !refMatch ||
+            !Object.prototype.hasOwnProperty.call(tokenColors, refMatch[1])
+          ) {
             add(
               "globals-css-token-drift",
               cssRel,
@@ -500,7 +607,9 @@ export function auditDesignTokens(rootDir = process.cwd()) {
         cssRel === "src/app/globals.css"
           ? cleanCss
               .replace(/:root\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "))
-              .replace(/@theme(?:\s+inline)?\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "))
+              .replace(/@theme(?:\s+inline)?\s*\{[\s\S]*?\}/g, (b) =>
+                b.replace(/[^\n]/g, " "),
+              )
           : cleanCss;
       if (cssRel !== "src/app/globals.css") {
         const extraHexRe = /:\s*[^;{}]*?(#[0-9a-fA-F]{3,8})\b/g;
@@ -542,7 +651,9 @@ export function auditDesignTokens(rootDir = process.cwd()) {
       rootBlocks.push(m[1]);
     }
     const rootBlock = rootBlocks.join("\n");
-    for (const [spaceKey, spaceVal] of Object.entries(DESIGN_TOKENS.spacing ?? {})) {
+    for (const [spaceKey, spaceVal] of Object.entries(
+      DESIGN_TOKENS.spacing ?? {},
+    )) {
       const escapedKey = spaceKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const spaceRe = new RegExp(`--space-${escapedKey}\\s*:\\s*([^;]+);`);
       const spaceMatch = rootBlock.match(spaceRe);
@@ -564,7 +675,9 @@ export function auditDesignTokens(rootDir = process.cwd()) {
     // 5c. Ban hardcoded raw #hex color literals in CSS property values outside :root and @theme blocks
     const withoutTokenBlocks = commentFreeCss
       .replace(/:root\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "))
-      .replace(/@theme(?:\s+inline)?\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "));
+      .replace(/@theme(?:\s+inline)?\s*\{[\s\S]*?\}/g, (b) =>
+        b.replace(/[^\n]/g, " "),
+      );
     const rawHexRe = /:\s*[^;{}]*?(#[0-9a-fA-F]{3,8})\b/g;
     while ((m = rawHexRe.exec(withoutTokenBlocks)) !== null) {
       const hexLiteral = m[1];
@@ -576,10 +689,18 @@ export function auditDesignTokens(rootDir = process.cwd()) {
       );
     }
   } else {
-    add("globals-css-missing", "src/app/globals.css", "src/app/globals.css does not exist.");
+    add(
+      "globals-css-missing",
+      "src/app/globals.css",
+      "src/app/globals.css does not exist.",
+    );
   }
 
-  return { ok: violations.length === 0, totalViolations: violations.length, violations };
+  return {
+    ok: violations.length === 0,
+    totalViolations: violations.length,
+    violations,
+  };
 }
 
 function main() {
@@ -594,9 +715,13 @@ function main() {
   if (json) {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else if (result.ok) {
-    process.stdout.write("[tier1:design-tokens] PASS — design tokens, Tailwind config, and CSS variables are structurally consistent.\n");
+    process.stdout.write(
+      "[tier1:design-tokens] PASS — design tokens, Tailwind config, and CSS variables are structurally consistent.\n",
+    );
   } else {
-    process.stdout.write(`[tier1:design-tokens] FAIL — ${result.totalViolations} violation(s):\n`);
+    process.stdout.write(
+      `[tier1:design-tokens] FAIL — ${result.totalViolations} violation(s):\n`,
+    );
     for (const v of result.violations) {
       process.stdout.write(`  - [${v.rule}] ${v.file}: ${v.detail}\n`);
     }
@@ -606,7 +731,8 @@ function main() {
 
 const isDirectExecution =
   process.argv[1] &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  path.resolve(process.argv[1]) ===
+    path.resolve(fileURLToPath(import.meta.url));
 
 if (isDirectExecution) {
   main();

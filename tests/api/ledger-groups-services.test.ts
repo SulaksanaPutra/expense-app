@@ -54,16 +54,37 @@ const USER_3 = "33333333-3333-4333-8333-333333333333";
 const GROUP_1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const TS = "2026-12-01T00:00:00.000Z";
 
-function createMockClient(results: Array<{ data: unknown; error: { code?: string; message?: string } | null; count?: number | null }>) {
+function createMockClient(
+  results: Array<{
+    data: unknown;
+    error: { code?: string; message?: string } | null;
+    count?: number | null;
+  }>,
+) {
   const builder: Record<string, unknown> = {};
-  for (const method of ["select", "insert", "update", "delete", "eq", "neq", "in", "is", "ilike", "order", "limit", "range"]) {
+  for (const method of [
+    "select",
+    "insert",
+    "update",
+    "delete",
+    "eq",
+    "neq",
+    "in",
+    "is",
+    "ilike",
+    "order",
+    "limit",
+    "range",
+  ]) {
     builder[method] = vi.fn(() => builder);
   }
   const next = () => results.shift() ?? { data: null, error: null };
   builder.single = vi.fn(() => Promise.resolve(next()));
   builder.maybeSingle = vi.fn(() => Promise.resolve(next()));
-  builder.then = (onFulfilled?: (v: unknown) => unknown, onRejected?: (r: unknown) => unknown) =>
-    Promise.resolve(next()).then(onFulfilled, onRejected);
+  builder.then = (
+    onFulfilled?: (v: unknown) => unknown,
+    onRejected?: (r: unknown) => unknown,
+  ) => Promise.resolve(next()).then(onFulfilled, onRejected);
   return wrapSupabaseClient({
     from: vi.fn(() => builder),
     rpc: vi.fn(() => builder),
@@ -189,15 +210,21 @@ describe("Ledger & Groups Services", () => {
       created_at: TS,
     };
 
-    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [SAMPLE_EXPENSE], error: null, count: 1 }]));
+    getClientMock.mockResolvedValueOnce(
+      createMockClient([{ data: [SAMPLE_EXPENSE], error: null, count: 1 }]),
+    );
     const expList = await expensesService.list({ groupId: GROUP_1 });
     expect(expList.expenses).toEqual([SAMPLE_EXPENSE]);
 
-    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [settlement], error: null, count: 1 }]));
+    getClientMock.mockResolvedValueOnce(
+      createMockClient([{ data: [settlement], error: null, count: 1 }]),
+    );
     const setList = await settlementsService.list({ groupId: GROUP_1 });
     expect(setList.settlements).toEqual([settlement]);
 
-    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [cycle], error: null }]));
+    getClientMock.mockResolvedValueOnce(
+      createMockClient([{ data: [cycle], error: null }]),
+    );
     const cycList = await billingCyclesService.listByGroup(GROUP_1);
     expect(cycList).toEqual([cycle]);
   });
@@ -231,19 +258,33 @@ describe("Ledger & Groups Services", () => {
       created_at: TS,
     };
 
-    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [balance], error: null }]));
+    getClientMock.mockResolvedValueOnce(
+      createMockClient([{ data: [balance], error: null }]),
+    );
     expect(await groupBalancesService.listByGroup(GROUP_1)).toEqual([balance]);
 
-    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [debt], error: null }]));
+    getClientMock.mockResolvedValueOnce(
+      createMockClient([{ data: [debt], error: null }]),
+    );
     expect(await groupDebtsService.listByGroup(GROUP_1)).toEqual([debt]);
 
-    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [SAMPLE_GROUP], error: null, count: 1 }]));
+    getClientMock.mockResolvedValueOnce(
+      createMockClient([{ data: [SAMPLE_GROUP], error: null, count: 1 }]),
+    );
     expect((await groupsService.list()).groups).toEqual([SAMPLE_GROUP]);
 
-    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [SAMPLE_MEMBER], error: null, count: 1 }]));
-    expect((await groupMembersService.listByGroup(GROUP_1)).members).toEqual([SAMPLE_MEMBER]);
+    getClientMock.mockResolvedValueOnce(
+      createMockClient([{ data: [SAMPLE_MEMBER], error: null, count: 1 }]),
+    );
+    expect((await groupMembersService.listByGroup(GROUP_1)).members).toEqual([
+      SAMPLE_MEMBER,
+    ]);
 
-    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [invite], error: null, count: 1 }]));
-    expect((await groupInvitesService.listByGroup(GROUP_1)).invites).toEqual([invite]);
+    getClientMock.mockResolvedValueOnce(
+      createMockClient([{ data: [invite], error: null, count: 1 }]),
+    );
+    expect((await groupInvitesService.listByGroup(GROUP_1)).invites).toEqual([
+      invite,
+    ]);
   });
 });

@@ -100,7 +100,11 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
   if (previewState.status === "invalid" || !validInvite) {
     return (
       <InvalidInviteCard
-        code={previewState.status === "invalid" ? previewState.code : "INVALID_TOKEN"}
+        code={
+          previewState.status === "invalid"
+            ? previewState.code
+            : "INVALID_TOKEN"
+        }
         message={
           previewState.status === "invalid"
             ? previewState.message

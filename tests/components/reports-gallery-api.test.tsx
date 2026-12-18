@@ -102,7 +102,9 @@ describe("reports-gallery-api edge cases", () => {
     });
 
     it("falls back when error payload is blank, missing, or non-object", () => {
-      expect(extractErrorMessage({ error: "   " }, "Fallback")).toBe("Fallback");
+      expect(extractErrorMessage({ error: "   " }, "Fallback")).toBe(
+        "Fallback",
+      );
       expect(
         extractErrorMessage({ error: { message: "  \t " } }, "Fallback"),
       ).toBe("Fallback");
@@ -330,9 +332,7 @@ describe("reports-gallery-api edge cases", () => {
         id: "tpl-copy",
         name: "Monthly Groceries (Copy)",
       });
-      fetchMock.mockResolvedValueOnce(
-        jsonResponse({ data: duplicated }, 201),
-      );
+      fetchMock.mockResolvedValueOnce(jsonResponse({ data: duplicated }, 201));
 
       const res = await duplicateReportTemplateApi("tpl-1");
       expect(res).toEqual({
@@ -407,7 +407,9 @@ describe("reports-gallery-api edge cases", () => {
       expect(fromMeta.ok).toBe(true);
       expect(fromMeta.status).toBe(200);
       expect(fromMeta.data?.rowCount).toBe(42);
-      expect(Number.isNaN(Date.parse(fromMeta.data?.executedAt ?? ""))).toBe(false);
+      expect(Number.isNaN(Date.parse(fromMeta.data?.executedAt ?? ""))).toBe(
+        false,
+      );
 
       const fromRowCount = await runReportTemplateApi("tpl-1", {});
       expect(fromRowCount.ok).toBe(true);
@@ -417,9 +419,9 @@ describe("reports-gallery-api edge cases", () => {
       const fromRowsArray = await runReportTemplateApi("tpl-1", {});
       expect(fromRowsArray.ok).toBe(true);
       expect(fromRowsArray.data?.rowCount).toBe(3);
-      expect(Number.isNaN(Date.parse(fromRowsArray.data?.executedAt ?? ""))).toBe(
-        false,
-      );
+      expect(
+        Number.isNaN(Date.parse(fromRowsArray.data?.executedAt ?? "")),
+      ).toBe(false);
 
       const fromZeroFallback = await runReportTemplateApi("tpl-1", {});
       expect(fromZeroFallback.ok).toBe(true);

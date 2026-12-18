@@ -57,13 +57,17 @@ export function CreateGroupCategoryPicker({
                 if (e.key === "ArrowRight" || e.key === "ArrowDown") {
                   nextIndex = (index + 1) % CATEGORY_OPTIONS.length;
                 } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-                  nextIndex = (index - 1 + CATEGORY_OPTIONS.length) % CATEGORY_OPTIONS.length;
+                  nextIndex =
+                    (index - 1 + CATEGORY_OPTIONS.length) %
+                    CATEGORY_OPTIONS.length;
                 }
                 if (nextIndex !== null) {
                   e.preventDefault();
                   onChange(CATEGORY_OPTIONS[nextIndex].value);
                   const radios =
-                    e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]');
+                    e.currentTarget.parentElement?.querySelectorAll<HTMLElement>(
+                      '[role="radio"]',
+                    );
                   radios?.[nextIndex]?.focus();
                 }
               }}

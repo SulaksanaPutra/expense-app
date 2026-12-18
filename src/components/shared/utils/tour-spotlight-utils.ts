@@ -99,10 +99,8 @@ export function computeTooltipPosition(
     vh - effectiveHeight - VIEWPORT_MARGIN,
   );
 
-  const clampX = (x: number) =>
-    Math.max(VIEWPORT_MARGIN, Math.min(x, maxLeft));
-  const clampY = (y: number) =>
-    Math.max(VIEWPORT_MARGIN, Math.min(y, maxTop));
+  const clampX = (x: number) => Math.max(VIEWPORT_MARGIN, Math.min(x, maxLeft));
+  const clampY = (y: number) => Math.max(VIEWPORT_MARGIN, Math.min(y, maxTop));
 
   const candidates: Array<{
     side: "top" | "bottom" | "left" | "right";
@@ -111,7 +109,8 @@ export function computeTooltipPosition(
   }> = [
     {
       side: "bottom",
-      fits: rect.top + rect.height + gap + effectiveHeight + VIEWPORT_MARGIN <= vh,
+      fits:
+        rect.top + rect.height + gap + effectiveHeight + VIEWPORT_MARGIN <= vh,
       pos: {
         top: rect.top + rect.height + gap,
         left: clampX(rect.left + rect.width / 2 - effectiveWidth / 2),
@@ -127,7 +126,8 @@ export function computeTooltipPosition(
     },
     {
       side: "right",
-      fits: rect.left + rect.width + gap + effectiveWidth + VIEWPORT_MARGIN <= vw,
+      fits:
+        rect.left + rect.width + gap + effectiveWidth + VIEWPORT_MARGIN <= vw,
       pos: {
         top: clampY(rect.top + rect.height / 2 - effectiveHeight / 2),
         left: rect.left + rect.width + gap,

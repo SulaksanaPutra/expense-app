@@ -75,9 +75,7 @@ export function DashboardCategoryBreakdownCard({
                     kpi.displayCurrency,
                   )}{" "}
                   spent across {kpi.categoryTotals.length}{" "}
-                  {kpi.categoryTotals.length === 1
-                    ? "category"
-                    : "categories"}{" "}
+                  {kpi.categoryTotals.length === 1 ? "category" : "categories"}{" "}
                   in {shortCycleLabel}
                 </>
               )}
@@ -115,11 +113,7 @@ export function DashboardCategoryBreakdownCard({
                 : undefined
             }
             tone={
-              isOverBudget
-                ? "danger"
-                : isNearBudget
-                  ? "warning"
-                  : "primary"
+              isOverBudget ? "danger" : isNearBudget ? "warning" : "primary"
             }
           />
         </div>
@@ -139,7 +133,9 @@ export function DashboardCategoryBreakdownCard({
                     )
                   : 0;
               const pctLabel =
-                cat.amountCents > 0 && kpi.totalGroupExpensesCents > 0 && pct === 0
+                cat.amountCents > 0 &&
+                kpi.totalGroupExpensesCents > 0 &&
+                pct === 0
                   ? "<1%"
                   : `${pct}%`;
               const baseHref = buildNavHref("/expenses");

@@ -101,7 +101,8 @@ export async function executeLiveReportQuery(
   const columns = deriveReportColumns(spec);
   const filters = deriveReportFilters(spec);
   const page = options.exportAll ? 1 : (options.page ?? 1);
-  const pageSize = options.pageSize ?? REPORT_TEMPLATE_LIMITS.DEFAULT_RUN_PAGE_SIZE;
+  const pageSize =
+    options.pageSize ?? REPORT_TEMPLATE_LIMITS.DEFAULT_RUN_PAGE_SIZE;
   const effectiveLimit = options.exportAll
     ? spec.groupBy.length > 0
       ? REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS
@@ -116,13 +117,17 @@ export async function executeLiveReportQuery(
       await deps.getByGroupAndUser(options.groupId, userId);
     } catch (err) {
       if (err instanceof RecordNotFoundError) {
-        throw new AccessDeniedError({ code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED });
+        throw new AccessDeniedError({
+          code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+        });
       }
       throw err;
     }
     scopedGroupIds = [options.groupId];
   } else if (options.groupIds !== undefined) {
-    const requestedGroupIds = Array.from(new Set(options.groupIds.filter(Boolean)));
+    const requestedGroupIds = Array.from(
+      new Set(options.groupIds.filter(Boolean)),
+    );
     if (requestedGroupIds.length === 0) {
       scopedGroupIds = [];
     } else {
@@ -139,7 +144,9 @@ export async function executeLiveReportQuery(
       const allowedGroupIds = new Set(memberships.map((m) => m.group_id));
       for (const requestedId of requestedGroupIds) {
         if (!allowedGroupIds.has(requestedId)) {
-          throw new AccessDeniedError({ code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED });
+          throw new AccessDeniedError({
+            code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+          });
         }
       }
       scopedGroupIds = requestedGroupIds;
@@ -159,7 +166,10 @@ export async function executeLiveReportQuery(
       .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
       .map((m) => m.group_id);
     if (deps.listGroupsByIds) {
-      scopedGroupMap = await hydrateMapById(activeMemberGroupIds, deps.listGroupsByIds);
+      scopedGroupMap = await hydrateMapById(
+        activeMemberGroupIds,
+        deps.listGroupsByIds,
+      );
       scopedGroupIds = activeMemberGroupIds.filter((id) => {
         const group = scopedGroupMap?.get(id);
         return group !== undefined && group.status !== GROUP_STATUS.ARCHIVED;
@@ -171,26 +181,38 @@ export async function executeLiveReportQuery(
 
   if (scopedGroupIds.length === 0) {
     const filterUserIds = Array.from(
-      new Set((spec.filters.paidByIds ?? []).filter((id): id is string => Boolean(id))),
+      new Set(
+        (spec.filters.paidByIds ?? []).filter((id): id is string =>
+          Boolean(id),
+        ),
+      ),
     ).sort((a, b) => a.localeCompare(b));
     const filterUserById =
       filterUserIds.length > 0
         ? await hydrateMapById(filterUserIds, deps.listUsersByIds)
         : new Map<string, User>();
-    const emptyEntities: ReportExecutionDataResource["entities"] = filterUserIds.map(
-      (id): ReportExecutionDataResource["entities"][number] => {
-        const user = filterUserById.get(id);
-        return {
-          entityType: REPORT_ENTITY_TYPE.USER,
-          id,
-          label: user?.full_name ?? REPORT_ENTITY_FALLBACK.USER_LABEL,
-          secondaryLabel: user?.email ?? null,
-          avatarUrl: null,
-        };
-      },
-    );
+    const emptyEntities: ReportExecutionDataResource["entities"] =
+      filterUserIds.map(
+        (id): ReportExecutionDataResource["entities"][number] => {
+          const user = filterUserById.get(id);
+          return {
+            entityType: REPORT_ENTITY_TYPE.USER,
+            id,
+            label: user?.full_name ?? REPORT_ENTITY_FALLBACK.USER_LABEL,
+            secondaryLabel: user?.email ?? null,
+            avatarUrl: null,
+          };
+        },
+      );
     return {
-      data: { dataset: spec.dataset, columns, rows: [], filters, summary: [], entities: emptyEntities },
+      data: {
+        dataset: spec.dataset,
+        columns,
+        rows: [],
+        filters,
+        summary: [],
+        entities: emptyEntities,
+      },
       meta: {
         isMock: false,
         truncated: false,
@@ -209,11 +231,17 @@ export async function executeLiveReportQuery(
   const rpcResult = await deps.runExpenseReportQuery({
     groupIds: scopedGroupIds,
     cycleSlugs,
-    categories: spec.filters.categories?.length ? spec.filters.categories : null,
+    categories: spec.filters.categories?.length
+      ? spec.filters.categories
+      : null,
     paidByIds: spec.filters.paidByIds?.length ? spec.filters.paidByIds : null,
-    splitMethods: spec.filters.splitMethods?.length ? spec.filters.splitMethods : null,
+    splitMethods: spec.filters.splitMethods?.length
+      ? spec.filters.splitMethods
+      : null,
     isLocked: spec.filters.isLocked ?? null,
-    description: spec.filters.search?.trim() ? spec.filters.search.trim() : null,
+    description: spec.filters.search?.trim()
+      ? spec.filters.search.trim()
+      : null,
     groupBy: spec.groupBy,
     metrics: spec.metrics,
     sortField: spec.sort.field,
@@ -224,81 +252,188 @@ export async function executeLiveReportQuery(
     exportAll: options.exportAll,
   });
 
-  const rows: ReportExecutionDataResource["rows"] = rpcResult.rows.map((raw, idx) => {
-    const expenseId = typeof raw.expenseId === "string" ? raw.expenseId : typeof raw.expense_id === "string" ? raw.expense_id : undefined;
-    const groupId = typeof raw.groupId === "string" ? raw.groupId : typeof raw.group_id === "string" ? raw.group_id : undefined;
-    const paidById = typeof raw.paidById === "string" ? raw.paidById : typeof raw.paid_by_id === "string" ? raw.paid_by_id : typeof raw.paid_by === "string" ? raw.paid_by : undefined;
-    const category = typeof raw.category === "string" ? raw.category : undefined;
-    const cycleVal = typeof raw.cycleSlug === "string" ? raw.cycleSlug : typeof raw.cycle_slug === "string" ? raw.cycle_slug : undefined;
-    const expenseDate = typeof raw.expenseDate === "string" ? raw.expenseDate : typeof raw.expense_date === "string" ? raw.expense_date : undefined;
-    const splitMethod = (typeof raw.splitMethod === "string" ? raw.splitMethod : typeof raw.split_method === "string" ? raw.split_method : undefined) as SplitMethod | undefined;
-    const isLocked = typeof raw.isLocked === "boolean" ? raw.isLocked : typeof raw.is_locked === "boolean" ? raw.is_locked : undefined;
-    const lockState = (typeof raw.lockState === "string" ? raw.lockState : typeof raw.lock_state === "string" ? raw.lock_state : undefined) as ReportLockAggregateState | undefined;
-    const currency = typeof raw.currency === "string" ? raw.currency : undefined;
-    const amountCents = typeof raw.amountCents === "number" ? raw.amountCents : typeof raw.amount_cents === "number" ? raw.amount_cents : undefined;
-    const sumAmountCents = typeof raw.sumAmountCents === "number" ? raw.sumAmountCents : typeof raw.sum_amount_cents === "number" ? raw.sum_amount_cents : undefined;
-    const count = typeof raw.count === "number" ? raw.count : typeof raw.expense_count === "number" ? raw.expense_count : typeof raw.expenseCount === "number" ? raw.expenseCount : undefined;
-    const avgAmountCents = typeof raw.avgAmountCents === "number" ? raw.avgAmountCents : typeof raw.avg_amount_cents === "number" ? raw.avg_amount_cents : undefined;
-    const maxExpenseDate = typeof raw.maxExpenseDate === "string" ? raw.maxExpenseDate : typeof raw.max_expense_date === "string" ? raw.max_expense_date : undefined;
-    const syntheticGroupedRowKey =
-      spec.groupBy.length > 0
-        ? [
-            ...spec.groupBy.map((dim) => {
-              if (dim === REPORT_GROUP_BY.GROUP_ID) return groupId ?? "";
-              if (dim === REPORT_GROUP_BY.PAID_BY) return paidById ?? "";
-              if (dim === REPORT_GROUP_BY.CATEGORY) return category ?? "";
-              if (dim === REPORT_GROUP_BY.CYCLE_SLUG) return cycleVal ?? "";
-              if (dim === REPORT_GROUP_BY.SPLIT_METHOD) return splitMethod ?? "";
-              return isLocked === undefined ? "" : isLocked ? "true" : "false";
-            }),
-            currency ?? "",
-          ].join("|")
-        : undefined;
-    const rowKey = typeof raw.rowKey === "string" ? raw.rowKey : typeof raw.row_key === "string" ? raw.row_key : (expenseId ?? syntheticGroupedRowKey ?? String(idx));
-    return {
-      rowKey,
-      ...(expenseId !== undefined ? { expenseId } : {}),
-      ...(groupId !== undefined ? { groupId } : {}),
-      ...(paidById !== undefined ? { paidById } : {}),
-      ...(category !== undefined ? { category } : {}),
-      ...(cycleVal !== undefined ? { cycleSlug: cycleVal } : {}),
-      ...(expenseDate !== undefined ? { expenseDate } : {}),
-      ...(typeof raw.description === "string" ? { description: raw.description } : {}),
-      ...(splitMethod !== undefined ? { splitMethod } : {}),
-      ...(isLocked !== undefined ? { isLocked } : {}),
-      ...(lockState !== undefined ? { lockState } : {}),
-      ...(currency !== undefined ? { currency } : {}),
-      ...(amountCents !== undefined ? { amountCents } : {}),
-      ...(sumAmountCents !== undefined ? { sumAmountCents } : {}),
-      ...(count !== undefined ? { count } : {}),
-      ...(avgAmountCents !== undefined ? { avgAmountCents } : {}),
-      ...(maxExpenseDate !== undefined ? { maxExpenseDate } : {}),
-    };
-  });
+  const rows: ReportExecutionDataResource["rows"] = rpcResult.rows.map(
+    (raw, idx) => {
+      const expenseId =
+        typeof raw.expenseId === "string"
+          ? raw.expenseId
+          : typeof raw.expense_id === "string"
+            ? raw.expense_id
+            : undefined;
+      const groupId =
+        typeof raw.groupId === "string"
+          ? raw.groupId
+          : typeof raw.group_id === "string"
+            ? raw.group_id
+            : undefined;
+      const paidById =
+        typeof raw.paidById === "string"
+          ? raw.paidById
+          : typeof raw.paid_by_id === "string"
+            ? raw.paid_by_id
+            : typeof raw.paid_by === "string"
+              ? raw.paid_by
+              : undefined;
+      const category =
+        typeof raw.category === "string" ? raw.category : undefined;
+      const cycleVal =
+        typeof raw.cycleSlug === "string"
+          ? raw.cycleSlug
+          : typeof raw.cycle_slug === "string"
+            ? raw.cycle_slug
+            : undefined;
+      const expenseDate =
+        typeof raw.expenseDate === "string"
+          ? raw.expenseDate
+          : typeof raw.expense_date === "string"
+            ? raw.expense_date
+            : undefined;
+      const splitMethod = (
+        typeof raw.splitMethod === "string"
+          ? raw.splitMethod
+          : typeof raw.split_method === "string"
+            ? raw.split_method
+            : undefined
+      ) as SplitMethod | undefined;
+      const isLocked =
+        typeof raw.isLocked === "boolean"
+          ? raw.isLocked
+          : typeof raw.is_locked === "boolean"
+            ? raw.is_locked
+            : undefined;
+      const lockState = (
+        typeof raw.lockState === "string"
+          ? raw.lockState
+          : typeof raw.lock_state === "string"
+            ? raw.lock_state
+            : undefined
+      ) as ReportLockAggregateState | undefined;
+      const currency =
+        typeof raw.currency === "string" ? raw.currency : undefined;
+      const amountCents =
+        typeof raw.amountCents === "number"
+          ? raw.amountCents
+          : typeof raw.amount_cents === "number"
+            ? raw.amount_cents
+            : undefined;
+      const sumAmountCents =
+        typeof raw.sumAmountCents === "number"
+          ? raw.sumAmountCents
+          : typeof raw.sum_amount_cents === "number"
+            ? raw.sum_amount_cents
+            : undefined;
+      const count =
+        typeof raw.count === "number"
+          ? raw.count
+          : typeof raw.expense_count === "number"
+            ? raw.expense_count
+            : typeof raw.expenseCount === "number"
+              ? raw.expenseCount
+              : undefined;
+      const avgAmountCents =
+        typeof raw.avgAmountCents === "number"
+          ? raw.avgAmountCents
+          : typeof raw.avg_amount_cents === "number"
+            ? raw.avg_amount_cents
+            : undefined;
+      const maxExpenseDate =
+        typeof raw.maxExpenseDate === "string"
+          ? raw.maxExpenseDate
+          : typeof raw.max_expense_date === "string"
+            ? raw.max_expense_date
+            : undefined;
+      const syntheticGroupedRowKey =
+        spec.groupBy.length > 0
+          ? [
+              ...spec.groupBy.map((dim) => {
+                if (dim === REPORT_GROUP_BY.GROUP_ID) return groupId ?? "";
+                if (dim === REPORT_GROUP_BY.PAID_BY) return paidById ?? "";
+                if (dim === REPORT_GROUP_BY.CATEGORY) return category ?? "";
+                if (dim === REPORT_GROUP_BY.CYCLE_SLUG) return cycleVal ?? "";
+                if (dim === REPORT_GROUP_BY.SPLIT_METHOD)
+                  return splitMethod ?? "";
+                return isLocked === undefined
+                  ? ""
+                  : isLocked
+                    ? "true"
+                    : "false";
+              }),
+              currency ?? "",
+            ].join("|")
+          : undefined;
+      const rowKey =
+        typeof raw.rowKey === "string"
+          ? raw.rowKey
+          : typeof raw.row_key === "string"
+            ? raw.row_key
+            : (expenseId ?? syntheticGroupedRowKey ?? String(idx));
+      return {
+        rowKey,
+        ...(expenseId !== undefined ? { expenseId } : {}),
+        ...(groupId !== undefined ? { groupId } : {}),
+        ...(paidById !== undefined ? { paidById } : {}),
+        ...(category !== undefined ? { category } : {}),
+        ...(cycleVal !== undefined ? { cycleSlug: cycleVal } : {}),
+        ...(expenseDate !== undefined ? { expenseDate } : {}),
+        ...(typeof raw.description === "string"
+          ? { description: raw.description }
+          : {}),
+        ...(splitMethod !== undefined ? { splitMethod } : {}),
+        ...(isLocked !== undefined ? { isLocked } : {}),
+        ...(lockState !== undefined ? { lockState } : {}),
+        ...(currency !== undefined ? { currency } : {}),
+        ...(amountCents !== undefined ? { amountCents } : {}),
+        ...(sumAmountCents !== undefined ? { sumAmountCents } : {}),
+        ...(count !== undefined ? { count } : {}),
+        ...(avgAmountCents !== undefined ? { avgAmountCents } : {}),
+        ...(maxExpenseDate !== undefined ? { maxExpenseDate } : {}),
+      };
+    },
+  );
 
-  const summary: ReportExecutionDataResource["summary"] = rpcResult.summary.map((item) => {
-    const count = item.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE ? (item.lockedCount ?? item.count) : item.count;
-    const rawItem = item as typeof item & { total_count?: number | null };
-    const totalCount = item.totalCount ?? rawItem.total_count ?? null;
-    return {
-      kpiKey: item.kpiKey,
-      label: REPORT_KPI_LABEL[item.kpiKey],
-      ...(item.currency !== null ? { currency: item.currency } : {}),
-      ...(item.amountCents !== null ? { amountCents: item.amountCents } : {}),
-      ...(count !== null ? { count } : {}),
-      ...(item.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE && typeof totalCount === "number" ? { totalCount } : {}),
-      ...(item.percentage !== null ? { percentage: item.percentage } : {}),
-      ...(item.entityId !== null ? { entityId: item.entityId, entityType: REPORT_ENTITY_TYPE.USER } : {}),
-      ...(item.otherCurrencyCount !== null ? { otherCurrencyCount: item.otherCurrencyCount } : {}),
-    };
-  });
+  const summary: ReportExecutionDataResource["summary"] = rpcResult.summary.map(
+    (item) => {
+      const count =
+        item.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE
+          ? (item.lockedCount ?? item.count)
+          : item.count;
+      const rawItem = item as typeof item & { total_count?: number | null };
+      const totalCount = item.totalCount ?? rawItem.total_count ?? null;
+      return {
+        kpiKey: item.kpiKey,
+        label: REPORT_KPI_LABEL[item.kpiKey],
+        ...(item.currency !== null ? { currency: item.currency } : {}),
+        ...(item.amountCents !== null ? { amountCents: item.amountCents } : {}),
+        ...(count !== null ? { count } : {}),
+        ...(item.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE &&
+        typeof totalCount === "number"
+          ? { totalCount }
+          : {}),
+        ...(item.percentage !== null ? { percentage: item.percentage } : {}),
+        ...(item.entityId !== null
+          ? { entityId: item.entityId, entityType: REPORT_ENTITY_TYPE.USER }
+          : {}),
+        ...(item.otherCurrencyCount !== null
+          ? { otherCurrencyCount: item.otherCurrencyCount }
+          : {}),
+      };
+    },
+  );
 
-  const uniqueGroupIds = Array.from(new Set(rows.map((r) => r.groupId).filter((id): id is string => Boolean(id)))).sort((a, b) => a.localeCompare(b));
+  const uniqueGroupIds = Array.from(
+    new Set(
+      rows.map((r) => r.groupId).filter((id): id is string => Boolean(id)),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
   const uniqueUserIds = Array.from(
     new Set([
       ...rows.map((r) => r.paidById).filter((id): id is string => Boolean(id)),
-      ...summary.map((s) => s.entityId).filter((id): id is string => Boolean(id)),
-      ...(spec.filters.paidByIds ?? []).filter((id): id is string => Boolean(id)),
+      ...summary
+        .map((s) => s.entityId)
+        .filter((id): id is string => Boolean(id)),
+      ...(spec.filters.paidByIds ?? []).filter((id): id is string =>
+        Boolean(id),
+      ),
     ]),
   ).sort((a, b) => a.localeCompare(b));
 
@@ -315,31 +450,44 @@ export async function executeLiveReportQuery(
         hydrateMapById(uniqueUserIds, deps.listUsersByIds),
       ]);
     }
-    groupEntities = uniqueGroupIds.map((id): ReportExecutionDataResource["entities"][number] => {
-      const group = groupById.get(id);
-      return {
-        entityType: REPORT_ENTITY_TYPE.GROUP,
-        id,
-        label: group?.name ?? REPORT_ENTITY_FALLBACK.GROUP_LABEL,
-        secondaryLabel: group?.base_currency ?? null,
-        avatarUrl: null,
-      };
-    });
+    groupEntities = uniqueGroupIds.map(
+      (id): ReportExecutionDataResource["entities"][number] => {
+        const group = groupById.get(id);
+        return {
+          entityType: REPORT_ENTITY_TYPE.GROUP,
+          id,
+          label: group?.name ?? REPORT_ENTITY_FALLBACK.GROUP_LABEL,
+          secondaryLabel: group?.base_currency ?? null,
+          avatarUrl: null,
+        };
+      },
+    );
   } else {
     userById = await hydrateMapById(uniqueUserIds, deps.listUsersByIds);
   }
 
   const entities: ReportExecutionDataResource["entities"] = [
     ...groupEntities,
-    ...uniqueUserIds.map((id): ReportExecutionDataResource["entities"][number] => {
-      const user = userById.get(id);
-      return { entityType: REPORT_ENTITY_TYPE.USER, id, label: user?.full_name ?? REPORT_ENTITY_FALLBACK.USER_LABEL, secondaryLabel: user?.email ?? null, avatarUrl: null };
-    }),
+    ...uniqueUserIds.map(
+      (id): ReportExecutionDataResource["entities"][number] => {
+        const user = userById.get(id);
+        return {
+          entityType: REPORT_ENTITY_TYPE.USER,
+          id,
+          label: user?.full_name ?? REPORT_ENTITY_FALLBACK.USER_LABEL,
+          secondaryLabel: user?.email ?? null,
+          avatarUrl: null,
+        };
+      },
+    ),
   ];
 
   const effectiveTotal =
     rpcResult.truncated && spec.groupBy.length > 0
-      ? Math.min(rpcResult.totalCount, REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS)
+      ? Math.min(
+          rpcResult.totalCount,
+          REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS,
+        )
       : rpcResult.totalCount;
 
   return {

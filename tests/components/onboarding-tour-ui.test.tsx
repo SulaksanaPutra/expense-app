@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -34,12 +41,15 @@ import {
   ModalInlineGuide,
   ModalSpotlightOverlay,
 } from "@/components/shared/modal-inline-guide";
-import { OnboardingProvider, useOnboarding } from "@/components/shared/onboarding-context";
+import {
+  OnboardingProvider,
+  useOnboarding,
+} from "@/components/shared/onboarding-context";
 import { TourSpotlightOverlay } from "@/components/shared/tour-spotlight-overlay";
 
 function mockElementRect(
   el: HTMLElement,
-  rect: Partial<DOMRect> & { width: number; height: number }
+  rect: Partial<DOMRect> & { width: number; height: number },
 ) {
   const fullRect: DOMRect = {
     x: rect.left ?? 100,
@@ -55,14 +65,20 @@ function mockElementRect(
   el.getBoundingClientRect = () => fullRect;
 }
 
-function ContextProbe({ checkScope = "dashboard" }: { checkScope?: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES) }) {
+function ContextProbe({
+  checkScope = "dashboard",
+}: {
+  checkScope?: keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES;
+}) {
   const ctx = useOnboarding();
   return (
     <div>
       <span data-testid="probe-open">{String(ctx.isTourOpen)}</span>
       <span data-testid="probe-scope">{String(ctx.activeScope)}</span>
       <span data-testid="probe-step">{ctx.activeStepIndex}</span>
-      <span data-testid="probe-seen">{String(ctx.hasSeenScope(checkScope))}</span>
+      <span data-testid="probe-seen">
+        {String(ctx.hasSeenScope(checkScope))}
+      </span>
       <span data-testid="probe-hydrated">{String(ctx.hydrated)}</span>
       <button type="button" onClick={() => ctx.startTour()}>
         probe-start-default
@@ -187,13 +203,15 @@ describe("Contextual Onboarding & Product Tour Module", () => {
     it("hydrates from user-scoped v2 localStorage key", () => {
       window.localStorage.setItem(
         "ledgersplit:onboarding:v2:user-42",
-        JSON.stringify({ seenScopes: { dashboard: true, "add-expense": true } })
+        JSON.stringify({
+          seenScopes: { dashboard: true, "add-expense": true },
+        }),
       );
 
       render(
         <OnboardingProvider userId="user-42">
           <ContextProbe checkScope="dashboard" />
-        </OnboardingProvider>
+        </OnboardingProvider>,
       );
 
       expect(screen.getByTestId("probe-hydrated")).toHaveTextContent("true");
@@ -206,7 +224,7 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       render(
         <OnboardingProvider>
           <ContextProbe checkScope="expenses" />
-        </OnboardingProvider>
+        </OnboardingProvider>,
       );
 
       await user.click(screen.getByText("probe-start-expenses"));
@@ -228,7 +246,7 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       expect(screen.getByTestId("probe-seen")).toHaveTextContent("true");
 
       const stored = JSON.parse(
-        window.localStorage.getItem("ledgersplit:onboarding:v2:guest") || "{}"
+        window.localStorage.getItem("ledgersplit:onboarding:v2:guest") || "{}",
       );
       expect(stored).toEqual({ seenScopes: { expenses: true } });
 
@@ -253,7 +271,10 @@ describe("Contextual Onboarding & Product Tour Module", () => {
         "peer-balances",
       ],
       zeroSizeTargets = [] as string[],
-      targetRects = {} as Record<string, Partial<DOMRect> & { width: number; height: number }>,
+      targetRects = {} as Record<
+        string,
+        Partial<DOMRect> & { width: number; height: number }
+      >,
       checkScope = "dashboard" as keyof typeof PAGE_TOURS,
       includeMobileNav = false,
       viewportHeight = 812,
@@ -263,7 +284,10 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       pathname?: string;
       mountedTargets?: string[];
       zeroSizeTargets?: string[];
-      targetRects?: Record<string, Partial<DOMRect> & { width: number; height: number }>;
+      targetRects?: Record<
+        string,
+        Partial<DOMRect> & { width: number; height: number }
+      >;
       checkScope?: keyof typeof PAGE_TOURS;
       includeMobileNav?: boolean;
       viewportHeight?: number;
@@ -288,7 +312,12 @@ describe("Contextual Onboarding & Product Tour Module", () => {
                 ref={(el) => {
                   if (!el) return;
                   if (zeroSizeTargets.includes(attr)) {
-                    mockElementRect(el, { top: 0, left: 0, width: 0, height: 0 });
+                    mockElementRect(el, {
+                      top: 0,
+                      left: 0,
+                      width: 0,
+                      height: 0,
+                    });
                   } else if (targetRects[attr]) {
                     mockElementRect(el, targetRects[attr]);
                   } else {
@@ -339,7 +368,7 @@ describe("Contextual Onboarding & Product Tour Module", () => {
             </nav>
           )}
           <TourSpotlightOverlay />
-        </OnboardingProvider>
+        </OnboardingProvider>,
       );
     }
 
@@ -347,7 +376,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       vi.useFakeTimers();
       renderTourHarness({ pathname: "/dashboard" });
 
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
 
       act(() => {
         vi.advanceTimersByTime(350);
@@ -357,7 +388,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       });
 
       expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
-      expect(screen.getByRole("dialog")).toHaveTextContent("Your Live Balance Snapshot");
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Your Live Balance Snapshot",
+      );
       expect(screen.getByTestId("tour-spotlight-cutout")).toBeInTheDocument();
     });
 
@@ -372,71 +405,93 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       act(() => {
         vi.advanceTimersByTime(500);
       });
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
 
       cleanup();
 
       window.localStorage.setItem(
         "ledgersplit:onboarding:v2:usr-1",
-        JSON.stringify({ seenScopes: { dashboard: true } })
+        JSON.stringify({ seenScopes: { dashboard: true } }),
       );
       renderTourHarness({ pathname: "/dashboard" });
 
       act(() => {
         vi.advanceTimersByTime(500);
       });
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
     });
 
     it("supports manual replay via startTour() even after scope is marked seen", async () => {
       window.localStorage.setItem(
         "ledgersplit:onboarding:v2:usr-1",
-        JSON.stringify({ seenScopes: { dashboard: true } })
+        JSON.stringify({ seenScopes: { dashboard: true } }),
       );
       const user = userEvent.setup();
       renderTourHarness({ pathname: "/dashboard", checkScope: "dashboard" });
 
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
 
       await user.click(screen.getByText("probe-start-default"));
       expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
-      expect(screen.getByRole("dialog")).toHaveTextContent("Your Live Balance Snapshot");
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Your Live Balance Snapshot",
+      );
     });
 
     it("steps forward & backward skipping unmounted/zero-size targets, and supports keyboard navigation", async () => {
       window.localStorage.setItem(
         "ledgersplit:onboarding:v2:usr-1",
-        JSON.stringify({ seenScopes: { dashboard: true } })
+        JSON.stringify({ seenScopes: { dashboard: true } }),
       );
       const user = userEvent.setup();
       renderTourHarness({
         pathname: "/dashboard",
-        mountedTargets: ["dashboard-kpis", "category-breakdown", "peer-balances"],
+        mountedTargets: [
+          "dashboard-kpis",
+          "category-breakdown",
+          "peer-balances",
+        ],
         zeroSizeTargets: ["category-breakdown"],
       });
 
       await user.click(screen.getByText("probe-start-default"));
-      expect(screen.getByRole("dialog")).toHaveTextContent("Your Live Balance Snapshot");
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Your Live Balance Snapshot",
+      );
 
       // Skips zero-size category-breakdown -> peer-balances
       await user.click(screen.getByRole("button", { name: /^Next$/i }));
-      expect(screen.getByRole("dialog")).toHaveTextContent("Simplified Peer Balances");
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Simplified Peer Balances",
+      );
 
       fireEvent.keyDown(window, { key: "ArrowLeft" });
-      expect(screen.getByRole("dialog")).toHaveTextContent("Your Live Balance Snapshot");
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Your Live Balance Snapshot",
+      );
 
       fireEvent.keyDown(window, { key: "ArrowRight" });
-      expect(screen.getByRole("dialog")).toHaveTextContent("Simplified Peer Balances");
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Simplified Peer Balances",
+      );
 
       fireEvent.keyDown(window, { key: "Escape" });
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
       expect(screen.getByTestId("probe-seen")).toHaveTextContent("true");
     });
 
     it("clamps desktop (1280x800) popover within horizontal viewport bounds when target is near the right edge", async () => {
       window.localStorage.setItem(
         "ledgersplit:onboarding:v2:usr-1",
-        JSON.stringify({ seenScopes: { dashboard: true } })
+        JSON.stringify({ seenScopes: { dashboard: true } }),
       );
       Object.defineProperty(window, "innerWidth", {
         writable: true,
@@ -452,7 +507,11 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       const user = userEvent.setup();
       renderTourHarness({
         pathname: "/dashboard",
-        mountedTargets: ["dashboard-kpis", "category-breakdown", "peer-balances"],
+        mountedTargets: [
+          "dashboard-kpis",
+          "category-breakdown",
+          "peer-balances",
+        ],
         targetRects: {
           "dashboard-kpis": { top: 140, left: 1080, width: 180, height: 90 },
         },
@@ -469,7 +528,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       expect(left).toBeGreaterThanOrEqual(16);
       expect(left + 368).toBeLessThanOrEqual(1280 - 16);
       expect(maxWidth).toBe(1280 - 32);
-      expect(screen.getByRole("button", { name: "Close product tour" })).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Close product tour" }),
+      ).toBeVisible();
       expect(screen.getByRole("button", { name: /^Skip$/i })).toBeVisible();
       expect(screen.getByRole("button", { name: /^Next$/i })).toBeVisible();
     });
@@ -481,7 +542,7 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       ]) {
         window.localStorage.setItem(
           "ledgersplit:onboarding:v2:usr-1",
-          JSON.stringify({ seenScopes: { expenses: true } })
+          JSON.stringify({ seenScopes: { expenses: true } }),
         );
         Object.defineProperty(window, "innerWidth", {
           writable: true,
@@ -497,7 +558,11 @@ describe("Contextual Onboarding & Product Tour Module", () => {
         const user = userEvent.setup();
         renderTourHarness({
           pathname: "/expenses",
-          mountedTargets: ["expenses-kpis", "expenses-filters", "expenses-table"],
+          mountedTargets: [
+            "expenses-kpis",
+            "expenses-filters",
+            "expenses-table",
+          ],
           checkScope: "expenses",
           includeMobileNav: true,
           viewportHeight: vp.height,
@@ -529,7 +594,7 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       ]) {
         window.localStorage.setItem(
           "ledgersplit:onboarding:v2:usr-1",
-          JSON.stringify({ seenScopes: { dashboard: true } })
+          JSON.stringify({ seenScopes: { dashboard: true } }),
         );
         Object.defineProperty(window, "innerWidth", {
           writable: true,
@@ -545,24 +610,40 @@ describe("Contextual Onboarding & Product Tour Module", () => {
         const user = userEvent.setup();
         renderTourHarness({
           pathname: "/dashboard",
-          mountedTargets: ["dashboard-kpis", "category-breakdown", "peer-balances"],
+          mountedTargets: [
+            "dashboard-kpis",
+            "category-breakdown",
+            "peer-balances",
+          ],
         });
 
         await user.click(screen.getByText("probe-start-default"));
         const dialog = screen.getByRole("dialog");
         expect(dialog).toHaveTextContent("1 / 3");
-        expect(screen.getByRole("button", { name: /^Next$/i })).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: /^Done$/i })).not.toBeInTheDocument();
+        expect(
+          screen.getByRole("button", { name: /^Next$/i }),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByRole("button", { name: /^Done$/i }),
+        ).not.toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: /^Next$/i }));
         expect(dialog).toHaveTextContent("2 / 3");
-        expect(screen.getByRole("button", { name: /^Next$/i })).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: /^Done$/i })).not.toBeInTheDocument();
+        expect(
+          screen.getByRole("button", { name: /^Next$/i }),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByRole("button", { name: /^Done$/i }),
+        ).not.toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: /^Next$/i }));
         expect(dialog).toHaveTextContent("3 / 3");
-        expect(screen.getByRole("button", { name: /^Done$/i })).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: /^Next$/i })).not.toBeInTheDocument();
+        expect(
+          screen.getByRole("button", { name: /^Done$/i }),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByRole("button", { name: /^Next$/i }),
+        ).not.toBeInTheDocument();
 
         cleanup();
       }
@@ -571,7 +652,7 @@ describe("Contextual Onboarding & Product Tour Module", () => {
     it("keeps step counter and eyebrow aligned with available steps when fewer targets are visible on mobile", async () => {
       window.localStorage.setItem(
         "ledgersplit:onboarding:v2:usr-1",
-        JSON.stringify({ seenScopes: { dashboard: true } })
+        JSON.stringify({ seenScopes: { dashboard: true } }),
       );
       Object.defineProperty(window, "innerWidth", {
         writable: true,
@@ -596,7 +677,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       expect(dialog).not.toHaveTextContent("1 OF 3");
       expect(dialog).toHaveTextContent("1 / 1");
       expect(dialog).not.toHaveTextContent("1 / 3");
-      expect(screen.getByRole("button", { name: /^Done$/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /^Done$/i }),
+      ).toBeInTheDocument();
 
       cleanup();
 
@@ -615,7 +698,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       expect(twoStepDialog).toHaveTextContent("DASHBOARD · 2 OF 2");
       expect(twoStepDialog).not.toHaveTextContent("3 OF 3");
       expect(twoStepDialog).toHaveTextContent("2 / 2");
-      expect(screen.getByRole("button", { name: /^Done$/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /^Done$/i }),
+      ).toBeInTheDocument();
     });
 
     it("dismisses cleanly via Close (×), Skip, and Escape and restores clicks to Add Expense and Mark Settled", async () => {
@@ -632,8 +717,12 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       await user.click(screen.getByText("probe-start-default"));
       expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "Close product tour" }));
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      await user.click(
+        screen.getByRole("button", { name: "Close product tour" }),
+      );
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "+ Add Expense" }));
       await user.click(screen.getByRole("button", { name: "Mark Settled" }));
       expect(onAddExpense).toHaveBeenCalledTimes(1);
@@ -643,13 +732,17 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       await user.click(screen.getByText("probe-start-default"));
       expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: /^Skip$/i }));
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
 
       // 3. Dismiss via Escape
       await user.click(screen.getByText("probe-start-default"));
       expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
       fireEvent.keyDown(window, { key: "Escape" });
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "+ Add Expense" }));
       expect(onAddExpense).toHaveBeenCalledTimes(2);
     });
@@ -657,7 +750,7 @@ describe("Contextual Onboarding & Product Tour Module", () => {
     it("closes calmly on Done with zero confetti and marks scope seen", async () => {
       window.localStorage.setItem(
         "ledgersplit:onboarding:v2:usr-1",
-        JSON.stringify({ seenScopes: { settings: true } })
+        JSON.stringify({ seenScopes: { settings: true } }),
       );
       const user = userEvent.setup();
       renderTourHarness({
@@ -667,11 +760,17 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       });
 
       await user.click(screen.getByText("probe-start-default"));
-      expect(screen.getByRole("dialog")).toHaveTextContent("Display Currency & Share Cap");
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Display Currency & Share Cap",
+      );
 
       await user.click(screen.getByRole("button", { name: /^Done$/i }));
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
-      expect(screen.queryByTestId("tour-confetti-celebration")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-confetti-celebration"),
+      ).not.toBeInTheDocument();
       expect(screen.getByTestId("probe-seen")).toHaveTextContent("true");
     });
 
@@ -690,13 +789,17 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: /^Skip$/i }));
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
       expect(screen.getByTestId("probe-seen")).toHaveTextContent("true");
 
       act(() => {
         vi.advanceTimersByTime(1000);
       });
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
     });
 
     it("blocks tour auto-trigger and ignores Escape keydown when an open <dialog open> is present", () => {
@@ -707,14 +810,20 @@ describe("Contextual Onboarding & Product Tour Module", () => {
           <div
             data-tour="dashboard-kpis"
             ref={(el) => {
-              if (el) mockElementRect(el, { top: 120, left: 240, width: 220, height: 48 });
+              if (el)
+                mockElementRect(el, {
+                  top: 120,
+                  left: 240,
+                  width: 220,
+                  height: 48,
+                });
             }}
           >
             dashboard-kpis
           </div>
           <dialog open>Open modal</dialog>
           <TourSpotlightOverlay />
-        </OnboardingProvider>
+        </OnboardingProvider>,
       );
       mockPathname = "/dashboard";
       rerender(
@@ -723,20 +832,28 @@ describe("Contextual Onboarding & Product Tour Module", () => {
           <div
             data-tour="dashboard-kpis"
             ref={(el) => {
-              if (el) mockElementRect(el, { top: 120, left: 240, width: 220, height: 48 });
+              if (el)
+                mockElementRect(el, {
+                  top: 120,
+                  left: 240,
+                  width: 220,
+                  height: 48,
+                });
             }}
           >
             dashboard-kpis
           </div>
           <dialog open>Open modal</dialog>
           <TourSpotlightOverlay />
-        </OnboardingProvider>
+        </OnboardingProvider>,
       );
 
       act(() => {
         vi.advanceTimersByTime(1000);
       });
-      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-spotlight-overlay"),
+      ).not.toBeInTheDocument();
 
       // Manually open tour, then verify Escape is ignored while <dialog open> is present
       fireEvent.click(screen.getByText("probe-start-default"));
@@ -749,7 +866,7 @@ describe("Contextual Onboarding & Product Tour Module", () => {
     it("passes behavior: 'auto' to scrollIntoView when prefers-reduced-motion: reduce matches", async () => {
       window.localStorage.setItem(
         "ledgersplit:onboarding:v2:usr-1",
-        JSON.stringify({ seenScopes: { dashboard: true } })
+        JSON.stringify({ seenScopes: { dashboard: true } }),
       );
       const matchMediaSpy = vi.fn().mockImplementation((query: string) => ({
         matches: query === "(prefers-reduced-motion: reduce)",
@@ -777,14 +894,19 @@ describe("Contextual Onboarding & Product Tour Module", () => {
             data-tour="dashboard-kpis"
             ref={(el) => {
               if (!el) return;
-              mockElementRect(el, { top: 2000, left: 240, width: 220, height: 48 });
+              mockElementRect(el, {
+                top: 2000,
+                left: 240,
+                width: 220,
+                height: 48,
+              });
               el.scrollIntoView = scrollIntoViewSpy;
             }}
           >
             dashboard-kpis
           </div>
           <TourSpotlightOverlay />
-        </OnboardingProvider>
+        </OnboardingProvider>,
       );
 
       await user.click(screen.getByText("probe-start-default"));
@@ -808,13 +930,17 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       onModalClose?: () => void;
     }) {
       const [open, setOpen] = React.useState(initialOpen);
-      const [activeSection, setActiveSection] = React.useState<string | null>(null);
+      const [activeSection, setActiveSection] = React.useState<string | null>(
+        null,
+      );
       const [replayEpoch, setReplayEpoch] = React.useState(0);
       const sections = MODAL_GUIDES[scope].map((s) => s.sectionId);
 
       return (
         <div>
-          <span data-testid="modal-active-section">{String(activeSection)}</span>
+          <span data-testid="modal-active-section">
+            {String(activeSection)}
+          </span>
           <button type="button" onClick={() => setOpen((v) => !v)}>
             toggle-modal
           </button>
@@ -826,7 +952,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
             }}
             title="Test Modal"
             headerActions={
-              <ModalGuideReplayButton onClick={() => setReplayEpoch((e) => e + 1)} />
+              <ModalGuideReplayButton
+                onClick={() => setReplayEpoch((e) => e + 1)}
+              />
             }
             overlay={
               <ModalInlineGuide
@@ -853,7 +981,12 @@ describe("Contextual Onboarding & Product Tour Module", () => {
                         height: 64,
                       });
                     } else {
-                      mockElementRect(el, { top: 0, left: 0, width: 0, height: 0 });
+                      mockElementRect(el, {
+                        top: 0,
+                        left: 0,
+                        width: 0,
+                        height: 0,
+                      });
                     }
                   }}
                 >
@@ -874,33 +1007,47 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       vi.useFakeTimers();
       render(
         <OnboardingProvider userId="usr-modal-0x0">
-          <ModalGuideHarness scope="add-expense" initialOpen={true} visibleTargets={false} />
-        </OnboardingProvider>
+          <ModalGuideHarness
+            scope="add-expense"
+            initialOpen={true}
+            visibleTargets={false}
+          />
+        </OnboardingProvider>,
       );
 
       act(() => {
         vi.advanceTimersByTime(1000);
       });
 
-      expect(screen.queryByRole("region", { name: "Quick guide" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: "Quick guide" }),
+      ).not.toBeInTheDocument();
 
       vi.useRealTimers();
       const user = userEvent.setup();
-      await user.click(screen.getByRole("button", { name: /Show quick guide/i }));
+      await user.click(
+        screen.getByRole("button", { name: /Show quick guide/i }),
+      );
 
       const region = screen.getByRole("region", { name: "Quick guide" });
       expect(region).toBeInTheDocument();
       expect(region).toHaveAttribute("data-placement", "centered");
       expect(region).toHaveTextContent("Merchant, Amount & Group");
-      expect(screen.queryByTestId("tour-confetti-celebration")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-confetti-celebration"),
+      ).not.toBeInTheDocument();
     });
 
     it("auto-opens on first modal open when targets are visible, uses role='region', draws spotlight, and marks seen on Got it", async () => {
       const user = userEvent.setup();
       render(
         <OnboardingProvider userId="usr-modal-1">
-          <ModalGuideHarness scope="add-expense" initialOpen={true} visibleTargets={true} />
-        </OnboardingProvider>
+          <ModalGuideHarness
+            scope="add-expense"
+            initialOpen={true}
+            visibleTargets={true}
+          />
+        </OnboardingProvider>,
       );
 
       const region = screen.getByRole("region", { name: "Quick guide" });
@@ -908,41 +1055,63 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       await waitFor(() => {
         expect(region).toHaveAttribute("data-placement", "anchored");
       });
-      expect(screen.getByTestId("modal-guide-spotlight-add-expense")).toBeInTheDocument();
+      expect(
+        screen.getByTestId("modal-guide-spotlight-add-expense"),
+      ).toBeInTheDocument();
       // Modal itself is the only role="dialog" (guide uses role="region")
       expect(screen.getAllByRole("dialog")).toHaveLength(1);
       expect(region).toHaveTextContent("Merchant, Amount & Group");
-      expect(screen.getByTestId("modal-active-section")).toHaveTextContent("basics");
+      expect(screen.getByTestId("modal-active-section")).toHaveTextContent(
+        "basics",
+      );
 
       await user.click(screen.getByRole("button", { name: /^Next$/i }));
       expect(region).toHaveTextContent("Choose How to Split");
-      expect(screen.getByTestId("modal-active-section")).toHaveTextContent("split-method");
+      expect(screen.getByTestId("modal-active-section")).toHaveTextContent(
+        "split-method",
+      );
 
       await user.click(screen.getByRole("button", { name: /^Back$/i }));
-      expect(screen.getByTestId("modal-active-section")).toHaveTextContent("basics");
+      expect(screen.getByTestId("modal-active-section")).toHaveTextContent(
+        "basics",
+      );
 
       await user.click(screen.getByRole("button", { name: /^Next$/i }));
       await user.click(screen.getByRole("button", { name: /^Next$/i }));
       expect(region).toHaveTextContent("Review Shares & Receipt");
-      expect(screen.getByTestId("modal-active-section")).toHaveTextContent("allocation");
+      expect(screen.getByTestId("modal-active-section")).toHaveTextContent(
+        "allocation",
+      );
 
       await user.click(screen.getByRole("button", { name: /Got it/i }));
-      expect(screen.queryByRole("region", { name: "Quick guide" })).not.toBeInTheDocument();
-      expect(screen.queryByTestId("tour-confetti-celebration")).not.toBeInTheDocument();
-      expect(screen.getByTestId("modal-active-section")).toHaveTextContent("null");
+      expect(
+        screen.queryByRole("region", { name: "Quick guide" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("tour-confetti-celebration"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("modal-active-section")).toHaveTextContent(
+        "null",
+      );
 
       // Re-opening modal does NOT auto-open again
       await user.click(screen.getByText("toggle-modal"));
       await user.click(screen.getByText("toggle-modal"));
-      expect(screen.queryByRole("region", { name: "Quick guide" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: "Quick guide" }),
+      ).not.toBeInTheDocument();
 
       // Clicking ? replay button in modal header re-opens the floating guide
-      await user.click(screen.getByRole("button", { name: /Show quick guide/i }));
-      expect(screen.getByRole("region", { name: "Quick guide" })).toHaveTextContent(
-        "Merchant, Amount & Group"
+      await user.click(
+        screen.getByRole("button", { name: /Show quick guide/i }),
       );
+      expect(
+        screen.getByRole("region", { name: "Quick guide" }),
+      ).toHaveTextContent("Merchant, Amount & Group");
       await waitFor(() => {
-        expect(screen.getByTestId("modal-active-section")).toHaveTextContent("basics");
+        expect(screen.getByTestId("modal-active-section")).toHaveTextContent(
+          "basics",
+        );
       });
     });
 
@@ -956,21 +1125,25 @@ describe("Contextual Onboarding & Product Tour Module", () => {
             visibleTargets={true}
             onModalClose={onModalClose}
           />
-        </OnboardingProvider>
+        </OnboardingProvider>,
       );
 
-      expect(screen.getByRole("region", { name: "Quick guide" })).toHaveTextContent(
-        "Name & Category"
-      );
+      expect(
+        screen.getByRole("region", { name: "Quick guide" }),
+      ).toHaveTextContent("Name & Category");
 
       fireEvent.keyDown(window, { key: "Escape" });
 
-      expect(screen.queryByRole("region", { name: "Quick guide" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: "Quick guide" }),
+      ).not.toBeInTheDocument();
       expect(onModalClose).not.toHaveBeenCalled();
       expect(screen.getByRole("dialog")).toBeInTheDocument();
 
       const stored = JSON.parse(
-        window.localStorage.getItem("ledgersplit:onboarding:v2:usr-modal-esc") || "{}"
+        window.localStorage.getItem(
+          "ledgersplit:onboarding:v2:usr-modal-esc",
+        ) || "{}",
       );
       expect(stored).toEqual({ seenScopes: { "create-group": true } });
     });
@@ -979,19 +1152,30 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       const user = userEvent.setup();
       render(
         <OnboardingProvider userId="usr-modal-2">
-          <ModalGuideHarness scope="create-group" initialOpen={true} visibleTargets={true} />
-        </OnboardingProvider>
+          <ModalGuideHarness
+            scope="create-group"
+            initialOpen={true}
+            visibleTargets={true}
+          />
+        </OnboardingProvider>,
       );
 
-      expect(screen.getByRole("region", { name: "Quick guide" })).toHaveTextContent(
-        "Name & Category"
+      expect(
+        screen.getByRole("region", { name: "Quick guide" }),
+      ).toHaveTextContent("Name & Category");
+      await user.click(
+        screen.getByRole("button", { name: /Dismiss quick guide/i }),
       );
-      await user.click(screen.getByRole("button", { name: /Dismiss quick guide/i }));
-      expect(screen.queryByRole("region", { name: "Quick guide" })).not.toBeInTheDocument();
-      expect(screen.getByTestId("modal-active-section")).toHaveTextContent("null");
+      expect(
+        screen.queryByRole("region", { name: "Quick guide" }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("modal-active-section")).toHaveTextContent(
+        "null",
+      );
 
       const stored = JSON.parse(
-        window.localStorage.getItem("ledgersplit:onboarding:v2:usr-modal-2") || "{}"
+        window.localStorage.getItem("ledgersplit:onboarding:v2:usr-modal-2") ||
+          "{}",
       );
       expect(stored).toEqual({ seenScopes: { "create-group": true } });
     });

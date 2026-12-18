@@ -25,32 +25,77 @@ export function useGroupsMembership({
   setCloseCycleTargetGroup,
   pushToast,
 }: {
-  allGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];
+  allGroups: (ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  })[];
   currentUserId?: string;
   cycle: string;
   setDepartedGroupIds: React.Dispatch<React.SetStateAction<string[]>>;
   setGroupOverrides: React.Dispatch<
-    React.SetStateAction<Record<string, Partial<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>>>
+    React.SetStateAction<
+      Record<
+        string,
+        Partial<
+          ReturnType<typeof composeSplitGroupViewModel> & {
+            isCurrentCycleClosed?: boolean;
+            auditLogs?: GroupAuditLogResource[];
+          }
+        >
+      >
+    >
   >;
-  leaveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  leaveTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   setLeaveTargetGroup: React.Dispatch<
-    React.SetStateAction<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null>
+    React.SetStateAction<
+      | (ReturnType<typeof composeSplitGroupViewModel> & {
+          isCurrentCycleClosed?: boolean;
+          auditLogs?: GroupAuditLogResource[];
+        })
+      | null
+    >
   >;
   removeTarget: {
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    };
     member: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
   } | null;
   setRemoveTarget: React.Dispatch<
     React.SetStateAction<{
-      group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+      group: ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      };
       member: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
     } | null>
   >;
-  closeCycleTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  closeCycleTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   setCloseCycleTargetGroup: React.Dispatch<
-    React.SetStateAction<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null>
+    React.SetStateAction<
+      | (ReturnType<typeof composeSplitGroupViewModel> & {
+          isCurrentCycleClosed?: boolean;
+          auditLogs?: GroupAuditLogResource[];
+        })
+      | null
+    >
   >;
-  pushToast: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+  pushToast: (toast: {
+    tone: "success" | "error" | "info" | "warning";
+    title: string;
+    description: string;
+  }) => void;
 }) {
   const router = useRouter();
   const [membershipLoading, setMembershipLoading] = React.useState(false);

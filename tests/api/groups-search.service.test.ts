@@ -122,9 +122,9 @@ describe("groupsService.list with optional q search filtering", () => {
     const { client, calls } = createMockSupabase([]);
     mockGetClient.mockResolvedValue(client);
 
-    await expect(
-      groupsService.list({ q: '%_\\,()"' }),
-    ).rejects.toBeInstanceOf(RecordNotFoundError);
+    await expect(groupsService.list({ q: '%_\\,()"' })).rejects.toBeInstanceOf(
+      RecordNotFoundError,
+    );
     expect(calls.or).toEqual([]);
     expect(calls.range).toEqual([]);
   });

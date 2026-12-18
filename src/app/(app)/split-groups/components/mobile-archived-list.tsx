@@ -17,11 +17,29 @@ import {
 } from "@/app/(app)/split-groups/components/mobile-group-list";
 
 export interface MobileArchivedListProps {
-  archivedGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];
+  archivedGroups: (ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  })[];
   restoringGroupId: string | null;
-  onViewFinalLedger: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onRestoreGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onDeleteGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onViewFinalLedger: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onRestoreGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onDeleteGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
 }
 
 export function MobileArchivedList({
@@ -78,10 +96,7 @@ export function MobileArchivedList({
                       <h3 className="truncate text-headline-sm font-semibold text-on-surface">
                         {archived.name}
                       </h3>
-                      <Badge
-                        tone={isSettled ? "success" : "warning"}
-                        size="sm"
-                      >
+                      <Badge tone={isSettled ? "success" : "warning"} size="sm">
                         {isSettled ? "Settled" : "Unsettled"}
                       </Badge>
                     </div>

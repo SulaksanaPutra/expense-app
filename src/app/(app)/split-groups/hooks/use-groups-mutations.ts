@@ -21,20 +21,53 @@ export function useGroupsMutations({
   upsertGroup,
   pushToast,
 }: {
-  allGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];
-  activeGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];
+  allGroups: (ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  })[];
+  activeGroups: (ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  })[];
   currentUserId?: string;
   setInspectedArchivedId: React.Dispatch<React.SetStateAction<string | null>>;
   setViewTab: React.Dispatch<React.SetStateAction<"active" | "archived">>;
-  setCreatedGroups: React.Dispatch<React.SetStateAction<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[]>>;
+  setCreatedGroups: React.Dispatch<
+    React.SetStateAction<
+      (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })[]
+    >
+  >;
   setGroupOverrides: React.Dispatch<
-    React.SetStateAction<Record<string, Partial<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>>>
+    React.SetStateAction<
+      Record<
+        string,
+        Partial<
+          ReturnType<typeof composeSplitGroupViewModel> & {
+            isCurrentCycleClosed?: boolean;
+            auditLogs?: GroupAuditLogResource[];
+          }
+        >
+      >
+    >
   >;
   upsertGroup: (
-    group: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    group: ReturnType<typeof composeShellState>["groups"][number] & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        avatarUrl?: string | null;
+      }>;
+    },
     options?: { activate?: boolean },
   ) => void;
-  pushToast: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+  pushToast: (toast: {
+    tone: "success" | "error" | "info" | "warning";
+    title: string;
+    description: string;
+  }) => void;
 }) {
   const router = useRouter();
 
@@ -89,7 +122,19 @@ export function useGroupsMutations({
   );
 
   const handleRulesSaved = React.useCallback(
-    (updatedGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }), shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })) => {
+    (
+      updatedGroup: ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      },
+      shellGroup: ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          avatarUrl?: string | null;
+        }>;
+      },
+    ) => {
       setGroupOverrides((prev) => ({
         ...prev,
         [updatedGroup.id]: {
@@ -124,7 +169,13 @@ export function useGroupsMutations({
       shellGroup,
     }: {
       group: GroupResource;
-      shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
+      shellGroup: ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          avatarUrl?: string | null;
+        }>;
+      };
     }) => {
       const optimistic = buildOptimisticGroupViewModel(
         group,
@@ -165,7 +216,13 @@ export function useGroupsMutations({
       removedMemberIds,
     }: {
       group: GroupResource;
-      shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
+      shellGroup: ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          avatarUrl?: string | null;
+        }>;
+      };
       invitedEmails: string[];
       removedMemberIds: string[];
     }) => {

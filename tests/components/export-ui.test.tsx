@@ -45,7 +45,18 @@ import { AppShell } from "@/components/shell/app-shell";
 import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
 
-const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+})[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -59,7 +70,9 @@ const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { 
   },
 ];
 
-const DASHBOARD_GROUPS: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
+const DASHBOARD_GROUPS: NonNullable<
+  DashboardClientProps["initialGroups"]
+>[number][] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -212,7 +225,12 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
                 expenseDate: "2026-10-10",
               },
             ],
-            meta: { truncated: false, totalCount: 1, limit: 1000, lastSyncedAt: null },
+            meta: {
+              truncated: false,
+              totalCount: 1,
+              limit: 1000,
+              lastSyncedAt: null,
+            },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -223,13 +241,19 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       });
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
-    URL.createObjectURL = vi.fn().mockReturnValue("blob:https://ledgersplit.local/dash-csv");
+    URL.createObjectURL = vi
+      .fn()
+      .mockReturnValue("blob:https://ledgersplit.local/dash-csv");
     URL.revokeObjectURL = vi.fn();
 
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={[]}
@@ -268,7 +292,12 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
         return new Response(
           JSON.stringify({
             data: [SAMPLE_EXPENSE_REPORT_ROW],
-            meta: { truncated: false, totalCount: 1, limit: 1000, lastSyncedAt: null },
+            meta: {
+              truncated: false,
+              totalCount: 1,
+              limit: 1000,
+              lastSyncedAt: null,
+            },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -279,13 +308,19 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       });
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
-    URL.createObjectURL = vi.fn().mockReturnValue("blob:https://ledgersplit.local/exp-csv");
+    URL.createObjectURL = vi
+      .fn()
+      .mockReturnValue("blob:https://ledgersplit.local/exp-csv");
     URL.revokeObjectURL = vi.fn();
 
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <ExpensesClient
           currentUserId="u-alex"
@@ -311,9 +346,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     const reportCalls = fetchMock.mock.calls.filter(([u]) =>
       String(u).startsWith("/api/expenses/report"),
     );
-    expect(reportCalls[0]?.[0]).toBe(
-      "/api/expenses/report?cycleSlug=2026-11",
-    );
+    expect(reportCalls[0]?.[0]).toBe("/api/expenses/report?cycleSlug=2026-11");
   });
 
   it("triggers full-history CSV and JSON downloads from Settings via /api/expenses/report", async () => {
@@ -336,7 +369,12 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
         return new Response(
           JSON.stringify({
             data: [SAMPLE_EXPENSE_REPORT_ROW],
-            meta: { truncated: false, totalCount: 1, limit: 1000, lastSyncedAt: null },
+            meta: {
+              truncated: false,
+              totalCount: 1,
+              limit: 1000,
+              lastSyncedAt: null,
+            },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -356,7 +394,11 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <SettingsClient {...SETTINGS_PROPS} />
       </AppShell>,
@@ -425,7 +467,11 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <SettingsClient {...SETTINGS_PROPS} />
       </AppShell>,
@@ -456,7 +502,11 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <SettingsClient {...SETTINGS_PROPS} />
       </AppShell>,

@@ -22,7 +22,12 @@ import { SidebarActiveGroupCard } from "./sidebar-active-group-card";
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", path: "/dashboard", icon: LayoutGrid },
   { id: "expenses", label: "Expenses", path: "/expenses", icon: ReceiptText },
-  { id: "split-groups", label: "Split Groups", path: "/split-groups", icon: Users },
+  {
+    id: "split-groups",
+    label: "Split Groups",
+    path: "/split-groups",
+    icon: Users,
+  },
   { id: "reports", label: "Reports", path: "/reports", icon: BarChart3 },
   { id: "settings", label: "Settings", path: "/settings", icon: Settings },
 ];
@@ -108,7 +113,9 @@ export function SidebarContent({
     [groups],
   );
 
-  const splitCount = activeGroup ? activeGroup.activeSplitCount : totalActiveSplits;
+  const splitCount = activeGroup
+    ? activeGroup.activeSplitCount
+    : totalActiveSplits;
   const splitPillText = `${splitCount} ${splitCount === 1 ? "split" : "splits"}`;
   const idPrefix = isMobile ? "mobile-sidebar" : "sidebar";
   const navRef = React.useRef<HTMLElement>(null);
@@ -235,7 +242,11 @@ export function SidebarContent({
                 key={item.id}
                 ref={isActive ? activeLinkRef : undefined}
                 id={`${idPrefix}-nav-${item.id}-link`}
-                data-tour={!isMobile && item.id === "split-groups" ? "split-groups-nav" : undefined}
+                data-tour={
+                  !isMobile && item.id === "split-groups"
+                    ? "split-groups-nav"
+                    : undefined
+                }
                 href={buildNavHref(item.path)}
                 onClick={onNavigate}
                 aria-current={isActive ? "page" : undefined}
@@ -255,7 +266,9 @@ export function SidebarContent({
                     MOBILE_DRAWER_DELAY_CLASSES[
                       Math.min(idx, MOBILE_DRAWER_DELAY_CLASSES.length - 1)
                     ],
-                  collapsed ? "w-10 justify-center self-center px-0" : "justify-between px-3.5",
+                  collapsed
+                    ? "w-10 justify-center self-center px-0"
+                    : "justify-between px-3.5",
                   isActive
                     ? indicator !== null
                       ? "font-semibold text-on-primary"
@@ -263,7 +276,12 @@ export function SidebarContent({
                     : "font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface",
                 )}
               >
-                <span className={cn("flex min-w-0 items-center", collapsed ? "gap-0" : "gap-3")}>
+                <span
+                  className={cn(
+                    "flex min-w-0 items-center",
+                    collapsed ? "gap-0" : "gap-3",
+                  )}
+                >
                   <Icon
                     className={cn(
                       "h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover/nav:scale-105 motion-reduce:transition-none motion-reduce:transform-none",

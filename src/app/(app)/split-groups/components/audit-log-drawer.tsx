@@ -23,10 +23,15 @@ import {
 export interface AuditLogDrawerProps {
   open: boolean;
   onClose: () => void;
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
 }
 
-const FILTER_OPTIONS: Array<SegmentedOptionProps<NonNullable<ListGroupAuditLogsRequest["filter"]>>> = [
+const FILTER_OPTIONS: Array<
+  SegmentedOptionProps<NonNullable<ListGroupAuditLogsRequest["filter"]>>
+> = [
   { value: "ALL", label: "All Events", panelId: "audit-log-panel-ALL" },
   { value: "EXPENSES", label: "Expenses", panelId: "audit-log-panel-EXPENSES" },
   { value: "RULES", label: "Rules", panelId: "audit-log-panel-RULES" },
@@ -61,7 +66,8 @@ function mergeAuditEntries(
 }
 
 export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
-  const [filter, setFilter] = React.useState<NonNullable<ListGroupAuditLogsRequest["filter"]>>("ALL");
+  const [filter, setFilter] =
+    React.useState<NonNullable<ListGroupAuditLogsRequest["filter"]>>("ALL");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [fetchedState, setFetchedState] = React.useState<{
     groupId: string;
@@ -276,28 +282,30 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
             />
           )}
 
-          {!showInitialSkeleton && !loadError && filteredEntries.length === 0 && (
-            <Card
-              variant="sub-card"
-              padding="md"
-              className="flex flex-col items-center gap-2 py-10 text-center"
-            >
-              <ShieldCheck
-                className="h-6 w-6 text-outline"
-                aria-hidden="true"
-              />
-              <p className="text-sm font-semibold text-on-surface">
-                No matching audit events
-              </p>
-              <p className="max-w-xs text-xs leading-relaxed text-outline">
-                {searchQuery.trim()
-                  ? "Try clearing your search text or switching event filters."
-                  : filter === "ALL"
-                    ? "Expenses, split rule updates, member joins, and settlements will appear here."
-                    : "Switch to All Events or perform an action in this category to see history."}
-              </p>
-            </Card>
-          )}
+          {!showInitialSkeleton &&
+            !loadError &&
+            filteredEntries.length === 0 && (
+              <Card
+                variant="sub-card"
+                padding="md"
+                className="flex flex-col items-center gap-2 py-10 text-center"
+              >
+                <ShieldCheck
+                  className="h-6 w-6 text-outline"
+                  aria-hidden="true"
+                />
+                <p className="text-sm font-semibold text-on-surface">
+                  No matching audit events
+                </p>
+                <p className="max-w-xs text-xs leading-relaxed text-outline">
+                  {searchQuery.trim()
+                    ? "Try clearing your search text or switching event filters."
+                    : filter === "ALL"
+                      ? "Expenses, split rule updates, member joins, and settlements will appear here."
+                      : "Switch to All Events or perform an action in this category to see history."}
+                </p>
+              </Card>
+            )}
 
           {filteredEntries.length > 0 && (
             <ol

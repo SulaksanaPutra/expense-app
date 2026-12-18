@@ -27,8 +27,7 @@ export function AvatarStack({
   const visible = members.slice(0, max);
   const overflowCount = Math.max(0, members.length - max);
   const memberListLabel =
-    props["aria-label"] ??
-    `Members: ${members.map((m) => m.name).join(", ")}`;
+    props["aria-label"] ?? `Members: ${members.map((m) => m.name).join(", ")}`;
 
   return (
     <div

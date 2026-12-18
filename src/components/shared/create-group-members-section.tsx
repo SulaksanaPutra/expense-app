@@ -130,7 +130,9 @@ export function CreateGroupMembersSection({
                   size="sm"
                   className="h-5 w-5 text-label-sm"
                 />
-                <span className="max-w-35 truncate">{member.user.fullName}</span>
+                <span className="max-w-35 truncate">
+                  {member.user.fullName}
+                </span>
                 {!isOwner && (
                   <Button
                     id={`create-group-remove-member-${member.userId}`}
@@ -149,7 +151,11 @@ export function CreateGroupMembersSection({
           })
         ) : (
           <div className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-3 pl-1.5 text-xs text-on-surface">
-            <Avatar name={currentUserName} size="sm" className="h-5 w-5 text-label-sm" />
+            <Avatar
+              name={currentUserName}
+              size="sm"
+              className="h-5 w-5 text-label-sm"
+            />
             <span className="max-w-35 truncate">{currentUserName}</span>
           </div>
         )}
@@ -159,7 +165,11 @@ export function CreateGroupMembersSection({
             key={`guest-${guestName}`}
             className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-2 pl-1.5 text-xs text-on-surface"
           >
-            <Avatar name={guestName} size="sm" className="h-5 w-5 text-label-sm" />
+            <Avatar
+              name={guestName}
+              size="sm"
+              className="h-5 w-5 text-label-sm"
+            />
             <span className="max-w-36 truncate">{guestName}</span>
             <span className="rounded-pill bg-surface-pearl px-1.5 py-0.5 text-label-sm font-semibold text-outline">
               Guest

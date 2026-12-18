@@ -55,7 +55,8 @@ function parseArgs(argv) {
     if (arg === "--list") opts.list = true;
     else if (arg === "--json") opts.json = true;
     else if (arg === "--errors-only") opts.errorsOnly = true;
-    else if (arg.startsWith("--aspect=")) opts.aspect = arg.slice("--aspect=".length);
+    else if (arg.startsWith("--aspect="))
+      opts.aspect = arg.slice("--aspect=".length);
     else if (arg.startsWith("--gate=")) opts.gate = arg.slice("--gate=".length);
     else if (arg.startsWith("--root=")) opts.root = arg.slice("--root=".length);
   }
@@ -97,13 +98,33 @@ function runBundleContext(rootDir, reportsDir) {
     mode: "agentic-pull",
     generated_at_utc: new Date().toISOString(),
     pull_files: {
-      ui_ux_checklist: toRelPosix(rootDir, path.join(CANONICAL_ROOT, "verifications", "checklists", "ui-ux.yaml")),
-      business_logic_checklist: toRelPosix(rootDir, path.join(CANONICAL_ROOT, "verifications", "checklists", "business-logic.yaml")),
-      calibration_examples: toRelPosix(rootDir, path.join(TIER3_DIR, "calibration-examples.json")),
+      ui_ux_checklist: toRelPosix(
+        rootDir,
+        path.join(CANONICAL_ROOT, "verifications", "checklists", "ui-ux.yaml"),
+      ),
+      business_logic_checklist: toRelPosix(
+        rootDir,
+        path.join(
+          CANONICAL_ROOT,
+          "verifications",
+          "checklists",
+          "business-logic.yaml",
+        ),
+      ),
+      calibration_examples: toRelPosix(
+        rootDir,
+        path.join(TIER3_DIR, "calibration-examples.json"),
+      ),
       mcp_config: toRelPosix(rootDir, path.join(TIER3_DIR, "mcp-config.json")),
-      preview_compose: toRelPosix(rootDir, path.join(TIER3_DIR, "docker-compose.preview.yaml")),
+      preview_compose: toRelPosix(
+        rootDir,
+        path.join(TIER3_DIR, "docker-compose.preview.yaml"),
+      ),
     },
-    submit_input_path: toRelPosix(rootDir, path.join(reportsDir, "agent-input.json")),
+    submit_input_path: toRelPosix(
+      rootDir,
+      path.join(reportsDir, "agent-input.json"),
+    ),
     submit_input_schema_hint: {
       turns_used: "number",
       expenses: "array (optional DB snapshot rows)",
@@ -130,7 +151,10 @@ function runBundleContext(rootDir, reportsDir) {
   return {
     gate: "bundle-context",
     status: "passed",
-    artifacts: [toRelPosix(rootDir, contextPath), ...Object.values(payload.pull_files)],
+    artifacts: [
+      toRelPosix(rootDir, contextPath),
+      ...Object.values(payload.pull_files),
+    ],
   };
 }
 
@@ -163,9 +187,19 @@ function runScoreVerdict(rootDir, reportsDir) {
     gate: "score-verdict",
     status: exitCode === 0 ? "passed" : "failed",
     exit_code: exitCode,
-    verdict: exitCode === 0 ? "PASS" : exitCode === 1 ? "FAIL" : exitCode === 2 ? "UNKNOWN_FLAG_HUMAN" : "INFRA_ERROR",
+    verdict:
+      exitCode === 0
+        ? "PASS"
+        : exitCode === 1
+          ? "FAIL"
+          : exitCode === 2
+            ? "UNKNOWN_FLAG_HUMAN"
+            : "INFRA_ERROR",
     artifacts,
-    stderr: exitCode > 2 ? (proc.stderr || proc.stdout || "").slice(-1500) : undefined,
+    stderr:
+      exitCode > 2
+        ? (proc.stderr || proc.stdout || "").slice(-1500)
+        : undefined,
   };
 }
 
@@ -211,7 +245,9 @@ function runGraduate(rootDir, reportsDir) {
   return {
     gate: "graduate",
     status: "passed",
-    graduation_count: Array.isArray(plan?.graduations) ? plan.graduations.length : 0,
+    graduation_count: Array.isArray(plan?.graduations)
+      ? plan.graduations.length
+      : 0,
     artifacts: [toRelPosix(rootDir, planPath)],
   };
 }
@@ -253,10 +289,14 @@ async function main() {
       total: gates.length,
     });
 
-    if (gate === "bundle-context") results.push(runBundleContext(rootDir, reportsDir));
-    else if (gate === "score-verdict") results.push(runScoreVerdict(rootDir, reportsDir));
-    else if (gate === "verify-manifest") results.push(runVerifyManifest(rootDir, reportsDir));
-    else if (gate === "graduate") results.push(runGraduate(rootDir, reportsDir));
+    if (gate === "bundle-context")
+      results.push(runBundleContext(rootDir, reportsDir));
+    else if (gate === "score-verdict")
+      results.push(runScoreVerdict(rootDir, reportsDir));
+    else if (gate === "verify-manifest")
+      results.push(runVerifyManifest(rootDir, reportsDir));
+    else if (gate === "graduate")
+      results.push(runGraduate(rootDir, reportsDir));
   }
 
   const failed = results.filter((r) => r.status === "failed");
@@ -274,7 +314,9 @@ async function main() {
     failed_count: failed.length,
     artifacts: allArtifacts,
     pull_manifest: toRelPosix(rootDir, manifestPath),
-    results: opts.errorsOnly ? results.filter((r) => r.status !== "passed") : results,
+    results: opts.errorsOnly
+      ? results.filter((r) => r.status !== "passed")
+      : results,
   };
 
   fs.writeFileSync(manifestPath, JSON.stringify(summary, null, 2), "utf8");
@@ -292,7 +334,9 @@ async function main() {
     console.log(`Tier 3 Agentic-Pull Runner: ${summary.ok ? "OK" : "FAILED"}`);
     console.log(`Manifest: ${summary.pull_manifest}`);
     for (const r of results) {
-      console.log(`  - ${r.gate}: ${r.status}${r.reason ? ` (${r.reason})` : ""}`);
+      console.log(
+        `  - ${r.gate}: ${r.status}${r.reason ? ` (${r.reason})` : ""}`,
+      );
     }
   }
 

@@ -63,9 +63,7 @@ export function useFxRate({
         if (cancelled) return;
         const rawRate = payload?.data?.rate;
         const rate =
-          typeof rawRate === "number" &&
-          Number.isFinite(rawRate) &&
-          rawRate > 0
+          typeof rawRate === "number" && Number.isFinite(rawRate) && rawRate > 0
             ? rawRate
             : getFallbackFxRate(fromCurrency, toCurrency);
         setFxRatesByPair((prev) => ({
@@ -141,16 +139,16 @@ export function useDashboardFxRates(
             );
             if (!payload) return;
             const rate = payload.data?.rate;
-            if (
-              typeof rate === "number" &&
-              Number.isFinite(rate) &&
-              rate > 0
-            ) {
+            if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
               nextRates[fromCurrency] = rate;
             }
           } catch (err) {
             if (!(err instanceof DOMException && err.name === "AbortError")) {
-              console.warn("[useDashboardFxRates] FX fetch failed:", fromCurrency, err);
+              console.warn(
+                "[useDashboardFxRates] FX fetch failed:",
+                fromCurrency,
+                err,
+              );
             }
           }
         }),

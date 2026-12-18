@@ -57,7 +57,9 @@ describe("report-viewer-helpers edge cases", () => {
     expect(formatReportDateCell("   ")).toBe("—");
     expect(formatReportDateCell(null)).toBe("—");
     expect(formatReportDateCell("not-a-date")).toBe("not-a-date");
-    expect(formatReportDateCell("2026-12-14T00:00:00.000Z")).toBe("Dec 14, 2026");
+    expect(formatReportDateCell("2026-12-14T00:00:00.000Z")).toBe(
+      "Dec 14, 2026",
+    );
 
     expect(formatReportNumberCell(Number.NaN)).toBe("—");
     expect(formatReportNumberCell(Number.POSITIVE_INFINITY)).toBe("—");
@@ -66,7 +68,9 @@ describe("report-viewer-helpers edge cases", () => {
 
     expect(formatSyncedTimestamp(null)).toBe("Sync pending");
     expect(formatSyncedTimestamp("invalid-iso")).toBe("Sync pending");
-    expect(formatSyncedTimestamp("2026-12-14T15:30:00.000Z")).toContain("Last synced");
+    expect(formatSyncedTimestamp("2026-12-14T15:30:00.000Z")).toContain(
+      "Last synced",
+    );
     expect(formatSyncedTimestamp("2026-12-14T15:30:00.000Z")).toContain("UTC");
   });
 
@@ -106,7 +110,9 @@ describe("report-viewer-helpers edge cases", () => {
     ).toBe("text-left");
 
     expect(formatGroupingSummary([])).toBe("Itemized expenses");
-    expect(formatGroupingSummary(["UNKNOWN_DIM"])).toBe("Grouped by UNKNOWN_DIM");
+    expect(formatGroupingSummary(["UNKNOWN_DIM"])).toBe(
+      "Grouped by UNKNOWN_DIM",
+    );
     expect(formatTimeWindowLabel("UNKNOWN_WINDOW")).toBe("UNKNOWN_WINDOW");
   });
 
@@ -124,7 +130,10 @@ describe("report-viewer-helpers edge cases", () => {
       searchQuery: "",
     });
 
-    const garbageLocked = parseReportUrlFilters("?isLocked=maybe", DEFAULT_FILTERS);
+    const garbageLocked = parseReportUrlFilters(
+      "?isLocked=maybe",
+      DEFAULT_FILTERS,
+    );
     expect(garbageLocked.filters.isLocked).toBe(true);
     expect(garbageLocked.hasUrlOverrides).toBe(false);
 
@@ -139,8 +148,14 @@ describe("report-viewer-helpers edge cases", () => {
     expect(rebuilt).toContain("isLocked=all");
     expect(rebuilt).toContain("#summary");
 
-    const reset = buildReportFilterUrl(rebuilt, DEFAULT_FILTERS, DEFAULT_FILTERS);
+    const reset = buildReportFilterUrl(
+      rebuilt,
+      DEFAULT_FILTERS,
+      DEFAULT_FILTERS,
+    );
     expect(reset).toBe("/reports/tpl-1?group=grp-1&cycle=2026-12#summary");
-    expect(areReportInlineFiltersEqual(DEFAULT_FILTERS, { ...DEFAULT_FILTERS })).toBe(true);
+    expect(
+      areReportInlineFiltersEqual(DEFAULT_FILTERS, { ...DEFAULT_FILTERS }),
+    ).toBe(true);
   });
 });

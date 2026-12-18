@@ -18,20 +18,33 @@ import {
 import { SimplifiedTransfersSection } from "@/app/(app)/split-groups/components/simplified-transfers-section";
 
 export interface SplitGroupMembersTabProps {
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
   currentUserId?: string;
-  simplifiedTransfers: { payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; amountCents: number }[];
+  simplifiedTransfers: {
+    payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
+    recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
+    amountCents: number;
+  }[];
   sendingReminderKeys: Record<string, boolean>;
   getActiveCooldown: (
     groupId: string,
     debtorId: string,
   ) => ReminderCooldownResource | null;
   onSendReminder: (
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
     member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onRemoveMember: (
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
     member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onOpenSettlementModal: (debtKey: string) => void;
@@ -75,10 +88,7 @@ export function SplitGroupMembersTab({
               currentMember.balanceCents > 0 &&
               !member.isCurrentUser &&
               member.balanceCents < 0;
-            const reminderKey = getReminderCooldownKey(
-              group.id,
-              member.userId,
-            );
+            const reminderKey = getReminderCooldownKey(group.id, member.userId);
             const cooldown = getActiveCooldown(group.id, member.userId);
             const isSending = Boolean(sendingReminderKeys[reminderKey]);
 

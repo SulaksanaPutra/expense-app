@@ -19,7 +19,6 @@ import {
 } from "@/app/(app)/expenses/utils/expenses-category-visuals";
 import { matchesExpenseCategory } from "@/app/(app)/expenses/utils/expenses-rollup";
 
-
 const MAX_VISIBLE_CATEGORY_PILLS = 4;
 
 export interface ExpensesFilterBarProps {
@@ -65,11 +64,14 @@ export function ExpensesFilterBar({
 
   const categoryFilterPills = React.useMemo(() => {
     const pills: Array<{
-    value: string;
-    label: string;
-    icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
-    iconColor: string;
-  }> = [...QUICK_FILTER_CATEGORIES];
+      value: string;
+      label: string;
+      icon: React.ComponentType<{
+        className?: string;
+        "aria-hidden"?: boolean;
+      }>;
+      iconColor: string;
+    }> = [...QUICK_FILTER_CATEGORIES];
     const seenLower = new Set(pills.map((p) => p.value.toLowerCase()));
     for (const exp of cycleScopedExpenses) {
       const cat = exp.category.trim();

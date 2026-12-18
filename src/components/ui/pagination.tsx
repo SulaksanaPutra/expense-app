@@ -60,7 +60,9 @@ export function Pagination({
   const pages = getPageNumbers(safeCurrent, safeTotalPages);
 
   const showSummary =
-    typeof totalItems === "number" && typeof pageSize === "number" && pageSize > 0;
+    typeof totalItems === "number" &&
+    typeof pageSize === "number" &&
+    pageSize > 0;
   const startItem =
     totalItems === 0 ? 0 : (safeCurrent - 1) * (pageSize ?? 1) + 1;
   const endItem = Math.min(safeCurrent * (pageSize ?? 1), totalItems ?? 0);
@@ -75,9 +77,11 @@ export function Pagination({
     >
       {showSummary ? (
         <p className="text-body-sm text-outline tabular-nums">
-          Showing <span className="font-medium text-on-surface">{startItem}</span> to{" "}
+          Showing{" "}
+          <span className="font-medium text-on-surface">{startItem}</span> to{" "}
           <span className="font-medium text-on-surface">{endItem}</span> of{" "}
-          <span className="font-medium text-on-surface">{totalItems}</span> {itemLabel}
+          <span className="font-medium text-on-surface">{totalItems}</span>{" "}
+          {itemLabel}
         </p>
       ) : (
         <span />

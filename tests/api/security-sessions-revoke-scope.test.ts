@@ -58,18 +58,22 @@ describe("Issue #134: security sessions revoke scope validation & JWT parsing gu
   afterEach(() => {
     if (originalUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     else process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
-    if (originalAnon === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (originalAnon === undefined)
+      delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnon;
   });
 
   it("rejects revoke requests missing both scope and non-empty sessionId with 400", async () => {
     getSessionMock.mockResolvedValue({ data: { session: null } });
 
-    const res = await app.request("http://localhost:3000/api/settings/sessions/revoke", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: "   " }),
-    });
+    const res = await app.request(
+      "http://localhost:3000/api/settings/sessions/revoke",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: "   " }),
+      },
+    );
 
     expect(res.status).toBe(400);
     expect(signOutMock).not.toHaveBeenCalled();
@@ -81,7 +85,9 @@ describe("Issue #134: security sessions revoke scope validation & JWT parsing gu
       data: { session: { access_token: "header.%%%not-json%%%.sig" } },
     });
 
-    const res = await app.request("http://localhost:3000/api/settings/sessions");
+    const res = await app.request(
+      "http://localhost:3000/api/settings/sessions",
+    );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: { sessions: Array<{ id: string; isCurrent: boolean }> };

@@ -22,7 +22,9 @@ export function composeSplitGroupViewModel({
   settings: GroupSettingResource | null;
   currentUserId?: string | null;
 }) {
-  const balanceByUser = new Map(balances.map((b) => [b.userId, b.balanceCents]));
+  const balanceByUser = new Map(
+    balances.map((b) => [b.userId, b.balanceCents]),
+  );
   const primarySummary = cycleSummaries[0] ?? null;
   const memberTotalsByUser = new Map(
     (primarySummary?.memberTotals ?? []).map((mt) => [mt.userId, mt]),
@@ -45,15 +47,15 @@ export function composeSplitGroupViewModel({
   });
 
   const selfMember = hydratedMembers.find(
-    (m) => m.isCurrentUser || (currentUserId ? m.userId === currentUserId : false),
+    (m) =>
+      m.isCurrentUser || (currentUserId ? m.userId === currentUserId : false),
   );
   const userNetLedgerCents =
     selfMember?.balanceCents ??
     (currentUserId ? (balanceByUser.get(currentUserId) ?? 0) : 0);
 
   const isFullySettled =
-    debts.length === 0 &&
-    hydratedMembers.every((m) => m.balanceCents === 0);
+    debts.length === 0 && hydratedMembers.every((m) => m.balanceCents === 0);
 
   return {
     ...group,

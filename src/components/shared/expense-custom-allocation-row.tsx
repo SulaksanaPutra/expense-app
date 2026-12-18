@@ -9,7 +9,14 @@ import { formatMinorUnits, getCurrencyMinorDigits } from "@/utils/money";
 import type { ExpenseResource } from "@/dto/expenses";
 
 export interface ExpenseCustomAllocationRowProps {
-  member: { id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number };
+  member: {
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  };
   currentUserId?: string;
   isIncluded: boolean;
   isPayer: boolean;
@@ -85,14 +92,27 @@ export function ExpenseCustomAllocationRow({
         />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-1.5">
-            <span className={cn("truncate text-xs font-semibold text-on-surface", !isIncluded && "line-through")}>
+            <span
+              className={cn(
+                "truncate text-xs font-semibold text-on-surface",
+                !isIncluded && "line-through",
+              )}
+            >
               {member.fullName}
               {member.id === currentUserId && (
                 <span className="font-normal text-outline"> (You)</span>
               )}
             </span>
-            {isPayer && <Badge tone="info" size="sm" className="shrink-0">Payer</Badge>}
-            <Badge tone={isIncluded ? "success" : "neutral"} size="sm" className="shrink-0">
+            {isPayer && (
+              <Badge tone="info" size="sm" className="shrink-0">
+                Payer
+              </Badge>
+            )}
+            <Badge
+              tone={isIncluded ? "success" : "neutral"}
+              size="sm"
+              className="shrink-0"
+            >
               {isIncluded ? "Included" : "Excluded"}
             </Badge>
           </span>
@@ -112,7 +132,9 @@ export function ExpenseCustomAllocationRow({
               id={`expense-modal-member-pct-${member.id}`}
               aria-label={`${member.fullName} percentage`}
               aria-invalid={isAllocationInvalid ? true : undefined}
-              aria-describedby={hasSelectedGroup ? "split-balance-bar" : undefined}
+              aria-describedby={
+                hasSelectedGroup ? "split-balance-bar" : undefined
+              }
               type="text"
               inputMode="decimal"
               disabled={isFieldDisabled}
@@ -126,15 +148,21 @@ export function ExpenseCustomAllocationRow({
 
         {splitMethod === "EXACT" && (
           <div className="flex h-8 w-28 items-center rounded-pill border border-hairline bg-surface-container-low px-2.5 focus-within:border-primary-focus focus-within:bg-canvas">
-            <span className="mr-1 text-label-sm text-outline">{baseCurrencySymbol}</span>
+            <span className="mr-1 text-label-sm text-outline">
+              {baseCurrencySymbol}
+            </span>
             <input
               id={`expense-modal-member-exact-${member.id}`}
               aria-label={`${member.fullName} exact amount`}
               aria-invalid={isAllocationInvalid ? true : undefined}
-              aria-describedby={hasSelectedGroup ? "split-balance-bar" : undefined}
+              aria-describedby={
+                hasSelectedGroup ? "split-balance-bar" : undefined
+              }
               type="text"
               inputMode="decimal"
-              placeholder={getCurrencyMinorDigits(baseCurrency) === 0 ? "0" : "0.00"}
+              placeholder={
+                getCurrencyMinorDigits(baseCurrency) === 0 ? "0" : "0.00"
+              }
               disabled={isFieldDisabled}
               value={isIncluded ? exactValue : ""}
               onChange={(e) => onExactChange(member.id, e.target.value)}
@@ -164,7 +192,9 @@ export function ExpenseCustomAllocationRow({
               id={`expense-modal-member-shares-${member.id}`}
               aria-label={`${member.fullName} shares`}
               aria-invalid={isAllocationInvalid ? true : undefined}
-              aria-describedby={hasSelectedGroup ? "split-balance-bar" : undefined}
+              aria-describedby={
+                hasSelectedGroup ? "split-balance-bar" : undefined
+              }
               type="text"
               inputMode="decimal"
               disabled={isFieldDisabled}

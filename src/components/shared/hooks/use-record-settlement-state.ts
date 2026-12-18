@@ -41,7 +41,12 @@ export function useRecordSettlementState({
 }: {
   open: boolean;
   onClose: () => void;
-  debts: Array<GroupDebtResource & { groupName?: string; recipientSettlementHandles?: SettlementHandleResource[] }>;
+  debts: Array<
+    GroupDebtResource & {
+      groupName?: string;
+      recipientSettlementHandles?: SettlementHandleResource[];
+    }
+  >;
   currentUserId: string;
   initialDebtKey?: string | null;
   defaultPaymentRail: NonNullable<SettlementResource["paymentRail"]>;
@@ -59,13 +64,16 @@ export function useRecordSettlementState({
     debts[0] ??
     null;
 
-  const initialDefaultHandle = getDefaultHandle(getSortedRecipientHandles(defaultDebt));
+  const initialDefaultHandle = getDefaultHandle(
+    getSortedRecipientHandles(defaultDebt),
+  );
 
   const [selectedKey, setSelectedKey] = React.useState<string>(
     defaultDebt ? getSettlementDebtKey(defaultDebt) : "",
   );
   const selectedDebt = React.useMemo(
-    () => debts.find((d) => getSettlementDebtKey(d) === selectedKey) ?? defaultDebt,
+    () =>
+      debts.find((d) => getSettlementDebtKey(d) === selectedKey) ?? defaultDebt,
     [debts, defaultDebt, selectedKey],
   );
   const recipientHandles = React.useMemo(
@@ -77,9 +85,13 @@ export function useRecordSettlementState({
     initialDefaultHandle ? initialDefaultHandle.id : MANUAL_HANDLE_VALUE,
   );
   const [amountInput, setAmountInput] = React.useState<string>(
-    selectedDebt ? formatMinorPlain(selectedDebt.amountCents, selectedDebt.currency) : "",
+    selectedDebt
+      ? formatMinorPlain(selectedDebt.amountCents, selectedDebt.currency)
+      : "",
   );
-  const [paymentRail, setPaymentRail] = React.useState<NonNullable<SettlementResource["paymentRail"]>>(
+  const [paymentRail, setPaymentRail] = React.useState<
+    NonNullable<SettlementResource["paymentRail"]>
+  >(
     initialDefaultHandle
       ? mapHandleProviderToPaymentRail(initialDefaultHandle.provider)
       : defaultPaymentRail,
@@ -102,14 +114,16 @@ export function useRecordSettlementState({
     [recipientHandles, selectedHandleId],
   );
 
-  const effectivePaymentRail: NonNullable<SettlementResource["paymentRail"]> = activeHandle
-    ? mapHandleProviderToPaymentRail(activeHandle.provider)
-    : paymentRail;
+  const effectivePaymentRail: NonNullable<SettlementResource["paymentRail"]> =
+    activeHandle
+      ? mapHandleProviderToPaymentRail(activeHandle.provider)
+      : paymentRail;
 
   const handleDebtChange = (nextKey: string) => {
     setSelectedKey(nextKey);
     idempotencyKeyRef.current = generateIdempotencyKey();
-    const match = debts.find((d) => getSettlementDebtKey(d) === nextKey) ?? null;
+    const match =
+      debts.find((d) => getSettlementDebtKey(d) === nextKey) ?? null;
     if (match) {
       setAmountInput(formatMinorPlain(match.amountCents, match.currency));
       const nextDefault = getDefaultHandle(getSortedRecipientHandles(match));
@@ -127,7 +141,11 @@ export function useRecordSettlementState({
   const handleSwitcherChange = (nextVal: string) => {
     setSelectedHandleId(nextVal);
     if (nextVal === MANUAL_HANDLE_VALUE) {
-      if (paymentRail === "VENMO" || paymentRail === "ZELLE" || paymentRail === "CASH_APP") {
+      if (
+        paymentRail === "VENMO" ||
+        paymentRail === "ZELLE" ||
+        paymentRail === "CASH_APP"
+      ) {
         setPaymentRail("CASH");
       }
     } else {
@@ -138,23 +156,37 @@ export function useRecordSettlementState({
   };
 
   const currency = selectedDebt?.currency ?? "USD";
-  const parsedAmountCents = parseCurrencyInputToMinorUnits(amountInput, currency);
+  const parsedAmountCents = parseCurrencyInputToMinorUnits(
+    amountInput,
+    currency,
+  );
   const isAmountValid = parsedAmountCents !== null && parsedAmountCents > 0;
 
   const isSelectedGroupAdmin = Boolean(
-    isGroupAdmin || (selectedDebt && adminGroupIds?.includes(selectedDebt.groupId)),
+    isGroupAdmin ||
+    (selectedDebt && adminGroupIds?.includes(selectedDebt.groupId)),
   );
-  const isCreditorForSelectedDebt = Boolean(selectedDebt && selectedDebt.recipientId === currentUserId);
-  const isDebtorForSelectedDebt = Boolean(selectedDebt && selectedDebt.payerId === currentUserId);
+  const isCreditorForSelectedDebt = Boolean(
+    selectedDebt && selectedDebt.recipientId === currentUserId,
+  );
+  const isDebtorForSelectedDebt = Boolean(
+    selectedDebt && selectedDebt.payerId === currentUserId,
+  );
   const isPendingConfirmationMode =
-    isDebtorForSelectedDebt && !isCreditorForSelectedDebt && !isSelectedGroupAdmin;
+    isDebtorForSelectedDebt &&
+    !isCreditorForSelectedDebt &&
+    !isSelectedGroupAdmin;
   const canRecordSelectedDebt =
     canRecordSettlement ??
-    (isCreditorForSelectedDebt || isSelectedGroupAdmin || isDebtorForSelectedDebt);
+    (isCreditorForSelectedDebt ||
+      isSelectedGroupAdmin ||
+      isDebtorForSelectedDebt);
 
   const effectiveRecipientTag =
     activeHandle?.handle ??
-    (selectedDebt?.recipientId === currentUserId ? currentUserInstantTag : null);
+    (selectedDebt?.recipientId === currentUserId
+      ? currentUserInstantTag
+      : null);
   const recipientDisplayTag = formatSettlementTag(
     effectiveRecipientTag,
     activeHandle?.provider ??
@@ -177,7 +209,14 @@ export function useRecordSettlementState({
         effectivePaymentRail,
         effectiveRecipientTag,
       }),
-    [currency, effectivePaymentRail, effectiveRecipientTag, isAmountValid, parsedAmountCents, selectedDebt],
+    [
+      currency,
+      effectivePaymentRail,
+      effectiveRecipientTag,
+      isAmountValid,
+      parsedAmountCents,
+      selectedDebt,
+    ],
   );
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -216,9 +255,10 @@ export function useRecordSettlementState({
         },
         body: JSON.stringify(requestBody),
       });
-      const payload = (await response.json()) as Partial<CreateSettlementResponse> & {
-        error?: string;
-      };
+      const payload =
+        (await response.json()) as Partial<CreateSettlementResponse> & {
+          error?: string;
+        };
       if (!response.ok || !payload.data) {
         setErrorMessage(payload.error || "Unable to record settlement.");
         return;
@@ -258,7 +298,8 @@ export function useRecordSettlementState({
   }, [recipientHandles]);
 
   const settlementProgressHint = React.useMemo(() => {
-    if (!selectedDebt || !isAmountValid || parsedAmountCents === null) return null;
+    if (!selectedDebt || !isAmountValid || parsedAmountCents === null)
+      return null;
     if (parsedAmountCents < selectedDebt.amountCents) {
       return `Partial payment: ${formatMinorUnits(selectedDebt.amountCents - parsedAmountCents, currency)} will remain unsettled.`;
     }

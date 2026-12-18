@@ -20,6 +20,7 @@ User (1) ────┬── (1) UserSetting
 ```
 
 ### `User` (`users`)
+
 - `id`: UUID (Supabase Auth user ID)
 - `full_name`: string
 - `email`: string (unique, managed via Google SSO / Email)
@@ -29,12 +30,14 @@ User (1) ────┬── (1) UserSetting
 - `personal_share_cap_cents`: `BIGINT` (nullable, e.g., `160000` for `$1,600.00`)
 
 ### `UserSetting` (`user_settings`)
+
 - `user_id`: UUID (primary key, references `User.id`)
 - `auto_include_in_expenses`: boolean (default `true`; pre-selects user in new expense splits)
 - `notification_prefs`: `{ new_expense_added: boolean, settlement_recorded: boolean, cycle_close_reminder: boolean, monthly_summary_digest: boolean }` (governs in-app notification preferences)
 - `updated_at`: timestamp
 
 ### `SettlementHandle`
+
 - `id`: UUID
 - `user_id`: UUID (references `User.id`)
 - `provider`: `'VENMO' | 'ZELLE' | 'CASH_APP' | 'PAYPAL' | 'WISE' | 'REVOLUT' | 'BANK_TRANSFER' | 'CUSTOM'`
@@ -44,6 +47,7 @@ User (1) ────┬── (1) UserSetting
 - `created_at`: timestamp
 
 ### `Group` (`groups`)
+
 - `id`: UUID
 - `name`: string (e.g., `Apartment 4B Shared`)
 - `slug`: string (unique, e.g., `apt-4b-8x9k`)
@@ -58,6 +62,7 @@ User (1) ────┬── (1) UserSetting
 - `invite_token`: raw UUID hex stored in DB (`invite_token_version` integer), used to mint and verify signed 14-day `/join/[slug]?token=...` invite link tokens (regenerable by Owner/Admin)
 
 ### `GroupSetting` (`group_settings`)
+
 - `group_id`: UUID (primary key, references `Group.id`)
 - `auto_settle_on_reset`: boolean (default `true`; when `true`, cycle reset auto-closes and auto-creates `SETTLEMENT` records)
 - `allow_any_member_add_expense`: boolean (default `true`; when `false`, only `ADMIN`/`OWNER` can log expenses)
@@ -66,6 +71,7 @@ User (1) ────┬── (1) UserSetting
 - `updated_at`: timestamp
 
 ### `GroupMember`
+
 - `group_id`: UUID
 - `user_id`: UUID
 - `role`: `'ADMIN' | 'MEMBER'` (`ADMIN` is displayed as `Owner` / `Primary Organizer` for group creator)
@@ -75,6 +81,7 @@ User (1) ────┬── (1) UserSetting
 - `joined_at`: timestamp
 
 ### `GroupInvite`
+
 - `id`: UUID
 - `group_id`: UUID
 - `invited_email`: string
@@ -85,6 +92,7 @@ User (1) ────┬── (1) UserSetting
 - `created_at`: timestamp
 
 ### `Expense` (`expenses`)
+
 - `id`: UUID
 - `group_id`: UUID
 - `created_by`: UUID
@@ -101,6 +109,7 @@ User (1) ────┬── (1) UserSetting
 - `deleted_at`: timestamp (nullable, soft delete)
 
 ### `ExpenseRevision` (`expense_revisions`)
+
 - Pre-lock edit audit history for unlocked expenses.
 - `id`: UUID
 - `expense_id`: UUID (references `Expense.id`)
@@ -111,6 +120,7 @@ User (1) ────┬── (1) UserSetting
 - `created_at`: timestamp
 
 ### `ExpenseAdjustment` (`expense_adjustments`)
+
 - Append-only post-lock offsetting correction for locked expenses (replaces self-FK `adjustment_for_expense_id` on `expenses`). Never edited or deleted; dated in the current open billing cycle so closed cycles remain immutable.
 - `id`: UUID
 - `group_id`: UUID (references `Group.id`)
@@ -125,6 +135,7 @@ User (1) ────┬── (1) UserSetting
 - `adjusted_at`: timestamp
 
 ### `Settlement`
+
 - `id`: UUID
 - `group_id`: UUID
 - `payer_id`: UUID (debtor paying)
@@ -138,6 +149,7 @@ User (1) ────┬── (1) UserSetting
 - `settled_at`: timestamp (immutable ledger event)
 
 ### `BillingCycle`
+
 - `id`: UUID
 - `group_id`: UUID
 - `period_start`: date
@@ -147,6 +159,7 @@ User (1) ────┬── (1) UserSetting
 - `closed_at`: timestamp (nullable)
 
 ### `ReminderLog`
+
 - `creditor_id`: UUID
 - `debtor_id`: UUID
 - `group_id`: UUID
@@ -158,6 +171,7 @@ User (1) ────┬── (1) UserSetting
 All ledger read models below are persisted strictly in `Group.base_currency` and updated synchronously inside atomic Postgres write RPCs (`FOR UPDATE` locked on `groups.id`) so read endpoints execute pure table reads without in-memory ledger replay:
 
 #### `GroupBalance` (`group_balances`)
+
 - `group_id`: UUID (references `Group.id`)
 - `user_id`: UUID (references `User.id`)
 - `currency`: ISO-4217 `VARCHAR(3)` (equals `Group.base_currency`)
@@ -166,6 +180,7 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 - `updated_at`: timestamp
 
 #### `GroupDebt` (`group_debts`)
+
 - `id`: UUID
 - `group_id`: UUID (references `Group.id`)
 - `payer_id`: UUID (debtor paying)
@@ -175,6 +190,7 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 - `updated_at`: timestamp
 
 #### `GroupCycleSummary` (`group_cycle_summaries`)
+
 - `id`: UUID
 - `group_id`: UUID (references `Group.id`)
 - `billing_cycle_id`: UUID (references `BillingCycle.id`, created/linked on first write in the cycle)
@@ -188,6 +204,7 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 - `updated_at`: timestamp
 
 #### `ExpenseReport` (`expense_reports`)
+
 - Lean, pre-provisioned flat export projection backing `GET /api/expenses/report` (used by both the Expenses Ledger export and Settings "Export Ledger Archive"; `/api/settings/report` is removed). Holds strictly normalized export columns (omitting `split_breakdown`, `receipt_url`, `created_by`, and denormalized `group_name`/`payer_full_name` strings); controllers batch-hydrate `payer: UserResource` and group details dynamically from `usersService` and `groupsService` on read. Maintained asynchronously by `POST /api/cron/reports`.
 - `expense_id`: UUID (primary key, references `Expense.id` on delete cascade)
 - `group_id`: UUID
@@ -203,6 +220,7 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 - `synced_at`: timestamp
 
 #### `ReportOutboxEvent` (`report_outbox`)
+
 - Monotonically ordered transactional outbox populated inside atomic Postgres write RPCs, claimed concurrently via `claim_report_outbox_batch` (`FOR UPDATE SKIP LOCKED` with lease recovery), and folded in strict `id ASC` causal order by the application worker (`POST /api/cron/reports` → `cronController` orchestrating `transactionsService` + `expenseReportsService` + `reportOutboxService`) without re-scanning `expenses`, `groups`, or `users`.
 - `id`: `BIGINT GENERATED ALWAYS AS IDENTITY` (primary key; monotonic causal sequence)
 - `event_type`: `'EXPENSE_CREATED' | 'EXPENSE_UPDATED' | 'EXPENSE_DELETED' | 'EXPENSES_LOCKED'`
@@ -216,6 +234,7 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 ### AI Reports & Semantic Layer Entities (ADR-0012)
 
 #### `ReportTemplate` (`report_templates`)
+
 - Per-user saved declarative report definition governed by strict owner RLS (`user_id = auth.uid()`). Stores a Zod-validated `ReportSpec` JSONB payload referencing strictly one registered dataset (`1 Template = 1 Dataset`) and immutable entity UUIDs (never mutable names and never raw SQL or Postgres `VIEW`s). Capped at `50` saved templates per user.
 - `id`: UUID (primary key)
 - `user_id`: UUID (references `User.id` on delete cascade; sole owner)
@@ -235,6 +254,7 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 ## 2. State Lifecycles
 
 ### Expense Lifecycle
+
 1. **Unlocked (`is_locked = FALSE`, `deleted_at IS NULL`)**:
    - Creator or Group Owner/Admin may edit fields/splits (recording an `ExpenseRevision`; notifying affected members) or soft-delete (`deleted_at = NOW()`).
 2. **Locked (`is_locked = TRUE`)**:
@@ -244,12 +264,14 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
    - **Terminal immutability:** Locked Expenses cannot be edited or soft-deleted. Discrepancies must be resolved via an append-only `ExpenseAdjustment` row (`expense_adjustments`) referencing the locked `expense_id` in the current open billing cycle.
 
 ### Group Lifecycle
+
 - `ACTIVE` → `NEEDS_RATIO_UPDATE`: When a new member joins a Group in `PERCENTAGE` or `CUSTOM` mode (new member gets `0%`; ratio-based splits pause until Owner/Admin saves a valid 100% allocation).
 - `ACTIVE` → `ARCHIVED`: Owner/Admin archives the group (permitted even if unsettled balances exist; confirmation modal displays current net ledger and unsettled balance count). Group becomes strictly read-only.
 - `ARCHIVED` → `ACTIVE`: Owner/Admin clicks **`Restore Group`** from the Archived view, resuming expense entry and split rule edits.
 - `ARCHIVED` → **Permanently Deleted**: Owner/Admin clicks **`Delete`** on an archived group. **Blocked** if any member has a non-zero unsettled balance (`balance_cents != 0`); requires explicit confirmation when all balances have a zero net balance.
 
 ### Billing Cycle & Auto-Settle Lifecycle
+
 - When `GroupSetting.auto_settle_on_reset == true`:
   - 48 hours before `cycle_reset_day` (if `GroupSetting.send_cycle_close_reminders == true`), send a cycle-close reminder notification.
   - On `cycle_reset_day`, close the current `BillingCycle` (`status = 'CLOSED'`, locking all period expenses) AND generate `SETTLEMENT` records (`payment_rail = 'AUTO_SETTLED'`) for all open simplified pairwise balances in that cycle.
@@ -257,15 +279,18 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
   - Cycle closes manually by Owner/Admin; open balances remain pending until manually settled.
 
 ### Member & Account Lifecycle
+
 - `ACTIVE` → Self-Leave **Blocked** if `balance_cents != 0` in the Group (and `Delete Account` in Settings is **Blocked** if any Group has `balance_cents != 0`).
 - `ACTIVE` → `FORMER_MEMBER`: Owner/Admin removes a member with `balance_cents != 0`. Excluded from future default splits; retains ability to record Settlements to clear remaining debt.
 
 ### ReportTemplate & Ephemeral AI Chat Lifecycle (ADR-0012)
+
 - **Quick Report Chat (Ephemeral):** User opens the Quick Report Chat drawer and asks natural-language questions. Conversation turns remain ephemeral in browser session memory (at most `10` recent turns sent per API call; zero chat transcripts persisted in Postgres). Each resolved spec executes a live read-only preview (`<= 10` rows) and may be promoted via **Save as Template** (normalizing any ad-hoc group/month override to the global `Active Group` + anchor `timeWindow` contract), opened in the **AI Report Builder**, or exported to CSV client-side.
 - **AI Report Builder Draft → Saved (`ReportTemplate`):** In the side-by-side Builder modal (used for both **Create New** and **Edit with AI**), each chat turn updates `ReportSpec` and renders a deterministic **Sample Data Preview** (`isMock: true`, zero DB queries; `Export CSV` disabled while `isMock: true`). Clicking **Test with Live Data** executes a live read-only preview against the registered dataset; clicking **Save & Build Report** atomically enforces the per-user `50`-template quota, persists `report_templates`, and runs page 1 live (updating `last_run_at` and `last_run_row_count`).
 - **Saved Template Maintenance:** Owners may open `/reports/[id]` (strictly read-only `GET`/SSR with ephemeral local/URL inline filter overrides, `Reset` back to template defaults, and `Export CSV` exporting up to `10,000` filtered live rows), trigger an explicit live run (`POST /api/report-templates/:id/run` updating `last_run_at` and `last_run_row_count`), `Pin` / `Unpin`, `Rename`, `Duplicate` (subject to the atomic `50`-template cap), `Edit with AI`, or **Hard-Delete** (via `ConfirmDialog`). Deleting a template immediately removes the row from `report_templates` with zero DDL side effects.
 
 ### Floating AI Helper & Client Action Lifecycle (ADR-0013)
+
 - **Ephemeral Page-Scoped Session:** Rendered on `/dashboard`, `/expenses`, `/split-groups`, and `/settings` (hidden on `/reports*` and public routes). Conversation turns live strictly in client memory (max `10` recent turns sent per `POST /api/ai-helper/chat` request; zero DB or browser-storage persistence). Refreshing, changing `pathname`, or changing global Sidebar `Active Group` or TopBar `Cycle` immediately clears the thread.
 - **Page Explanation & Verdict:** The client sends a strictly typed, bounded `pageSnapshot` alongside the user prompt; the server combines static Page Registry metadata with the snapshot (and optional RLS-scoped `resolve_entities` lookups) to return an explanation, verdict, and same-page follow-up chips.
 - **Action Preview Card (`READY` → `EXECUTING` → `COMPLETED` | `FAILED` | `CANCELLED`):** When an allowlisted same-page mutation is requested, the server validates the payload against the target endpoint's Zod/DTO contract and returns a single-use `ActionProposal` (never mutating the DB server-side). Clicking **`Edit Details`** refines the draft inside the chat thread/card; clicking **`Cancel`** marks the card `CANCELLED`; clicking **Confirm** disables buttons (`EXECUTING`), dispatches the existing client `/api/*` endpoint directly, and transitions to `COMPLETED` (permanently replacing action buttons with a success confirmation + calling `router.refresh()`) or `FAILED` (displaying the inline API error with `Retry` / `Revise in Chat`).
@@ -302,17 +327,17 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 
 ## 4. Role Permission Matrix
 
-| Capability | Group Owner / Admin (`ADMIN`) | Active Member (`MEMBER`) | Former Member (`FORMER_MEMBER`) |
-| --- | :---: | :---: | :---: |
-| Log New Expense (`allow_any_member_add_expense = true`) | Yes | Yes | No |
-| Log New Expense (`allow_any_member_add_expense = false`) | Yes | No | No |
-| Edit / Soft-Delete Own Unlocked Expense | Yes | Yes | No |
-| Edit / Soft-Delete Any Member's Unlocked Expense | Yes | No | No |
-| Record Settlement (Self-involved) | Yes | Yes | Yes (clearing debt/payouts only) |
-| Send Nudge / Reminder (24h cooldown) | Yes | Yes | No |
-| Edit Split Rules, Policies & Invite Settings | Yes | No (View only) | No |
-| Send Email Invite / Regenerate Invite Link | Yes | No (Copy link only) | No |
-| Close Billing Cycle / Archive / Restore Group | Yes | No | No |
-| Permanently Delete Archived Group (zero net balance) | Yes | No | No |
-| Remove Member / Transition to `FORMER_MEMBER` | Yes | No | No |
-| Create / Edit / Run / Delete Own `ReportTemplate` (scoped to accessible groups via RLS) | Yes | Yes | Yes (historical groups where RLS grants read) |
+| Capability                                                                              | Group Owner / Admin (`ADMIN`) | Active Member (`MEMBER`) |        Former Member (`FORMER_MEMBER`)        |
+| --------------------------------------------------------------------------------------- | :---------------------------: | :----------------------: | :-------------------------------------------: |
+| Log New Expense (`allow_any_member_add_expense = true`)                                 |              Yes              |           Yes            |                      No                       |
+| Log New Expense (`allow_any_member_add_expense = false`)                                |              Yes              |            No            |                      No                       |
+| Edit / Soft-Delete Own Unlocked Expense                                                 |              Yes              |           Yes            |                      No                       |
+| Edit / Soft-Delete Any Member's Unlocked Expense                                        |              Yes              |            No            |                      No                       |
+| Record Settlement (Self-involved)                                                       |              Yes              |           Yes            |       Yes (clearing debt/payouts only)        |
+| Send Nudge / Reminder (24h cooldown)                                                    |              Yes              |           Yes            |                      No                       |
+| Edit Split Rules, Policies & Invite Settings                                            |              Yes              |      No (View only)      |                      No                       |
+| Send Email Invite / Regenerate Invite Link                                              |              Yes              |   No (Copy link only)    |                      No                       |
+| Close Billing Cycle / Archive / Restore Group                                           |              Yes              |            No            |                      No                       |
+| Permanently Delete Archived Group (zero net balance)                                    |              Yes              |            No            |                      No                       |
+| Remove Member / Transition to `FORMER_MEMBER`                                           |              Yes              |            No            |                      No                       |
+| Create / Edit / Run / Delete Own `ReportTemplate` (scoped to accessible groups via RLS) |              Yes              |           Yes            | Yes (historical groups where RLS grants read) |

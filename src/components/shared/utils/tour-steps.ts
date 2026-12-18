@@ -268,9 +268,19 @@ export const MODAL_GUIDES: Record<
 
 export function getRouteTourScope(
   pathname: string,
-): "dashboard" | "expenses" | "split-groups" | "split-rules" | "settings" | null {
+):
+  | "dashboard"
+  | "expenses"
+  | "split-groups"
+  | "split-rules"
+  | "settings"
+  | null {
   const clean = pathname.split("?")[0]?.replace(/\/+$/, "") || "/";
-  if (clean === "/" || clean === "/dashboard" || clean.startsWith("/dashboard/")) {
+  if (
+    clean === "/" ||
+    clean === "/dashboard" ||
+    clean.startsWith("/dashboard/")
+  ) {
     return "dashboard";
   }
   if (clean === "/expenses" || clean.startsWith("/expenses/")) {
