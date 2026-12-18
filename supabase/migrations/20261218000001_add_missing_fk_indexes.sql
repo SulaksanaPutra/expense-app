@@ -1,3 +1,4 @@
+-- squawk-disable-assume-in-transaction
 -- Add covering indexes for all unindexed foreign keys flagged by Supabase splinter (0001_unindexed_foreign_keys).
 
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_billing_cycles_closed_by

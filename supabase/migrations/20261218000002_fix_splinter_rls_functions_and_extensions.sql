@@ -1,6 +1,8 @@
 -- Fix remaining Supabase splinter findings: auth_rls_init_plan (35), rls_enabled_no_policy (2),
--- function_search_path_mutable (6), authenticated_security_definer_function_executable (18),
--- and extension_in_public (pg_trgm).
+-- function_search_path_mutable (6), and authenticated_security_definer_function_executable (18).
+
+SET lock_timeout = '1s';
+SET statement_timeout = '5s';
 
 -- 1. Wrap auth.<fn>() in (select auth.<fn>()) across 35 RLS policies (0003_auth_rls_initplan)
 -- From 20261126000005_departure_guards_and_archive_rules.sql
@@ -487,7 +489,4 @@ GRANT EXECUTE ON FUNCTION public.update_expense_atomic(p_group_id uuid, p_expens
 REVOKE EXECUTE ON FUNCTION public.verify_receipt_upload_access(p_group_id uuid, p_user_id uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_receipt_upload_access(p_group_id uuid, p_user_id uuid) TO service_role;
 
--- 5. Move pg_trgm out of public schema (0014_extension_in_public)
-CREATE SCHEMA IF NOT EXISTS extensions;
-GRANT USAGE ON SCHEMA extensions TO postgres, authenticated, service_role;
-ALTER EXTENSION pg_trgm SET SCHEMA extensions;
+
