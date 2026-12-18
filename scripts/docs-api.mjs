@@ -338,10 +338,10 @@ function extractControllerRefFromHandler(handlerNode, sourceFile) {
 }
 
 function defaultStatusesForOperation(method, openApiPath, handlerNode) {
-  if (openApiPath === "/api/health") return [200];
-  if (openApiPath === "/api/ready") return [200, 503];
+  if (openApiPath === "/api/health") return [200, 400];
+  if (openApiPath === "/api/ready") return [200, 400, 503];
   if (openApiPath === "/api/auth/passkey") {
-    return method === "GET" ? [501] : [400, 409, 501];
+    return method === "GET" ? [200, 400, 501] : [200, 400, 409, 501];
   }
 
   const handlerText = handlerNode ? handlerNode.getText() : "";

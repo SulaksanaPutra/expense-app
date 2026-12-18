@@ -506,6 +506,12 @@
         "summary": "GET /api/auth/passkey",
         "security": [],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
           "501": {
             "description": "Not Implemented"
           }
@@ -529,6 +535,9 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "400": {
             "description": "Bad Request"
           },
@@ -1483,35 +1492,26 @@
         }
       }
     },
-    "/api/group-invites/preview": {
-      "get": {
-        "operationId": "get_group_invites_preview",
+    "/api/group-invites/accept": {
+      "post": {
+        "operationId": "post_group_invites_accept",
         "tags": [
           "group-invites"
         ],
-        "summary": "GET /api/group-invites/preview",
-        "security": [],
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "token",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
+        "summary": "POST /api/group-invites/accept",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
             }
           }
-        ],
+        },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -1534,32 +1534,31 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
           "500": {
             "description": "Internal Server Error"
           }
         }
       }
     },
-    "/api/group-invites/accept": {
-      "post": {
-        "operationId": "post_group_invites_accept",
+    "/api/group-invites/preview": {
+      "get": {
+        "operationId": "get_group_invites_preview",
         "tags": [
           "group-invites"
         ],
-        "summary": "POST /api/group-invites/accept",
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
+        "summary": "GET /api/group-invites/preview",
         "responses": {
-          "201": {
-            "description": "Created",
+          "200": {
+            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
@@ -2577,6 +2576,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
           }
         }
       }
@@ -2704,6 +2706,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
           },
           "503": {
             "description": "Service Unavailable"
@@ -4313,7 +4318,6 @@
           "shell"
         ],
         "summary": "GET /api/shell",
-        "security": [],
         "responses": {
           "200": {
             "description": "OK",

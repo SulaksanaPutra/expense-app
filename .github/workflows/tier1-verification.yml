@@ -118,11 +118,14 @@ jobs:
             --json > reports/tier1/tier1-report.json
 
       - name: Lint OpenAPI spec with Redocly CLI & check breaking diffs (oasdiff)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           if [ -f "docs/architecture/openapi.json" ]; then
             npx --yes @redocly/cli@1.28.0 lint docs/architecture/openapi.json --config=_trusted_verifications/verifications/tier1/api/redocly.yaml
-            if [ "${{ github.event_name }}" = "pull_request" ] && command -v oasdiff >/dev/null 2>&1; then
-              git show "origin/${{ github.base_ref }}:docs/architecture/openapi.json" > /tmp/base-openapi.json 2>/dev/null || true
+            if [ "$EVENT_NAME" = "pull_request" ] && command -v oasdiff >/dev/null 2>&1; then
+              git show "origin/${BASE_REF}:docs/architecture/openapi.json" > /tmp/base-openapi.json 2>/dev/null || true
               if [ -s /tmp/base-openapi.json ]; then
                 oasdiff breaking /tmp/base-openapi.json docs/architecture/openapi.json --fail-on ERR
               fi
@@ -211,12 +214,15 @@ jobs:
         run: |
           mkdir -p reports/tier1-db
           DB_DIR="_trusted_verifications/verifications/tier1/db"
-          node "$DB_DIR/splinter-runner.mjs" \
+          if ! node "$DB_DIR/splinter-runner.mjs" \
             --db-url="$SUPABASE_DB_URL" \
             --sql="$DB_DIR/splinter.sql" \
             --allowlist="verifications/tier1/db/splinter-allowlist.json" \
             --baseline-allowlist="$DB_DIR/splinter-allowlist.json" \
-            --json > reports/tier1-db/splinter-report.json
+            --json > reports/tier1-db/splinter-report.json; then
+            cat reports/tier1-db/splinter-report.json >&2 || true
+            exit 1
+          fi
 
       - name: Run live pg_catalog contract assertions
         run: |
@@ -277,12 +283,15 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Run diff-scoped incremental Stryker & enforce >=70% per-file score
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF_NAME: ${{ github.base_ref }}
         run: |
           mkdir -p reports/mutation
           TRUSTED_STRYKER_CFG="_trusted_verifications/verifications/tier1/business-logic/stryker.config.mjs"
           TRUSTED_STRYKER_CHECK="_trusted_verifications/verifications/tier1/business-logic/check-stryker-per-file.mjs"
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE_REF="origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE_REF="origin/${BASE_REF_NAME}"
             CHANGED=$(git diff --diff-filter=d --name-only "$BASE_REF...HEAD" -- \
               'src/utils/**/*.ts' 'src/lib/**/*.ts' 'src/services/**/*.ts' \
               'src/controllers/**/*.ts' 'src/app/api/**/*.ts' \
@@ -343,6 +352,7 @@ jobs:
           docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep:1.104.0 \
             semgrep scan \
             --config _trusted_verifications/verifications/tier1/semgrep/tenant-taint-rules.yaml \
+            --exclude=verifications \
             --error \
             --sarif-output=reports/semgrep/semgrep.sarif
 

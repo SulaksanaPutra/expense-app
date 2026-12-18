@@ -3,7 +3,7 @@
 Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm run docs:api`.
 
 - **OpenAPI Spec:** [`docs/architecture/openapi.json`](./openapi.json)
-- **Total Endpoints:** 81 operations across 59 paths
+- **Total Endpoints:** 82 operations across 60 paths
 
 | Path | Method | Tag | Path Params | Status Codes | Summary | Source |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -16,8 +16,8 @@ Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm ru
 | `/api/auth/callback` | `GET` | `auth` | - | 200, 400, 401, 403, 404, 500 | GET /api/auth/callback | `src/app/api/[[...route]]/route.ts` |
 | `/api/auth/magic-link` | `POST` | `auth` | - | 201, 400, 401, 403, 404, 500 | POST /api/auth/magic-link | `src/app/api/[[...route]]/route.ts` |
 | `/api/auth/oauth/google` | `POST` | `auth` | - | 201, 400, 401, 403, 404, 500 | POST /api/auth/oauth/google | `src/app/api/[[...route]]/route.ts` |
-| `/api/auth/passkey` | `GET` | `auth` | - | 501 | GET /api/auth/passkey | `src/app/api/[[...route]]/route.ts` |
-| `/api/auth/passkey` | `POST` | `auth` | - | 400, 409, 501 | POST /api/auth/passkey | `src/app/api/[[...route]]/route.ts` |
+| `/api/auth/passkey` | `GET` | `auth` | - | 200, 400, 501 | GET /api/auth/passkey | `src/app/api/[[...route]]/route.ts` |
+| `/api/auth/passkey` | `POST` | `auth` | - | 200, 400, 409, 501 | POST /api/auth/passkey | `src/app/api/[[...route]]/route.ts` |
 | `/api/auth/passkey/{action}` | `POST` | `auth` | `action` | 201, 400, 401, 403, 404, 500 | POST /api/auth/passkey/{action} | `src/app/api/[[...route]]/route.ts` |
 | `/api/auth/sign-out` | `POST` | `auth` | - | 201, 400, 401, 403, 404, 500 | POST /api/auth/sign-out | `src/app/api/[[...route]]/route.ts` |
 | `/api/billing-cycles` | `GET` | `billing-cycles` | - | 200, 400, 401, 403, 404, 500 | GET /api/billing-cycles | `src/app/api/[[...route]]/route.ts` |
@@ -37,6 +37,7 @@ Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm ru
 | `/api/group-invites` | `GET` | `group-invites` | - | 200, 400, 401, 403, 404, 500 | GET /api/group-invites | `src/app/api/[[...route]]/route.ts` |
 | `/api/group-invites` | `POST` | `group-invites` | - | 201, 400, 401, 403, 404, 500 | POST /api/group-invites | `src/app/api/[[...route]]/route.ts` |
 | `/api/group-invites/accept` | `POST` | `group-invites` | - | 201, 400, 401, 403, 404, 500 | POST /api/group-invites/accept | `src/app/api/[[...route]]/route.ts` |
+| `/api/group-invites/preview` | `GET` | `group-invites` | - | 200, 400, 401, 403, 404, 500 | GET /api/group-invites/preview | `src/app/api/[[...route]]/route.ts` |
 | `/api/group-invites/{inviteId}` | `DELETE` | `group-invites` | `inviteId` | 200, 400, 401, 403, 404, 500 | DELETE /api/group-invites/{inviteId} | `src/app/api/[[...route]]/route.ts` |
 | `/api/group-members` | `GET` | `group-members` | - | 200, 400, 401, 403, 404, 500 | GET /api/group-members | `src/app/api/[[...route]]/route.ts` |
 | `/api/group-members` | `POST` | `group-members` | - | 201, 400, 401, 403, 404, 500 | POST /api/group-members | `src/app/api/[[...route]]/route.ts` |
@@ -54,10 +55,10 @@ Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm ru
 | `/api/groups/{groupId}/restore` | `POST` | `groups` | `groupId` | 201, 400, 401, 403, 404, 500 | POST /api/groups/{groupId}/restore | `src/app/api/[[...route]]/route.ts` |
 | `/api/groups/{groupId}/settings` | `GET` | `groups` | `groupId` | 200, 400, 401, 403, 404, 500 | GET /api/groups/{groupId}/settings | `src/app/api/[[...route]]/route.ts` |
 | `/api/groups/{groupId}/settings` | `PATCH` | `groups` | `groupId` | 200, 400, 401, 403, 404, 500 | PATCH /api/groups/{groupId}/settings | `src/app/api/[[...route]]/route.ts` |
-| `/api/health` | `GET` | `health` | - | 200 | GET /api/health | `src/app/api/[[...route]]/route.ts` |
+| `/api/health` | `GET` | `health` | - | 200, 400 | GET /api/health | `src/app/api/[[...route]]/route.ts` |
 | `/api/notifications` | `GET` | `notifications` | - | 200, 400, 401, 403, 404, 500 | GET /api/notifications | `src/app/api/[[...route]]/route.ts` |
 | `/api/notifications` | `PATCH` | `notifications` | - | 200, 400, 401, 403, 404, 500 | PATCH /api/notifications | `src/app/api/[[...route]]/route.ts` |
-| `/api/ready` | `GET` | `ready` | - | 200, 503 | GET /api/ready | `src/app/api/[[...route]]/route.ts` |
+| `/api/ready` | `GET` | `ready` | - | 200, 400, 503 | GET /api/ready | `src/app/api/[[...route]]/route.ts` |
 | `/api/receipts` | `GET` | `receipts` | - | 200, 400, 401, 403, 404, 500 | GET /api/receipts | `src/app/api/[[...route]]/route.ts` |
 | `/api/receipts` | `POST` | `receipts` | - | 201, 400, 401, 403, 404, 500 | POST /api/receipts | `src/app/api/[[...route]]/route.ts` |
 | `/api/reminders` | `GET` | `reminders` | - | 200, 400, 401, 403, 404, 500 | GET /api/reminders | `src/app/api/[[...route]]/route.ts` |
