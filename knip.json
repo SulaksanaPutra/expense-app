@@ -23,6 +23,7 @@
     "verifications/tier1/arch/verify-layer-boundaries.mjs",
     "verifications/tier1/business-logic/stryker.config.mjs",
     "verifications/tier1/check-agents-md-drift.mjs",
+    "verifications/tier1/db/run-squawk.mjs",
     "verifications/tier1/semgrep/check-production-stubs.mjs",
     "verifications/tier1/semgrep/check-suppressions.mjs",
     "verifications/tier2/run-tier2-local.mjs",

@@ -205,7 +205,12 @@ export const ASPECT_GATE_MAP = {
     "verify-client-http-contracts",
     "anti-mocking-audit",
   ],
-  database: ["supabase-config-validate", "migration-audit", "schema-contracts"],
+  database: [
+    "supabase-config-validate",
+    "migration-audit",
+    "squawk",
+    "schema-contracts",
+  ],
   "backend-api": [
     "typecheck",
     "lint",
@@ -271,6 +276,7 @@ export const GATE_ORDER = [
   "verify-ledger-atomicity",
   "supabase-config-validate",
   "migration-audit",
+  "squawk",
   "schema-contracts",
   "openapi-contract-audit",
   "controller-auth-guards",
@@ -295,6 +301,7 @@ export const FAST_STATIC_GATES = new Set([
   "verify-ledger-atomicity",
   "supabase-config-validate",
   "migration-audit",
+  "squawk",
   "schema-contracts",
   "openapi-contract-audit",
   "controller-auth-guards",
@@ -1223,6 +1230,15 @@ export function buildGateRegistry(rootDir, options = {}) {
         type: "command",
         cmd: nodeCmd,
         args: [vPath("tier1", "db", "check-migrations.mjs"), "--strict"],
+      },
+      squawk: {
+        name: "squawk",
+        type: "command",
+        cmd: nodeCmd,
+        args: [
+          vPath("tier1", "db", "run-squawk.mjs"),
+          `--config=${vPath("tier1", "db", ".squawk.toml")}`,
+        ],
       },
       "schema-contracts": {
         name: "schema-contracts",

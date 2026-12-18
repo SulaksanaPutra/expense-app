@@ -53,7 +53,7 @@ function formatCompactMinorUnits(
     }).format(majorAbs);
   } catch (err) {
     console.warn(
-      "[split-group-card:formatCompactMinorUnits] Failed to format compact currency:",
+      "(split-group-card:formatCompactMinorUnits) Failed to format compact currency:",
       err,
     );
     formatted = `$${majorAbs.toFixed(1)}`;

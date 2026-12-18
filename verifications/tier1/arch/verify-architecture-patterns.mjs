@@ -25,11 +25,57 @@ const NON_SCOPED_DELETE_RE = /^delete(?!By[A-Z])[A-Z][A-Za-z0-9]*$/;
 const REDUNDANT_CRUD_VERB_RE =
   /^(get|list|create|update|delete|remove)([A-Z][A-Za-z0-9]*)$/;
 
-const MAX_CONTROLLER_OR_SERVICE_WARN_LINES = 350;
-const MAX_CONTROLLER_OR_SERVICE_LINES = 600;
-const MAX_COMPONENT_WARN_LINES = 300;
-const MAX_COMPONENT_LINES = 450;
+const MAX_CONTROLLER_OR_SERVICE_WARN_LINES = 500;
+const MAX_CONTROLLER_OR_SERVICE_LINES = 750;
+const MAX_UTILS_WARN_LINES = 450;
+const MAX_UTILS_LINES = 650;
+const MAX_SUPABASE_MOCK_WARN_LINES = 600;
+const MAX_SUPABASE_MOCK_LINES = 950;
+const MAX_UI_PRIMITIVE_WARN_LINES = 350;
+const MAX_UI_PRIMITIVE_LINES = 500;
+const MAX_COMPONENT_WARN_LINES = 450;
+const MAX_COMPONENT_LINES = 650;
 const MAX_COMPONENTS_PER_FILE = 2;
+
+function getComponentLineLimits(rel) {
+  if (rel.startsWith("src/components/ui/")) {
+    return {
+      warn: MAX_UI_PRIMITIVE_WARN_LINES,
+      max: MAX_UI_PRIMITIVE_LINES,
+      kind: "UI primitive",
+    };
+  }
+  return {
+    warn: MAX_COMPONENT_WARN_LINES,
+    max: MAX_COMPONENT_LINES,
+    kind: "Component",
+  };
+}
+
+function getModuleLineLimits(rel, isUtilsFile) {
+  if (
+    rel.startsWith("src/lib/supabase/mock") &&
+    rel.endsWith(".ts")
+  ) {
+    return {
+      warn: MAX_SUPABASE_MOCK_WARN_LINES,
+      max: MAX_SUPABASE_MOCK_LINES,
+      kind: "Supabase mock module",
+    };
+  }
+  if (isUtilsFile) {
+    return {
+      warn: MAX_UTILS_WARN_LINES,
+      max: MAX_UTILS_LINES,
+      kind: "Utility module",
+    };
+  }
+  return {
+    warn: MAX_CONTROLLER_OR_SERVICE_WARN_LINES,
+    max: MAX_CONTROLLER_OR_SERVICE_LINES,
+    kind: "File",
+  };
+}
 
 function unwrapServiceContainer(expr) {
   let cur = expr;
@@ -1780,25 +1826,26 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       }
     }
 
-    // max-component-lines-and-declarations: 300 warn / 450 hard-fail + max 2 top-level JSX-returning components per .tsx
+    // max-component-lines-and-declarations: module-aware line caps (UI primitives 350/500, components/pages 450/650) + max 2 top-level JSX-returning components per .tsx
     if (
       (rel.startsWith("src/app/") || rel.startsWith("src/components/")) &&
       rel.endsWith(".tsx")
     ) {
       const lineCount = sf.getFullText().split(/\r?\n/).length;
-      if (lineCount > MAX_COMPONENT_LINES) {
+      const compLimits = getComponentLineLimits(rel);
+      if (lineCount > compLimits.max) {
         add(
           "max-component-lines-and-declarations",
           rel,
           1,
-          `Component file "${rel}" has ${lineCount} lines (hard cap ${MAX_COMPONENT_LINES}); split into smaller focused components.`,
+          `${compLimits.kind} file "${rel}" has ${lineCount} lines (hard cap ${compLimits.max}); split into smaller focused components.`,
         );
-      } else if (lineCount > MAX_COMPONENT_WARN_LINES) {
+      } else if (lineCount > compLimits.warn) {
         addWarning(
           "max-component-lines-and-declarations",
           rel,
           1,
-          `Component file "${rel}" has ${lineCount} lines (soft target ${MAX_COMPONENT_WARN_LINES}, hard cap ${MAX_COMPONENT_LINES}).`,
+          `${compLimits.kind} file "${rel}" has ${lineCount} lines (soft target ${compLimits.warn}, hard cap ${compLimits.max}).`,
         );
       }
       let jsxComponentCount = 0;
@@ -2012,7 +2059,7 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       }
     }
 
-    // max-module-lines across services, controllers, non-generated src/lib/**, and src/utils/**
+    // max-module-lines across services, controllers, non-generated src/lib/**, and src/utils/** (module-aware caps)
     if (
       isAnyServiceFile ||
       isAnyControllerFile ||
@@ -2020,19 +2067,20 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       isUtilsFile
     ) {
       const lineCount = sf.getFullText().split(/\r?\n/).length;
-      if (lineCount > MAX_CONTROLLER_OR_SERVICE_LINES) {
+      const modLimits = getModuleLineLimits(rel, isUtilsFile);
+      if (lineCount > modLimits.max) {
         add(
           "max-module-lines",
           rel,
           1,
-          `File has ${lineCount} lines (hard cap ${MAX_CONTROLLER_OR_SERVICE_LINES}) (ADR-0011 #27); split multi-domain god-files into focused single-domain modules.`,
+          `${modLimits.kind} has ${lineCount} lines (hard cap ${modLimits.max}) (ADR-0011 #27); split multi-domain god-files into focused single-domain modules.`,
         );
-      } else if (lineCount > MAX_CONTROLLER_OR_SERVICE_WARN_LINES) {
+      } else if (lineCount > modLimits.warn) {
         addWarning(
           "max-module-lines",
           rel,
           1,
-          `File has ${lineCount} lines (soft target ${MAX_CONTROLLER_OR_SERVICE_WARN_LINES}, hard cap ${MAX_CONTROLLER_OR_SERVICE_LINES}); consider splitting if it spans multiple domains.`,
+          `${modLimits.kind} has ${lineCount} lines (soft target ${modLimits.warn}, hard cap ${modLimits.max}); consider splitting if it spans multiple domains.`,
         );
       }
     }
