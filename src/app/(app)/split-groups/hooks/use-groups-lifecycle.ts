@@ -1,12 +1,12 @@
 "use client";
-import type { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
+import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { ArchiveGroupResource, GroupResource } from "@/dto/groups";
-import type { ShellGroupResource } from "@/dto/shell";
-import { toShellGroupSummary } from "@/components/shared/split-groups/utils/group-ui-helpers";
+import { toShellGroupSummary } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 import { parseJsonSafe } from "@/utils/http";
 
 export function useGroupsLifecycle({
@@ -38,7 +38,7 @@ export function useGroupsLifecycle({
     React.SetStateAction<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null>
   >;
   upsertGroup: (
-    group: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    group: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
     options?: { activate?: boolean },
   ) => void;
   pushToast: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;

@@ -20,7 +20,7 @@ import {
   ServiceNotConfiguredError,
   ValidationDomainError,
 } from "@/lib/errors";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   COMMON_AUTH_QUERY_PARAM,
   COMMON_AUTH_ROUTE,
@@ -43,10 +43,10 @@ async function prepareAuthRedirect(
   redirectTo: string | undefined,
   origin: string,
 ): Promise<{
-  supabase: Awaited<ReturnType<typeof sessionService.getClient>>;
+  supabase: Awaited<ReturnType<typeof authSession.getClient>>;
   callbackUrl: string;
 }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const safeNext = sanitizeRedirectPath(redirectTo, DEFAULT_AUTH_REDIRECT);
   const callbackUrl = new URL(COMMON_AUTH_ROUTE.CALLBACK, origin);
   callbackUrl.searchParams.set(COMMON_AUTH_QUERY_PARAM.NEXT, safeNext);
@@ -148,7 +148,7 @@ async function handleCallback(
     return { redirectUrl: loginUrl.toString() };
   }
 
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const exchangeResult = await supabase.auth.exchangeCodeForSession(
     request.code,
   );
@@ -181,7 +181,7 @@ async function signOut(request: SignOutRequest): Promise<SignOutOutput> {
   let signOutFailed = false;
 
   if (hasSupabaseEnv()) {
-    const supabase = await sessionService.getClient();
+    const supabase = await authSession.getClient();
     const signOutResult = await supabase.auth.signOut();
     if (signOutResult.error) {
       signOutFailed = true;
@@ -245,7 +245,7 @@ async function devDemoLogin(request: {
   const email = process.env.DEMO_USER_EMAIL || COMMON_DEMO_AUTH.DEFAULT_EMAIL;
   const password =
     process.env.DEMO_USER_PASSWORD || COMMON_DEMO_AUTH.DEFAULT_PASSWORD;
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const signInResult = await supabase.auth.signInWithPassword({
     email,
     password,

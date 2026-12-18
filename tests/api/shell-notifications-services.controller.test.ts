@@ -3,14 +3,14 @@ import { notificationsController } from "@/controllers/notifications.controller"
 import { shellController } from "@/controllers/shell.controller";
 import { UnauthenticatedError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import type { GroupMember, User, UserSetting } from "@/types";
+import type { GroupMember, User } from "@/types";
 
 const getClientMock = vi.fn();
 const getUserIdMock = vi.fn();
 const getOptionalUserIdMock = vi.fn();
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getClient: () => getClientMock(),
     getUserId: () => getUserIdMock(),
     getOptionalUserId: () => getOptionalUserIdMock(),
@@ -124,7 +124,7 @@ describe("Shell context controller", () => {
     getOptionalUserIdMock.mockReset();
   });
 
-  it("loads user summary, active groups with memberships, and mapped notifications", async () => {
+  it("loads scoped user summary and memberships", async () => {
     const profile: User = {
       id: "u-1",
       full_name: "Elena Rostova",
@@ -138,24 +138,6 @@ describe("Shell context controller", () => {
       is_guest: false,
       guest_created_by: null,
       created_at: "2026-10-01T00:00:00.000Z",
-      updated_at: "2026-11-01T00:00:00.000Z",
-    };
-
-    const userSettings: UserSetting = {
-      user_id: "u-1",
-      auto_include_in_expenses: false,
-      notification_prefs: {
-        default_split_method: "PERCENTAGE",
-        payment_methods: [
-          {
-            id: "pm-1",
-            rail: "VENMO",
-            label: "Venmo",
-            handle: "@elena",
-            is_default: true,
-          },
-        ],
-      },
       updated_at: "2026-11-01T00:00:00.000Z",
     };
 
@@ -176,70 +158,8 @@ describe("Shell context controller", () => {
         return { data: profile, error: null };
       }
 
-      if (step.table === "user_settings") {
-        return { data: userSettings, error: null };
-      }
-
       if (step.table === "group_members") {
         return { data: memberships, error: null };
-      }
-
-      if (step.table === "groups") {
-        return {
-          data: [
-            {
-              id: "grp-1",
-              name: "Apt 4B",
-              slug: "apt-4b",
-              group_type: "RESIDENTIAL",
-              category: "HOME",
-              status: "ACTIVE",
-              base_currency: "USD",
-              split_mode: "PERCENTAGE",
-              operational_budget_cents: null,
-              billing_cycle_anchor_day: 1,
-              cycle_reset_day: 1,
-              trip_auto_archive_enabled: false,
-              trip_auto_archive_days: 14,
-              residential_lease_prompt_enabled: true,
-              zero_balance_since: null,
-              lease_prompt_snoozed_until: null,
-              archived_at: null,
-              archived_by: null,
-              invite_token: "inv-1",
-              invite_token_version: 1,
-              created_by: "u-1",
-              created_at: "2026-10-01T00:00:00.000Z",
-              updated_at: "2026-11-01T00:00:00.000Z",
-            },
-          ],
-          error: null,
-        };
-      }
-
-      if (step.table === "notifications") {
-        return {
-          data: [
-            {
-              id: "n-1",
-              user_id: "u-1",
-              group_id: "grp-1",
-              actor_id: "u-2",
-              expense_id: null,
-              revision_id: null,
-              type: "NEW_EXPENSE",
-              title: "New Expense",
-              description: "Alex added Internet",
-              delta_cents: 3500,
-              currency: "USD",
-              href: "/expenses?group=grp-1",
-              is_read: false,
-              created_at: "2026-11-16T09:00:00.000Z",
-            },
-          ],
-          count: 1,
-          error: null,
-        };
       }
 
       return { data: [], error: null };
@@ -249,7 +169,7 @@ describe("Shell context controller", () => {
     getUserIdMock.mockResolvedValue("u-1");
     getOptionalUserIdMock.mockResolvedValue("u-1");
 
-    const result = await shellController.getContext({ includeNotifications: true });
+    const result = await shellController.getContext();
 
     expect(result.data.user).toEqual({
       id: "u-1",
@@ -259,26 +179,16 @@ describe("Shell context controller", () => {
       displayCurrency: "EUR",
       baseCurrency: "USD",
       personalShareCapCents: 150000,
-      defaultSplitMethod: "PERCENTAGE",
-      defaultPaymentRail: "VENMO",
     });
 
-    expect(result.data.groups).toHaveLength(1);
-    expect(result.data.groups[0]).toMatchObject({
-      id: "grp-1",
-      name: "Apt 4B",
-      category: "HOME",
-      splitMode: "PERCENTAGE",
-      currentUserRole: "ADMIN",
-      currentUserStatus: "ACTIVE",
-    });
-
-    expect(result.data.notifications).toHaveLength(1);
-    expect(result.data.notifications[0]).toMatchObject({
-      id: "n-1",
-      isRead: false,
-      unread: true,
-      deltaCents: 3500,
+    expect(result.data.memberships).toHaveLength(1);
+    expect(result.data.memberships[0]).toEqual({
+      groupId: "grp-1",
+      role: "ADMIN",
+      status: "ACTIVE",
+      sharePercentage: 60,
+      shareUnits: 3,
+      joinedAt: "2026-10-01T00:00:00.000Z",
     });
   });
 
@@ -291,8 +201,7 @@ describe("Shell context controller", () => {
     expect(result).toEqual({
       data: {
         user: null,
-        groups: [],
-        notifications: [],
+        memberships: [],
       },
     });
   });

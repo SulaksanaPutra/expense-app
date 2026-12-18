@@ -2,6 +2,20 @@ import { createTransformer } from "@/lib/transform";
 import type { PaymentRail, SplitMethod, UserSetting } from "@/types";
 import type { ApiResponse } from "./common";
 
+function resolveBoolPref(
+  primary: boolean | undefined,
+  legacy: boolean | undefined,
+  defaultValue: boolean,
+): boolean {
+  if (primary !== undefined) {
+    return Boolean(primary);
+  }
+  if (legacy !== undefined) {
+    return Boolean(legacy);
+  }
+  return defaultValue;
+}
+
 export interface NotificationPrefsRequest {
   new_expense_added?: boolean;
   settlement_recorded?: boolean;
@@ -42,34 +56,16 @@ const NotificationPrefsResource = createTransformer<
   NotificationPrefsResource
 >("NotificationPrefsResource", {
   newExpenseAdded: (src) =>
-    src.new_expense_added !== undefined
-      ? Boolean(src.new_expense_added)
-      : src.new_expense !== undefined
-        ? Boolean(src.new_expense)
-        : true,
+    resolveBoolPref(src.new_expense_added, src.new_expense, true),
   settlementRecorded: (src) =>
-    src.settlement_recorded !== undefined
-      ? Boolean(src.settlement_recorded)
-      : src.settlement_confirmation !== undefined
-        ? Boolean(src.settlement_confirmation)
-        : true,
+    resolveBoolPref(src.settlement_recorded, src.settlement_confirmation, true),
   cycleCloseReminder: (src) =>
-    src.cycle_close_reminder !== undefined
-      ? Boolean(src.cycle_close_reminder)
-      : src.auto_settlement_reminders !== undefined
-        ? Boolean(src.auto_settlement_reminders)
-        : true,
+    resolveBoolPref(src.cycle_close_reminder, src.auto_settlement_reminders, true),
   monthlySummaryDigest: (src) =>
-    src.monthly_summary_digest !== undefined
-      ? Boolean(src.monthly_summary_digest)
-      : src.monthly_recap !== undefined
-        ? Boolean(src.monthly_recap)
-        : false,
+    resolveBoolPref(src.monthly_summary_digest, src.monthly_recap, false),
   smsNudgesOptIn: (src) => Boolean(src.sms_nudges_opt_in),
   autoSettlementReminders: (src) =>
-    src.auto_settlement_reminders !== undefined
-      ? Boolean(src.auto_settlement_reminders)
-      : true,
+    resolveBoolPref(src.auto_settlement_reminders, undefined, true),
   defaultSplitMethod: (src) => {
     if (!src.default_split_method) {
       throw new Error("MISSING_DEFAULT_SPLIT_METHOD");

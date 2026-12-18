@@ -56,12 +56,13 @@ export function subscribeSidebarCollapsed(callback: () => void): () => void {
 
 export function getSidebarCollapsedSnapshot(): boolean {
   if (typeof window === "undefined") return false;
+  let collapsed = false;
   try {
-    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
+    collapsed = window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
   } catch (err) {
     console.warn("[shell-storage] Unable to read sidebar preference:", err);
-    return false;
   }
+  return collapsed;
 }
 
 export function getSidebarCollapsedServerSnapshot(): boolean {

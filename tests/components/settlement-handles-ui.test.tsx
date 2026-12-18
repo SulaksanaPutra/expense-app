@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
@@ -39,13 +40,12 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import { SettingsClient } from "@/app/(app)/settings/components/settings-client";
-import type { AccountStatusResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settlement-handles";
 import type { UserSettingResource } from "@/dto/user-settings";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 import type { SettingsClientProps } from "@/app/(app)/settings/components/settings-client";
 
 const originalFetch = globalThis.fetch;
@@ -55,19 +55,15 @@ function stubFetch(...responses: Response[]) {
   let idx = 0;
   const fn = vi.fn<typeof fetch>(async (input) => {
     const url = String(input);
-    if (url.startsWith("/api/realtime/events")) {
-      return new Response(
-        JSON.stringify({
-          data: {
-            cursor: "2026-11-27T00:00:00.000Z",
-            notifications: [],
-            unreadCount: 0,
-            ledgerUpdatedAt: null,
-            hasChanges: false,
-          },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
+    if (
+      url.startsWith("/api/notifications") ||
+      url.startsWith("/api/expenses?") ||
+      url.startsWith("/api/settlements?")
+    ) {
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
     }
     const res = responses[idx];
     idx += 1;
@@ -104,7 +100,7 @@ const INITIAL_USER_SETTINGS: UserSettingResource = {
   updatedAt: TS,
 };
 
-const EMPTY_ACCOUNT_STATUS: AccountStatusResource = {
+const EMPTY_ACCOUNT_STATUS: SettingsClientProps["accountStatus"] = {
   canDelete: true,
   balances: [],
   unsettledGroups: [],
@@ -145,7 +141,7 @@ const INITIAL_HANDLES: SettlementHandleItem[] = [
   },
 ];
 
-const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -298,7 +294,8 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     });
 
     const postCall = fetchStub.mock.calls.find(
-      ([u]) => !String(u).startsWith("/api/realtime/events"),
+      ([u, init]) =>
+        String(u) === "/api/settings/handles" && init?.method === "POST",
     );
     const sentBody = JSON.parse(String(postCall?.[1]?.body));
     expect(sentBody).toEqual({

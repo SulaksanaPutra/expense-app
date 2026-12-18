@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -34,13 +35,13 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell, type AppShellProps } from "@/components/shell/AppShell";
+import { AppShell, type AppShellProps } from "@/components/shell/app-shell";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { UserResource } from "@/dto/users";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
-import type { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
+import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 
 const USERS: Record<string, UserResource> = {
   "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
@@ -80,7 +81,7 @@ function makeEmptyKpiSummary(
   };
 }
 
-const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -130,8 +131,6 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
     id: "exp-alex-unlocked",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
     createdBy: "u-alex",
     paidBy: "u-alex",
     payer: USERS["u-alex"],
@@ -153,8 +152,6 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
     id: "exp-elena-unlocked",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
     createdBy: "u-elena",
     paidBy: "u-elena",
     payer: USERS["u-elena"],
@@ -176,8 +173,6 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
     id: "exp-locked",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
     createdBy: "u-alex",
     paidBy: "u-alex",
     payer: USERS["u-alex"],
@@ -292,8 +287,6 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
       const updatedElenaExpense: ExpenseResource = {
         id: "exp-elena-unlocked",
         groupId: "grp-apt4b",
-        groupName: "Apt 4B Roommates",
-        groupBaseCurrency: "USD",
         createdBy: "u-elena",
         paidBy: "u-elena",
         payer: USERS["u-elena"],

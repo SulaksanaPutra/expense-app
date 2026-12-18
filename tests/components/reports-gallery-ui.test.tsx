@@ -26,13 +26,17 @@ vi.mock("next/navigation", () => ({
 
 let mockShellState = {
   activeGroupId: "all",
+  groups: [
+    { id: "grp-1", name: "Apt 4B", baseCurrency: "USD", status: "ACTIVE" },
+  ],
   cycle: "2026-04",
   buildNavHref: (pathname: string) =>
     `${pathname}?group=${mockShellState.activeGroupId}&cycle=${mockShellState.cycle}`,
 };
 
-vi.mock("@/components/shell/ActiveGroupContext", () => ({
+vi.mock("@/components/shell/active-group-context", () => ({
   useActiveGroup: () => mockShellState,
+  useOptionalActiveGroup: () => mockShellState,
 }));
 
 vi.mock("next/link", () => ({
@@ -109,6 +113,9 @@ describe("ReportsGalleryClient (#241)", () => {
   beforeEach(() => {
     mockShellState = {
       activeGroupId: "all",
+      groups: [
+        { id: "grp-1", name: "Apt 4B", baseCurrency: "USD", status: "ACTIVE" },
+      ],
       cycle: "2026-04",
       buildNavHref: (pathname: string) =>
         `${pathname}?group=${mockShellState.activeGroupId}&cycle=${mockShellState.cycle}`,
@@ -285,17 +292,24 @@ describe("ReportsGalleryClient (#241)", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Edit with AI" }));
     expect(onOpenBuilder).toHaveBeenCalledWith(tpl);
 
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        data: { rows: [], executedAt: new Date().toISOString() },
-        meta: { totalCount: 42 },
-      }),
-    );
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ data: tpl }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: { rows: [] },
+          meta: { totalCount: 42 },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: { ...tpl, lastRunRowCount: 42 },
+        }),
+      );
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: "Run" }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        "/api/report-templates/tpl-1/run",
+        "/api/reports/execute",
         expect.objectContaining({ method: "POST" }),
       );
       expect(screen.getByTestId("report-last-run-tpl-1").textContent).toContain(

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -34,13 +35,13 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import { JoinGroupClient } from "@/app/join/[slug]/components/join-group-client";
 import {
   SplitGroupsClient,
 } from "@/app/(app)/split-groups/components/split-groups-client";
 import type { UserResource } from "@/dto/users";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 import type { SplitGroupsClientProps } from "@/app/(app)/split-groups/components/split-groups-client";
 
 const USERS: Record<string, UserResource> = {
@@ -50,7 +51,7 @@ const USERS: Record<string, UserResource> = {
   "usr-4": { id: "usr-4", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
 };
 
-function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
+function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
   return {
     id: group.id,
     name: group.name,
@@ -303,12 +304,14 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
       "http://localhost:3000/join/apt-4b?token=signed-token-v1",
     );
 
-    const copyButton = within(gateway).getByRole("button", { name: "Copy Link" });
+    const copyButton = within(gateway).getByRole("button", { name: "Copy invite link" });
+    expect(copyButton).toHaveTextContent("Copy Link");
     await user.click(copyButton);
     expect(writeTextMock).toHaveBeenCalledWith(
       "http://localhost:3000/join/apt-4b?token=signed-token-v1",
     );
-    const copiedButton = within(gateway).getByRole("button", { name: "Copied" });
+    const copiedButton = within(gateway).getByRole("button", { name: "Copy invite link" });
+    expect(copiedButton).toHaveTextContent("Copied");
     expect(copiedButton).not.toBeDisabled();
 
     expect(fetchSpy).not.toHaveBeenCalledWith("/api/group-invites/regenerate", expect.anything());
@@ -319,7 +322,9 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
       within(tahoeGateway).queryByRole("button", { name: "Regenerate Link" }),
     ).not.toBeInTheDocument();
     expect(within(tahoeGateway).getByText(/Member view · Copy only/i)).toBeInTheDocument();
-    expect(within(tahoeGateway).getByRole("button", { name: "Copy Link" })).toBeInTheDocument();
+    const tahoeCopyButton = within(tahoeGateway).getByRole("button", { name: "Copy invite link" });
+    expect(tahoeCopyButton).toBeInTheDocument();
+    expect(tahoeCopyButton).toHaveTextContent("Copy Link");
   });
 
   it("displays NEEDS_RATIO_UPDATE warning AlertBanner and allows ADMIN to save valid 100% custom ratios", async () => {

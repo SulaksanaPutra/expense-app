@@ -5,8 +5,8 @@ import type {
   MarkNotificationsReadOutput,
   MarkNotificationsReadRequest,
 } from "@/dto/notifications";
-import { getPaginationRange } from "@/lib/pagination";
-import { sessionService } from "@/services/session.service";
+import { getPaginationRange } from "@/lib/api/pagination";
+import { authSession } from "@/lib/auth/session";
 import {
   COMMON_DB_COUNT,
   NOTIFICATIONS_COLUMN,
@@ -20,7 +20,7 @@ async function list(
   userId: string,
   request: ListNotificationsRequest & PaginationRequest = {},
 ): Promise<ListNotificationsOutput & { totalCount: number }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(
     {
       page: request.page,
@@ -53,7 +53,7 @@ async function list(
 async function getUnreadCount(
   userId: string,
 ): Promise<{ unreadCount: number }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const { count } = await supabase
     .from(NOTIFICATIONS_TABLE.NOTIFICATIONS)
     .select(NOTIFICATIONS_SELECT.ID, {
@@ -81,7 +81,7 @@ async function markRead(
       .map((id) => id.trim());
   }
 
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   let query = supabase
     .from(NOTIFICATIONS_TABLE.NOTIFICATIONS)
     .update({ is_read: true })
@@ -101,7 +101,7 @@ async function markRead(
 async function insertMany(
   rows: NotificationInsert[],
 ): Promise<{ insertedCount: number }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   await supabase.from(NOTIFICATIONS_TABLE.NOTIFICATIONS).insert(rows);
 
   return { insertedCount: rows.length };

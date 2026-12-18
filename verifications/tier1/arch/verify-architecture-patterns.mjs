@@ -116,7 +116,10 @@ const NEXT_APP_RESERVED_FILES = new Set([
 const ALLOWED_DTO_SUFFIX_RE = /(?:Output|Request|Resource|Response)$/;
 const FORBIDDEN_LOCAL_HELPER_TYPE_SUFFIX_RE =
   /(?:Request|Response|Resource|Output|Dto|DTO|Entity|Row)$/;
+const KEBAB_SEGMENT_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const KEBAB_FILENAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:ts|tsx)$/;
+const KEBAB_CONTROLLER_FILENAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.controller\.ts$/;
+const KEBAB_SERVICE_FILENAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.service\.ts$/;
 const SHARED_CROSS_CUTTING_SERVICES = new Set([
   "session",
   "users",
@@ -229,7 +232,7 @@ function functionTouchesDbOrIo(sf, fnDecl, localFnMap, visited = new Set()) {
   }
   const text = fnDecl.body.getText(sf);
   if (
-    /\b(?:sessionService|supabase)\b|\.rpc\s*\(|\bfetch\s*\(/.test(text) ||
+    /\b(?:authSession|supabase)\b|\.rpc\s*\(|\bfetch\s*\(/.test(text) ||
     /(?<!\b(?:Buffer|Array|Uint8Array|Int8Array|Uint16Array|Uint32Array|Float32Array|Float64Array|BigInt64Array|BigUint64Array|Set|Map|Object))\.from\s*\(/.test(
       text,
     )
@@ -646,8 +649,15 @@ function computeTypeNestingDepth(typeNode, interfaceMap, visited = new Set()) {
       const nextVisited = new Set(visited);
       nextVisited.add(name);
       const decl = interfaceMap.get(name);
+      if (
+        ts.isTypeAliasDeclaration(decl) &&
+        !ts.isTypeLiteralNode(decl.type) &&
+        !ts.isIntersectionTypeNode(decl.type)
+      ) {
+        return computeTypeNestingDepth(decl.type, interfaceMap, nextVisited);
+      }
       let maxProp = 0;
-      for (const member of decl.members) {
+      for (const member of getDtoTypeMembers(decl)) {
         if (ts.isPropertySignature(member) && member.type) {
           const d = computeTypeNestingDepth(member.type, interfaceMap, nextVisited);
           if (d > maxProp) maxProp = d;
@@ -1656,24 +1666,30 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       }
     }
 
-    if (rel.startsWith("src/lib/")) {
+    if (!rel.startsWith("src/app/") && rel.startsWith("src/")) {
       const base = path.basename(rel);
-      if (!KEBAB_FILENAME_RE.test(base)) {
+      const isValidFilename = rel.startsWith("src/controllers/")
+        ? KEBAB_CONTROLLER_FILENAME_RE.test(base) || KEBAB_FILENAME_RE.test(base)
+        : rel.startsWith("src/services/")
+          ? KEBAB_SERVICE_FILENAME_RE.test(base) || KEBAB_FILENAME_RE.test(base)
+          : KEBAB_FILENAME_RE.test(base);
+      const scopeDir = `src/${rel.slice("src/".length).split("/")[0]}/`;
+      if (!isValidFilename) {
         add(
           "kebab-case-filenames",
           rel,
           1,
-          `Filename "${base}" under src/lib/ must use kebab-case.`,
+          `Filename "${base}" under ${scopeDir} must use kebab-case.`,
         );
       }
-      const libSubDirs = rel.slice("src/lib/".length).split("/").slice(0, -1);
-      for (const seg of libSubDirs) {
-        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(seg)) {
+      const subDirs = rel.slice("src/".length).split("/").slice(0, -1);
+      for (const seg of subDirs) {
+        if (!KEBAB_SEGMENT_RE.test(seg)) {
           add(
             "kebab-case-filenames",
             rel,
             1,
-            `Directory segment "${seg}" under src/lib/ must use kebab-case.`,
+            `Directory segment "${seg}" under ${scopeDir} must use kebab-case.`,
           );
         }
       }
@@ -2499,7 +2515,7 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
 
       }
 
-      // Rule 6: Single-table ownership per domain service (including zero-DB session.service.ts and any src/lib/** calling .from())
+      // Rule 6: Single-table ownership per domain service (including any src/lib/** calling .from())
       if (
         (isService || (isLibFile && rel !== "src/lib/security/rate-limit.ts")) &&
         ts.isCallExpression(node) &&

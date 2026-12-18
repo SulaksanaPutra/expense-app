@@ -9,7 +9,7 @@ import {
   parsePageParam,
   parseSortParam,
   parseStatusParam,
-} from "@/components/shared/expenses/utils/expenses-rollup";
+} from "@/app/(app)/expenses/utils/expenses-rollup";
 
 function parseFiltersFromSearchParams(
   params: Pick<URLSearchParams, "get">,

@@ -99,23 +99,9 @@ const config = {
       name: "no-app-direct-services",
       severity: "error",
       comment:
-        "src/app/** calls src/controllers/**, never src/services/** directly (except src/app/api/[[...route]]/route.ts importing src/services/session.service.ts).",
+        "src/app/** calls src/controllers/**, never src/services/** directly.",
       from: {
         path: "^src/app/",
-      },
-      to: {
-        path: "^src/services/",
-        pathNot: "^src/services/session\\.service\\.ts$",
-      },
-    },
-    {
-      name: "no-app-non-catchall-services",
-      severity: "error",
-      comment:
-        "Only src/app/api/[[...route]]/route.ts may import src/services/session.service.ts; SSR pages and layouts must call src/controllers/**.",
-      from: {
-        path: "^src/app/",
-        pathNot: "^src/app/api/\\[\\[\\.\\.\\.route\\]\\]/route\\.ts$",
       },
       to: {
         path: "^src/services/",
@@ -125,13 +111,12 @@ const config = {
       name: "controllers-only-from-route-entrypoints",
       severity: "error",
       comment:
-        "Only src/app/**/page.tsx, src/app/**/layout.tsx, and src/app/api/[[...route]]/route.ts may import src/controllers/** (never src/app/**/utils/**, src/app/**/hooks/**, or client components).",
+        "Only Next.js App Router entrypoints (src/app/**/page.tsx, layout.tsx, route.ts) may import src/controllers/** (never src/app/**/utils/**, src/app/**/hooks/**, or client components).",
       from: {
         path: "^src/app/",
         pathNot: [
-          "^src/app/(?:page|layout)\\.tsx$",
-          "^src/app/.+/(?:page|layout)\\.tsx$",
-          "^src/app/api/\\[\\[\\.\\.\\.route\\]\\]/route\\.ts$",
+          "^src/app/(?:page|layout|route)\\.tsx?$",
+          "^src/app/.+/(?:page|layout|route)\\.tsx?$",
         ],
       },
       to: {
@@ -166,13 +151,12 @@ const config = {
       name: "no-cross-service-imports",
       severity: "error",
       comment:
-        "src/services/<domain>.service.ts cannot import sibling domain services (only session.service.ts).",
+        "src/services/<domain>.service.ts cannot import sibling domain services.",
       from: {
         path: "^src/services/[^/]+\\.service\\.ts$",
       },
       to: {
         path: "^src/services/[^/]+\\.service\\.ts$",
-        pathNot: "^src/services/session\\.service\\.ts$",
       },
     },
     {
@@ -283,13 +267,26 @@ const config = {
       name: "no-cross-route-private-imports",
       severity: "error",
       comment:
-        "Route files (page.tsx, layout.tsx, components/, hooks/, utils/) must not import another route's private components/, hooks/, or utils/; promote shared code to src/components/shared/ or src/utils/.",
+        "Route files inside a route group (e.g. src/app/(group)/<route>/) must not import another route's private components/, hooks/, or utils/; promote shared code to src/components/shared/ or src/utils/.",
       from: {
-        path: "^src/app/((?:(?!(?:^|/)(?:components|hooks|utils)/).)+)/(?:(?:components|hooks|utils)/|[^/]+\\.tsx?$)",
+        path: "^src/app/\\(([^/]+)\\)/([^/]+)/",
       },
       to: {
         path: "^src/app/.+/_?(components|hooks|utils)/",
-        pathNot: "^src/app/$1/_?(components|hooks|utils)/",
+        pathNot: "^src/app/\\($1\\)/$2/",
+      },
+    },
+    {
+      name: "no-cross-route-private-imports-ungrouped",
+      severity: "error",
+      comment:
+        "Top-level route files (e.g. src/app/<route>/) must not import another route's private components/, hooks/, or utils/; promote shared code to src/components/shared/ or src/utils/.",
+      from: {
+        path: "^src/app/([^/()]+)/",
+      },
+      to: {
+        path: "^src/app/.+/_?(components|hooks|utils)/",
+        pathNot: "^src/app/$1/",
       },
     },
     {

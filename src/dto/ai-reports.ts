@@ -1,6 +1,7 @@
 import type {
   AiChatRole,
   AiChatStatus,
+  GroupStatus,
   ReportDataset,
   ReportEntityType,
   ReportGroupBy,
@@ -17,8 +18,15 @@ import type { ReportExecutionDataResource } from "./reports";
 
 export interface AiBuilderChatRequest {
   messages: Array<{ role: AiChatRole; content: string }>;
+  groupId?: string;
   currentSpec?: ReportSpecRequest | null;
   anchorCycleSlug?: string;
+  groups?: Array<{
+    id: string;
+    name: string;
+    status: GroupStatus;
+    baseCurrency?: string;
+  }>;
 }
 
 export interface AiLivePreviewRequest {
@@ -28,12 +36,24 @@ export interface AiLivePreviewRequest {
   pageSize?: number;
   export?: boolean;
   spec: ReportSpecRequest;
+  groups?: Array<{
+    id: string;
+    name: string;
+    status: GroupStatus;
+    baseCurrency?: string;
+  }>;
 }
 
 export interface AiQuickChatRequest {
   messages: Array<{ role: AiChatRole; content: string }>;
   activeGroupId?: string | null;
   anchorCycleSlug?: string;
+  groups?: Array<{
+    id: string;
+    name: string;
+    status: GroupStatus;
+    baseCurrency?: string;
+  }>;
 }
 
 export interface AiReportInterpretationOutput {

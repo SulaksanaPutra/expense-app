@@ -1,7 +1,7 @@
-import type { ToastItemProps } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type { SignOutResource } from "@/dto/auth";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
-import { downloadExpensesReport } from "@/utils/export";
+import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import {
   ALL_GROUPS_VALUE,
@@ -80,10 +80,12 @@ export async function signOutAccount(
 export async function exportMonthlyLedger(params: {
   activeGroupId: string;
   activeGroupName?: string;
+  groupNameById?: ReadonlyMap<string, string>;
   cycle: string;
   onPushToast: (toast: Omit<ToastItemProps, "id">) => void;
 }): Promise<void> {
-  const { activeGroupId, activeGroupName, cycle, onPushToast } = params;
+  const { activeGroupId, activeGroupName, groupNameById, cycle, onPushToast } =
+    params;
   const searchParams = new URLSearchParams({ cycleSlug: cycle });
   if (activeGroupId && activeGroupId !== ALL_GROUPS_VALUE) {
     searchParams.set("groupId", activeGroupId);
@@ -105,7 +107,20 @@ export async function exportMonthlyLedger(params: {
       });
       return;
     }
-    const expenses = payload.data.map((row) => ({ ...row, id: row.expenseId }));
+    const resolvedGroupNameById = new Map<string, string>(
+      groupNameById ?? [],
+    );
+    if (
+      activeGroupId &&
+      activeGroupId !== ALL_GROUPS_VALUE &&
+      activeGroupName &&
+      !resolvedGroupNameById.has(activeGroupId)
+    ) {
+      resolvedGroupNameById.set(activeGroupId, activeGroupName);
+    }
+    const expenses = payload.data.map((row) =>
+      mapReportToExportRow(row, resolvedGroupNameById),
+    );
     downloadExpensesReport({
       scopeLabel: activeGroupName ?? "All Groups",
       cycleSlug: cycle,

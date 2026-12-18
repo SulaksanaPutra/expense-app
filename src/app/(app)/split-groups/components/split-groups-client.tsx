@@ -2,21 +2,23 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
-import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
+import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
+import { useActiveGroup } from "@/components/shell/active-group-context";
+import { usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
+import { useIsDesktop } from "@/components/shell/hooks/use-is-desktop";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { ReminderCooldownResource } from "@/dto/reminders";
-import type { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
+import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import { useGroupsState } from "@/app/(app)/split-groups/hooks/use-groups-state";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
-import { DesktopSplitGroupsView } from "@/components/shared/split-groups/desktop-split-groups-view";
-import { MobileSplitGroupsView } from "@/components/shared/split-groups/mobile-split-groups-view";
-import { SplitGroupsModals } from "@/components/shared/split-groups/split-groups-modals";
+import { DesktopSplitGroupsView } from "@/app/(app)/split-groups/components/desktop-split-groups-view";
+import { MobileSplitGroupsView } from "@/app/(app)/split-groups/components/mobile-split-groups-view";
+import { SplitGroupsModals } from "@/app/(app)/split-groups/components/split-groups-modals";
 import { useSplitGroupActions } from "../hooks/use-split-group-actions";
+
+const MAX_SNAPSHOT_ENTITIES = 50;
 
 export interface SplitGroupsClientProps {
   initialData: {
@@ -222,6 +224,14 @@ export function SplitGroupsClient({
       isCycleLocked: Boolean(state.selectedGroup?.isCurrentCycleClosed),
       visibleKpis,
       activeFilterSummary: `View: ${viewTab === "archived" ? "Archived" : "Active"} · Tab: ${spotlightTab === "rules" ? "Split Rules & Invite" : "Members & Balances"}`,
+      groups: state.allGroups
+        .filter((group) => group.name.trim().length > 0)
+        .slice(0, MAX_SNAPSHOT_ENTITIES)
+        .map((group) => ({
+          id: group.id,
+          name: group.name.trim(),
+          status: group.status,
+        })),
     };
   }, [
     cycle,
@@ -229,6 +239,7 @@ export function SplitGroupsClient({
     snapshotCurrency,
     spotlightTab,
     state.activeGroups.length,
+    state.allGroups,
     state.archivedGroups.length,
     state.selectedGroup,
     state.simplifiedTransfers.length,

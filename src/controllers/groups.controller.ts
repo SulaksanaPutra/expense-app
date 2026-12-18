@@ -13,18 +13,15 @@ import {
   type UpdateGroupResponse,
 } from "@/dto/groups";
 import { assertActiveGroupAdmin } from "@/lib/auth/guards";
-import { AccessDeniedError, DomainConflictError, RecordNotFoundError } from "@/lib/errors";
-import { parseInput } from "@/lib/validation";
 import {
-  archiveGroupSchema,
-  createGroupSchema,
-  groupIdSchema,
-  listGroupsSchema,
-  updateGroupSchema,
-} from "@/lib/validation-schemas";
+  AccessDeniedError,
+  DomainConflictError,
+  RecordNotFoundError,
+} from "@/lib/errors";
+import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import {
   GROUP_AUDIT_EVENT_TYPE,
@@ -35,14 +32,21 @@ import {
   GROUP_TYPE,
   MEMBER_ROLE,
   MEMBER_STATUS,
+  SPLIT_MODE,
   type GroupType,
   type MemberRole,
 } from "@/types";
 
 async function list(rawInput: unknown = {}): Promise<ListGroupsResponse> {
-  const request = parseInput(z.unknown().pipe(listGroupsSchema), rawInput);
+  const request = parseInput(z.object({
+      status: z.enum([GROUP_STATUS.ACTIVE, GROUP_STATUS.NEEDS_RATIO_UPDATE, GROUP_STATUS.ARCHIVED]).optional(),
+      cycleSlug: z.string().optional(),
+      q: z.string().trim().max(100).optional(),
+      page: z.coerce.number().int().positive().optional(),
+      pageSize: z.coerce.number().int().positive().optional(),
+    }), rawInput);
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const [memberships, output] = await Promise.all([
     groupMembersService.listByUser(userId),
     groupsService.list(request),
@@ -59,8 +63,8 @@ async function list(rawInput: unknown = {}): Promise<ListGroupsResponse> {
 }
 
 async function getById(rawInput: unknown): Promise<ApiResponse<GroupResource>> {
-  const request = parseInput(z.unknown().pipe(groupIdSchema), rawInput);
-  const userId = await sessionService.getUserId();
+  const request = parseInput(z.object({ groupId: z.uuid() }), rawInput);
+  const userId = await authSession.getUserId();
 
   let membership: Awaited<ReturnType<typeof groupMembersService.getByGroupAndUser>>;
   try {
@@ -82,11 +86,19 @@ async function getById(rawInput: unknown): Promise<ApiResponse<GroupResource>> {
 
 async function create(rawInput: unknown): Promise<CreateGroupResponse> {
   const request: CreateGroupRequest = parseInput(
-    z.unknown().pipe(createGroupSchema),
+    z.object({
+      name: z.string().trim().min(1).max(120),
+      category: z.enum([GROUP_CATEGORY.HOME, GROUP_CATEGORY.TRIP, GROUP_CATEGORY.DINING, GROUP_CATEGORY.UTILITIES, GROUP_CATEGORY.OTHER]),
+      groupType: z.enum([GROUP_TYPE.RESIDENTIAL, GROUP_TYPE.TRIP, GROUP_TYPE.RECURRING]).optional(),
+      baseCurrency: z.string().trim().regex(/^[A-Za-z]{3}$/).transform((v: string): string => v.toUpperCase()),
+      splitMode: z.enum([SPLIT_MODE.EQUAL, SPLIT_MODE.PERCENTAGE, SPLIT_MODE.SHARES, SPLIT_MODE.CUSTOM]),
+      operationalBudgetCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v) && v >= 0).nullable().optional(),
+      billingCycleAnchorDay: z.number().int().min(1).max(28),
+    }),
     rawInput,
   );
 
-  await sessionService.getUserId();
+  await authSession.getUserId();
 
   const slugBase = request.name
     .trim()
@@ -119,11 +131,18 @@ async function create(rawInput: unknown): Promise<CreateGroupResponse> {
 
 async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
   const request: UpdateGroupRequest = parseInput(
-    z.unknown().pipe(updateGroupSchema),
+    z.object({
+      groupId: z.uuid(),
+      name: z.string().trim().min(1).max(120).optional(),
+      category: z.enum([GROUP_CATEGORY.HOME, GROUP_CATEGORY.TRIP, GROUP_CATEGORY.DINING, GROUP_CATEGORY.UTILITIES, GROUP_CATEGORY.OTHER]).optional(),
+      baseCurrency: z.string().trim().regex(/^[A-Za-z]{3}$/).transform((v: string): string => v.toUpperCase()).optional(),
+      splitMode: z.enum([SPLIT_MODE.EQUAL, SPLIT_MODE.PERCENTAGE, SPLIT_MODE.SHARES, SPLIT_MODE.CUSTOM]).optional(),
+      cycleResetDay: z.number().int().min(1).max(28).optional(),
+    }),
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
@@ -145,9 +164,15 @@ async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
 }
 
 async function archive(rawInput: unknown): Promise<ArchiveGroupResponse> {
-  const request = parseInput(z.unknown().pipe(archiveGroupSchema), rawInput);
+  const request = parseInput(z.object({
+      groupId: z.uuid(),
+      tripAutoArchiveEnabled: z.boolean().optional(),
+      tripAutoArchiveDays: z.number().int().min(1).max(365).optional(),
+      residentialLeasePromptEnabled: z.boolean().optional(),
+      snoozeLeasePromptDays: z.number().int().min(1).max(365).optional(),
+    }), rawInput);
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
@@ -178,20 +203,19 @@ async function archive(rawInput: unknown): Promise<ArchiveGroupResponse> {
   };
 }
 
-async function parseAndAuthorizeGroupAdmin(rawInput: unknown): Promise<string> {
-  const request = parseInput(z.unknown().pipe(groupIdSchema), rawInput);
-  const userId = await sessionService.getUserId();
+async function authorizeGroupAdmin(groupId: string): Promise<void> {
+  const userId = await authSession.getUserId();
   await assertActiveGroupAdmin(
-    () => groupMembersService.getByGroupAndUser(request.groupId, userId),
+    () => groupMembersService.getByGroupAndUser(groupId, userId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
-  return request.groupId;
 }
 
 async function restore(rawInput: unknown): Promise<RestoreGroupResponse> {
-  const groupId = await parseAndAuthorizeGroupAdmin(rawInput);
+  const request = parseInput(z.object({ groupId: z.uuid() }), rawInput);
+  await authorizeGroupAdmin(request.groupId);
 
-  const restored = await groupsService.restore(groupId, GROUP_STATUS.ACTIVE);
+  const restored = await groupsService.restore(request.groupId, GROUP_STATUS.ACTIVE);
   return {
     data: ArchiveGroupResource.from({
       groupId: restored.id,
@@ -206,9 +230,10 @@ async function restore(rawInput: unknown): Promise<RestoreGroupResponse> {
 }
 
 async function remove(rawInput: unknown): Promise<ApiResponse<{ groupId: string }>> {
-  const groupId = await parseAndAuthorizeGroupAdmin(rawInput);
+  const request = parseInput(z.object({ groupId: z.uuid() }), rawInput);
+  await authorizeGroupAdmin(request.groupId);
 
-  const deleted = await groupsService.remove(groupId);
+  const deleted = await groupsService.remove(request.groupId);
   return { data: { groupId: deleted.id } };
 }
 

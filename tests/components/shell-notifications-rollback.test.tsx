@@ -9,7 +9,7 @@
 import * as React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useShellNotifications } from "@/components/shell/hooks/useShellNotifications";
+import { useShellNotifications } from "@/components/shell/hooks/use-shell-notifications";
 
 function NotificationsProbe() {
   const initial = React.useMemo(

@@ -27,8 +27,8 @@ vi.mock("@/lib/security/rate-limit", () => ({
   checkRateLimit: routeMocks.checkRateLimit,
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     resolveRateLimitActorKey: routeMocks.resolveRateLimitActorKey,
   },
 }));

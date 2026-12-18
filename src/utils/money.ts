@@ -32,9 +32,9 @@ const DEFAULT_USD_PER_UNIT: Record<string, number> = {
   MXN: 0.05,
 };
 
-const CURRENCY_META_MAP = new Map<string, { code: string; label: string; symbol: string; minorDigits: number }>(
-  SUPPORTED_CURRENCIES.map((c) => [c.code, c]),
-);
+function getCurrencyMeta(code: string): { code: string; label: string; symbol: string; minorDigits: number } | undefined {
+  return SUPPORTED_CURRENCIES.find((c) => c.code === code);
+}
 
 export function safeInt(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -47,7 +47,7 @@ export function isValidCurrencyCode(code: string): boolean {
 
 export function getCurrencyMinorDigits(currency = "USD"): number {
   const normalized = currency.trim().toUpperCase();
-  const known = CURRENCY_META_MAP.get(normalized);
+  const known = getCurrencyMeta(normalized);
   if (known) return known.minorDigits;
   if (!isValidCurrencyCode(normalized)) return 2;
 
@@ -57,15 +57,14 @@ export function getCurrencyMinorDigits(currency = "USD"): number {
       currency: normalized,
     }).resolvedOptions();
     return resolved.maximumFractionDigits ?? 2;
-  } catch (err) {
-    console.warn("[money:getCurrencyMinorDigits] Failed to resolve minor digits:", err);
+  } catch {
     return 2;
   }
 }
 
 export function getCurrencySymbol(currency = "USD"): string {
   const normalized = currency.trim().toUpperCase();
-  const known = CURRENCY_META_MAP.get(normalized);
+  const known = getCurrencyMeta(normalized);
   if (known) return known.symbol;
   if (!isValidCurrencyCode(normalized)) return normalized;
 
@@ -76,8 +75,7 @@ export function getCurrencySymbol(currency = "USD"): string {
       currencyDisplay: "narrowSymbol",
     }).formatToParts(0);
     return parts.find((part) => part.type === "currency")?.value ?? normalized;
-  } catch (err) {
-    console.warn("[money:getCurrencySymbol] Failed to resolve currency symbol:", err);
+  } catch {
     return normalized;
   }
 }
@@ -193,8 +191,7 @@ export function formatMinorUnits(
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     }).format(unsignedDecimal as unknown as number);
-  } catch (err) {
-    console.warn("[money:formatMinorUnits] Failed to format currency:", err);
+  } catch {
     formatted = `$${unsignedDecimal}`;
   }
 

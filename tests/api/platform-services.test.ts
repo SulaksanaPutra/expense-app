@@ -32,8 +32,8 @@ const mockSession = vi.hoisted(() => ({
   adminClient: null as unknown,
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getClient: vi.fn(async () => mockSession.supabase),
     getAdminClient: vi.fn(async () => mockSession.adminClient),
     getUserId: vi.fn(async () => {

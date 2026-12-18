@@ -1,9 +1,9 @@
 "use client";
 
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ToastItemProps } from "@/components/ui/Toast";
-import type { ShellGroupResource } from "@/dto/shell";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementResource } from "@/dto/settlements";
@@ -16,6 +16,7 @@ import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 export function useDashboardActions({
   activeGroup,
   activeGroupId,
+  groups = [],
   cycle,
   refreshSummary,
   setAddedExpenses,
@@ -23,8 +24,9 @@ export function useDashboardActions({
   setDeletedExpenseIds,
   setAddedSettlements,
 }: {
-  activeGroup: ShellGroupResource | null;
+  activeGroup: ReturnType<typeof composeShellState>["groups"][number] | null;
   activeGroupId: string;
+  groups?: ReadonlyArray<{ id: string; name: string }>;
   cycle: string;
   refreshSummary: () => void;
   setAddedExpenses: React.Dispatch<React.SetStateAction<ExpenseResource[]>>;
@@ -47,6 +49,17 @@ export function useDashboardActions({
   const [isRefreshing, startRefreshTransition] = React.useTransition();
   const [isSpinning, setIsSpinning] = React.useState(false);
   const spinTimerRef = React.useRef<number | null>(null);
+
+  const groupNameById = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const group of groups) {
+      map.set(group.id, group.name);
+    }
+    if (activeGroup) {
+      map.set(activeGroup.id, activeGroup.name);
+    }
+    return map;
+  }, [activeGroup, groups]);
 
   React.useEffect(() => {
     return () => {
@@ -105,7 +118,8 @@ export function useDashboardActions({
         format: "csv",
         expenses: payload.data.map((report) => ({
           id: report.expenseId,
-          groupName: report.groupName,
+          groupName:
+            groupNameById.get(report.groupId) ?? activeGroup?.name ?? "Group",
           expenseDate: report.expenseDate,
           description: report.description,
           category: report.category,
@@ -131,7 +145,7 @@ export function useDashboardActions({
             : "Network error while exporting expense report.",
       });
     }
-  }, [activeGroup, activeGroupId, cycle, pushToast]);
+  }, [activeGroup, activeGroupId, cycle, groupNameById, pushToast]);
 
   const handleExpenseUpdated = React.useCallback(
     (payload: {
@@ -157,15 +171,17 @@ export function useDashboardActions({
       setAddedExpenses((prev) =>
         prev.some((item) => item.id === created.id) ? prev : [created, ...prev],
       );
+      const groupName =
+        groupNameById.get(created.groupId) ?? activeGroup?.name ?? "Group";
       pushToast({
         tone: "success",
         title: "Offsetting adjustment logged",
-        description: `${created.description} (${formatMinorUnits(created.amountCents, created.currency)}) added to ${created.groupName}.`,
+        description: `${created.description} (${formatMinorUnits(created.amountCents, created.currency)}) added to ${groupName}.`,
       });
       refreshSummary();
       router.refresh();
     },
-    [pushToast, refreshSummary, router, setAddedExpenses],
+    [activeGroup, groupNameById, pushToast, refreshSummary, router, setAddedExpenses],
   );
 
   const handleSettled = React.useCallback(

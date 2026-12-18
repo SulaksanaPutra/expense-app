@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
-import { AiReportBuilderModal } from "@/components/shared/reports/ai-report-builder-modal";
+import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
 import type { AiBuilderChatResponse } from "@/dto/ai-reports";
 import type {
   ReportSpecRequest,
@@ -24,10 +24,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock, refresh: refreshMock }),
 }));
 
-vi.mock("@/components/shell/ActiveGroupContext", () => ({
+vi.mock("@/components/shell/active-group-context", () => ({
   useActiveGroup: () => ({
     activeGroupId: "grp-1",
-    activeGroup: { id: "grp-1", name: "Bali Villa", currency: "USD" },
+    activeGroup: { id: "grp-1", name: "Bali Villa", baseCurrency: "USD", status: "ACTIVE" },
+    groups: [{ id: "grp-1", name: "Bali Villa", baseCurrency: "USD", status: "ACTIVE" }],
     cycle: "2026-08",
     buildNavHref: (path: string) => `${path}?group=grp-1&cycle=2026-08`,
   }),
@@ -344,7 +345,7 @@ describe("AiReportBuilderModal", () => {
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      "/api/report-templates/tpl-existing/run?groupId=grp-1&cycleSlug=2026-08",
+      "/api/reports/execute",
       expect.objectContaining({ method: "POST" }),
     );
     expect(refreshMock).toHaveBeenCalledTimes(1);

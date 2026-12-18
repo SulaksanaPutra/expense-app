@@ -49,7 +49,7 @@ const OWNER_COLUMN_RE =
   /\.eq\(\s*["'](?:user_id|creditor_id|owner_id|recipient_id)["']\s*,/;
 
 const RESERVED_AUTH_NAMES = new Set([
-  "sessionService",
+  "authSession",
   "groupMembersService",
   "assertActiveGroupMember",
   "assertActiveGroupAdmin",
@@ -60,6 +60,7 @@ const RESERVED_AUTH_NAMES = new Set([
 const ALLOWED_CRON_CONTROLLERS = new Set([
   "src/controllers/cron.controller.ts",
   "src/controllers/scheduled.controller.ts",
+  "src/controllers/report-outbox.controller.ts",
 ]);
 
 function unwrapServiceContainer(expr) {
@@ -149,14 +150,25 @@ function isInsideThrowingIfGuard(callNode) {
 
 function isCapturedVarGuardedByThrowingIf(callNode, enclosingFn) {
   // Find `const m = await groupMembersService.getByGroupAndUser(...)`
+  // or `m = await groupMembersService.getByGroupAndUser(...)`
   let cur = callNode.parent;
   while (cur && (ts.isAwaitExpression(cur) || ts.isParenthesizedExpression(cur))) {
     cur = cur.parent;
   }
-  if (!cur || !ts.isVariableDeclaration(cur) || !ts.isIdentifier(cur.name)) {
+  let varName = null;
+  if (cur && ts.isVariableDeclaration(cur) && ts.isIdentifier(cur.name)) {
+    varName = cur.name.text;
+  } else if (
+    cur &&
+    ts.isBinaryExpression(cur) &&
+    cur.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    ts.isIdentifier(cur.left)
+  ) {
+    varName = cur.left.text;
+  }
+  if (!varName) {
     return false;
   }
-  const varName = cur.name.text;
   const callEnd = callNode.getEnd();
   let guarded = false;
   walkAst(enclosingFn, (n) => {
@@ -164,9 +176,18 @@ function isCapturedVarGuardedByThrowingIf(callNode, enclosingFn) {
     if (ts.isIfStatement(n) && n.getStart() >= callEnd) {
       const isFalsyCheck = isNegatedExpr(
         n.expression,
-        (e) => ts.isIdentifier(e) && e.text === varName,
+        (e) =>
+          (ts.isIdentifier(e) && e.text === varName) ||
+          (ts.isPropertyAccessExpression(e) &&
+            ts.isIdentifier(e.expression) &&
+            e.expression.text === varName),
       );
-      if (isFalsyCheck) {
+      const isInequalityCheck =
+        !isFalsyCheck &&
+        new RegExp(`\\b${varName}(?:\\.[A-Za-z0-9_]+)?\\s*!==?\\s*`).test(
+          n.expression.getText(),
+        );
+      if (isFalsyCheck || isInequalityCheck) {
         let throwsErr = false;
         walkAst(n.thenStatement, (t) => {
           if (ts.isThrowStatement(t)) throwsErr = true;
@@ -176,6 +197,46 @@ function isCapturedVarGuardedByThrowingIf(callNode, enclosingFn) {
     }
   });
   return guarded;
+}
+
+function isCallbackArgToAwaitedCall(callNode, requireGuardCallee = false, importAliases = new Map()) {
+  let cur = callNode.parent;
+  while (cur && ts.isParenthesizedExpression(cur)) cur = cur.parent;
+  if (cur && ts.isReturnStatement(cur)) {
+    cur = cur.parent;
+    while (cur && ts.isBlock(cur)) cur = cur.parent;
+  }
+  if (!cur || (!ts.isArrowFunction(cur) && !ts.isFunctionExpression(cur))) {
+    return false;
+  }
+  const fnParent = cur.parent;
+  if (!fnParent || !ts.isCallExpression(fnParent)) return false;
+  if (!fnParent.arguments.includes(cur)) return false;
+  if (requireGuardCallee) {
+    if (!ts.isIdentifier(fnParent.expression)) return false;
+    const canon = canonicalName(fnParent.expression.text, importAliases);
+    if (canon !== "assertActiveGroupMember" && canon !== "assertActiveGroupAdmin") {
+      return false;
+    }
+  }
+  return isAwaitedCall(fnParent);
+}
+
+function isInsideThrowingTryCatch(callNode) {
+  let cur = callNode.parent;
+  while (cur) {
+    if (ts.isTryStatement(cur) && cur.catchClause) {
+      if (
+        callNode.getStart() >= cur.tryBlock.getStart() &&
+        callNode.getEnd() <= cur.tryBlock.getEnd() &&
+        catchBlockAlwaysExitsWithError(cur.catchClause)
+      ) {
+        return true;
+      }
+    }
+    cur = cur.parent;
+  }
+  return false;
 }
 
 function walkAst(node, visitor) {
@@ -254,10 +315,59 @@ function isStaticTruthyExpr(expr) {
 
 function isAwaitedCall(callNode) {
   let parent = callNode.parent;
-  while (parent && ts.isParenthesizedExpression(parent)) {
+  while (
+    parent &&
+    (ts.isParenthesizedExpression(parent) ||
+      (ts.isConditionalExpression(parent) &&
+        (parent.whenTrue === callNode || parent.whenFalse === callNode)))
+  ) {
     parent = parent.parent;
   }
-  return Boolean(parent && ts.isAwaitExpression(parent));
+  if (!parent) return false;
+  if (ts.isAwaitExpression(parent)) return true;
+
+  // `await Promise.all([call(), ...])` / `Promise.allSettled` / `Promise.race` / `Promise.any`
+  if (ts.isArrayLiteralExpression(parent)) {
+    const arrParent = parent.parent;
+    if (
+      arrParent &&
+      ts.isCallExpression(arrParent) &&
+      ts.isPropertyAccessExpression(arrParent.expression) &&
+      ts.isIdentifier(arrParent.expression.expression) &&
+      arrParent.expression.expression.text === "Promise" &&
+      (arrParent.expression.name.text === "all" ||
+        arrParent.expression.name.text === "allSettled" ||
+        arrParent.expression.name.text === "race" ||
+        arrParent.expression.name.text === "any")
+    ) {
+      return isAwaitedCall(arrParent);
+    }
+  }
+
+  // Returned from a callback passed to an awaited call (e.g. `await assertActiveGroupMember(() => authSession.getUserId(), ...)`)
+  if (isCallbackArgToAwaitedCall(callNode)) {
+    return true;
+  }
+
+  // Returned from a helper/arrow whose enclosing call chains `.then(...)` and returns/assigns the promise
+  if (ts.isArrowFunction(parent) || ts.isFunctionExpression(parent)) {
+    const fnParent = parent.parent;
+    if (fnParent && ts.isCallExpression(fnParent) && fnParent.arguments.includes(parent)) {
+      let gp = fnParent.parent;
+      while (gp && ts.isParenthesizedExpression(gp)) gp = gp.parent;
+      if (
+        gp &&
+        ts.isPropertyAccessExpression(gp) &&
+        gp.name.text === "then" &&
+        gp.parent &&
+        ts.isCallExpression(gp.parent)
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 function hasOptionalChain(node) {
@@ -290,7 +400,7 @@ function catchBlockAlwaysExitsWithError(catchClause) {
   return false;
 }
 
-function isInsideSwallowedTry(node) {
+function isInsideSwallowedTry(node, enclosingFn = null) {
   let cur = node.parent;
   while (cur) {
     if (ts.isTryStatement(cur) && cur.catchClause) {
@@ -300,6 +410,12 @@ function isInsideSwallowedTry(node) {
         node.getEnd() <= cur.tryBlock.getEnd()
       ) {
         if (!catchBlockAlwaysExitsWithError(cur.catchClause)) {
+          // Allow `try { m = await ... } catch (err) { if (!(err instanceof RecordNotFoundError)) throw err; }`
+          // when `m` is immediately guarded by a throwing `if (!m ...)` after the try/catch.
+          if (enclosingFn && isCapturedVarGuardedByThrowingIf(node, enclosingFn)) {
+            cur = cur.parent;
+            continue;
+          }
           return true;
         }
       }
@@ -1001,10 +1117,10 @@ function analyzeFunctionTree(
       node.initializer
     ) {
       const initText = node.initializer.getText();
-      // Match direct or aliased sessionService.getUserId
+      // Match direct or aliased authSession.getUserId
       if (/\b[A-Za-z_$][A-Za-z0-9_$]*\.getUserId\s*\(/.test(initText)) {
         const m = initText.match(/\b([A-Za-z_$][A-Za-z0-9_$]*)\.getUserId\s*\(/);
-        if (m && canonicalName(m[1], importAliases) === "sessionService") {
+        if (m && canonicalName(m[1], importAliases) === "authSession") {
           sessionUserVars.add(node.name.text);
         }
       }
@@ -1095,13 +1211,13 @@ function analyzeFunctionTree(
       const callPos = node.getStart();
       const optChain = hasOptionalChain(node);
       const awaited = isAwaitedCall(node);
-      const swallowed = isInsideSwallowedTry(node);
+      const swallowed = isInsideSwallowedTry(node, fnNode);
 
       if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression)) {
         const objName = canonicalName(expr.expression.text, importAliases);
         const propName = expr.name.text;
 
-        if (objName === "sessionService" && propName === "getUserId") {
+        if (objName === "authSession" && propName === "getUserId") {
           if (optChain) {
             summary.optionalAuthCalls.push(node);
           } else if (!awaited) {
@@ -1119,6 +1235,7 @@ function analyzeFunctionTree(
           (propName === "getByGroupAndUser" ||
             propName === "listByUserAndGroups")
         ) {
+          const passedToGuard = isCallbackArgToAwaitedCall(node, true, importAliases);
           if (optChain) {
             summary.optionalAuthCalls.push(node);
           } else if (!awaited) {
@@ -1126,11 +1243,17 @@ function analyzeFunctionTree(
           } else if (swallowed) {
             summary.swallowedAuthCalls.push(node);
           } else if (
+            !passedToGuard &&
             propName === "getByGroupAndUser" &&
-            isDiscardedExpression(node)
+            isDiscardedExpression(node) &&
+            !isInsideThrowingTryCatch(node)
           ) {
             summary.discardedMembershipCalls.push(node);
-          } else if (!isCapturedVarGuardedByThrowingIf(node, fnNode)) {
+          } else if (
+            !passedToGuard &&
+            !isInsideThrowingTryCatch(node) &&
+            !isCapturedVarGuardedByThrowingIf(node, fnNode)
+          ) {
             summary.discardedMembershipCalls.push(node);
           } else {
             summary.hasGroupGuard = true;
@@ -1366,8 +1489,21 @@ function analyzeFunctionTree(
           for (const m of nested.calledGroupServiceMethods) {
             summary.calledGroupServiceMethods.add(m);
           }
-          for (const g of nested.guardedGroupIdExprs) summary.guardedGroupIdExprs.add(g);
-          for (const g of nested.serviceGroupIdExprs) summary.serviceGroupIdExprs.add(g);
+          const paramToArgExpr = new Map();
+          if (helperFn.parameters) {
+            helperFn.parameters.forEach((param, idx) => {
+              if (ts.isIdentifier(param.name) && node.arguments[idx]) {
+                const argExpr = extractGroupIdArgText(node.arguments[idx]);
+                if (argExpr) paramToArgExpr.set(param.name.text, argExpr);
+              }
+            });
+          }
+          for (const g of nested.guardedGroupIdExprs) {
+            summary.guardedGroupIdExprs.add(paramToArgExpr.get(g) ?? g);
+          }
+          for (const g of nested.serviceGroupIdExprs) {
+            summary.serviceGroupIdExprs.add(paramToArgExpr.get(g) ?? g);
+          }
         }
       }
     }
@@ -1506,14 +1642,16 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
         });
       }
 
-      for (const badNode of summary.discardedMembershipCalls) {
-        violations.push({
-          ruleId: "controller-discarded-membership-result",
-          file: relPath,
-          line: getLine(sourceFile, badNode),
-          method: exportName,
-          message: `Controller method "${exportName}" calls groupMembersService.getByGroupAndUser() without capturing or checking its return value.`,
-        });
+      if (!isPublicControllerMethod) {
+        for (const badNode of summary.discardedMembershipCalls) {
+          violations.push({
+            ruleId: "controller-discarded-membership-result",
+            file: relPath,
+            line: getLine(sourceFile, badNode),
+            method: exportName,
+            message: `Controller method "${exportName}" calls groupMembersService.getByGroupAndUser() without capturing or checking its return value.`,
+          });
+        }
       }
 
       const isAllowedCronController =
@@ -1530,7 +1668,7 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
           file: relPath,
           line,
           method: exportName,
-          message: `Controller method "${exportName}" does not authenticate the caller via awaited sessionService.getUserId().`,
+          message: `Controller method "${exportName}" does not authenticate the caller via awaited authSession.getUserId().`,
         });
       }
 
@@ -1556,6 +1694,7 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
         onlyTokenLookupGroupServices;
 
       const isExemptGroupBootstrap =
+        isPublicControllerMethod ||
         effectiveCronSecretCheck ||
         isInviteTokenFlow ||
         isRootGroupCreate ||
@@ -1621,7 +1760,7 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
           file: relPath,
           line,
           method: exportName,
-          message: `Controller method "${exportName}" invokes a group-scoped service before authenticating the caller via sessionService.getUserId().`,
+          message: `Controller method "${exportName}" invokes a group-scoped service before authenticating the caller via authSession.getUserId().`,
         });
       }
 

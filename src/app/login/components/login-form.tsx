@@ -2,11 +2,11 @@
 
 import * as React from "react";
 import { KeyRound, Mail, Wallet } from "lucide-react";
-import { GoogleMark } from "@/components/shared/GoogleMark";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
+import { GoogleMark } from "@/components/shared/google-mark";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { isPasskeyDisabledError } from "@/utils/auth-errors";
 import { parseJsonSafe } from "@/utils/http";
 import {
@@ -278,6 +278,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
 
       {authError && (
         <AlertBanner
+          id="login-auth-error-banner"
           tone="error"
           title="Sign-in failed"
           description={authError}
@@ -288,6 +289,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
 
       {magicLinkSentTo && (
         <AlertBanner
+          id="login-magic-link-sent-banner"
           tone="success"
           title="Check your email"
           description={`We sent a magic sign-in link to ${magicLinkSentTo}. Open the link in your inbox to continue.`}
@@ -296,6 +298,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       )}
 
       <form
+        id="login-magic-link-form"
         noValidate
         onSubmit={handleMagicLinkSubmit}
         className="flex flex-col gap-4"
@@ -330,16 +333,19 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           fullWidth
           loading={isSendingMagicLink}
           disabled={isSendingGoogle || isSigningInPasskey}
-          leftIcon={<Mail className="h-4 w-4" />}
+          leftIcon={<Mail className="h-4 w-4" aria-hidden="true" />}
+          aria-label={isSendingMagicLink ? "Sending Magic Link..." : "Send Magic Link"}
         >
           {isSendingMagicLink ? "Sending Magic Link..." : "Send Magic Link"}
         </Button>
       </form>
 
       <div
+        id="login-methods-separator"
         className="my-5 flex items-center gap-3 text-xs font-medium text-ink-muted-48"
         role="separator"
         aria-orientation="horizontal"
+        aria-label="Or sign in another way"
       >
         <span className="h-px flex-1 bg-hairline" aria-hidden="true" />
         <span>or</span>
@@ -357,6 +363,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           disabled={isSendingMagicLink || isSigningInPasskey}
           onClick={handleGoogleSignIn}
           leftIcon={<GoogleMark />}
+          aria-label={isSendingGoogle ? "Connecting to Google..." : "Continue with Google"}
         >
           {isSendingGoogle ? "Connecting to Google..." : "Continue with Google"}
         </Button>
@@ -370,7 +377,8 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           loading={isSigningInPasskey}
           disabled={isSendingMagicLink || isSendingGoogle}
           onClick={handlePasskeySignIn}
-          leftIcon={<KeyRound className="h-4 w-4 text-primary" />}
+          leftIcon={<KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />}
+          aria-label={isSigningInPasskey ? "Verifying Passkey..." : "Sign in with Passkey"}
         >
           {isSigningInPasskey ? "Verifying Passkey..." : "Sign in with Passkey"}
         </Button>

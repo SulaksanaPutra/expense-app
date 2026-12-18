@@ -49,6 +49,7 @@
 /verifications/tier1/db/                                  @ledgersplit/platform-security
 /verifications/tier1/db/splinter-allowlist.json           @ledgersplit/platform-security
 /verifications/tier1/semgrep/                             @ledgersplit/platform-security
+/verifications/tier1/semgrep/suppression-allowlist.json   @ledgersplit/platform-security
 /verifications/tier2/                                     @ledgersplit/platform-security
 /verifications/tier2/security-triage.mjs                  @ledgersplit/platform-security
 /verifications/tier3/                                     @ledgersplit/platform-security

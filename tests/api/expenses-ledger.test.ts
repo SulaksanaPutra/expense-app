@@ -3,34 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getUserMock = vi.fn();
 
+const U_ALEX = "11111111-1111-4111-8111-111111111101";
+const GRP_APT4B = "22222222-2222-4222-8222-222222222201";
+const GRP_TAHOE = "22222222-2222-4222-8222-222222222202";
+const EXP_1 = "33333333-3333-4333-8333-333333333301";
+const EXP_2 = "33333333-3333-4333-8333-333333333302";
+
 interface InMemorySearchDb {
-  group_members: Array<{
-    group_id: string;
-    user_id: string;
-    role: "ADMIN" | "MEMBER";
-    status: "ACTIVE" | "FORMER_MEMBER";
-    share_percentage: number;
-    joined_at: string;
-  }>;
-  groups: Array<{
-    id: string;
-    name: string;
-    slug: string;
-    base_currency: string;
-    status: "ACTIVE" | "NEEDS_RATIO_UPDATE" | "ARCHIVED";
-    billing_cycle_anchor_day: number;
-    created_at: string;
-  }>;
-  expenses: Array<{
-    id: string;
-    group_id: string;
-    description: string;
-    category: string;
-    amount_cents: number;
-    currency: string;
-    expense_date: string;
-    deleted_at: string | null;
-  }>;
+  users: Array<Record<string, unknown>>;
+  group_members: Array<Record<string, unknown>>;
+  groups: Array<Record<string, unknown>>;
+  expenses: Array<Record<string, unknown>>;
 }
 
 let activeDb: InMemorySearchDb;
@@ -67,12 +50,10 @@ function createInMemorySupabase(db: InMemorySearchDb) {
                 if (!match) return true;
                 const needle = match[1].toLowerCase();
                 return (
-                  String(row.description ?? "")
-                    .toLowerCase()
-                    .includes(needle) ||
-                  String(row.category ?? "")
-                    .toLowerCase()
-                    .includes(needle)
+                  String(row.description ?? "").toLowerCase().includes(needle) ||
+                  String(row.category ?? "").toLowerCase().includes(needle) ||
+                  String(row.name ?? "").toLowerCase().includes(needle) ||
+                  String(row.slug ?? "").toLowerCase().includes(needle)
                 );
               }
               return true;
@@ -88,11 +69,12 @@ function createInMemorySupabase(db: InMemorySearchDb) {
             });
           }
 
+          const count = result.length;
           if (limitCount !== null) {
             result = result.slice(0, limitCount);
           }
 
-          return { data: result, error: null };
+          return { data: result, count, error: null };
         };
 
         const builder = {
@@ -130,7 +112,15 @@ function createInMemorySupabase(db: InMemorySearchDb) {
             return builder;
           },
           range: () => builder,
-          then: (onFulfilled: (val: { data: T[]; error: null }) => unknown) =>
+          maybeSingle: async () => {
+            const { data } = await run();
+            return { data: data[0] ?? null, error: null };
+          },
+          single: async () => {
+            const { data } = await run();
+            return { data: data[0] ?? null, error: null };
+          },
+          then: (onFulfilled: (val: { data: T[]; count: number; error: null }) => unknown) =>
             run().then(onFulfilled),
         };
 
@@ -142,6 +132,7 @@ function createInMemorySupabase(db: InMemorySearchDb) {
   return {
     auth: { getUser: getUserMock },
     from: (table: keyof InMemorySearchDb) => {
+      if (table === "users") return makeTable(db.users);
       if (table === "group_members") return makeTable(db.group_members);
       if (table === "groups") return makeTable(db.groups);
       return makeTable(db.expenses);
@@ -156,7 +147,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { app } from "@/app/api/[[...route]]/route";
 
-describe("GET /api/search", () => {
+describe("Single-domain search via GET /api/groups?q= and GET /api/expenses?searchQuery=", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const originalAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -166,64 +157,131 @@ describe("GET /api/search", () => {
     getUserMock.mockReset();
 
     activeDb = {
+      users: [
+        {
+          id: U_ALEX,
+          full_name: "Alex Rivera",
+          email: "alex@example.com",
+          phone_number: null,
+          phone_verified: false,
+          timezone: "UTC",
+          base_currency: "USD",
+          display_currency: "USD",
+          personal_share_cap_cents: null,
+          is_guest: false,
+          guest_created_by: null,
+          created_at: "2026-10-01T00:00:00.000Z",
+          updated_at: "2026-10-01T00:00:00.000Z",
+        },
+      ],
       group_members: [
         {
-          group_id: "grp-apt4b",
-          user_id: "u-alex",
+          group_id: GRP_APT4B,
+          user_id: U_ALEX,
           role: "ADMIN",
           status: "ACTIVE",
           share_percentage: 50,
+          share_units: 1,
           joined_at: "2026-10-01T00:00:00.000Z",
         },
         {
-          group_id: "grp-tahoe",
-          user_id: "u-alex",
+          group_id: GRP_TAHOE,
+          user_id: U_ALEX,
           role: "ADMIN",
           status: "ACTIVE",
           share_percentage: 50,
+          share_units: 1,
           joined_at: "2026-10-02T00:00:00.000Z",
         },
       ],
       groups: [
         {
-          id: "grp-apt4b",
+          id: GRP_APT4B,
           name: "Apt 4B Roommates",
           slug: "apt-4b",
+          group_type: "RESIDENTIAL",
+          category: "HOME",
           base_currency: "USD",
           status: "ACTIVE",
+          split_mode: "EQUAL",
+          operational_budget_cents: null,
           billing_cycle_anchor_day: 1,
+          cycle_reset_day: 1,
+          trip_auto_archive_enabled: false,
+          trip_auto_archive_days: 14,
+          residential_lease_prompt_enabled: true,
+          zero_balance_since: null,
+          lease_prompt_snoozed_until: null,
+          archived_at: null,
+          archived_by: null,
+          invite_token: "inv-apt",
+          invite_token_version: 1,
+          created_by: U_ALEX,
           created_at: "2026-10-01T00:00:00.000Z",
+          updated_at: "2026-10-01T00:00:00.000Z",
         },
         {
-          id: "grp-tahoe",
+          id: GRP_TAHOE,
           name: "Tahoe Ski Trip",
           slug: "tahoe-ski",
+          group_type: "TRIP",
+          category: "TRIP",
           base_currency: "USD",
           status: "ACTIVE",
+          split_mode: "EQUAL",
+          operational_budget_cents: null,
           billing_cycle_anchor_day: 15,
+          cycle_reset_day: 15,
+          trip_auto_archive_enabled: true,
+          trip_auto_archive_days: 14,
+          residential_lease_prompt_enabled: false,
+          zero_balance_since: null,
+          lease_prompt_snoozed_until: null,
+          archived_at: null,
+          archived_by: null,
+          invite_token: "inv-tahoe",
+          invite_token_version: 1,
+          created_by: U_ALEX,
           created_at: "2026-10-02T00:00:00.000Z",
+          updated_at: "2026-10-02T00:00:00.000Z",
         },
       ],
       expenses: [
         {
-          id: "exp-1",
-          group_id: "grp-apt4b",
+          id: EXP_1,
+          group_id: GRP_APT4B,
+          created_by: U_ALEX,
+          paid_by: U_ALEX,
           description: "Trader Joe's Weekly Groceries",
           category: "Groceries & Food",
           amount_cents: 18420,
           currency: "USD",
           expense_date: "2026-11-20T12:00:00.000Z",
+          split_method: "EQUAL",
+          split_breakdown: [{ user_id: U_ALEX, share_cents: 18420 }],
+          receipt_url: null,
+          is_locked: false,
           deleted_at: null,
+          created_at: "2026-11-20T12:00:00.000Z",
+          updated_at: "2026-11-20T12:00:00.000Z",
         },
         {
-          id: "exp-2",
-          group_id: "grp-tahoe",
+          id: EXP_2,
+          group_id: GRP_TAHOE,
+          created_by: U_ALEX,
+          paid_by: U_ALEX,
           description: "Tahoe Lift Passes",
           category: "Entertainment",
           amount_cents: 32000,
           currency: "USD",
           expense_date: "2026-11-10T12:00:00.000Z",
+          split_method: "EQUAL",
+          split_breakdown: [{ user_id: U_ALEX, share_cents: 32000 }],
+          receipt_url: null,
+          is_locked: false,
           deleted_at: null,
+          created_at: "2026-11-10T12:00:00.000Z",
+          updated_at: "2026-11-10T12:00:00.000Z",
         },
       ],
     };
@@ -238,47 +296,55 @@ describe("GET /api/search", () => {
   });
 
   it("returns 401 when unauthenticated", async () => {
-    getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
-    const res = await app.request("http://localhost:3000/api/search?q=tahoe");
-    expect(res.status).toBe(401);
+    getUserMock.mockResolvedValue({ data: { user: null }, error: null });
+    const [groupsRes, expensesRes] = await Promise.all([
+      app.request("http://localhost:3000/api/groups?q=tahoe"),
+      app.request("http://localhost:3000/api/expenses?searchQuery=tahoe"),
+    ]);
+    expect(groupsRes.status).toBe(401);
+    expect(expensesRes.status).toBe(401);
   });
 
-  it("returns matching groups and expenses with computed billing cycleSlug", async () => {
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-alex", email: "alex@example.com" } },
+  it("returns matching groups and expenses across single-domain search endpoints", async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ALEX, email: "alex@example.com" } },
       error: null,
     });
 
-    const res = await app.request("http://localhost:3000/api/search?q=tahoe");
-    expect(res.status).toBe(200);
-    const json = (await res.json()) as {
-      data: {
-        groups: Array<{ id: string }>;
-        expenses: Array<{
-          id: string;
-          groupId: string;
-          groupName: string;
-          description: string;
-          amountCents: number;
-          currency: string;
-          cycleSlug: string;
-        }>;
-      };
+    const [groupsRes, expensesRes] = await Promise.all([
+      app.request("http://localhost:3000/api/groups?q=tahoe"),
+      app.request("http://localhost:3000/api/expenses?searchQuery=tahoe"),
+    ]);
+    expect(groupsRes.status).toBe(200);
+    expect(expensesRes.status).toBe(200);
+
+    const groupsJson = (await groupsRes.json()) as {
+      data: Array<{ id: string; name: string; billingCycleAnchorDay: number }>;
+    };
+    const expensesJson = (await expensesRes.json()) as {
+      data: Array<{
+        id: string;
+        groupId: string;
+        description: string;
+        amountCents: number;
+        currency: string;
+      }>;
     };
 
-    expect(json.data.groups).toHaveLength(1);
-    expect(json.data.groups[0].id).toBe("grp-tahoe");
+    expect(groupsJson.data).toHaveLength(1);
+    expect(groupsJson.data[0]).toMatchObject({
+      id: GRP_TAHOE,
+      name: "Tahoe Ski Trip",
+      billingCycleAnchorDay: 15,
+    });
 
-    expect(json.data.expenses).toHaveLength(1);
-    expect(json.data.expenses[0]).toMatchObject({
-      id: "exp-2",
-      groupId: "grp-tahoe",
-      groupName: "Tahoe Ski Trip",
+    expect(expensesJson.data).toHaveLength(1);
+    expect(expensesJson.data[0]).toMatchObject({
+      id: EXP_2,
+      groupId: GRP_TAHOE,
       description: "Tahoe Lift Passes",
       amountCents: 32000,
       currency: "USD",
-      cycleSlug: "2026-10",
     });
   });
 });
-

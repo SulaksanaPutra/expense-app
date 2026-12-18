@@ -32,10 +32,14 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell, type AppShellProps } from "@/components/shell/AppShell";
-import { SIDEBAR_COLLAPSED_STORAGE_KEY } from "@/components/shell/ActiveGroupContext";
-import { mergeShellSearchParams } from "@/components/shell/hooks/useShellUrlState";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import { AppShell, type AppShellProps } from "@/components/shell/app-shell";
+import { SIDEBAR_COLLAPSED_STORAGE_KEY } from "@/components/shell/active-group-context";
+import { mergeShellSearchParams } from "@/components/shell/hooks/use-shell-url-state";
+import {
+  composeShellState,
+  requestShellBootstrap,
+} from "@/components/shell/utils/shell-bootstrap";
+import type { ShellUserResource } from "@/dto/shell";
 import {
   buildShellHref,
   formatCycleLabel,
@@ -43,7 +47,7 @@ import {
   stepCycleSlug,
 } from "@/utils/url-state";
 
-const TEST_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const TEST_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt-4b",
     name: "Apt 4B Roommates",
@@ -773,5 +777,231 @@ describe("AppShell v2", () => {
       within(searchDialog).getByRole("button", { name: /Tahoe Ski Trip/i }),
     );
     expect(pushMock).toHaveBeenCalledWith("/split-groups?group=grp-tahoe");
+  });
+});
+
+describe("Shell Bootstrap Composition", () => {
+  it("composes active groups with membership status, user settings defaults, and notifications", () => {
+    const composed = composeShellState({
+      shell: {
+        user: {
+          id: "usr-1",
+          fullName: "Jordan Doe",
+          email: "jordan.doe@ledgersplit.app",
+          avatarUrl: null,
+          displayCurrency: "USD",
+          baseCurrency: "USD",
+          personalShareCapCents: 50_000,
+        },
+        memberships: [
+          {
+            groupId: "grp-apt-4b",
+            role: "ADMIN",
+            status: "ACTIVE",
+            sharePercentage: 50,
+            shareUnits: 1,
+            joinedAt: "2026-01-01T00:00:00Z",
+          },
+        ],
+      },
+      groups: [
+        {
+          id: "grp-apt-4b",
+          name: "Apt 4B Roommates",
+          slug: "apt-4b-roommates",
+          groupType: "RESIDENTIAL",
+          category: "HOME",
+          status: "ACTIVE",
+          baseCurrency: "USD",
+          splitMode: "EQUAL",
+          operationalBudgetCents: null,
+          billingCycleAnchorDay: 1,
+          cycleResetDay: 1,
+          tripAutoArchiveEnabled: false,
+          tripAutoArchiveDays: 30,
+          residentialLeasePromptEnabled: false,
+          zeroBalanceSince: null,
+          leasePromptSnoozedUntil: null,
+          archivedAt: null,
+          archivedBy: null,
+          inviteToken: "tok-1",
+          inviteTokenVersion: 1,
+          createdBy: "usr-1",
+          currentUserRole: "ADMIN",
+          createdAt: "2026-01-01T00:00:00Z",
+          updatedAt: "2026-01-01T00:00:00Z",
+        },
+        {
+          id: "grp-archived",
+          name: "Old Lease 2023",
+          slug: "old-lease-2023",
+          groupType: "RESIDENTIAL",
+          category: "HOME",
+          status: "ARCHIVED",
+          baseCurrency: "USD",
+          splitMode: "EQUAL",
+          operationalBudgetCents: null,
+          billingCycleAnchorDay: 1,
+          cycleResetDay: 1,
+          tripAutoArchiveEnabled: false,
+          tripAutoArchiveDays: 30,
+          residentialLeasePromptEnabled: false,
+          zeroBalanceSince: null,
+          leasePromptSnoozedUntil: null,
+          archivedAt: "2025-01-01T00:00:00Z",
+          archivedBy: "usr-1",
+          inviteToken: "tok-2",
+          inviteTokenVersion: 1,
+          createdBy: "usr-1",
+          currentUserRole: "ADMIN",
+          createdAt: "2023-01-01T00:00:00Z",
+          updatedAt: "2025-01-01T00:00:00Z",
+        },
+      ],
+      userSettings: {
+        userId: "usr-1",
+        autoIncludeInExpenses: false,
+        notificationPrefs: {
+          newExpenseAdded: true,
+          settlementRecorded: true,
+          cycleCloseReminder: true,
+          monthlySummaryDigest: false,
+          smsNudgesOptIn: false,
+          autoSettlementReminders: true,
+          defaultSplitMethod: "PERCENTAGE",
+        },
+        updatedAt: "2026-01-01T00:00:00Z",
+      },
+      notifications: [
+        {
+          id: "notif-1",
+          type: "NEW_EXPENSE",
+          title: "New expense",
+          description: "$50.00",
+          deltaCents: 5000,
+          currency: "USD",
+          href: "/expenses",
+          isRead: false,
+          unread: true,
+          timestamp: "2026-01-02T00:00:00Z",
+          createdAt: "2026-01-02T00:00:00Z",
+        },
+      ],
+    });
+
+    expect(composed.user).toMatchObject({
+      id: "usr-1",
+      autoIncludeInExpenses: false,
+      defaultSplitMethod: "PERCENTAGE",
+      defaultPaymentRail: "VENMO",
+    });
+    expect(composed.groups).toHaveLength(1);
+    expect(composed.groups[0]).toMatchObject({
+      id: "grp-apt-4b",
+      currentUserRole: "ADMIN",
+      currentUserStatus: "ACTIVE",
+      activeSplitCount: 0,
+    });
+    expect(composed.notifications).toHaveLength(1);
+  });
+
+  it("fetches /api/shell, /api/groups, /api/settings/user, and /api/notifications in parallel", async () => {
+    const requestedUrls: string[] = [];
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        requestedUrls.push(url);
+        if (url === "/api/shell") {
+          return new Response(
+            JSON.stringify({
+              data: {
+                user: {
+                  id: "usr-1",
+                  fullName: "Jordan Doe",
+                  email: "jordan.doe@ledgersplit.app",
+                  avatarUrl: null,
+                  displayCurrency: "USD",
+                  baseCurrency: "USD",
+                  personalShareCapCents: null,
+                },
+                memberships: [
+                  {
+                    groupId: "grp-1",
+                    role: "MEMBER",
+                    status: "ACTIVE",
+                    sharePercentage: 50,
+                    shareUnits: 1,
+                    joinedAt: "2026-01-01T00:00:00Z",
+                  },
+                ],
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url === "/api/groups") {
+          return new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: "grp-1",
+                  name: "Trip",
+                  slug: "trip",
+                  groupType: "TRIP",
+                  category: "TRIP",
+                  status: "ACTIVE",
+                  baseCurrency: "USD",
+                  splitMode: "EQUAL",
+                  operationalBudgetCents: null,
+                  billingCycleAnchorDay: 1,
+                  cycleResetDay: 1,
+                  tripAutoArchiveEnabled: false,
+                  tripAutoArchiveDays: 30,
+                  residentialLeasePromptEnabled: false,
+                  zeroBalanceSince: null,
+                  leasePromptSnoozedUntil: null,
+                  archivedAt: null,
+                  archivedBy: null,
+                  inviteToken: "tok",
+                  inviteTokenVersion: 1,
+                  createdBy: "usr-1",
+                  currentUserRole: "MEMBER",
+                  createdAt: "2026-01-01T00:00:00Z",
+                  updatedAt: "2026-01-01T00:00:00Z",
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url === "/api/settings/user") {
+          return new Response(
+            JSON.stringify({ error: "Not found", code: "RECORD_NOT_FOUND" }),
+            { status: 404, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ error: "Not found", code: "RECORD_NOT_FOUND" }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+    try {
+      const state = await requestShellBootstrap();
+      expect(requestedUrls).toEqual([
+        "/api/shell",
+        "/api/groups",
+        "/api/settings/user",
+        "/api/notifications?limit=25",
+      ]);
+      expect(state.user?.id).toBe("usr-1");
+      expect(state.user?.defaultSplitMethod).toBe("EQUAL");
+      expect(state.groups).toHaveLength(1);
+      expect(state.groups[0]?.currentUserStatus).toBe("ACTIVE");
+      expect(state.notifications).toEqual([]);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
@@ -41,14 +42,14 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
-import { RecordSettlementModal, type RecordSettlementModalProps } from "@/components/shared/RecordSettlementModal";
+import { RecordSettlementModal, type RecordSettlementModalProps } from "@/components/shared/record-settlement-modal";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { SettlementResource } from "@/dto/settlements";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
-import type { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
+import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 
 const TS = "2026-11-27T12:00:00.000Z";
 
@@ -305,7 +306,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
     async () => {
       const user = userEvent.setup();
 
-      const shellGroups: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+      const shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
         {
           id: "grp-apt4b",
           name: "Apt 4B Roommates",
@@ -359,8 +360,6 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         {
           id: "exp-1",
           groupId: "grp-apt4b",
-          groupName: "Apt 4B Roommates",
-          groupBaseCurrency: "USD",
           createdBy: "u-alex",
           paidBy: "u-alex",
           payer: {

@@ -13,8 +13,8 @@ const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: { getClient: getClientMock, getUserId: getUserIdMock },
+vi.mock("@/lib/auth/session", () => ({
+  authSession: { getClient: getClientMock, getUserId: getUserIdMock },
 }));
 
 import { groupInvitesController } from "@/controllers/group-invites.controller";
@@ -229,8 +229,7 @@ describe("groupInvitesController", () => {
       groupId: GROUP_ID, slug: MOCK_GROUP.slug, version: MOCK_GROUP.invite_token_version,
     });
     mockClientWith([
-      { data: MOCK_GROUP, error: null },
-      { data: { ...MOCK_INVITE, token, status: GROUP_INVITE_STATUS.REVOKED }, error: null },
+      { data: null, error: { code: "P0001", message: "INVITE_NOT_PENDING" } },
     ]);
     await expect(
       groupInvitesController.accept({ slug: MOCK_GROUP.slug, token }),
@@ -245,8 +244,7 @@ describe("groupInvitesController", () => {
 
     mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
-      { data: MOCK_GROUP, error: null },
-      { data: createdInvite, error: null },
+      { data: { invite: createdInvite, group_slug: MOCK_GROUP.slug }, error: null },
     ]);
     const created = await groupInvitesController.create({ groupId: GROUP_ID, email: "new@example.com" });
     expect(created.data.id).toBe(INVITE_ID);
@@ -254,9 +252,15 @@ describe("groupInvitesController", () => {
 
     getUserIdMock.mockResolvedValue(MEMBER_ID);
     const acceptCalls = mockClientWith([
-      { data: MOCK_GROUP, error: null },
-      { data: createdInvite, error: null },
-      { data: MOCK_REGULAR_MEMBER, error: null },
+      {
+        data: {
+          group_id: GROUP_ID,
+          slug: MOCK_GROUP.slug,
+          status: MOCK_GROUP.status,
+          joined_share_percentage: MOCK_REGULAR_MEMBER.share_percentage,
+        },
+        error: null,
+      },
     ]);
     const joined = await groupInvitesController.accept({ slug: MOCK_GROUP.slug, token });
     expect(joined.data.groupId).toBe(GROUP_ID);

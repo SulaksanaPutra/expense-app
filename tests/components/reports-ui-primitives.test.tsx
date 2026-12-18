@@ -2,12 +2,12 @@
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { Dialog } from "@/components/ui/Dialog";
-import { Drawer } from "@/components/ui/Drawer";
+import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import {
   MultiSelect,
   type MultiSelectOptionProps,
-} from "@/components/ui/MultiSelect";
+} from "@/components/ui/multi-select";
 
 afterEach(() => {
   cleanup();

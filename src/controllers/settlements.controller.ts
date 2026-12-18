@@ -1,36 +1,37 @@
 import { z } from "zod";
 import {
-  SettlementResource,
   type ConfirmSettlementResponse,
   type CreateSettlementRequest,
   type CreateSettlementResponse,
   type DeleteSettlementResponse,
   type ListSettlementsResponse,
+  SettlementResource,
 } from "@/dto/settlements";
 import { UserResource } from "@/dto/users";
+import { buildPaginationMeta } from "@/lib/api/pagination";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
-import { requireGroup } from "@/lib/ledger-guards";
-import { buildPaginationMeta } from "@/lib/pagination";
-import { parseInput } from "@/lib/validation";
+import { authSession } from "@/lib/auth/session";
 import {
-  createSettlementSchema,
-  listSettlementsSchema,
-  settlementActionSchema,
-} from "@/lib/validation-schemas";
+  buildFallbackUserResource,
+  hydrateMapById,
+} from "@/lib/transform/hydration";
+import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
 import { settlementsService } from "@/services/settlements.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
-import { PAYMENT_RAIL } from "@/types";
+import { COMMON_DEFAULT, PAYMENT_RAIL } from "@/types";
 
 async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
-  const request = parseInput(z.unknown().pipe(listSettlementsSchema), rawInput);
+  const request = parseInput(z.object({
+      groupId: z.string().trim().min(1).max(128),
+      cycleSlug: z.string().optional(),
+      page: z.coerce.number().int().positive().optional(),
+      pageSize: z.coerce.number().int().positive().optional(),
+    }), rawInput);
 
   await assertActiveGroupMember(
-    () => sessionService.getUserId(),
+    () => authSession.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
 
@@ -68,17 +69,22 @@ async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
 
 async function create(rawInput: unknown): Promise<CreateSettlementResponse> {
   const request: CreateSettlementRequest = parseInput(
-    z.unknown().pipe(createSettlementSchema),
+    z.object({
+      groupId: z.string().trim().min(1).max(128),
+      payerId: z.string().trim().min(1).max(128),
+      recipientId: z.string().trim().min(1).max(128),
+      amountCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v) && v > 0),
+      currency: z.string().trim().regex(/^[A-Za-z]{3}$/).transform((v: string): string => v.toUpperCase()).optional(),
+      paymentRail: z.enum([PAYMENT_RAIL.VENMO, PAYMENT_RAIL.ZELLE, PAYMENT_RAIL.CASH_APP, PAYMENT_RAIL.CASH, PAYMENT_RAIL.BANK_SETTLEMENT, PAYMENT_RAIL.AUTO_SETTLED, PAYMENT_RAIL.APPLE_CARD, PAYMENT_RAIL.OTHER]).optional(),
+      settlementHandleId: z.string().trim().max(128).nullable().optional(),
+    }),
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupMember(
     () => Promise.resolve(userId),
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
-  );
-  const group = await requireGroup(() =>
-    groupsService.getById(request.groupId),
   );
 
   const settlement = await transactionsService.createSettlementAtomic({
@@ -87,7 +93,7 @@ async function create(rawInput: unknown): Promise<CreateSettlementResponse> {
     p_payer_id: request.payerId,
     p_recipient_id: request.recipientId,
     p_amount_cents: Math.trunc(request.amountCents),
-    p_currency: group.base_currency,
+    p_currency: request.currency ?? COMMON_DEFAULT.CURRENCY,
     p_payment_rail: request.paymentRail ?? PAYMENT_RAIL.OTHER,
     p_settlement_handle_id: request.settlementHandleId ?? null,
   });
@@ -110,29 +116,24 @@ async function create(rawInput: unknown): Promise<CreateSettlementResponse> {
   };
 }
 
-async function parseAndAuthorizeSettlementAction(
-  rawInput: unknown,
-): Promise<{ groupId: string; settlementId: string; userId: string }> {
-  const request = parseInput(
-    z.unknown().pipe(settlementActionSchema),
-    rawInput,
-  );
-
-  const userId = await sessionService.getUserId();
+async function authorizeSettlementMember(groupId: string): Promise<string> {
+  const userId = await authSession.getUserId();
   await assertActiveGroupMember(
     () => Promise.resolve(userId),
-    (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
+    (uid) => groupMembersService.getByGroupAndUser(groupId, uid),
   );
-
-  return { ...request, userId };
+  return userId;
 }
 
 async function confirm(rawInput: unknown): Promise<ConfirmSettlementResponse> {
-  const { groupId, settlementId, userId } =
-    await parseAndAuthorizeSettlementAction(rawInput);
+  const request = parseInput(
+    z.object({ groupId: z.string().trim().min(1).max(128), settlementId: z.string().trim().min(1).max(128) }),
+    rawInput,
+  );
+  const userId = await authorizeSettlementMember(request.groupId);
   const settlement = await transactionsService.confirmSettlementAtomic({
-    p_group_id: groupId,
-    p_settlement_id: settlementId,
+    p_group_id: request.groupId,
+    p_settlement_id: request.settlementId,
     p_actor_id: userId,
   });
 
@@ -157,11 +158,14 @@ async function confirm(rawInput: unknown): Promise<ConfirmSettlementResponse> {
 async function remove(
   rawInput: unknown,
 ): Promise<DeleteSettlementResponse> {
-  const { groupId, settlementId, userId } =
-    await parseAndAuthorizeSettlementAction(rawInput);
+  const request = parseInput(
+    z.object({ groupId: z.string().trim().min(1).max(128), settlementId: z.string().trim().min(1).max(128) }),
+    rawInput,
+  );
+  const userId = await authorizeSettlementMember(request.groupId);
   const deleted = await transactionsService.deleteSettlementAtomic({
-    p_group_id: groupId,
-    p_settlement_id: settlementId,
+    p_group_id: request.groupId,
+    p_settlement_id: request.settlementId,
     p_actor_id: userId,
   });
 

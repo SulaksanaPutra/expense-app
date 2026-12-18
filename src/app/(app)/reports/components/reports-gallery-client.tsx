@@ -3,14 +3,14 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { FileBarChart2, MessageSquareText, Plus, RotateCcw } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { SearchInput } from "@/components/ui/Input";
-import { Pagination } from "@/components/ui/Pagination";
-import { SegmentedControl, type SegmentedOptionProps } from "@/components/ui/SegmentedControl";
-import { Select, type SelectOptionProps } from "@/components/ui/Select";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { SearchInput } from "@/components/ui/input";
+import { Pagination } from "@/components/ui/pagination";
+import { SegmentedControl, type SegmentedOptionProps } from "@/components/ui/segmented-control";
+import { Select, type SelectOptionProps } from "@/components/ui/select";
 import type { PaginationResponse } from "@/dto/common";
 import type {
   ListReportTemplatesRequest,
@@ -18,13 +18,13 @@ import type {
   ReportSpecResource,
   ReportTemplateResource,
 } from "@/dto/report-templates";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { AiReportBuilderModal } from "@/components/shared/reports/ai-report-builder-modal";
-import { QuickReportChatDrawer } from "@/components/shared/reports/quick-report-chat-drawer";
-import { ReportTemplateCard } from "@/components/shared/reports/report-template-card";
-import { ReportsGalleryModals } from "@/components/shared/reports/reports-gallery-modals";
-import { toReportSpecRequest } from "@/components/shared/reports/utils/ai-report-builder-helpers";
-import { REPORT_TEMPLATE_LIMITS } from "@/components/shared/reports/utils/report-labels";
+import { useActiveGroup } from "@/components/shell/active-group-context";
+import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
+import { QuickReportChatDrawer } from "@/app/(app)/reports/components/quick-report-chat-drawer";
+import { ReportTemplateCard } from "@/app/(app)/reports/components/report-template-card";
+import { ReportsGalleryModals } from "@/app/(app)/reports/components/reports-gallery-modals";
+import { toReportSpecRequest } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
+import { REPORT_TEMPLATE_LIMITS } from "@/app/(app)/reports/utils/report-labels";
 import { useReportsGallery } from "../hooks/use-reports-gallery";
 
 export interface ReportsGalleryClientProps {
@@ -59,15 +59,20 @@ export function ReportsGalleryClient({
   onOpenBuilder,
 }: ReportsGalleryClientProps) {
   const router = useRouter();
-  const { activeGroupId, cycle, buildNavHref } = useActiveGroup();
+  const { activeGroupId, groups, cycle, buildNavHref } = useActiveGroup();
   const effectiveGroupId =
     activeGroupId && activeGroupId !== "all" ? activeGroupId : undefined;
+  const activeGroupIds = React.useMemo(
+    () => groups.map((group) => group.id),
+    [groups],
+  );
   const effectiveCycleSlug = cycle || initialCycleSlug || undefined;
   const gallery = useReportsGallery({
     initialTemplates,
     initialPagination,
     initialTotalCount,
     initialGroupId: effectiveGroupId,
+    groupIds: activeGroupIds,
     initialCycleSlug: effectiveCycleSlug,
   });
 
@@ -309,16 +314,14 @@ export function ReportsGalleryClient({
         onConfirmDelete={() => void gallery.handleConfirmDelete()}
       />
 
-      {quickChatOpen && (
-        <QuickReportChatDrawer
-          open={quickChatOpen}
-          onClose={() => setQuickChatOpen(false)}
-          groupId={effectiveGroupId}
-          cycleSlug={effectiveCycleSlug}
-          onSavedTemplate={gallery.refresh}
-          onOpenInBuilder={handleOpenBuilderFromQuickChat}
-        />
-      )}
+      <QuickReportChatDrawer
+        open={quickChatOpen}
+        onClose={() => setQuickChatOpen(false)}
+        groupId={effectiveGroupId}
+        cycleSlug={effectiveCycleSlug}
+        onSavedTemplate={gallery.refresh}
+        onOpenInBuilder={handleOpenBuilderFromQuickChat}
+      />
 
       {builderState.open && (
         <AiReportBuilderModal

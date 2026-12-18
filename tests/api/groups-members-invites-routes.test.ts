@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignedInviteToken } from "@/lib/security/invite-token";
+import { createSignedInviteToken, verifySignedInviteToken } from "@/lib/security/invite-token";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_CATEGORY,
@@ -119,8 +119,8 @@ const { getClientMock } = vi.hoisted(() => ({
   getClientMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getUserId: vi.fn(async () => USER_ID),
     getOptionalUserId: vi.fn(async () => USER_ID),
     getProfile: vi.fn(async () => mockUser),
@@ -142,7 +142,36 @@ vi.mock("@/services/transactions.service", () => ({
       groupStatus: GROUP_STATUS.ACTIVE,
       memberShares: [{ userId: USER_ID, status: MEMBER_STATUS.ACTIVE, sharePercentage: 100 }],
     })),
-    acceptGroupInviteAtomic: vi.fn(async () => mockMembership),
+    createGroupInviteAtomic: vi.fn(async () => ({
+      invite: {
+        id: INVITE_ID,
+        group_id: GROUP_ID,
+        invited_email: "friend@example.com",
+        invited_by: USER_ID,
+        token: SIGNED_INVITE_TOKEN,
+        status: GROUP_INVITE_STATUS.PENDING,
+        expires_at: NOW_ISO,
+        created_at: NOW_ISO,
+      },
+      groupSlug: mockGroup.slug,
+    })),
+    acceptGroupInviteAtomic: vi.fn(async () => ({
+      groupId: GROUP_ID,
+      slug: mockGroup.slug,
+      status: mockGroup.status,
+      joinedSharePercentage: mockMembership.share_percentage,
+      rejectedCode: null,
+    })),
+    getGroupInviteContextBySlug: vi.fn(async () => ({
+      id: mockGroup.id,
+      name: mockGroup.name,
+      slug: mockGroup.slug,
+      groupType: mockGroup.group_type,
+      status: mockGroup.status,
+      baseCurrency: mockGroup.base_currency,
+      splitMode: mockGroup.split_mode,
+      inviteTokenVersion: mockGroup.invite_token_version,
+    })),
   },
 }));
 
@@ -159,6 +188,10 @@ vi.mock("@/services/group-members.service", () => ({
 
 vi.mock("@/services/group-invites.service", () => ({
   groupInvitesService: {
+    createSignedToken: (input: Parameters<typeof createSignedInviteToken>[0]) =>
+      createSignedInviteToken(input),
+    verifySignedToken: (input: { token: string; expectedSlug: string; currentVersion: number; maxAgeMs: number }) =>
+      verifySignedInviteToken(input),
     listByGroup: vi.fn(async () => ({ invites: [], totalCount: 0 })),
     getByToken: vi.fn(async () => ({
       id: INVITE_ID,

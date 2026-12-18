@@ -1,13 +1,22 @@
 import type { PaginationRequest } from "@/dto/common";
 import type { ListGroupsOutput, ListGroupsRequest } from "@/dto/groups";
-import { getPaginationRange } from "@/lib/pagination";
-import { sessionService } from "@/services/session.service";
-import { GROUP_STATUS, type Group, type GroupStatus, type GroupUpdate } from "@/types";
+import { getPaginationRange } from "@/lib/api/pagination";
+import { authSession } from "@/lib/auth/session";
+import { RecordNotFoundError } from "@/lib/errors";
+import {
+  COMMON_CHAR,
+  COMMON_POSTGREST_FILTER,
+  GROUP_COLUMN,
+  GROUP_STATUS,
+  type Group,
+  type GroupStatus,
+  type GroupUpdate,
+} from "@/types";
 
 async function list(
   request: ListGroupsRequest & PaginationRequest = {},
 ): Promise<ListGroupsOutput & { totalCount: number }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(request);
 
   let query = supabase
@@ -19,6 +28,23 @@ async function list(
     query = query.eq("status", request.status);
   }
 
+  const rawSearch = request.q?.trim();
+  if (rawSearch) {
+    const cleaned = rawSearch.replace(/[%_\\,()"]/g, COMMON_CHAR.SPACE).trim();
+    if (!cleaned) {
+      throw new RecordNotFoundError();
+    }
+    const pattern =
+      COMMON_POSTGREST_FILTER.ILIKE_PREFIX +
+      cleaned +
+      COMMON_POSTGREST_FILTER.ILIKE_SUFFIX;
+    query = query.or(
+      [GROUP_COLUMN.NAME + pattern, GROUP_COLUMN.SLUG + pattern].join(
+        COMMON_POSTGREST_FILTER.OR_SEPARATOR,
+      ),
+    );
+  }
+
   const { data, count } = await query.range(from, to);
   return {
     groups: data,
@@ -27,18 +53,18 @@ async function list(
 }
 
 async function getById(groupId: string): Promise<Group> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase.from("groups").select("*").eq("id", groupId).single();
 }
 
 async function getBySlug(slug: string): Promise<Group> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase.from("groups").select("*").eq("slug", slug).single();
 }
 
 async function listByIds(groupIds: string[]): Promise<Group[]> {
   const uniqueIds = Array.from(new Set(groupIds.filter(Boolean)));
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("groups")
     .select("*")
@@ -47,7 +73,7 @@ async function listByIds(groupIds: string[]): Promise<Group[]> {
 }
 
 async function update(groupId: string, payload: GroupUpdate): Promise<Group> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("groups")
     .update({
@@ -69,7 +95,7 @@ async function archive(
     leasePromptSnoozedUntil?: string | null;
   },
 ): Promise<Group> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const nowIso = new Date().toISOString();
   const payload: GroupUpdate = {
     status: GROUP_STATUS.ARCHIVED,
@@ -102,7 +128,7 @@ async function restore(
   groupId: string,
   nextStatus: GroupStatus = GROUP_STATUS.ACTIVE,
 ): Promise<Group> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("groups")
     .update({
@@ -117,7 +143,7 @@ async function restore(
 }
 
 async function remove(groupId: string): Promise<Group> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("groups")
     .delete()

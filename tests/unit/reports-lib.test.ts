@@ -6,9 +6,9 @@ import {
   deriveReportFilters,
   getDatasetDefinition,
   type ReportSpec,
-} from "@/lib/reports/dataset-registry";
-import { generateSampleReportPreview } from "@/lib/reports/sample-preview";
-import { resolveTimeWindowCycles } from "@/lib/reports/time-window";
+} from "@/lib/transform/report-dataset-registry";
+import { generateSampleReportPreview } from "@/lib/transform/report-sample-preview";
+import { resolveTimeWindowCycles } from "@/lib/transform/report-time-window";
 import {
   EXPENSE_CATEGORY,
   REPORT_COLUMN_TYPE,

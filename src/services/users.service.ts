@@ -1,5 +1,5 @@
 import type { UpdateUserProfileRequest } from "@/dto/users";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   COMMON_DB_SELECT,
   USERS_COLUMN,
@@ -9,7 +9,7 @@ import {
 } from "@/types";
 
 async function getById(userId: string): Promise<User> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(USERS_TABLE.USERS)
     .select(COMMON_DB_SELECT.ALL)
@@ -19,7 +19,7 @@ async function getById(userId: string): Promise<User> {
 
 async function listByIds(userIds: string[]): Promise<User[]> {
   const uniqueIds = Array.from(new Set(userIds));
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(USERS_TABLE.USERS)
     .select(COMMON_DB_SELECT.ALL)
@@ -31,7 +31,7 @@ async function ensureProfile(input: {
   email: string;
   fullName: string;
 }): Promise<void> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   await supabase.from(USERS_TABLE.USERS).upsert(
     {
       id: input.id,
@@ -46,7 +46,7 @@ async function updateProfile(
   userId: string,
   request: UpdateUserProfileRequest,
 ): Promise<User> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const payload: UserUpdate = {
     ...(request.fullName !== undefined ? { full_name: request.fullName } : {}),
     ...(request.phoneNumber !== undefined

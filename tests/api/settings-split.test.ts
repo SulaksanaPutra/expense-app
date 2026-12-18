@@ -25,8 +25,8 @@ const {
   updateSettlementHandleAtomicMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: { getClient: getClientMock, getUserId: getUserIdMock },
+vi.mock("@/lib/auth/session", () => ({
+  authSession: { getClient: getClientMock, getUserId: getUserIdMock },
 }));
 
 vi.mock("@/services/transactions.service", () => ({

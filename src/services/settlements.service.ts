@@ -1,13 +1,13 @@
 import type { ListSettlementsOutput, ListSettlementsRequest } from "@/dto/settlements";
-import { getPaginationRange } from "@/lib/pagination";
-import { sessionService } from "@/services/session.service";
+import { getPaginationRange } from "@/lib/api/pagination";
+import { authSession } from "@/lib/auth/session";
 import type { Settlement } from "@/types";
 import { isValidCycleSlug } from "@/utils/cycles";
 
 async function list(
   request: ListSettlementsRequest,
 ): Promise<ListSettlementsOutput> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(request);
 
   let query = supabase
@@ -36,7 +36,7 @@ async function getById(
   settlementId: string,
   groupId?: string,
 ): Promise<Settlement> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   let query = supabase.from("settlements").select("*").eq("id", settlementId);
   if (groupId) {
     query = query.eq("group_id", groupId);

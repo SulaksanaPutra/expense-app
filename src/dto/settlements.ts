@@ -13,6 +13,7 @@ export interface CreateSettlementRequest {
   payerId: string;
   recipientId: string;
   amountCents: number;
+  currency?: string;
   paymentRail?: PaymentRail;
   settlementHandleId?: string | null;
 }

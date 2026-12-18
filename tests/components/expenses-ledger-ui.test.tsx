@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
@@ -41,7 +42,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import {
   computeExpensesKpiSummary,
@@ -54,8 +55,8 @@ import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import type { UserResource } from "@/dto/users";
 import { ValidationDomainError } from "@/lib/errors";
-import { resolveSplitBreakdown } from "@/lib/expense-splits";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import { resolveSplitBreakdown } from "@/lib/transform/expense-splits";
+import type { ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
 import type { ListExpensesRequest } from "@/dto/expenses";
 
@@ -67,7 +68,7 @@ const USERS: Record<string, UserResource> = {
   "u-elena": { id: "u-elena", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
 };
 
-const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -120,8 +121,6 @@ function makeExpenses(count: number): ExpenseResource[] {
     return {
       id: `exp-${num}`,
       groupId: "grp-apt4b",
-      groupName: "Apt 4B Roommates",
-      groupBaseCurrency: "USD",
       createdBy: paidByElena ? "u-elena" : "u-alex",
       paidBy: paidByElena ? "u-elena" : "u-alex",
       payer: paidByElena ? USERS["u-elena"] : USERS["u-alex"],
@@ -348,7 +347,6 @@ function mockExpensesFetch(params: {
       const reportRows = params.expenses.map((e) => ({
         expenseId: e.id,
         groupId: e.groupId,
-        groupName: e.groupName,
         cycleSlug: "2026-11",
         expenseDate: e.expenseDate,
         description: e.description,
@@ -628,49 +626,53 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
   );
 
   it(
-    "opens Cmd+K Global Search, queries /api/search, and navigates to matching expense record",
+    "opens Cmd+K Global Search, queries /api/groups and /api/expenses, and navigates to matching expense record",
     { timeout: 30_000 },
     async () => {
       const user = userEvent.setup({ delay: null });
       const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-        if (url.startsWith("/api/realtime/events")) {
+        if (url.startsWith("/api/groups?q=")) {
           return {
             ok: true,
-            json: async () => ({ data: { cursor: "2026-11-28T12:00:00.000Z", notifications: [], unreadCount: 0, ledgerUpdatedAt: null, hasChanges: false } }),
-          } as Response;
-        }
-        if (url.startsWith("/api/expenses")) {
-          return { ok: true, json: async () => ({ data: [] }) } as Response;
-        }
-        return {
-          ok: true,
-          json: async () => ({
-            data: {
-              groups: [
+            status: 200,
+            json: async () => ({
+              data: [
                 {
                   id: "grp-apt4b",
                   name: "Apt 4B Roommates",
                   slug: "apt-4b",
                   baseCurrency: "USD",
                   status: "ACTIVE",
+                  billingCycleAnchorDay: 1,
                 },
               ],
-              expenses: [
+            }),
+          } as Response;
+        }
+        if (url.startsWith("/api/expenses?searchQuery=")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: [
                 {
                   id: "exp-1",
                   groupId: "grp-apt4b",
-                  groupName: "Apt 4B Roommates",
                   description: "Groceries Entry #1",
                   category: "Groceries",
                   amountCents: 2000,
                   currency: "USD",
                   expenseDate: "2026-11-28T12:00:00.000Z",
-                  cycleSlug: "2026-11",
                 },
               ],
-            },
-          }),
+            }),
+          } as Response;
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ data: [] }),
         } as Response;
       });
       globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -696,7 +698,11 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
 
       await waitFor(() => {
         expect(fetchMock).toHaveBeenCalledWith(
-          "/api/search?q=Groceries",
+          "/api/groups?q=Groceries&pageSize=6",
+          expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        );
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/api/expenses?searchQuery=Groceries&pageSize=8",
           expect.objectContaining({ signal: expect.any(AbortSignal) }),
         );
       });
@@ -1117,7 +1123,6 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
         ...makeExpenses(1)[0],
         id: "exp-trip-1",
         groupId: "grp-trip",
-        groupName: "Tahoe Trip",
         description: "Tahoe Lift Tickets",
         category: "Travel",
         amountCents: 18000,

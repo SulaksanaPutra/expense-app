@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -35,14 +36,13 @@ vi.mock("next/link", () => ({
 }));
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import {
   SplitGroupsClient,
 } from "@/app/(app)/split-groups/components/split-groups-client";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource as ReminderCooldownInfo } from "@/dto/reminders";
-import type { ShellGroupResource } from "@/dto/shell";
 import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
 import type { SplitGroupsClientProps } from "@/app/(app)/split-groups/components/split-groups-client";
 
@@ -116,7 +116,7 @@ function stubFetch(...responses: Response[]) {
   return fn;
 }
 
-const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -188,8 +188,6 @@ const EXPENSES: ExpenseResource[] = [
   {
     id: "exp-1",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
     createdBy: "u-alex",
     paidBy: "u-alex",
     payer: {
@@ -216,8 +214,6 @@ const EXPENSES: ExpenseResource[] = [
   {
     id: "exp-2",
     groupId: "grp-tahoe",
-    groupName: "Tahoe Ski Trip",
-    groupBaseCurrency: "USD",
     createdBy: "u-alex",
     paidBy: "u-alex",
     payer: {

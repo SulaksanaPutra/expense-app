@@ -20,8 +20,8 @@ const {
   hasSupabaseEnvMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: { getClient: getClientMock, getUserId: getUserIdMock },
+vi.mock("@/lib/auth/session", () => ({
+  authSession: { getClient: getClientMock, getUserId: getUserIdMock },
 }));
 vi.mock("@/lib/auth/guards", () => ({ hasSupabaseEnv: hasSupabaseEnvMock }));
 
@@ -157,7 +157,7 @@ describe("authController", () => {
 });
 
 describe("notificationsController", () => {
-  it("scopes queries and updates by sessionService.getUserId() with DB range pagination", async () => {
+  it("scopes queries and updates by authSession.getUserId() with DB range pagination", async () => {
     const { client, calls } = createMockClient([
       { data: [MOCK_NOTIFICATION], error: null, count: 1 },
       { data: [{ id: NOTIF_ID }], error: null },

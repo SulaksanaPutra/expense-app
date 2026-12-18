@@ -10,7 +10,7 @@ import { groupsController } from "@/controllers/groups.controller";
 import { settlementsController } from "@/controllers/settlements.controller";
 import { shellController } from "@/controllers/shell.controller";
 import { handleSsrError } from "@/lib/errors/ssr";
-import { loadOrEmptyList } from "@/lib/ssr-helpers";
+import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
 import { getCurrentCycleSlug, stepCycleSlug } from "@/utils/cycles";
 import { ExpensesClient } from "./components/expenses-client";
 
@@ -19,7 +19,7 @@ async function loadExpensesSsrData() {
   const prevCycleSlug = stepCycleSlug(currentCycleSlug, -1);
 
   const [shellRes, groupsRes, expensesRes] = await Promise.all([
-    shellController.getContext({ includeNotifications: false }),
+    shellController.getContext({}),
     loadOrEmptyList(() => groupsController.list({})),
     loadOrEmptyList(() =>
       expensesController.list({

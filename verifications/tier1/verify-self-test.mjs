@@ -182,22 +182,22 @@ withFixture(
       }
     `,
     "src/services/groups.service.ts": `
-      import { sessionService } from "@/services/session.service";
+      import { authSession } from "@/lib/auth/session";
       async function getById(id: string) {
-        const client = await sessionService.getClient();
+        const client = await authSession.getClient();
         return client.from("groups").select("*").eq("id", id);
       }
       export const groupsService = { getById };
     `,
     "src/services/transactions.service.ts": `
-      import { sessionService } from "@/services/session.service";
+      import { authSession } from "@/lib/auth/session";
       async function provisionGroup(req: { name: string }) {
-        const client = await sessionService.getClient();
-        const userId = await sessionService.getUserId();
+        const client = await authSession.getClient();
+        const userId = await authSession.getUserId();
         return client.rpc("create_group_with_admin", { p_name: req.name, p_created_by: userId });
       }
       async function createExpense(req: { groupId: string }) {
-        const client = await sessionService.getClient();
+        const client = await authSession.getClient();
         return client.rpc("create_expense_atomic", { p_group_id: req.groupId });
       }
       export const transactionsService = { provisionGroup, createExpense };
@@ -211,17 +211,17 @@ withFixture(
       import { z } from "zod";
       import { parseInput } from "@/lib/validation";
       import { groupsService } from "@/services/groups.service";
-      import { sessionService } from "@/services/session.service";
+      import { authSession } from "@/lib/auth/session";
       import { transactionsService } from "@/services/transactions.service";
       async function bootstrap(rawInput: unknown) {
         const req = parseInput(z.object({ name: z.string() }), rawInput);
-        await sessionService.getUserId();
+        await authSession.getUserId();
         const created = await transactionsService.provisionGroup(req);
         return groupsService.getById(created.groupId);
       }
       async function unsafeMutate(rawInput: unknown) {
         const req = parseInput(z.object({ groupId: z.string() }), rawInput);
-        await sessionService.getUserId();
+        await authSession.getUserId();
         return transactionsService.createExpense(req);
       }
       export const workspacesController = { bootstrap, unsafeMutate };
@@ -475,10 +475,10 @@ withFixture(
 withFixture(
   {
     "src/services/expenses.service.ts": `
-      import { sessionService } from "@/services/session.service";
+      import { authSession } from "@/lib/auth/session";
       import * as helperLib from "@/lib/shared-math";
       async function list() {
-        const client = await sessionService.getClient();
+        const client = await authSession.getClient();
         const res = await client.from("expenses").select("*");
         if (res.error) throw res.error;
         return helperLib.onlyUsedOnce(res.data);
@@ -486,10 +486,10 @@ withFixture(
       export const expensesService = { list };
     `,
     "src/services/groups.service.ts": `
-      import { sessionService } from "@/services/session.service";
+      import { authSession } from "@/lib/auth/session";
       import * as helperLib from "@/lib/shared-math";
       async function list() {
-        const client = await sessionService.getClient();
+        const client = await authSession.getClient();
         return helperLib.usedTwice(await client.from("groups").select("*"));
       }
       export const groupsService = { list };
@@ -574,9 +574,9 @@ withFixture(
 withFixture(
   {
     "src/services/expenses.service.ts": `
-      import { sessionService } from "@/services/session.service";
+      import { authSession } from "@/lib/auth/session";
       async function batchInsert(items: string[]) {
-        const client = await sessionService.getClient();
+        const client = await authSession.getClient();
         for (const item of items) {
           await client.from("expenses")["insert"]({ title: item });
         }
@@ -839,6 +839,12 @@ withFixture(
     "src/lib/billing/invoice.ts": "export const inv = 1;\n",
     "src/components/shared/groups/GroupHeader.tsx": "export function GroupHeader() { return <div />; }\n",
     "src/components/ui/hooks/useBadge.ts": "export function useBadge() { return 1; }\n",
+    "src/components/shared/hooks/useShared.ts": "export function useShared() { return 1; }\n",
+    "src/components/shared/hooks/nested/useNested.ts": "export function useNested() { return 1; }\n",
+    "src/components/shared/utils/nested/helper.ts": "export const h = 1;\n",
+    "src/components/ui/utils/cn.ts": "export const cn = () => '';\n",
+    "src/components/ui/utils/nested/format.ts": "export const f = 1;\n",
+    "src/components/shell/hooks/nested/useShell.ts": "export function useShell() { return 1; }\n",
     "src/components/shared/OnlyGroups.tsx": "export function OnlyGroups() { return <div />; }\n",
     "src/components/shared/MultiRoute.tsx": "export function MultiRoute() { return <div />; }\n",
     "src/app/groups/page.tsx": `import { OnlyGroups } from "@/components/shared/OnlyGroups";
@@ -854,6 +860,12 @@ export default function Page() { return <MultiRoute />; }`,
     assert.equal(lbRules.some((r) => r.startsWith("no-root-files-in-lib:src/lib/billing/invoice.ts")), true, "Expected non-allowlisted src/lib category to fail");
     assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/shared/groups")), true, "Expected depth-2 shared feature folder to fail");
     assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/ui/hooks")), true, "Expected ui/hooks to fail");
+    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/shared/hooks/nested")), true, "Expected nested dir inside shared/hooks to fail");
+    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/shared/utils/nested")), true, "Expected nested dir inside shared/utils to fail");
+    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/ui/utils/nested")), true, "Expected nested dir inside ui/utils to fail");
+    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/shell/hooks/nested")), true, "Expected nested dir inside shell/hooks to fail");
+    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/shared/hooks/useShared.ts")), false, "Expected flat file inside shared/hooks to pass");
+    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/ui/utils/cn.ts")), false, "Expected flat file inside ui/utils to pass");
 
     const arch = runArchitecturePatternAudit(dir);
     const singleRoute = arch.violations.filter((v) => v.ruleId === "no-single-route-shared-component");

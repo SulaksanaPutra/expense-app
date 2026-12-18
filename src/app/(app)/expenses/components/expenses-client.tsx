@@ -1,27 +1,25 @@
 "use client";
 
 import * as React from "react";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
-import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
-import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import { useActiveGroup } from "@/components/shell/active-group-context";
+import { useIsDesktop } from "@/components/shell/hooks/use-is-desktop";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
-import type { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
+import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { useExpensesClientController } from "@/app/(app)/expenses/hooks/use-expenses-client-controller";
-import { formatMinorUnits } from "@/utils/money";
-import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
-import { ExpensesClientModals } from "@/components/shared/expenses/expenses-client-modals";
-import { ExpensesDesktopView } from "@/components/shared/expenses/expenses-desktop-view";
-import { ExpensesMobileList } from "@/components/shared/expenses/expenses-mobile-list";
+import { useExpensesPageSnapshot } from "@/app/(app)/expenses/hooks/use-expenses-page-snapshot";
+import { formatCycleLabel } from "@/utils/url-state";
+import { ExpensesClientModals } from "@/app/(app)/expenses/components/expenses-client-modals";
+import { ExpensesDesktopView } from "@/app/(app)/expenses/components/expenses-desktop-view";
+import { ExpensesMobileList } from "@/app/(app)/expenses/components/expenses-mobile-list";
 import {
   isGroupSettledForUser,
   parseOwnershipParam,
@@ -174,94 +172,28 @@ export function ExpensesClient({
     return ledger.expenses.slice(start, start + PAGE_SIZE);
   }, [ledger.expenses, ledger.pagination, safePage]);
 
-  const normalizedActiveGroupId =
-    !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
-  const snapshotGroupName =
-    activeGroup?.name ?? ctrl.activeLedgerGroup?.name ?? null;
-  const snapshotGroupStatus =
-    activeGroup?.status ?? ctrl.activeLedgerGroup?.status ?? null;
-  const snapshotUserRole =
-    activeGroup?.currentUserRole ?? ctrl.activeLedgerGroup?.currentUserRole ?? null;
-  const expensesFilterSummary = React.useMemo(() => {
-    const parts: string[] = [];
-    if (selectedCategory !== "all") {
-      parts.push(`Category: ${selectedCategory}`);
-    }
-    if (ownershipFilter !== "all") {
-      parts.push(`Ownership: ${ownershipFilter}`);
-    }
-    if (statusFilter !== "all") {
-      parts.push(`Status: ${statusFilter}`);
-    }
-    if (searchQuery.trim()) {
-      parts.push(`Search: ${searchQuery.trim()}`);
-    }
-    if (sortBy !== "date-desc") {
-      parts.push(`Sort: ${sortBy}`);
-    }
-    return parts.length > 0 ? parts.join(" · ") : null;
-  }, [ownershipFilter, searchQuery, selectedCategory, sortBy, statusFilter]);
-  const expensesSnapshot = React.useMemo<HelperPageSnapshotRequest>(
-    () => ({
-      pageId: "expenses",
-      pathname: "/expenses",
-      activeGroupId: normalizedActiveGroupId,
-      activeGroupName: snapshotGroupName,
-      activeGroupStatus: snapshotGroupStatus,
-      currentUserRole: snapshotUserRole,
-      cycleSlug: cycle,
-      currency: ledger.kpi.displayCurrency,
-      isCycleLocked: ctrl.cycleClosed,
-      visibleKpis: [
-        {
-          label: "Total Spent",
-          value: formatMinorUnits(
-            ledger.kpi.totalGroupExpensesCents,
-            ledger.kpi.displayCurrency,
-          ),
-        },
-        {
-          label: "Your Share",
-          value: formatMinorUnits(
-            ledger.kpi.personalShareCents,
-            ledger.kpi.displayCurrency,
-          ),
-        },
-        {
-          label: "Unsettled",
-          value: formatMinorUnits(
-            ledger.kpi.unsettledTotalCents,
-            ledger.kpi.displayCurrency,
-          ),
-        },
-        {
-          label: "Pending Items",
-          value: String(ledger.kpi.pendingItemsCount),
-        },
-        {
-          label: "Matching Expenses",
-          value: String(totalFilteredItems),
-        },
-      ],
-      activeFilterSummary: expensesFilterSummary,
-    }),
-    [
-      ctrl.cycleClosed,
-      cycle,
-      expensesFilterSummary,
-      ledger.kpi.displayCurrency,
-      ledger.kpi.pendingItemsCount,
-      ledger.kpi.personalShareCents,
-      ledger.kpi.totalGroupExpensesCents,
-      ledger.kpi.unsettledTotalCents,
-      normalizedActiveGroupId,
-      snapshotGroupName,
-      snapshotGroupStatus,
-      snapshotUserRole,
-      totalFilteredItems,
-    ],
-  );
-  usePublishPageSnapshot(expensesSnapshot);
+  useExpensesPageSnapshot({
+    activeGroupId,
+    activeGroupName: activeGroup?.name ?? ctrl.activeLedgerGroup?.name ?? null,
+    activeGroupStatus:
+      activeGroup?.status ?? ctrl.activeLedgerGroup?.status ?? null,
+    currentUserRole:
+      activeGroup?.currentUserRole ??
+      ctrl.activeLedgerGroup?.currentUserRole ??
+      null,
+    cycle,
+    cycleClosed: ctrl.cycleClosed,
+    kpi: ledger.kpi,
+    totalFilteredItems,
+    selectedCategory,
+    ownershipFilter,
+    statusFilter,
+    searchQuery,
+    sortBy,
+    groups: ledger.mergedGroups,
+    expenses: ledger.expenses,
+    settlements: ledger.settlements,
+  });
 
   const cycleLabel = formatCycleLabel(cycle);
   const cycleShortLabel = formatCycleLabel(cycle, "short");
@@ -350,6 +282,7 @@ export function ExpensesClient({
       {effectiveError && (
         <AlertBanner
           id="expenses-load-error-banner"
+          aria-label="Unable to load complete ledger"
           tone="error"
           title="Unable to load complete ledger"
           description={effectiveError}
@@ -359,6 +292,7 @@ export function ExpensesClient({
               type="button"
               variant="secondary"
               size="sm"
+              aria-label="Retry"
               onClick={handleRetry}
             >
               Retry
@@ -369,6 +303,7 @@ export function ExpensesClient({
 
       {ctrl.isFormerMemberInActiveGroup && ctrl.activeLedgerGroup && (
         <AlertBanner
+          id="expenses-former-member-banner"
           tone="warning"
           title="Former Member Access"
           description={`You are a former member of ${ctrl.activeLedgerGroup.name}. You are excluded from logging or splitting new expenses, but you can still record settlements for remaining balances.`}

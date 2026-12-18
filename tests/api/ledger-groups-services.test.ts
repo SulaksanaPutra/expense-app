@@ -27,8 +27,8 @@ const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getClient: getClientMock,
     getUserId: getUserIdMock,
   },
@@ -39,7 +39,7 @@ import {
   computeEqualSplit,
   computePercentageSplit,
   computeSharesSplit,
-} from "@/lib/expense-splits";
+} from "@/lib/transform/expense-splits";
 import { expensesService } from "@/services/expenses.service";
 import { groupBalancesService } from "@/services/group-balances.service";
 import { groupDebtsService } from "@/services/group-debts.service";

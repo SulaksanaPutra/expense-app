@@ -9,6 +9,8 @@ import type {
   HelperPageId,
   HelperResponseKind,
   MemberRole,
+  SettlementHandleProvider,
+  SettlementStatus,
 } from "@/types";
 import type { ApiResponse } from "./common";
 
@@ -41,6 +43,24 @@ export interface HelperPageSnapshotRequest {
   isCycleLocked: boolean;
   visibleKpis: Array<{ label: string; value: string }>;
   activeFilterSummary: string | null;
+  groups?: Array<{ id: string; name: string; status: GroupStatus }>;
+  expenses?: Array<{
+    id: string;
+    groupId?: string;
+    description: string;
+    amountCents: number;
+  }>;
+  settlements?: Array<{
+    id: string;
+    groupId?: string;
+    status: SettlementStatus;
+    amountCents: number;
+  }>;
+  settlementHandles?: Array<{
+    id: string;
+    handle: string;
+    provider: SettlementHandleProvider;
+  }>;
 }
 
 export interface HelperChatTurnRequest {

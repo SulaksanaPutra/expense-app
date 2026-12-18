@@ -42,7 +42,8 @@ next-env.d.ts
 _trusted_verifications/
 playwright-report/
 test-results/
-/reports/
+/reports/*
+!/reports/stryker-incremental.json
 
 # eslint local fast-loop cache & stryker temp sandbox
 .eslintcache

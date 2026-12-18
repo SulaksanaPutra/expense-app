@@ -398,8 +398,47 @@ function createMockSupabase(params: {
           p_require_receipt_over_100?: boolean | null;
           p_send_cycle_close_reminders?: boolean | null;
           p_default_settlement_handle_id?: string | null;
+          p_slug?: string;
+          p_invited_email?: string;
+          p_expires_at?: string;
+          p_token?: string | null;
         },
       ) => {
+        if (fnName === "create_group_invite_atomic" && args?.p_group_id === state.group.id) {
+          const created = {
+            id: `inv-${state.invites.length + 1}`,
+            group_id: state.group.id,
+            invited_email: String(args.p_invited_email ?? "").toLowerCase(),
+            invited_by: String(args.p_user_id ?? ""),
+            token: args.p_token ?? `tok-${state.invites.length + 1}`,
+            status: "PENDING",
+            expires_at: args.p_expires_at ?? new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+            created_at: new Date().toISOString(),
+          };
+          state.invites.push(created);
+          return {
+            data: {
+              invite: created,
+              group_slug: state.group.slug,
+            },
+            error: null,
+          };
+        }
+        if (fnName === "get_group_invite_context_by_slug" && args?.p_slug === state.group.slug) {
+          return {
+            data: {
+              id: state.group.id,
+              name: state.group.name,
+              slug: state.group.slug,
+              group_type: state.group.group_type,
+              status: state.group.status,
+              base_currency: state.group.base_currency,
+              split_mode: state.group.split_mode,
+              invite_token_version: state.group.invite_token_version,
+            },
+            error: null,
+          };
+        }
         if (fnName === "update_group_settings_atomic") {
           if (args?.p_group_id !== state.groupSettings.group_id) {
             return {

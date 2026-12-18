@@ -11,7 +11,7 @@ import { remindersController } from "@/controllers/reminders.controller";
 import { settlementsController } from "@/controllers/settlements.controller";
 import { shellController } from "@/controllers/shell.controller";
 import { handleSsrError } from "@/lib/errors/ssr";
-import { loadOrEmptyList } from "@/lib/ssr-helpers";
+import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
 import { GROUP_STATUS } from "@/types";
 import { getCurrentCycleSlug, stepCycleSlug } from "@/utils/cycles";
 import { DashboardClient } from "./components/dashboard-client";
@@ -21,7 +21,7 @@ async function loadDashboardSsrData() {
   const prevCycleSlug = stepCycleSlug(currentCycleSlug, -1);
 
   const [shellRes, groupsRes, expensesRes, remindersRes] = await Promise.all([
-    shellController.getContext({ includeNotifications: false }),
+    shellController.getContext({}),
     loadOrEmptyList(() => groupsController.list({})),
     loadOrEmptyList(() =>
       expensesController.list({

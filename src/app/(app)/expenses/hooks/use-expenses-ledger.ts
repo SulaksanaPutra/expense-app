@@ -1,9 +1,9 @@
 "use client";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import type { ShellGroupResource } from "@/dto/shell";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { ListExpensesRequest } from "@/dto/expenses";
@@ -11,9 +11,9 @@ import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
-import { useDashboardFxRates } from "@/components/shared/hooks/useFxRates";
+import { useDashboardFxRates } from "@/components/shared/hooks/use-fx-rates";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
+import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import {
   useExpensesGroupMetricsFetch,
   useExpensesListFetch,
@@ -23,7 +23,7 @@ import { useExpensesRealtimeSync } from "./use-expenses-realtime";
 export function useExpensesLedgerState(params: {
   currentUserId: string;
   initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
-  shellGroups?: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
+  shellGroups?: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
   archivedGroupIds?: readonly string[];
   initialExpenses: ExpenseResource[];
   initialBalances?: GroupBalanceResource[];
@@ -387,5 +387,5 @@ export {
   parseSortParam,
   parseStatusParam,
   stepCycleSlugSafe,
-} from "@/components/shared/expenses/utils/expenses-rollup";
+} from "@/app/(app)/expenses/utils/expenses-rollup";
 export { useExpensesFilters } from "./use-expenses-filters";

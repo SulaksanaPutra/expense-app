@@ -12,7 +12,7 @@ import {
   UnauthenticatedError,
   ValidationDomainError,
 } from "@/lib/errors";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   COMMON_CHAR,
   COMMON_ENCODING,
@@ -20,6 +20,7 @@ import {
   COMMON_SESSION_DEVICE_LABEL,
   COMMON_SESSION_HARDWARE,
   COMMON_SESSION_ID,
+  COMMON_SESSION_LOG_EVENT,
   COMMON_SESSION_OS,
   COMMON_SSO_LABEL,
   COMMON_SSO_STATUS_LABEL,
@@ -29,11 +30,11 @@ import {
 } from "@/types";
 
 async function resolveAuthorizedSession(userId: string): Promise<{
-  supabase: Awaited<ReturnType<typeof sessionService.getClient>>;
+  supabase: Awaited<ReturnType<typeof authSession.getClient>>;
   user: User;
   currentSessionId: string | null;
 }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const authRes = await supabase.auth.getUser();
   if (authRes.error || !authRes.data.user) {
     throw new UnauthenticatedError();
@@ -60,7 +61,12 @@ async function resolveAuthorizedSession(userId: string): Promise<{
           currentSessionId = parsed.session_id.trim();
         }
       } catch (err) {
-        console.warn("[security-sessions] Failed to decode JWT session_id:", err);
+        process.stderr.write(
+          JSON.stringify({
+            event: COMMON_SESSION_LOG_EVENT.DECODE_TOKEN_FAILED,
+            error: err instanceof Error ? err.message : String(err),
+          }) + "\n",
+        );
         currentSessionId = null;
       }
     }

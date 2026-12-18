@@ -54,6 +54,7 @@ export interface CreateExpenseRequest {
   description: string;
   category: string;
   amountCents: number;
+  currency?: string;
   expenseDate?: string;
   splitMethod?: SplitMethod;
   splitBreakdown?: ExpenseSplitItemRequest[];
@@ -98,8 +99,6 @@ const ExpenseSplitItemResource = createTransformer<
 export interface ExpenseResource {
   id: string;
   groupId: string;
-  groupName: string;
-  groupBaseCurrency: string;
   createdBy: string;
   paidBy: string;
   payer: UserResource;
@@ -118,16 +117,12 @@ export interface ExpenseResource {
 
 export const ExpenseResource = createTransformer<
   Expense & {
-    groupName: string;
-    groupBaseCurrency: string;
     payer: UserResource;
   },
   ExpenseResource
 >("ExpenseResource", {
   id: "id",
   groupId: "group_id",
-  groupName: "groupName",
-  groupBaseCurrency: "groupBaseCurrency",
   createdBy: "created_by",
   paidBy: "paid_by",
   payer: "payer",

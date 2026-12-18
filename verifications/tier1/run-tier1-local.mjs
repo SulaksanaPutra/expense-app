@@ -1397,6 +1397,180 @@ export function resolveExecutionPlan(options) {
 /**
  * Executes a single gate asynchronously so fast static gates can fan out in parallel.
  */
+function stripAnsi(text) {
+  return String(text ?? "").replace(/\x1B\[[0-9;?]*[ -/]*[@-~]/g, "");
+}
+
+function summarizeVitestOutput(cleanText) {
+  const lines = cleanText.split(/\r?\n/);
+  const failedFiles = new Set();
+  const failedTests = [];
+  const unhandledErrors = [];
+  const summaryLines = [];
+
+  const isStackLine = (line) =>
+    /^\s*(?:at\s+|>?\s*node_modules\/|❯\s+node_modules\/)/.test(line);
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = lines[i].trim();
+
+    if (/^(?:Test Files|Tests|Errors)\s+\d+/.test(trimmed)) {
+      summaryLines.push(trimmed);
+      continue;
+    }
+
+    if (/^FAIL\s+/.test(trimmed)) {
+      const target = trimmed.replace(/^FAIL\s+/, "").trim();
+      const [filePart, ...testParts] = target.split(/\s+>\s+/);
+      const file = filePart.trim();
+      const testName = testParts.join(" > ").trim();
+      if (file) failedFiles.add(file);
+
+      const details = [];
+      let j = i + 1;
+      while (j < lines.length && details.length < 6) {
+        const nextTrimmed = lines[j].trim();
+        if (
+          !nextTrimmed ||
+          /^[-─]{4,}/.test(nextTrimmed) ||
+          /^(?:FAIL|✓|×|stderr\s+\||stdout\s+\||Test Files|Tests|Errors)\b/.test(nextTrimmed)
+        ) {
+          if (details.length > 0) break;
+          j += 1;
+          continue;
+        }
+        if (!isStackLine(lines[j])) {
+          details.push(nextTrimmed);
+        }
+        j += 1;
+      }
+
+      failedTests.push({
+        file,
+        ...(testName ? { test: testName } : {}),
+        ...(details.length > 0 ? { error: details.join(" | ") } : {}),
+      });
+      continue;
+    }
+
+    if (/^Unhandled Error$/i.test(trimmed)) {
+      let message = "";
+      let cause = "";
+      let file = "";
+      let j = i + 1;
+      while (j < lines.length && j <= i + 15) {
+        const nextTrimmed = lines[j].trim();
+        if (!nextTrimmed || /^[-─]{4,}/.test(nextTrimmed)) {
+          if (message) break;
+          j += 1;
+          continue;
+        }
+        if (/^(?:Error|TypeError|ReferenceError|RangeError):/.test(nextTrimmed) && !message) {
+          message = nextTrimmed;
+          const workerFileMatch = nextTrimmed.match(/for test files?\s+(.+)$/i);
+          if (workerFileMatch) {
+            file = workerFileMatch[1].trim();
+            failedFiles.add(file);
+          }
+        } else if (/^Caused by:/i.test(nextTrimmed) && !cause) {
+          cause = nextTrimmed;
+        }
+        j += 1;
+      }
+      if (message) {
+        unhandledErrors.push({
+          message,
+          ...(cause ? { cause } : {}),
+          ...(file ? { file } : {}),
+        });
+      }
+    }
+  }
+
+  if (failedTests.length === 0 && unhandledErrors.length === 0 && summaryLines.length === 0) {
+    return null;
+  }
+
+  const out = [];
+  if (failedFiles.size > 0) {
+    out.push(`Failed files (${failedFiles.size}):`);
+    for (const file of failedFiles) {
+      out.push(`  - ${file}`);
+    }
+  }
+
+  if (failedTests.length > 0) {
+    out.push(`Test failures (${failedTests.length}):`);
+    for (const item of failedTests.slice(0, 15)) {
+      out.push(`  - ${item.file}${item.test ? ` > ${item.test}` : ""}`);
+      if (item.error) out.push(`    ${item.error}`);
+    }
+    if (failedTests.length > 15) {
+      out.push(`  ... (+${failedTests.length - 15} more failures)`);
+    }
+  }
+
+  if (unhandledErrors.length > 0) {
+    out.push(`Unhandled errors (${unhandledErrors.length}):`);
+    for (const err of unhandledErrors.slice(0, 10)) {
+      out.push(`  - ${err.message}`);
+      if (err.cause) out.push(`    ${err.cause}`);
+    }
+    if (unhandledErrors.length > 10) {
+      out.push(`  ... (+${unhandledErrors.length - 10} more unhandled errors)`);
+    }
+  }
+
+  if (summaryLines.length > 0) {
+    out.push("Summary:");
+    for (const line of summaryLines) {
+      out.push(`  ${line}`);
+    }
+  }
+
+  out.push("(Re-run with --verbose for full raw Vitest output)");
+
+  return {
+    formatted: out.join("\n"),
+    failureSummary: {
+      failedFiles: [...failedFiles],
+      failedTests,
+      unhandledErrors,
+      summaryLines,
+    },
+  };
+}
+
+export function summarizeGateFailureOutput(gateName, rawOutput, maxLines = 60) {
+  const cleanText = stripAnsi(rawOutput).trim();
+  if (!cleanText) {
+    return { formatted: "", failureSummary: null };
+  }
+
+  if (gateName === "vitest") {
+    const vitestSummary = summarizeVitestOutput(cleanText);
+    if (vitestSummary) {
+      return vitestSummary;
+    }
+  }
+
+  const lines = cleanText.split(/\r?\n/);
+  if (lines.length <= maxLines) {
+    return { formatted: cleanText, failureSummary: null };
+  }
+
+  const headCount = Math.floor(maxLines * 0.65);
+  const tailCount = maxLines - headCount;
+  const omitted = lines.length - headCount - tailCount;
+  const formatted = [
+    ...lines.slice(0, headCount),
+    `... (${omitted} lines omitted; re-run with --verbose for full output)`,
+    ...lines.slice(-tailCount),
+  ].join("\n");
+
+  return { formatted, failureSummary: null };
+}
+
 function executeGateAsync(gate, rootDir, dryRun) {
   const startedAt = Date.now();
 
@@ -1497,15 +1671,41 @@ function executeGateAsync(gate, rootDir, dryRun) {
   });
 }
 
+export function groupGatesBySpeed(orderedGates) {
+  const mediumSet = new Set(["typecheck", "lint", "knip", "dependency-cruiser"]);
+  const heavySet = new Set(["vitest"]);
+  const heaviestSet = new Set(["stryker", "stryker-per-file"]);
+
+  const fastest = [];
+  const medium = [];
+  const heavy = [];
+  const heaviest = [];
+
+  for (const gate of orderedGates) {
+    if (FAST_STATIC_GATES.has(gate)) fastest.push(gate);
+    else if (mediumSet.has(gate)) medium.push(gate);
+    else if (heavySet.has(gate)) heavy.push(gate);
+    else if (heaviestSet.has(gate)) heaviest.push(gate);
+    else medium.push(gate);
+  }
+
+  return [
+    { name: "fast-static", gates: fastest, sequential: false },
+    { name: "typecheck-lint-graph", gates: medium, sequential: false },
+    { name: "vitest", gates: heavy, sequential: true },
+    { name: "mutation", gates: heaviest, sequential: true },
+  ].filter((stage) => stage.gates.length > 0);
+}
+
 /**
  * Executes a list of async tasks with a bounded concurrency limit.
  */
-async function runWithConcurrency(items, concurrency, worker) {
+async function runWithConcurrency(items, concurrency, worker, shouldStop = () => false) {
   const results = new Array(items.length);
   let nextIndex = 0;
 
   async function runWorker() {
-    while (nextIndex < items.length) {
+    while (nextIndex < items.length && !shouldStop()) {
       const idx = nextIndex;
       nextIndex += 1;
       results[idx] = await worker(items[idx], idx);
@@ -1514,7 +1714,7 @@ async function runWithConcurrency(items, concurrency, worker) {
 
   const workerCount = Math.max(1, Math.min(concurrency, items.length));
   await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
-  return results;
+  return results.filter(Boolean);
 }
 
 function parseCliArgs(argv) {
@@ -1525,6 +1725,8 @@ function parseCliArgs(argv) {
     list: false,
     errorsOnly: false,
     json: false,
+    verbose: false,
+    failFast: false,
     dryRun: false,
     strict: false,
     baselineAllowlist: null,
@@ -1534,6 +1736,8 @@ function parseCliArgs(argv) {
 
   for (const arg of argv) {
     if (arg === "--json") args.json = true;
+    else if (arg === "--verbose") args.verbose = true;
+    else if (arg === "--fail-fast") args.failFast = true;
     else if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--full") args.full = true;
     else if (arg === "--list") args.list = true;
@@ -1625,37 +1829,171 @@ async function main() {
   const sequentialGateNames = plan.orderedGates.filter((g) => g === "stryker");
   const maxConcurrency = Math.max(2, Math.min(os.cpus().length, 6));
 
-  const resultMap = new Map();
-  if (parallelGateNames.length > 0) {
-    const parallelResults = await runWithConcurrency(
-      parallelGateNames,
-      maxConcurrency,
-      (gateName) => executeGateAsync(plan.registry[gateName], rootDir, args.dryRun),
-    );
-    for (const res of parallelResults) {
-      resultMap.set(res.gate, res);
+  const totalGates = plan.orderedGates.length;
+  const showProgress = !args.dryRun && totalGates > 0;
+  const logProgress = (msg) => {
+    if (args.json) {
+      console.error(msg);
+    } else {
+      console.log(msg);
     }
+  };
+  const activeGates = new Set();
+  let completedCount = 0;
+
+  if (showProgress) {
+    logProgress(
+      `[tier1:local] Running ${totalGates} gate${totalGates === 1 ? "" : "s"} (mode: ${plan.mode}, concurrency: ${maxConcurrency})...`,
+    );
   }
 
-  const typecheckFailed = resultMap.get("typecheck")?.status === "failed";
-  for (const gateName of sequentialGateNames) {
-    if (gateName === "stryker" && typecheckFailed && !args.dryRun) {
-      resultMap.set(gateName, {
-        gate: gateName,
-        status: "skipped",
-        exitCode: 0,
-        durationMs: 0,
-        summary: "Skipped Stryker because typecheck failed (fail-fast)",
-        output: "Skipped Stryker because typecheck failed.",
-      });
-      continue;
+  const heartbeatTimer = showProgress
+    ? setInterval(() => {
+        if (activeGates.size === 0) return;
+        const elapsedSec = Math.round((Date.now() - runStartedAt) / 1000);
+        logProgress(
+          `[tier1:local] ... still running (${elapsedSec}s elapsed, ${completedCount}/${totalGates} done): ${[...activeGates].join(", ")}`,
+        );
+      }, 15_000)
+    : null;
+  heartbeatTimer?.unref?.();
+
+  const runGateWithProgress = async (gateName) => {
+    const gate = plan.registry[gateName];
+    const strategyNote = gate?.strategy ? ` [${gate.strategy}]` : "";
+    activeGates.add(gateName);
+    if (showProgress) {
+      logProgress(
+        `[tier1:local] [${completedCount}/${totalGates}] START ${gateName}${strategyNote}`,
+      );
     }
-    const res = await executeGateAsync(plan.registry[gateName], rootDir, args.dryRun);
-    resultMap.set(res.gate, res);
+    try {
+      const res = await executeGateAsync(gate, rootDir, args.dryRun);
+      completedCount += 1;
+      activeGates.delete(gateName);
+      if (showProgress) {
+        const icon =
+          res.status === "passed" ? "PASS" : res.status === "skipped" ? "SKIP" : "FAIL";
+        const secs = (res.durationMs / 1000).toFixed(1);
+        logProgress(
+          `[tier1:local] [${completedCount}/${totalGates}] ${icon}  ${res.gate}${strategyNote} (${secs}s)`,
+        );
+      }
+      return res;
+    } catch (err) {
+      activeGates.delete(gateName);
+      throw err;
+    }
+  };
+
+  const resultMap = new Map();
+  let failFastTriggered = false;
+  try {
+    if (args.failFast && !args.dryRun) {
+      const stages = groupGatesBySpeed(plan.orderedGates);
+      for (const stage of stages) {
+        if (failFastTriggered) break;
+        if (stage.sequential) {
+          for (const gateName of stage.gates) {
+            if (failFastTriggered) break;
+            const res = await runGateWithProgress(gateName);
+            resultMap.set(res.gate, res);
+            if (res.status === "failed") {
+              failFastTriggered = true;
+            }
+          }
+        } else {
+          const stageResults = await runWithConcurrency(
+            stage.gates,
+            maxConcurrency,
+            async (gateName) => {
+              const res = await runGateWithProgress(gateName);
+              if (res.status === "failed") {
+                failFastTriggered = true;
+              }
+              return res;
+            },
+            () => failFastTriggered,
+          );
+          for (const res of stageResults) {
+            resultMap.set(res.gate, res);
+          }
+        }
+      }
+
+      if (failFastTriggered) {
+        for (const gateName of plan.orderedGates) {
+          if (!resultMap.has(gateName)) {
+            completedCount += 1;
+            resultMap.set(gateName, {
+              gate: gateName,
+              status: "skipped",
+              exitCode: 0,
+              durationMs: 0,
+              summary: "Skipped due to --fail-fast after earlier failure",
+              output: "Skipped due to --fail-fast after earlier failure.",
+            });
+          }
+        }
+        if (showProgress) {
+          logProgress(
+            `[tier1:local] --fail-fast triggered: stopping early before heavier gates.`,
+          );
+        }
+      }
+    } else {
+      if (parallelGateNames.length > 0) {
+        const parallelResults = await runWithConcurrency(
+          parallelGateNames,
+          maxConcurrency,
+          (gateName) => runGateWithProgress(gateName),
+        );
+        for (const res of parallelResults) {
+          resultMap.set(res.gate, res);
+        }
+      }
+
+      const typecheckFailed = resultMap.get("typecheck")?.status === "failed";
+      for (const gateName of sequentialGateNames) {
+        if (gateName === "stryker" && typecheckFailed && !args.dryRun) {
+          completedCount += 1;
+          const skippedRes = {
+            gate: gateName,
+            status: "skipped",
+            exitCode: 0,
+            durationMs: 0,
+            summary: "Skipped Stryker because typecheck failed (fail-fast)",
+            output: "Skipped Stryker because typecheck failed.",
+          };
+          if (showProgress) {
+            logProgress(
+              `[tier1:local] [${completedCount}/${totalGates}] SKIP  ${gateName} (typecheck failed)`,
+            );
+          }
+          resultMap.set(gateName, skippedRes);
+          continue;
+        }
+        const res = await runGateWithProgress(gateName);
+        resultMap.set(res.gate, res);
+      }
+    }
+  } finally {
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
   }
 
   // Preserve deterministic GATE_ORDER in output.
-  const results = plan.orderedGates.map((gateName) => resultMap.get(gateName));
+  const results = plan.orderedGates.map((gateName) => {
+    const res = resultMap.get(gateName);
+    if (!res || res.status !== "failed" || !res.output || args.verbose) {
+      return res;
+    }
+    const summarized = summarizeGateFailureOutput(res.gate, res.output);
+    return {
+      ...res,
+      output: summarized.formatted,
+      ...(summarized.failureSummary ? { failureSummary: summarized.failureSummary } : {}),
+    };
+  });
   const totalDurationMs = Date.now() - runStartedAt;
 
   const passed = results.filter((r) => r.status === "passed");

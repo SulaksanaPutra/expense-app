@@ -1,6 +1,6 @@
 import { RecordNotFoundError } from "@/lib/errors";
-import { getPaginationRange } from "@/lib/pagination";
-import { sessionService } from "@/services/session.service";
+import { getPaginationRange } from "@/lib/api/pagination";
+import { authSession } from "@/lib/auth/session";
 import {
   COMMON_DB_COUNT,
   COMMON_DB_SELECT,
@@ -21,7 +21,7 @@ async function list(
     cursor?: string;
   } = {},
 ): Promise<{ logs: ReminderLog[]; totalCount: number }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(request);
 
   let query = supabase
@@ -47,7 +47,7 @@ async function list(
 }
 
 async function getById(reminderId: string): Promise<ReminderLog> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(REMINDERS_TABLE.REMINDER_LOGS)
     .select(COMMON_DB_SELECT.ALL)
@@ -56,7 +56,7 @@ async function getById(reminderId: string): Promise<ReminderLog> {
 }
 
 async function create(payload: ReminderLogInsert): Promise<ReminderLog> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const record: ReminderLogInsert = {
     ...payload,
     id: payload.id ?? crypto.randomUUID(),
@@ -73,7 +73,7 @@ async function create(payload: ReminderLogInsert): Promise<ReminderLog> {
 async function createBatch(
   payloads: ReminderLogInsert[],
 ): Promise<ReminderLog[]> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const records: ReminderLogInsert[] = payloads.map((payload) => ({
     ...payload,
     id: payload.id ?? crypto.randomUUID(),
@@ -91,7 +91,7 @@ async function update(
   creditorId: string,
   payload: ReminderLogUpdate,
 ): Promise<ReminderLog> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(REMINDERS_TABLE.REMINDER_LOGS)
     .update(payload)
@@ -105,7 +105,7 @@ async function remove(
   reminderId: string,
   creditorId: string,
 ): Promise<ReminderLog> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(REMINDERS_TABLE.REMINDER_LOGS)
     .delete()

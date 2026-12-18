@@ -72,7 +72,41 @@ function createTableMockClient(tableRows: Record<string, unknown[]>) {
       };
       return builder;
     }),
-    rpc: vi.fn(),
+    rpc: vi.fn((fnName: string, args?: { p_group_id?: string; p_creditor_id?: string; p_debtor_id?: string; p_channel?: string }) => {
+      if (fnName === "create_reminder_atomic") {
+        const debts = (tableRows.group_debts ?? []) as Array<{
+          group_id: string;
+          payer_id: string;
+          recipient_id: string;
+          amount_cents: number;
+        }>;
+        const hasDebt = debts.some(
+          (d) =>
+            d.amount_cents > 0 &&
+            d.group_id === args?.p_group_id &&
+            d.recipient_id === args?.p_creditor_id &&
+            d.payer_id === args?.p_debtor_id,
+        );
+        if (!hasDebt) {
+          return Promise.resolve({ data: null, error: { code: "P0001", message: "NO_POSITIVE_DEBT" } });
+        }
+        return Promise.resolve({
+          data: {
+            rate_limited: false,
+            reminder: {
+              id: "99999999-9999-4999-8999-999999999999",
+              creditor_id: args?.p_creditor_id ?? USER_ID,
+              debtor_id: args?.p_debtor_id ?? OTHER_USER_ID,
+              group_id: args?.p_group_id ?? GROUP_ID,
+              channel: args?.p_channel ?? "PUSH",
+              sent_at: NOW_ISO,
+            },
+          },
+          error: null,
+        });
+      }
+      return Promise.resolve({ data: null, error: null });
+    }),
   });
 }
 
@@ -80,8 +114,8 @@ const { getClientMock } = vi.hoisted(() => ({
   getClientMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getUserId: vi.fn(async () => USER_ID),
     getOptionalUserId: vi.fn(async () => USER_ID),
     getProfile: vi.fn(async () => mockUser),

@@ -38,6 +38,11 @@ export const GROUP_DEFAULTS = {
   DEFAULT_SLUG_PREFIX: "group",
 } as const;
 
+export const GROUP_COLUMN = {
+  NAME: "name",
+  SLUG: "slug",
+} as const;
+
 export interface Group {
   id: string;
   name: string;

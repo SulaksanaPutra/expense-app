@@ -24,10 +24,6 @@ export const GROUP_INVITE_ERROR_CODES = {
 export type GroupInviteErrorCode =
   (typeof GROUP_INVITE_ERROR_CODES)[keyof typeof GROUP_INVITE_ERROR_CODES];
 
-export const GROUP_INVITE_DEFAULTS = {
-  NIL_UUID: "00000000-0000-0000-0000-000000000000",
-} as const;
-
 export interface GroupInvite {
   id: string;
   group_id: string;

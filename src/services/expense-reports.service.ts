@@ -2,7 +2,7 @@ import type {
   ListExpenseReportsOutput,
   ListExpenseReportsRequest,
 } from "@/dto/expense-reports";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   EXPENSE_REPORT_FILTER,
   EXPENSE_REPORT_TABLE,
@@ -16,7 +16,7 @@ const MAX_REPORT_LIMIT = 5000;
 async function list(
   request: ListExpenseReportsRequest = {},
 ): Promise<ListExpenseReportsOutput> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const limit =
     typeof request.limit === "number" && Number.isFinite(request.limit)
       ? Math.min(Math.max(Math.trunc(request.limit), 1), MAX_REPORT_LIMIT)
@@ -61,7 +61,7 @@ async function list(
 }
 
 async function getByExpenseId(expenseId: string): Promise<ExpenseReport> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(EXPENSE_REPORT_TABLE.EXPENSE_REPORTS)
     .select("*")
@@ -75,7 +75,7 @@ async function upsertProjection(rows: ExpenseReportInsert[]): Promise<void> {
     deduplicatedByExpenseId.set(row.expense_id, row);
   }
   const deduplicatedRows = Array.from(deduplicatedByExpenseId.values());
-  const admin = await sessionService.getAdminClient();
+  const admin = await authSession.getAdminClient();
   await admin
     .from(EXPENSE_REPORT_TABLE.EXPENSE_REPORTS)
     .upsert(deduplicatedRows, { onConflict: "expense_id" });
@@ -84,12 +84,12 @@ async function upsertProjection(rows: ExpenseReportInsert[]): Promise<void> {
 async function runByUniqueExpenseIds(
   expenseIds: string[],
   execute: (
-    admin: Awaited<ReturnType<typeof sessionService.getAdminClient>>,
+    admin: Awaited<ReturnType<typeof authSession.getAdminClient>>,
     uniqueIds: string[],
   ) => Promise<void>,
 ): Promise<void> {
   const uniqueIds = Array.from(new Set(expenseIds.filter(Boolean)));
-  const admin = await sessionService.getAdminClient();
+  const admin = await authSession.getAdminClient();
   await execute(admin, uniqueIds);
 }
 
@@ -97,7 +97,7 @@ async function deleteByExpenseIds(expenseIds: string[]): Promise<void> {
   await runByUniqueExpenseIds(
     expenseIds,
     async (
-      admin: Awaited<ReturnType<typeof sessionService.getAdminClient>>,
+      admin: Awaited<ReturnType<typeof authSession.getAdminClient>>,
       uniqueIds: string[],
     ): Promise<void> => {
       await admin
@@ -115,7 +115,7 @@ async function lockByExpenseIds(
   await runByUniqueExpenseIds(
     expenseIds,
     async (
-      admin: Awaited<ReturnType<typeof sessionService.getAdminClient>>,
+      admin: Awaited<ReturnType<typeof authSession.getAdminClient>>,
       uniqueIds: string[],
     ): Promise<void> => {
       await admin

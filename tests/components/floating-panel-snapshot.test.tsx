@@ -14,12 +14,12 @@ vi.mock("next/navigation", () => ({
 import {
   FLOATING_PANEL_ANCHOR_CLASS,
   FloatingPanel,
-} from "@/components/ui/FloatingPanel";
+} from "@/components/ui/floating-panel";
 import {
   PageSnapshotProvider,
   usePageSnapshot,
   usePublishPageSnapshot,
-} from "@/components/shell/PageSnapshotContext";
+} from "@/components/shell/page-snapshot-context";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 
 function makeSnapshot(

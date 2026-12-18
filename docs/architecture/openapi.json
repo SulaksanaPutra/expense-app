@@ -66,53 +66,6 @@
         }
       }
     },
-    "/api/account/status": {
-      "get": {
-        "operationId": "get_account_status",
-        "tags": [
-          "account"
-        ],
-        "summary": "GET /api/account/status",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "object"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
     "/api/ai-helper/chat": {
       "post": {
         "operationId": "post_ai_helper_chat",
@@ -120,6 +73,16 @@
           "ai-helper"
         ],
         "summary": "POST /api/ai-helper/chat",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -167,6 +130,16 @@
           "ai"
         ],
         "summary": "POST /api/ai/reports/builder",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -214,6 +187,16 @@
           "ai"
         ],
         "summary": "POST /api/ai/reports/preview",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -261,6 +244,16 @@
           "ai"
         ],
         "summary": "POST /api/ai/reports/quick-chat",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -396,6 +389,16 @@
         ],
         "summary": "POST /api/auth/magic-link",
         "security": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -444,6 +447,16 @@
         ],
         "summary": "POST /api/auth/oauth/google",
         "security": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -505,7 +518,20 @@
         ],
         "summary": "POST /api/auth/passkey",
         "security": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
+          "400": {
+            "description": "Bad Request"
+          },
           "409": {
             "description": "Conflict"
           },
@@ -533,6 +559,16 @@
         ],
         "summary": "POST /api/auth/passkey/{action}",
         "security": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created"
@@ -563,6 +599,16 @@
         ],
         "summary": "POST /api/auth/sign-out",
         "security": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -649,6 +695,16 @@
           "billing-cycles"
         ],
         "summary": "POST /api/billing-cycles/close",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -696,6 +752,16 @@
           "cron"
         ],
         "summary": "POST /api/cron/reports",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -828,6 +894,16 @@
           "expenses"
         ],
         "summary": "POST /api/expenses",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -935,6 +1011,16 @@
           "expenses"
         ],
         "summary": "PATCH /api/expenses/{expenseId}",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -1085,6 +1171,16 @@
           "expenses"
         ],
         "summary": "POST /api/expenses/{expenseId}/adjustments",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -1232,6 +1328,56 @@
         }
       }
     },
+    "/api/group-balances": {
+      "get": {
+        "operationId": "get_group_balances",
+        "tags": [
+          "group-balances"
+        ],
+        "summary": "GET /api/group-balances",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/group-invites": {
       "get": {
         "operationId": "get_group_invites",
@@ -1287,6 +1433,16 @@
           "group-invites"
         ],
         "summary": "POST /api/group-invites",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -1327,6 +1483,63 @@
         }
       }
     },
+    "/api/group-invites/preview": {
+      "get": {
+        "operationId": "get_group_invites_preview",
+        "tags": [
+          "group-invites"
+        ],
+        "summary": "GET /api/group-invites/preview",
+        "security": [],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/group-invites/accept": {
       "post": {
         "operationId": "post_group_invites_accept",
@@ -1334,6 +1547,16 @@
           "group-invites"
         ],
         "summary": "POST /api/group-invites/accept",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -1486,6 +1709,16 @@
           "group-members"
         ],
         "summary": "POST /api/group-members",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -1543,6 +1776,16 @@
           "group-members"
         ],
         "summary": "PATCH /api/group-members/{userId}",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -1683,6 +1926,16 @@
           "groups"
         ],
         "summary": "POST /api/groups",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -1785,6 +2038,16 @@
           "groups"
         ],
         "summary": "PATCH /api/groups/{groupId}",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -1887,6 +2150,16 @@
           "groups"
         ],
         "summary": "POST /api/groups/{groupId}/archive",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -2124,6 +2397,16 @@
           "groups"
         ],
         "summary": "POST /api/groups/{groupId}/restore",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -2226,6 +2509,16 @@
           "groups"
         ],
         "summary": "PATCH /api/groups/{groupId}/settings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -2343,6 +2636,16 @@
           "notifications"
         ],
         "summary": "PATCH /api/notifications",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -2408,53 +2711,6 @@
         }
       }
     },
-    "/api/realtime/events": {
-      "get": {
-        "operationId": "get_realtime_events",
-        "tags": [
-          "realtime"
-        ],
-        "summary": "GET /api/realtime/events",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "object"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
     "/api/receipts": {
       "get": {
         "operationId": "get_receipts",
@@ -2507,6 +2763,16 @@
           "receipts"
         ],
         "summary": "POST /api/receipts",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -2602,6 +2868,16 @@
           "reminders"
         ],
         "summary": "POST /api/reminders",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -2649,6 +2925,16 @@
           "reminders"
         ],
         "summary": "POST /api/reminders/batch",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -2706,6 +2992,16 @@
           "reminders"
         ],
         "summary": "PATCH /api/reminders/{reminderId}",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -2846,6 +3142,16 @@
           "report-templates"
         ],
         "summary": "POST /api/report-templates",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -2948,6 +3254,16 @@
           "report-templates"
         ],
         "summary": "PATCH /api/report-templates/{templateId}",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -3050,108 +3366,16 @@
           "report-templates"
         ],
         "summary": "POST /api/report-templates/{templateId}/duplicate",
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "object"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
               }
             }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
           }
-        }
-      }
-    },
-    "/api/report-templates/{templateId}/run": {
-      "parameters": [
-        {
-          "name": "templateId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "get": {
-        "operationId": "get_report_templates_templateId_run",
-        "tags": [
-          "report-templates"
-        ],
-        "summary": "GET /api/report-templates/{templateId}/run",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "object"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      },
-      "post": {
-        "operationId": "post_report_templates_templateId_run",
-        "tags": [
-          "report-templates"
-        ],
-        "summary": "POST /api/report-templates/{templateId}/run",
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -3199,6 +3423,16 @@
           "reports"
         ],
         "summary": "POST /api/reports/execute",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -3246,56 +3480,19 @@
           "reports"
         ],
         "summary": "POST /api/reports/preview",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "object"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/api/search": {
-      "get": {
-        "operationId": "get_search",
-        "tags": [
-          "search"
-        ],
-        "summary": "GET /api/search",
-        "responses": {
-          "200": {
-            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
@@ -3388,6 +3585,16 @@
           "settings"
         ],
         "summary": "POST /api/settings/handles",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -3445,6 +3652,16 @@
           "settings"
         ],
         "summary": "PATCH /api/settings/handles/{handleId}",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -3547,6 +3764,16 @@
           "settings"
         ],
         "summary": "POST /api/settings/handles/{handleId}/default",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -3641,6 +3868,16 @@
           "settings"
         ],
         "summary": "POST /api/settings/sessions/revoke",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -3688,6 +3925,16 @@
           "settings"
         ],
         "summary": "POST /api/settings/sessions/revoke-others",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -3780,6 +4027,16 @@
           "settings"
         ],
         "summary": "PATCH /api/settings/user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -3875,6 +4132,16 @@
           "settlements"
         ],
         "summary": "POST /api/settlements",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -3989,6 +4256,16 @@
           "settlements"
         ],
         "summary": "POST /api/settlements/{settlementId}/confirm",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Created",
@@ -4036,6 +4313,7 @@
           "shell"
         ],
         "summary": "GET /api/shell",
+        "security": [],
         "responses": {
           "200": {
             "description": "OK",

@@ -2,11 +2,11 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ToastItemProps } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/toast";
 import {
   PROVIDER_LABELS,
   parseJsonResponse,
-} from "@/components/shared/settings/utils/constants";
+} from "@/app/(app)/settings/utils/constants";
 import type {
   DeleteSettlementHandleResponse,
   SettlementHandleResource,

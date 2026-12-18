@@ -7,6 +7,9 @@ const { processBatchAtomicMock } = vi.hoisted(() => ({
 vi.mock("@/services/report-outbox.service", () => ({
   reportOutboxService: {
     processBatchAtomic: processBatchAtomicMock,
+    safeCompareSecret: vi.fn((provided: string, expected: string) =>
+      Boolean(provided && expected && provided === expected),
+    ),
   },
 }));
 

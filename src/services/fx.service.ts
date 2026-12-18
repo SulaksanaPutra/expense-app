@@ -125,18 +125,24 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
           try {
             await response.body.cancel();
           } catch (cancelErr) {
-            console.warn(
-              FX_LOG_EVENTS.CANCEL_BODY_FAILED,
-              cancelErr instanceof Error
-                ? cancelErr.message
-                : String(cancelErr),
+            process.stderr.write(
+              JSON.stringify({
+                event: FX_LOG_EVENTS.CANCEL_BODY_FAILED,
+                error:
+                  cancelErr instanceof Error
+                    ? cancelErr.message
+                    : String(cancelErr),
+              }) + "\n",
             );
           }
         }
-      } catch (err) {
-        console.warn(
-          FX_LOG_EVENTS.FETCH_FAILED,
-          err instanceof Error ? err.message : String(err),
+      } catch (fetchErr) {
+        process.stderr.write(
+          JSON.stringify({
+            event: FX_LOG_EVENTS.FETCH_FAILED,
+            error:
+              fetchErr instanceof Error ? fetchErr.message : String(fetchErr),
+          }) + "\n",
         );
       } finally {
         clearTimeout(timer);

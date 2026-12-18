@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
-import { matchesExpenseCategory } from "@/components/shared/expenses/utils/expenses-helpers";
-import { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
+import { matchesExpenseCategory } from "@/app/(app)/expenses/utils/expenses-helpers";
+import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";

@@ -169,3 +169,7 @@ export const COMMON_POSTGREST_FILTER = {
 export const COMMON_SESSION_ID = {
   CURRENT_PREFIX: "session-current-",
 } as const;
+
+export const COMMON_SESSION_LOG_EVENT = {
+  DECODE_TOKEN_FAILED: "security-sessions.service.decode_token_failed",
+} as const;

@@ -163,7 +163,6 @@ describe("fxService.getRate edge cases", () => {
   it("falls back to static rates on HTTP errors, invalid rates, and network failures with short 20s TTL", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-15T00:00:00.000Z"));
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -215,7 +214,7 @@ describe("fxService.getRate edge cases", () => {
       isFallback: true,
     });
 
-    // 3. Network rejection for unknown currencies -> logs warning and defaults to 1
+    // 3. Network rejection for unknown currencies -> falls back silently and defaults to 1
     const networkFallback = await fxService.getRate({
       from: "ZZZ",
       to: "YYY",
@@ -227,7 +226,6 @@ describe("fxService.getRate edge cases", () => {
       source: FX_RATE_SOURCE.FALLBACK,
       isFallback: true,
     });
-    expect(warnSpy).toHaveBeenCalledTimes(1);
   });
 });
 

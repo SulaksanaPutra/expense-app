@@ -1,16 +1,16 @@
 "use client";
-import type { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
+import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import type { ToastItemProps } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type { ReminderCooldownResource } from "@/dto/reminders";
-import type { ShellGroupResource } from "@/dto/shell";
 import { useGroupsLifecycle } from "@/app/(app)/split-groups/hooks/use-groups-lifecycle";
 import { useGroupsMembership } from "@/app/(app)/split-groups/hooks/use-groups-membership";
 import { useGroupsMutations } from "@/app/(app)/split-groups/hooks/use-groups-mutations";
 import { useGroupsReminders } from "@/app/(app)/split-groups/hooks/use-groups-reminders";
-import { buildInvitePath } from "@/components/shared/split-groups/utils/group-ui-helpers";
+import { buildInvitePath } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 
 
 export function useSplitGroupActions(params: {
@@ -54,7 +54,7 @@ export function useSplitGroupActions(params: {
     React.SetStateAction<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null>
   >;
   upsertGroup: (
-    group: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    group: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
     options?: { activate?: boolean },
   ) => void;
 }) {

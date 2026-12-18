@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
@@ -41,16 +42,15 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import { SettingsClient } from "@/app/(app)/settings/components/settings-client";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
-import type { AccountStatusResource } from "@/dto/account";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { UserSettingResource } from "@/dto/user-settings";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
-import type { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
+import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import type { SettingsClientProps } from "@/app/(app)/settings/components/settings-client";
 
 const originalFetch = globalThis.fetch;
@@ -80,7 +80,7 @@ const INITIAL_USER_SETTINGS: UserSettingResource = {
   updatedAt: TS,
 };
 
-const EMPTY_ACCOUNT_STATUS: AccountStatusResource = {
+const EMPTY_ACCOUNT_STATUS: SettingsClientProps["accountStatus"] = {
   canDelete: true,
   balances: [],
   unsettledGroups: [],
@@ -98,7 +98,7 @@ const DEFAULT_SECURITY: SecuritySessionsResource = {
   sessions: [],
 };
 
-const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -156,8 +156,6 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
     id: "exp-1",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
     createdBy: "u-elena",
     paidBy: "u-elena",
     payer: {

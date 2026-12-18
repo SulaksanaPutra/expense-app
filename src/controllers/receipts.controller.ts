@@ -12,10 +12,9 @@ import {
 } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupSettingsService } from "@/services/group-settings.service";
-import { groupsService } from "@/services/groups.service";
 import { receiptsService } from "@/services/receipts.service";
-import { sessionService } from "@/services/session.service";
+import { transactionsService } from "@/services/transactions.service";
+import { authSession } from "@/lib/auth/session";
 import {
   GROUP_AUDIT_EVENT_TYPE,
   GROUP_STATUS,
@@ -59,7 +58,7 @@ async function getSignedUrl(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const storagePath = request.path;
 
   const [ownerId, groupId] = storagePath.split("/");
@@ -113,16 +112,9 @@ async function upload(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
 
   if (parsed.groupId) {
-    const group = await groupsService.getById(parsed.groupId);
-    if (group.status === GROUP_STATUS.ARCHIVED) {
-      throw new DomainConflictError({
-        code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
-      });
-    }
-
     let membership: Awaited<
       ReturnType<typeof groupMembersService.getByGroupAndUser>
     >;
@@ -142,20 +134,18 @@ async function upload(
       throw new AccessDeniedError({ code: RECEIPT_ERROR_CODES.FORBIDDEN });
     }
 
-    let settings: Awaited<
-      ReturnType<typeof groupSettingsService.getByGroup>
-    > | null = null;
-    try {
-      settings = await groupSettingsService.getByGroup(parsed.groupId);
-    } catch (err) {
-      if (!(err instanceof RecordNotFoundError)) {
-        throw err;
-      }
+    const access = await transactionsService.verifyReceiptUploadAccess({
+      groupId: parsed.groupId,
+      userId,
+    });
+    if (access.groupStatus === GROUP_STATUS.ARCHIVED) {
+      throw new DomainConflictError({
+        code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
+      });
     }
 
     if (
-      settings &&
-      settings.allow_any_member_add_expense === false &&
+      access.allowAnyMemberAddExpense === false &&
       membership.role !== MEMBER_ROLE.ADMIN
     ) {
       throw new AccessDeniedError({

@@ -11,8 +11,8 @@ import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { DashboardKpiRow } from "@/components/shared/dashboard/dashboard-kpi-row";
-import { computeDashboardKpiSummary } from "@/components/shared/dashboard/utils/dashboard-rollup";
+import { DashboardKpiRow } from "@/app/(app)/dashboard/components/dashboard-kpi-row";
+import { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 
 afterEach(() => {
   cleanup();

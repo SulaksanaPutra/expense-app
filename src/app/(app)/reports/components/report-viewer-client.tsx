@@ -3,18 +3,18 @@
 import * as React from "react";
 import Link from "next/link";
 import { Download, RefreshCw, Sparkles } from "lucide-react";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { AiReportBuilderModal } from "@/components/shared/reports/ai-report-builder-modal";
-import { ReportDataTable } from "@/components/shared/reports/report-data-table";
-import { ReportFilterBar } from "@/components/shared/reports/report-filter-bar";
-import { ReportKpiStrip } from "@/components/shared/reports/report-kpi-strip";
+import { useActiveGroup } from "@/components/shell/active-group-context";
+import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
+import { ReportDataTable } from "@/app/(app)/reports/components/report-data-table";
+import { ReportFilterBar } from "@/app/(app)/reports/components/report-filter-bar";
+import { ReportKpiStrip } from "@/app/(app)/reports/components/report-kpi-strip";
 import {
   formatGroupingSummary,
   formatSyncedTimestamp,
   formatTimeWindowLabel,
-} from "@/components/shared/reports/utils/report-viewer-helpers";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
+} from "@/app/(app)/reports/utils/report-viewer-helpers";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
 import type { ReportTemplateResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import { formatCycleLabel } from "@/utils/url-state";
@@ -40,7 +40,7 @@ export function ReportViewerClient({
   onExportCsv,
   onRefresh,
 }: ReportViewerClientProps) {
-  const { activeGroupId, activeGroup, cycle, buildNavHref } = useActiveGroup();
+  const { activeGroupId, activeGroup, groups, cycle, buildNavHref } = useActiveGroup();
   const [editModalOpen, setEditModalOpen] = React.useState(false);
 
   const state = useReportViewerState({
@@ -48,6 +48,7 @@ export function ReportViewerClient({
     initialExecution,
     initialSearch,
     activeGroupId,
+    groups,
     cycle,
     onExportCsv,
     onRefresh,
@@ -56,7 +57,7 @@ export function ReportViewerClient({
   const columns = state.execution?.data.columns ?? [];
   const rows = state.execution?.data.rows ?? [];
   const summary = state.execution?.data.summary ?? [];
-  const entities = state.execution?.data.entities ?? [];
+  const entities = state.entities;
   const isMock = state.execution?.meta?.isMock ?? false;
   const totalCount =
     state.execution?.meta?.pagination?.totalItems ??
@@ -75,9 +76,11 @@ export function ReportViewerClient({
   return (
     <div className="flex flex-col gap-6" data-testid="report-viewer-root">
       <div
+        id="report-viewer-status"
         role="status"
         aria-live="polite"
         aria-atomic="true"
+        aria-label="Report loading and filter status"
         data-testid="report-viewer-status"
         className="sr-only"
       >
@@ -180,8 +183,10 @@ export function ReportViewerClient({
 
       {state.errorMessage && (
         <AlertBanner
+          id="report-viewer-error-banner"
           tone="error"
           title="Unable to run report"
+          aria-label="Unable to run report"
           description={state.errorMessage}
           action={
             <Button
@@ -189,6 +194,7 @@ export function ReportViewerClient({
               type="button"
               variant="secondary"
               size="sm"
+              aria-label="Retry"
               onClick={() => {
                 state.setErrorMessage(null);
                 void state.handleRefresh();
@@ -202,6 +208,7 @@ export function ReportViewerClient({
 
       {(state.execution?.meta?.truncated || state.exportTruncated) && (
         <AlertBanner
+          id="report-viewer-truncated-banner"
           tone="warning"
           title="Results truncated"
           description="This report exceeded the display or export row cap. Narrow your inline filters or active group to view all entries."

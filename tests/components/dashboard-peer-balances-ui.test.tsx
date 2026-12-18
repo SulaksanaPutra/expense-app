@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -35,15 +36,14 @@ vi.mock("next/link", () => ({
 }));
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
-import { DashboardMobileInsightsCard } from "@/components/shared/dashboard/dashboard-mobile-insights-card";
-import { AppShell } from "@/components/shell/AppShell";
+import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/dashboard-mobile-insights-card";
+import { AppShell } from "@/components/shell/app-shell";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import type { UserResource } from "@/dto/users";
-import type { ShellGroupResource } from "@/dto/shell";
 import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
-import type { computeDashboardKpiSummary } from "@/components/shared/dashboard/utils/dashboard-rollup";
+import type { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 
 const USERS: Record<string, UserResource> = {
   "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
@@ -53,7 +53,7 @@ const USERS: Record<string, UserResource> = {
   "u-max": { id: "u-max", fullName: "Maximilian Von Longname", email: "max@example.com", avatarUrl: null },
 };
 
-const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -131,8 +131,6 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
     id: "exp-1",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
     createdBy: "u-alex",
     paidBy: "u-alex",
     payer: USERS["u-alex"],
@@ -155,8 +153,6 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
     id: "exp-2",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
     createdBy: "u-marcus",
     paidBy: "u-marcus",
     payer: USERS["u-marcus"],
@@ -179,8 +175,6 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
     id: "exp-3",
     groupId: "grp-tahoe",
-    groupName: "Tahoe Ski Trip",
-    groupBaseCurrency: "USD",
     createdBy: "u-elena",
     paidBy: "u-elena",
     payer: USERS["u-elena"],

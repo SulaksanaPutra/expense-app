@@ -1,3 +1,4 @@
+import { createReceiptSignedUrl, uploadReceiptObject } from "@/lib/supabase/storage";
 import type {
   GetReceiptSignedUrlOutput,
   UploadReceiptOutput,
@@ -6,10 +7,9 @@ import type {
 import {
   DatabaseOperationError,
   DomainConflictError,
-  RecordNotFoundError,
   ValidationDomainError,
 } from "@/lib/errors";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   RECEIPT_ALLOWED_EXTENSIONS,
   RECEIPT_ALLOWED_MIME_TYPES,
@@ -44,19 +44,16 @@ function sumEntrySizes(
 async function getSignedUrl(
   storagePath: string,
 ): Promise<GetReceiptSignedUrlOutput> {
-  const supabase = await sessionService.getClient();
-  const signResult = await supabase.storage
-    .from(RECEIPT_CONSTANTS.BUCKET)
-    .createSignedUrl(storagePath, RECEIPT_SIGNED_URL_TTL_SECONDS);
-
-  if (signResult.error || !signResult.data?.signedUrl) {
-    throw new RecordNotFoundError({
-      code: RECEIPT_ERROR_CODES.RECEIPT_NOT_FOUND,
-    });
-  }
+  const supabase = await authSession.getClient();
+  const signedUrl = await createReceiptSignedUrl(
+    supabase,
+    RECEIPT_CONSTANTS.BUCKET,
+    storagePath,
+    RECEIPT_SIGNED_URL_TTL_SECONDS,
+  );
 
   return {
-    signedUrl: signResult.data.signedUrl,
+    signedUrl,
     storagePath,
     expiresInSeconds: RECEIPT_SIGNED_URL_TTL_SECONDS,
   };
@@ -67,7 +64,7 @@ async function upload(
   request: UploadReceiptRequest,
   fileBytes?: Uint8Array,
 ): Promise<UploadReceiptOutput> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
 
   if (!fileBytes || fileBytes.byteLength === 0) {
     throw new ValidationDomainError({
@@ -208,18 +205,13 @@ async function upload(
   const storagePath = `${userId}/${groupId || RECEIPT_CONSTANTS.DEFAULT_GROUP_FOLDER}/${Date.now()}-${sanitizedName}`;
   const payloadBytes = Buffer.from(fileBytes);
 
-  const uploadResult = await supabase.storage
-    .from(RECEIPT_CONSTANTS.BUCKET)
-    .upload(storagePath, payloadBytes, {
-      contentType: request.mimeType || RECEIPT_CONSTANTS.DEFAULT_MIME_TYPE,
-      upsert: false,
-    });
-
-  if (uploadResult.error) {
-    throw new DatabaseOperationError({
-      code: RECEIPT_ERROR_CODES.RECEIPT_UPLOAD_UNAVAILABLE,
-    });
-  }
+  await uploadReceiptObject(
+    supabase,
+    RECEIPT_CONSTANTS.BUCKET,
+    storagePath,
+    payloadBytes,
+    request.mimeType || RECEIPT_CONSTANTS.DEFAULT_MIME_TYPE,
+  );
 
   return {
     receiptUrl: `${RECEIPT_CONSTANTS.URL_SCHEME}${storagePath}`,

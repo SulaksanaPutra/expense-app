@@ -5,19 +5,17 @@ const {
   getByGroupAndUserMock,
   listByGroupMock,
   listUsersByIdsMock,
-  listGroupsMock,
   generateReplyMock,
 } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
   listByGroupMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
-  listGroupsMock: vi.fn(),
   generateReplyMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getUserId: getUserIdMock,
   },
 }));
@@ -32,12 +30,6 @@ vi.mock("@/services/group-members.service", () => ({
 vi.mock("@/services/users.service", () => ({
   usersService: {
     listByIds: listUsersByIdsMock,
-  },
-}));
-
-vi.mock("@/services/groups.service", () => ({
-  groupsService: {
-    list: listGroupsMock,
   },
 }));
 
@@ -63,11 +55,17 @@ import {
   HELPER_RESPONSE_KIND,
   MEMBER_ROLE,
   MEMBER_STATUS,
+  SETTLEMENT_HANDLE_PROVIDER,
+  SETTLEMENT_STATUS,
 } from "@/types";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const GROUP_ID = "22222222-2222-4222-8222-222222222222";
+const OTHER_GROUP_ID = "44444444-4444-4444-8444-444444444444";
 const OTHER_USER_ID = "33333333-3333-4333-8333-333333333333";
+const EXPENSE_ID = "55555555-5555-4555-8555-555555555555";
+const SETTLEMENT_ID = "66666666-6666-4666-8666-666666666666";
+const HANDLE_ID = "77777777-7777-4777-8777-777777777777";
 
 function buildSnapshot(
   overrides: Partial<HelperPageSnapshotRequest> = {},
@@ -100,7 +98,6 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     });
     listByGroupMock.mockResolvedValue({ members: [], totalCount: 0 });
     listUsersByIdsMock.mockResolvedValue([]);
-    listGroupsMock.mockResolvedValue({ groups: [], totalCount: 0 });
   });
 
   it("enforces active group membership guard when activeGroupId is present", async () => {
@@ -243,5 +240,149 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(res.data.actionPreviewFields).toEqual([
       { label: "Debtor", value: "Sam Rivera" },
     ]);
+  });
+
+  it("resolves groups, expenses, settlements, and settlementHandles from pageSnapshot without cross-domain service calls", async () => {
+    generateReplyMock.mockImplementationOnce(
+      async (_input: unknown, resolveEntities: (q: HelperEntityLookupRequest) => Promise<HelperEntityLookupOutput>) => {
+        const groupsRes = await resolveEntities({
+          entityKind: HELPER_ENTITY_KIND.GROUPS,
+          search: "apartment",
+        });
+        expect(groupsRes.items).toEqual([
+          { id: GROUP_ID, label: "Apartment 4B", detail: GROUP_STATUS.ACTIVE },
+        ]);
+
+        const expensesRes = await resolveEntities({
+          entityKind: HELPER_ENTITY_KIND.EXPENSES,
+          search: "groceries",
+        });
+        expect(expensesRes.items).toEqual([
+          { id: EXPENSE_ID, label: "Whole Foods Groceries", detail: "4500" },
+        ]);
+
+        const settlementsRes = await resolveEntities({
+          entityKind: HELPER_ENTITY_KIND.SETTLEMENTS,
+          groupId: GROUP_ID,
+        });
+        expect(settlementsRes.items).toEqual([
+          {
+            id: SETTLEMENT_ID,
+            label: SETTLEMENT_STATUS.PENDING_CONFIRMATION,
+            detail: "2500",
+          },
+        ]);
+
+        const handlesRes = await resolveEntities({
+          entityKind: HELPER_ENTITY_KIND.HANDLES,
+          search: "venmo",
+        });
+        expect(handlesRes.items).toEqual([
+          {
+            id: HANDLE_ID,
+            label: "@alex-venmo",
+            detail: SETTLEMENT_HANDLE_PROVIDER.VENMO,
+          },
+        ]);
+
+        return {
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "All entities resolved from the active page snapshot.",
+          capabilities: ["Explain cycle totals, filters, and split breakdowns"],
+          followUpChips: ["Add a shared expense"],
+          actionProposal: null,
+          actionPreviewFields: [],
+          redirectProposal: null,
+        };
+      },
+    );
+
+    const res = await aiHelperController.chat({
+      message: "Find my groceries expense and venmo handle",
+      pageSnapshot: buildSnapshot({
+        groups: [
+          { id: GROUP_ID, name: "Apartment 4B", status: GROUP_STATUS.ACTIVE },
+          { id: OTHER_GROUP_ID, name: "Ski Trip", status: GROUP_STATUS.ACTIVE },
+        ],
+        expenses: [
+          {
+            id: EXPENSE_ID,
+            groupId: GROUP_ID,
+            description: "Whole Foods Groceries",
+            amountCents: 4500,
+          },
+          {
+            id: "88888888-8888-4888-8888-888888888888",
+            groupId: OTHER_GROUP_ID,
+            description: "Ski Groceries",
+            amountCents: 9900,
+          },
+        ],
+        settlements: [
+          {
+            id: SETTLEMENT_ID,
+            groupId: GROUP_ID,
+            status: SETTLEMENT_STATUS.PENDING_CONFIRMATION,
+            amountCents: 2500,
+          },
+        ],
+        settlementHandles: [
+          {
+            id: HANDLE_ID,
+            handle: "@alex-venmo",
+            provider: SETTLEMENT_HANDLE_PROVIDER.VENMO,
+          },
+        ],
+      }),
+      history: [],
+    });
+
+    expect(res.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(res.data.message).toContain("page snapshot");
+  });
+
+  it("blocks action proposals targeting an unauthorized groupId via server-side groupMembersService guard", async () => {
+    getByGroupAndUserMock
+      .mockResolvedValueOnce({
+        group_id: GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      })
+      .mockRejectedValueOnce(new RecordNotFoundError());
+
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      message: "Ready to remind Sam.",
+      capabilities: ["Send a payment reminder to a debtor"],
+      followUpChips: [],
+      actionProposal: {
+        actionType: HELPER_ACTION_TYPE.SEND_REMINDER,
+        title: "Send Payment Reminder",
+        targetMethod: HELPER_HTTP_METHOD.POST,
+        targetEndpoint: "/api/reminders",
+        confirmLabel: "Send Reminder",
+        payloadJson: JSON.stringify({
+          groupId: OTHER_GROUP_ID,
+          debtorId: OTHER_USER_ID,
+        }),
+      },
+      actionPreviewFields: [{ label: "Debtor", value: "Sam Rivera" }],
+      redirectProposal: null,
+    });
+
+    await expect(
+      aiHelperController.chat({
+        message: "Remind Sam in another group",
+        pageSnapshot: buildSnapshot({
+          pageId: HELPER_PAGE_ID.DASHBOARD,
+          pathname: "/dashboard",
+        }),
+        history: [],
+      }),
+    ).rejects.toBeInstanceOf(RecordNotFoundError);
+
+    expect(getByGroupAndUserMock).toHaveBeenNthCalledWith(1, GROUP_ID, USER_ID);
+    expect(getByGroupAndUserMock).toHaveBeenNthCalledWith(2, OTHER_GROUP_ID, USER_ID);
   });
 });

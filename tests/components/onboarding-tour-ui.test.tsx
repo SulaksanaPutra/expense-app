@@ -23,19 +23,19 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { Dialog } from "@/components/ui/Dialog";
+import { Dialog } from "@/components/ui/dialog";
 import {
   MODAL_GUIDES,
   PAGE_TOURS,
   getRouteTourScope,
-} from "@/components/shared/onboarding/utils/tour-steps";
+} from "@/components/shared/utils/tour-steps";
 import {
   ModalGuideReplayButton,
   ModalInlineGuide,
   ModalSpotlightOverlay,
-} from "@/components/shared/onboarding/ModalInlineGuide";
-import { OnboardingProvider, useOnboarding } from "@/components/shared/onboarding/OnboardingContext";
-import { TourSpotlightOverlay } from "@/components/shared/onboarding/TourSpotlightOverlay";
+} from "@/components/shared/modal-inline-guide";
+import { OnboardingProvider, useOnboarding } from "@/components/shared/onboarding-context";
+import { TourSpotlightOverlay } from "@/components/shared/tour-spotlight-overlay";
 
 function mockElementRect(
   el: HTMLElement,

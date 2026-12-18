@@ -1,5 +1,7 @@
-import type { SelectOptionProps } from "@/components/ui/Select";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { SelectOptionProps } from "@/components/ui/select";
+import type { ShellMembershipResource, ShellUserResource } from "@/dto/shell";
+import type { UserSettingResource } from "@/dto/user-settings";
+import type { GroupResource } from "@/dto/groups";
 import type { ExpenseResource } from "@/dto/expenses";
 import {
   buildInitialEditState,
@@ -11,12 +13,12 @@ import {
 } from "./expense-modal-helpers";
 
 export function buildExpenseInitialSeed(params: {
-  nonArchivedGroups: ReadonlyArray<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  nonArchivedGroups: ReadonlyArray<(Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
   initialGroupId: string;
   expense: ExpenseResource | null;
   isEditMode: boolean;
   isAdjustmentMode: boolean;
-  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }) | null;
+  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number; defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"] }) | null;
 }) {
   const {
     nonArchivedGroups,
@@ -58,7 +60,7 @@ export function buildExpenseInitialSeed(params: {
 }
 
 export function buildExpenseSelectOptions(params: {
-  nonArchivedGroups: ReadonlyArray<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  nonArchivedGroups: ReadonlyArray<(Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
   category: string;
   groupMembers: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>;
   currentUserId?: string;

@@ -9,7 +9,7 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupSettingResource } from "@/dto/group-settings";
 import type { GroupResource } from "@/dto/groups";
 import type { ReminderCooldownResource } from "@/dto/reminders";
-import { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
+import { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import { fetchJsonOrEmptyList, fetchJsonOrNull } from "@/utils/http";
 
 export function useGroupsData({

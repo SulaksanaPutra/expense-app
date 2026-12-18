@@ -2,31 +2,45 @@ import { z } from "zod";
 import type { AiBuilderChatRequest, AiBuilderChatResponse, AiLivePreviewRequest, AiQuickChatRequest, AiQuickChatResponse } from "@/dto/ai-reports";
 import { ReportSpecResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
+import { authSession } from "@/lib/auth/session";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
-import { hydrateMapById } from "@/lib/hydration";
-import { loadOptionalRecord } from "@/lib/optional-record";
-import { executeLiveReportQuery } from "@/lib/reports/live-execution";
-import { generateSampleReportPreview } from "@/lib/reports/sample-preview";
-import { getDefaultAnchorCycleSlug } from "@/lib/reports/time-window";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
+import { hydrateMapById } from "@/lib/transform/hydration";
+import { executeLiveReportQuery } from "@/lib/transform/report-live-execution";
+import { generateSampleReportPreview } from "@/lib/transform/report-sample-preview";
+import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
 import { aiReportsService } from "@/services/ai-reports.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
-  AI_CHAT_ROLE, AI_CHAT_STATUS, AI_REPORT_LIMITS, GROUP_MEMBER_ERROR_CODES, REPORT_DATASET,
-  REPORT_ENTITY_TYPE, REPORT_GROUP_BY, REPORT_KPI_KEY, REPORT_METRIC, REPORT_SORT_DIRECTION,
-  REPORT_SORT_FIELD, REPORT_TEMPLATE_LIMITS, REPORT_TIME_WINDOW, SPLIT_METHOD,
-  type Group, type GroupMember, type ReportEntityType, type User,
+  AI_CHAT_ROLE, AI_CHAT_STATUS, AI_REPORT_LIMITS, GROUP_MEMBER_ERROR_CODES, GROUP_STATUS,
+  REPORT_DATASET, REPORT_ENTITY_TYPE, REPORT_GROUP_BY, REPORT_KPI_KEY, REPORT_METRIC,
+  REPORT_SORT_DIRECTION, REPORT_SORT_FIELD, REPORT_TEMPLATE_LIMITS, REPORT_TIME_WINDOW,
+  SPLIT_METHOD, type GroupMember, type GroupStatus, type ReportEntityType, type User,
 } from "@/types";
+
+function createClientGroupLookup(
+  clientGroups?: Array<{ id: string; name: string; status: GroupStatus; baseCurrency?: string }>,
+): ((groupIds: string[]) => Promise<Array<{ id: string; name: string; status: GroupStatus; base_currency: string | null }>>) | undefined {
+  if (!clientGroups) return undefined;
+  const byId = new Map(
+    clientGroups.map((g) => [g.id, { id: g.id, name: g.name, status: g.status, base_currency: g.baseCurrency ?? null }]),
+  );
+  return async (groupIds: string[]) =>
+    groupIds
+      .map((id) => byId.get(id))
+      .filter((item): item is { id: string; name: string; status: GroupStatus; base_currency: string | null } => item !== undefined);
+}
 
 function createEntityResolver(
   userId: string,
+  clientGroups?: Array<{ id: string; name: string; status: GroupStatus; baseCurrency?: string }>,
 ): (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>> {
   let membershipsPromise: Promise<GroupMember[]> | null = null;
-  let groupsPromise: Promise<Map<string, Group>> | null = null;
+  let groupsPromise: Promise<Map<string, { id: string; name: string; status: GroupStatus }>> | null = null;
   let usersPromise: Promise<Map<string, User>> | null = null;
 
   const getMemberships = (): Promise<GroupMember[]> => {
@@ -38,11 +52,19 @@ function createEntityResolver(
     return membershipsPromise;
   };
 
-  const getGroups = (): Promise<Map<string, Group>> => {
+  const getGroups = (): Promise<Map<string, { id: string; name: string; status: GroupStatus }>> => {
     if (!groupsPromise) {
-      groupsPromise = getMemberships().then((memberships) =>
-        hydrateMapById(memberships.map((m) => m.group_id), (ids) => groupsService.listByIds(ids)),
-      );
+      groupsPromise = getMemberships().then((memberships) => {
+        const allowedGroupIds = new Set(memberships.map((m) => m.group_id));
+        return (clientGroups ?? [])
+          .filter((group) => allowedGroupIds.has(group.id))
+          .reduce((verified, group) => {
+            if (!verified.has(group.id)) {
+              verified.set(group.id, { id: group.id, name: group.name, status: group.status });
+            }
+            return verified;
+          }, new Map<string, { id: string; name: string; status: GroupStatus }>());
+      });
     }
     return groupsPromise;
   };
@@ -81,10 +103,11 @@ function createEntityResolver(
 }
 
 async function createChatTurn(rawInput: unknown): Promise<AiBuilderChatResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const request: AiBuilderChatRequest = parseInput(
     z.object({
       messages: z.array(z.object({ role: z.enum([AI_CHAT_ROLE.USER, AI_CHAT_ROLE.ASSISTANT]), content: z.string().trim().min(1).max(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH) })).min(1).max(AI_REPORT_LIMITS.MAX_MESSAGES),
+      groupId: z.uuid().optional(),
       currentSpec: z
         .object({
           schemaVersion: z.literal(1),
@@ -109,17 +132,27 @@ async function createChatTurn(rawInput: unknown): Promise<AiBuilderChatResponse>
         .nullable()
         .optional(),
       anchorCycleSlug: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+      groups: z.array(z.object({ id: z.uuid(), name: z.string().trim().min(1).max(120), status: z.enum([GROUP_STATUS.ACTIVE, GROUP_STATUS.NEEDS_RATIO_UPDATE, GROUP_STATUS.ARCHIVED]), baseCurrency: z.string().trim().min(1).max(10).optional() })).max(200).optional(),
     }),
     rawInput,
   );
 
+  const targetGroupId = request.groupId;
+  if (targetGroupId) {
+    await assertActiveGroupMember(
+      async () => userId,
+      (uid) => groupMembersService.getByGroupAndUser(targetGroupId, uid),
+    );
+  }
+
   const recentMessages = request.messages.slice(-REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS);
   const anchorCycleSlug = request.anchorCycleSlug ?? getDefaultAnchorCycleSlug();
+  const resolveEntities = createEntityResolver(userId, request.groups);
   const interpretation = await aiReportsService.interpretBuilderPrompt({
     messages: recentMessages,
     currentSpec: request.currentSpec ?? null,
     anchorCycleSlug,
-    resolveEntities: createEntityResolver(userId),
+    resolveEntities,
   });
 
   if (interpretation.status === AI_CHAT_STATUS.READY && interpretation.spec !== null) {
@@ -163,7 +196,7 @@ async function createChatTurn(rawInput: unknown): Promise<AiBuilderChatResponse>
 }
 
 async function createLivePreview(rawInput: unknown): Promise<ReportExecutionResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const request: AiLivePreviewRequest = parseInput(
     z.object({
       groupId: z.uuid().optional(),
@@ -192,6 +225,7 @@ async function createLivePreview(rawInput: unknown): Promise<ReportExecutionResp
           kpis: z.array(z.enum([REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.TOP_SPENDER, REPORT_KPI_KEY.LOCK_COVERAGE])).max(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS).refine((items) => new Set(items).size === items.length),
         })
         .refine((spec) => spec.groupBy.length === 0 || spec.metrics.length >= 1),
+      groups: z.array(z.object({ id: z.uuid(), name: z.string().trim().min(1).max(120), status: z.enum([GROUP_STATUS.ACTIVE, GROUP_STATUS.NEEDS_RATIO_UPDATE, GROUP_STATUS.ARCHIVED]), baseCurrency: z.string().trim().min(1).max(10).optional() })).max(200).optional(),
     }),
     rawInput,
   );
@@ -211,7 +245,7 @@ async function createLivePreview(rawInput: unknown): Promise<ReportExecutionResp
     {
       getByGroupAndUser: groupMembersService.getByGroupAndUser,
       listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: groupsService.listByIds,
+      listGroupsByIds: createClientGroupLookup(request.groups),
       listUsersByIds: usersService.listByIds,
       runExpenseReportQuery: transactionsService.runExpenseReportQuery,
     },
@@ -219,12 +253,13 @@ async function createLivePreview(rawInput: unknown): Promise<ReportExecutionResp
 }
 
 async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const request: AiQuickChatRequest = parseInput(
     z.object({
       messages: z.array(z.object({ role: z.enum([AI_CHAT_ROLE.USER, AI_CHAT_ROLE.ASSISTANT]), content: z.string().trim().min(1).max(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH) })).min(1).max(AI_REPORT_LIMITS.MAX_MESSAGES),
       activeGroupId: z.uuid().nullable().optional(),
       anchorCycleSlug: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+      groups: z.array(z.object({ id: z.uuid(), name: z.string().trim().min(1).max(120), status: z.enum([GROUP_STATUS.ACTIVE, GROUP_STATUS.NEEDS_RATIO_UPDATE, GROUP_STATUS.ARCHIVED]), baseCurrency: z.string().trim().min(1).max(10).optional() })).max(200).optional(),
     }),
     rawInput,
   );
@@ -243,7 +278,7 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
     messages: recentMessages,
     activeGroupId: request.activeGroupId ?? null,
     anchorCycleSlug,
-    resolveEntities: createEntityResolver(userId),
+    resolveEntities: createEntityResolver(userId, request.groups),
   });
 
   if (interpretation.status === AI_CHAT_STATUS.READY && interpretation.spec !== null) {
@@ -264,7 +299,7 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
       {
         getByGroupAndUser: groupMembersService.getByGroupAndUser,
         listMembersByUser: groupMembersService.listByUser,
-        listGroupsByIds: groupsService.listByIds,
+        listGroupsByIds: createClientGroupLookup(request.groups),
         listUsersByIds: usersService.listByIds,
         runExpenseReportQuery: transactionsService.runExpenseReportQuery,
       },

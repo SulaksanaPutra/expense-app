@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -34,13 +35,13 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AccountDangerZone } from "@/components/shared/settings/account-danger-zone";
-import { AppShell } from "@/components/shell/AppShell";
+import { AccountDangerZone } from "@/app/(app)/settings/components/account-danger-zone";
+import { AppShell } from "@/components/shell/app-shell";
 import {
   SplitGroupsClient,
 } from "@/app/(app)/split-groups/components/split-groups-client";
 import type { UserResource } from "@/dto/users";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 import type { SplitGroupsClientProps } from "@/app/(app)/split-groups/components/split-groups-client";
 
 const USERS: Record<string, UserResource> = {
@@ -49,7 +50,7 @@ const USERS: Record<string, UserResource> = {
   "usr-3": { id: "usr-3", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
 };
 
-function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
+function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
   return {
     id: group.id,
     name: group.name,
@@ -420,12 +421,22 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
 
     cleanup();
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify({ data: { deletedUserId: "usr-1" } }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/account" && init?.method === "DELETE") {
+        return new Response(JSON.stringify({ data: { deletedUserId: "usr-1" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.startsWith("/api/group-balances") || url.startsWith("/api/groups")) {
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
 
     render(
       <AccountDangerZone

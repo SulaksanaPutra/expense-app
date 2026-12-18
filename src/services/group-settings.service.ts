@@ -1,9 +1,9 @@
 import type { UpdateGroupSettingsRequest } from "@/dto/group-settings";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import type { GroupSetting, GroupSettingInsert, GroupSettingUpdate } from "@/types";
 
 async function getByGroup(groupId: string): Promise<GroupSetting> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_settings")
     .select("*")
@@ -15,7 +15,7 @@ async function upsert(
   groupId: string,
   request: Omit<UpdateGroupSettingsRequest, "groupId">,
 ): Promise<GroupSetting> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const payload: GroupSettingInsert = {
     group_id: groupId,
     ...(request.autoSettleOnReset !== undefined
@@ -44,7 +44,7 @@ async function update(
   groupId: string,
   request: Omit<UpdateGroupSettingsRequest, "groupId">,
 ): Promise<GroupSetting> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const payload: GroupSettingUpdate = {
     ...(request.autoSettleOnReset !== undefined
       ? { auto_settle_on_reset: request.autoSettleOnReset }

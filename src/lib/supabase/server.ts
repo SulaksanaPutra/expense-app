@@ -6,7 +6,8 @@ import {
 import { cookies } from "next/headers";
 import type { Database } from "@/types/database";
 import { getSupabaseEnv } from "./env";
-import { createMockSupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
+import { createInMemorySupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
+import { handleMockRpc } from "./mock-rpc";
 import { wrapSupabaseClient } from "./wrapper";
 
 export async function createClient(
@@ -14,18 +15,21 @@ export async function createClient(
 ): Promise<SupabaseClient<Database>> {
   if (isE2EMockSupabaseEnabled()) {
     const cookieStore = await cookies();
-    return createMockSupabaseClient({
-      get(name) {
-        return cookieStore.get(name)?.value;
+    return createInMemorySupabaseClient(
+      {
+        get(name) {
+          return cookieStore.get(name)?.value;
+        },
+        set(name, value, options) {
+          try {
+            cookieStore.set(name, value, options as never);
+          } catch (err) {
+            console.warn("[supabase/server] Mock cookie write skipped in RSC:", err);
+          }
+        },
       },
-      set(name, value, options) {
-        try {
-          cookieStore.set(name, value, options as never);
-        } catch (err) {
-          console.warn("[supabase/server] Mock cookie write skipped in RSC:", err);
-        }
-      },
-    });
+      handleMockRpc,
+    );
   }
 
   if (bearerToken) {

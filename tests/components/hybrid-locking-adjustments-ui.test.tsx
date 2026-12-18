@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import "@testing-library/jest-dom/vitest";
 import * as React from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
-import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
+import { AddEditExpenseModal } from "@/components/shared/add-edit-expense-modal";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { UserResource } from "@/dto/users";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
 
 const pushMock = vi.fn();
@@ -42,7 +43,7 @@ const currentUser: ShellUserResource = {
   email: "alice@test.local",
 };
 
-const shellGroups: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-1",
     name: "Apt 4B",
@@ -61,7 +62,7 @@ const shellGroups: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; r
   },
 ];
 
-vi.mock("@/components/shell/ActiveGroupContext", () => ({
+vi.mock("@/components/shell/active-group-context", () => ({
   useActiveGroup: () => ({
     groups: shellGroups,
     activeGroupId: "grp-1",
@@ -76,8 +77,6 @@ vi.mock("@/components/shell/ActiveGroupContext", () => ({
 const lockedExpense: ExpenseResource = {
   id: "exp-locked-1",
   groupId: "grp-1",
-  groupName: "Apt 4B",
-  groupBaseCurrency: "USD",
   createdBy: aliceId,
   paidBy: aliceId,
   payer: USERS[aliceId],

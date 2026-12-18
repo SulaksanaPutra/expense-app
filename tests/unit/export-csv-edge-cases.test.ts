@@ -205,7 +205,6 @@ describe("export.ts CSV serialization edge cases (wave27)", () => {
     const resource: ExpenseReportResource = {
       expenseId: "exp-42",
       groupId: "grp-1",
-      groupName: "Bali Trip",
       cycleSlug: "2026-12",
       expenseDate: "2026-12-15",
       description: "Villa deposit",
@@ -224,7 +223,7 @@ describe("export.ts CSV serialization edge cases (wave27)", () => {
       syncedAt: "2026-12-15T00:00:00.000Z",
     };
 
-    const mapped = mapReportToExportRow(resource);
+    const mapped = mapReportToExportRow(resource, new Map([["grp-1", "Bali Trip"]]));
     expect(mapped).toEqual({
       id: "exp-42",
       groupName: "Bali Trip",

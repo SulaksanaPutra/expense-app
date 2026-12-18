@@ -4,7 +4,7 @@ import {
   computeEqualSplit,
   computePercentageSplit,
   computeSharesSplit,
-} from "@/lib/expense-splits";
+} from "@/lib/transform/expense-splits";
 
 describe("expense-splits edge cases", () => {
   it("conserves negative adjustment sums payer-first across equal, percentage, and shares splits", () => {

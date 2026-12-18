@@ -768,6 +768,7 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
           paidBy: charlieId,
           reason: "Invalid adj",
           deltaCents: -1000,
+          currency: "USD",
         }),
       },
     );
@@ -789,6 +790,7 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
           paidBy: aliceId,
           reason: "Adjustment: 4-Way Utility Bill",
           deltaCents: -4000,
+          currency: "USD",
           splitMethod: "EQUAL",
           splitBreakdown: [
             { userId: aliceId, shareCents: -1000 },

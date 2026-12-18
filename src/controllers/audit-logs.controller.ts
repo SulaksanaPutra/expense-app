@@ -5,12 +5,12 @@ import {
 } from "@/dto/audit-logs";
 import { UserResource } from "@/dto/users";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { hydrateMapById } from "@/lib/hydration";
-import { buildPaginationMeta } from "@/lib/pagination";
+import { hydrateMapById } from "@/lib/transform/hydration";
+import { buildPaginationMeta } from "@/lib/api/pagination";
 import { parseInput } from "@/lib/validation";
 import { auditLogsService } from "@/services/audit-logs.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { usersService } from "@/services/users.service";
 import {
   AUDIT_LOG_CATEGORIES,
@@ -38,7 +38,7 @@ async function list(rawInput: unknown): Promise<ListGroupAuditLogsResponse> {
   );
 
   await assertActiveGroupMember(
-    () => sessionService.getUserId(),
+    () => authSession.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
 

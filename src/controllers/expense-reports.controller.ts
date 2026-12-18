@@ -5,21 +5,19 @@ import {
 } from "@/dto/expense-reports";
 import { UserResource } from "@/dto/users";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
+import { authSession } from "@/lib/auth/session";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
+import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { expenseReportsService } from "@/services/expense-reports.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
 import {
-  EXPENSE_REPORT_DEFAULTS,
   EXPENSE_REPORT_ERROR_CODES,
   MEMBER_STATUS,
 } from "@/types";
 
-async function getReport(
+async function list(
   rawInput: unknown = {},
 ): Promise<ListExpenseReportsResponse> {
   const request = parseInput(
@@ -34,7 +32,7 @@ async function getReport(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   let output: Awaited<ReturnType<typeof expenseReportsService.list>>;
   if (request.groupId) {
     const groupId = request.groupId;
@@ -86,24 +84,15 @@ async function getReport(
     }
   }
 
-  const [groupById, userById] = await Promise.all([
-    hydrateMapById(
-      output.reports.map((row) => row.group_id),
-      (ids) => groupsService.listByIds(ids),
-    ),
-    hydrateMapById(
-      output.reports.map((row) => row.paid_by),
-      (ids) => usersService.listByIds(ids),
-      (rows) => UserResource.fromMany(rows),
-    ),
-  ]);
+  const userById = await hydrateMapById(
+    output.reports.map((row) => row.paid_by),
+    (ids) => usersService.listByIds(ids),
+    (rows) => UserResource.fromMany(rows),
+  );
 
   const data = ExpenseReportResource.fromMany(
     output.reports.map((report) => ({
       ...report,
-      groupName:
-        groupById.get(report.group_id)?.name ??
-        EXPENSE_REPORT_DEFAULTS.FALLBACK_GROUP_NAME,
       payer:
         userById.get(report.paid_by) ??
         buildFallbackUserResource(report.paid_by),
@@ -124,5 +113,5 @@ async function getReport(
 }
 
 export const expenseReportsController = {
-  getReport,
+  list,
 };

@@ -9,7 +9,7 @@ import { AccessDeniedError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupSettingsService } from "@/services/group-settings.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { GROUP_MEMBER_ERROR_CODES, MEMBER_ROLE, MEMBER_STATUS } from "@/types";
 
@@ -22,7 +22,7 @@ async function get(rawInput: unknown): Promise<GetGroupSettingsResponse> {
   );
 
   await assertActiveGroupMember(
-    () => sessionService.getUserId(),
+    () => authSession.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
   const setting = await groupSettingsService.getByGroup(request.groupId);
@@ -45,7 +45,7 @@ async function update(rawInput: unknown): Promise<UpdateGroupSettingsResponse> {
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const membership = await groupMembersService.getByGroupAndUser(
     request.groupId,
     userId,

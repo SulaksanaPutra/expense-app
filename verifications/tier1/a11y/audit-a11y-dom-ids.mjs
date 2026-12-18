@@ -63,14 +63,92 @@ const DEFAULT_UI_INTERACTIVE_TAGS = new Set([
   "Link",
 ]);
 
+function getReturnedRootJsxElements(fnNode) {
+  const roots = [];
+  function unwrapExpr(expr) {
+    let cur = expr;
+    while (
+      cur &&
+      (ts.isParenthesizedExpression(cur) ||
+        ts.isAsExpression(cur) ||
+        ts.isSatisfiesExpression(cur))
+    ) {
+      cur = cur.expression;
+    }
+    return cur;
+  }
+  function collectFromExpr(expr) {
+    const u = unwrapExpr(expr);
+    if (!u) return;
+    if (ts.isJsxElement(u)) {
+      roots.push(u.openingElement);
+    } else if (ts.isJsxSelfClosingElement(u)) {
+      roots.push(u);
+    } else if (ts.isConditionalExpression(u)) {
+      collectFromExpr(u.whenTrue);
+      collectFromExpr(u.whenFalse);
+    } else if (ts.isBinaryExpression(u) && u.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+      collectFromExpr(u.right);
+    }
+  }
+  if (ts.isArrowFunction(fnNode) && !ts.isBlock(fnNode.body)) {
+    collectFromExpr(fnNode.body);
+    return roots;
+  }
+  const body = fnNode.body;
+  if (!body) return roots;
+  function walkBody(node) {
+    if (
+      node !== body &&
+      (ts.isFunctionDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isArrowFunction(node))
+    ) {
+      return;
+    }
+    if (ts.isReturnStatement(node) && node.expression) {
+      collectFromExpr(node.expression);
+      return;
+    }
+    ts.forEachChild(node, walkBody);
+  }
+  walkBody(body);
+  return roots;
+}
+
+function componentDeclRendersInteractiveRoot(declNode, sf) {
+  let fnNode = null;
+  if (ts.isFunctionDeclaration(declNode)) {
+    fnNode = declNode;
+  } else if (ts.isVariableDeclaration(declNode) && declNode.initializer) {
+    let init = declNode.initializer;
+    while (ts.isParenthesizedExpression(init)) init = init.expression;
+    if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+      fnNode = init;
+    } else if (ts.isCallExpression(init) && init.arguments.length > 0) {
+      const arg = init.arguments[0];
+      if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) {
+        fnNode = arg;
+      }
+    }
+  }
+  if (!fnNode) return false;
+  const roots = getReturnedRootJsxElements(fnNode);
+  for (const opening of roots) {
+    const tagName = opening.tagName.getText(sf);
+    if (NATIVE_INTERACTIVE_TAGS.has(tagName)) return true;
+    const attrs = opening.attributes.getText(sf);
+    if (INTERACTIVE_ROLE_RE.test(attrs)) return true;
+  }
+  return false;
+}
+
 function discoverUiInteractivePrimitives(rootDir) {
   const uiDir = path.join(rootDir, "src", "components", "ui");
   if (!fs.existsSync(uiDir)) {
     return null; // Fixture without src/components/ui/: fall back to pattern matching
   }
   const primitives = new Set(["Link"]);
-  const exportRe = /\bexport\s+(?:function|const|class)\s+([A-Z][A-Za-z0-9_]*)\b/g;
-  const namedExportRe = /\bexport\s*\{([^}]+)\}/g;
 
   function scanUiDir(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -80,20 +158,56 @@ function discoverUiInteractivePrimitives(rootDir) {
         scanUiDir(full);
       } else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
         const src = fs.readFileSync(full, "utf8");
-        const rendersInteractiveDom =
-          /<(?:button|input|select|textarea|a)\b/.test(src) ||
-          INTERACTIVE_ROLE_RE.test(src) ||
-          /\b(?:onClick|onKeyDown)\s*=/.test(src);
-        let m;
-        while ((m = exportRe.exec(src)) !== null) {
-          if (CUSTOM_INTERACTIVE_TAG_RE.test(m[1]) || rendersInteractiveDom) primitives.add(m[1]);
-        }
-        while ((m = namedExportRe.exec(src)) !== null) {
-          for (const part of m[1].split(",")) {
-            const name = part.replace(/\btype\s+/, "").trim().split(/\s+as\s+/).pop()?.trim();
-            if (name && (CUSTOM_INTERACTIVE_TAG_RE.test(name) || rendersInteractiveDom)) {
-              primitives.add(name);
+        const sf = ts.createSourceFile(
+          full,
+          src,
+          ts.ScriptTarget.Latest,
+          true,
+          entry.name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+        );
+        const localDecls = new Map();
+        const exportedNames = new Set();
+
+        for (const stmt of sf.statements) {
+          const isExported = Boolean(
+            stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
+          );
+          if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+            localDecls.set(stmt.name.text, stmt);
+            if (isExported) exportedNames.add(stmt.name.text);
+          } else if (ts.isVariableStatement(stmt)) {
+            for (const decl of stmt.declarationList.declarations) {
+              if (ts.isIdentifier(decl.name)) {
+                localDecls.set(decl.name.text, decl);
+                if (isExported) exportedNames.add(decl.name.text);
+              }
             }
+          } else if (
+            ts.isExportDeclaration(stmt) &&
+            stmt.exportClause &&
+            ts.isNamedExports(stmt.exportClause)
+          ) {
+            for (const el of stmt.exportClause.elements) {
+              if (el.isTypeOnly) continue;
+              const exportedName = el.name.text;
+              const localName = el.propertyName ? el.propertyName.text : el.name.text;
+              exportedNames.add(exportedName);
+              if (localDecls.has(localName) && !localDecls.has(exportedName)) {
+                localDecls.set(exportedName, localDecls.get(localName));
+              }
+            }
+          }
+        }
+
+        for (const name of exportedNames) {
+          if (!/^[A-Z]/.test(name)) continue;
+          if (CUSTOM_INTERACTIVE_TAG_RE.test(name)) {
+            primitives.add(name);
+            continue;
+          }
+          const decl = localDecls.get(name);
+          if (decl && componentDeclRendersInteractiveRoot(decl, sf)) {
+            primitives.add(name);
           }
         }
       }

@@ -64,8 +64,8 @@ vi.mock("@/services/transactions.service", () => ({
   },
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getUserId: getUserIdMock,
     getClient: getClientMock,
     resolveRateLimitActorKey: vi.fn(() => Promise.resolve(U_ALEX)),
@@ -214,17 +214,18 @@ describe("Ledger Expenses Hono Routes & Client-Side Export", () => {
     vi.restoreAllMocks();
   });
 
-  it("serves GET /api/expenses with hydrated group name and pagination metadata", async () => {
+  it("serves GET /api/expenses with hydrated payer and pagination metadata", async () => {
     const res = await app.request(
       `/api/expenses?groupId=${GRP_1}&cycleSlug=2026-12&page=1&pageSize=10`,
     );
     expect(res.status).toBe(200);
     const httpBody = (await res.json()) as {
-      data: Array<{ groupName: string }>;
+      data: Array<{ groupId: string; payer: { fullName: string } }>;
       meta: { pagination: { totalItems: number } };
     };
     expect(httpBody.data).toHaveLength(1);
-    expect(httpBody.data[0].groupName).toBe("Apt 4B");
+    expect(httpBody.data[0].groupId).toBe(GRP_1);
+    expect(httpBody.data[0].payer.fullName).toBe("Alex Rivera");
     expect(httpBody.meta.pagination.totalItems).toBe(1);
   });
 

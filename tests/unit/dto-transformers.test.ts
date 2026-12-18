@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { AccountStatusResource } from "@/dto/account";
 import { GroupAuditLogResource } from "@/dto/audit-logs";
 import { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import {
@@ -130,8 +129,6 @@ describe("DTO Transformers (Issue #210)", () => {
     const expense = ExpenseResource.from({
       id: "exp-1",
       group_id: "grp-1",
-      groupName: "Apartment",
-      groupBaseCurrency: "USD",
       created_by: "usr-1",
       paid_by: "usr-1",
       payer: sampleUserResource,
@@ -154,6 +151,8 @@ describe("DTO Transformers (Issue #210)", () => {
 
     expect(expense.payer).toEqual(sampleUserResource);
     expect(expense.splitBreakdown).toHaveLength(2);
+    expect("groupName" in expense).toBe(false);
+    expect("groupBaseCurrency" in expense).toBe(false);
     expect("payerName" in expense).toBe(false);
     expect("adjustmentForExpenseId" in expense).toBe(false);
   });
@@ -346,7 +345,6 @@ describe("DTO Transformers (Issue #210)", () => {
     const report = ExpenseReportResource.from({
       expense_id: "exp-1",
       group_id: "grp-1",
-      groupName: "Apartment",
       cycle_slug: "2026-12",
       expense_date: "2026-12-08",
       description: "Groceries",
@@ -373,9 +371,10 @@ describe("DTO Transformers (Issue #210)", () => {
     };
     expect(response.meta?.lastSyncedAt).toBe("2026-12-08T01:00:00.000Z");
     expect(response.data[0].payer).toEqual(sampleUserResource);
+    expect("groupName" in report).toBe(false);
   });
 
-  it("maps ReportOutboxRunResource, SettlementHandleResource, SecuritySessionsResource, and AccountStatusResource", () => {
+  it("maps ReportOutboxRunResource, SettlementHandleResource, and SecuritySessionsResource", () => {
     const outboxRun = ReportOutboxRunResource.from({
       claimedCount: 3,
       processedCount: 3,
@@ -411,24 +410,5 @@ describe("DTO Transformers (Issue #210)", () => {
       sessions: [],
     });
     expect(security.sso.googleConnected).toBe(true);
-
-    const account = AccountStatusResource.from({
-      canDelete: false,
-      balances: [
-        {
-          groupId: "grp-1",
-          groupName: "Apartment",
-          groupStatus: "ACTIVE",
-          baseCurrency: "USD",
-          memberStatus: "ACTIVE",
-          role: "ADMIN",
-          balanceCents: 1500,
-        },
-      ],
-    });
-    expect(account.unsettledGroups).toHaveLength(1);
-    expect(account.unsettledGroups[0].balanceCents).toBe(1500);
-    expect("netBalanceCents" in account.unsettledGroups[0]).toBe(false);
-    expect("formattedBalance" in account.unsettledGroups[0]).toBe(false);
   });
 });

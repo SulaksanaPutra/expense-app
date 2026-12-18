@@ -60,7 +60,12 @@ vi.mock("@/services/auth.service", () => ({
 }));
 
 vi.mock("@/services/report-outbox.service", () => ({
-  reportOutboxService: { processBatchAtomic: processReportOutboxBatchAtomicMock },
+  reportOutboxService: {
+    processBatchAtomic: processReportOutboxBatchAtomicMock,
+    safeCompareSecret: vi.fn((provided: string, expected: string) =>
+      Boolean(provided && expected && provided === expected),
+    ),
+  },
 }));
 
 vi.mock("@/services/expense-reports.service", () => ({
@@ -246,7 +251,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     const res = await app.request("/api/shell");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      data: { user: null, groups: [], notifications: [] },
+      data: { user: null, memberships: [] },
     });
   });
 

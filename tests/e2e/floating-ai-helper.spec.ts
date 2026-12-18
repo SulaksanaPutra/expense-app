@@ -1,5 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
-import { attachErrorGuard, expect, test, type Page } from "./helpers/error-guard";
+import {
+  attachErrorGuard,
+  expect,
+  stubExternalFonts,
+  test,
+  type Page,
+} from "./helpers/error-guard";
 import {
   createGroupViaApi,
   deleteGroupViaApi,
@@ -67,6 +73,7 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
 
     const anonContext = await browser.newContext();
     const anonPage = await anonContext.newPage();
+    await stubExternalFonts(anonPage);
     const anonGuard = attachErrorGuard(anonPage);
     try {
       await anonPage.goto(`${resolvedBaseUrl}/login`, { waitUntil: "networkidle" });
@@ -318,6 +325,7 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
 
     const axeResults = await new AxeBuilder({ page })
       .include('[data-testid="floating-ai-helper-panel"]')
+      .options({ preload: false })
       .analyze();
     const blockingViolations = axeResults.violations.filter(
       (v) => v.impact === "critical" || v.impact === "serious",

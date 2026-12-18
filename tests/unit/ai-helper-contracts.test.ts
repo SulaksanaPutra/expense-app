@@ -1,29 +1,24 @@
 import { describe, expect, it } from "vitest";
-import {
-  HelperChatResource,
-  type HelperPageSnapshotRequest,
-} from "@/dto/ai-helper";
+import { HelperChatResource } from "@/dto/ai-helper";
 import {
   DANGER_ZONE_EXCLUDED_ENDPOINTS,
   HELPER_ACTION_REGISTRY,
+  isDangerZoneAction,
+} from "@/utils/ai-helper-action-registry";
+import {
   HELPER_PAGE_REGISTRY,
   buildHelperRedirectProposal,
-  helperChatRequestSchema,
-  isDangerZoneAction,
-  validateHelperActionProposal,
-} from "@/lib/ai-helper/registry";
+} from "@/utils/ai-helper-page-registry";
+import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 import {
   GROUP_CATEGORY,
-  GROUP_STATUS,
   GROUP_TYPE,
   HELPER_ACTION_TYPE,
-  HELPER_CHAT_ROLE,
   HELPER_HTTP_METHOD,
   HELPER_OPERATIONAL_PAGE_IDS,
   HELPER_PAGE_ID,
   HELPER_PROPOSAL_REJECT_REASON,
   HELPER_RESPONSE_KIND,
-  MEMBER_ROLE,
   PAYMENT_RAIL,
   REMINDER_CHANNEL,
   SETTLEMENT_HANDLE_PROVIDER,
@@ -37,25 +32,6 @@ const RECIPIENT_ID = "33333333-3333-4333-8333-333333333333";
 const SETTLEMENT_ID = "44444444-4444-4444-8444-444444444444";
 const EXPENSE_ID = "55555555-5555-4555-8555-555555555555";
 const HANDLE_ID = "66666666-6666-4666-8666-666666666666";
-
-function buildValidSnapshot(
-  overrides: Partial<HelperPageSnapshotRequest> = {},
-): HelperPageSnapshotRequest {
-  return {
-    pageId: HELPER_PAGE_ID.DASHBOARD,
-    pathname: "/dashboard",
-    activeGroupId: GROUP_ID,
-    activeGroupName: "Apartment 4B",
-    activeGroupStatus: GROUP_STATUS.ACTIVE,
-    currentUserRole: MEMBER_ROLE.ADMIN,
-    cycleSlug: "2026-12",
-    currency: "USD",
-    isCycleLocked: false,
-    visibleKpis: [{ label: "Net Balance", value: "$42.50" }],
-    activeFilterSummary: null,
-    ...overrides,
-  };
-}
 
 describe("Floating AI Helper domain contracts, Page & Action Registry, and payload validation", () => {
   describe("Page & Action Registry structure", () => {
@@ -614,19 +590,8 @@ describe("Floating AI Helper domain contracts, Page & Action Registry, and paylo
     });
   });
 
-  describe("Chat request & snapshot schema validation", () => {
-    it("accepts a valid chat request and transforms HelperChatResource with actionPreviewFields", () => {
-      const parsed = helperChatRequestSchema.safeParse({
-        message: "Who owes me money this cycle?",
-        pageSnapshot: buildValidSnapshot(),
-        history: [
-          { role: HELPER_CHAT_ROLE.USER, content: "Hi" },
-          { role: HELPER_CHAT_ROLE.ASSISTANT, content: "Hello! How can I help?" },
-        ],
-      });
-
-      expect(parsed.success).toBe(true);
-
+  describe("HelperChatResource & preview field boundary validation", () => {
+    it("transforms HelperChatResource with actionPreviewFields", () => {
       const resource = HelperChatResource.from({
         kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
         message: "Ready to record this settlement in Apartment 4B.",
@@ -654,61 +619,33 @@ describe("Floating AI Helper domain contracts, Page & Action Registry, and paylo
       expect(resource.redirectProposal).toBeNull();
     });
 
-    it("rejects more than 10 history turns", () => {
-      const history = Array.from({ length: 11 }, (_, index) => ({
-        role: index % 2 === 0 ? HELPER_CHAT_ROLE.USER : HELPER_CHAT_ROLE.ASSISTANT,
-        content: `Turn ${index + 1}`,
-      }));
-
-      const parsed = helperChatRequestSchema.safeParse({
-        message: "Summarize this page",
-        pageSnapshot: buildValidSnapshot(),
-        history,
+    it("rejects invalid previewFields on validateHelperActionProposal", () => {
+      const tooMany = validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SETTINGS,
+        actionType: HELPER_ACTION_TYPE.SET_DEFAULT_SETTLEMENT_HANDLE,
+        rawPayload: { handleId: HANDLE_ID },
+        previewFields: Array.from({ length: 13 }, (_, i) => ({
+          label: `Field ${i}`,
+          value: `${i}`,
+        })),
       });
+      expect(tooMany.ok).toBe(false);
 
-      expect(parsed.success).toBe(false);
-    });
-
-    it("rejects invalid pageSnapshot fields", () => {
-      const tooManyKpis = helperChatRequestSchema.safeParse({
-        message: "Check KPIs",
-        pageSnapshot: buildValidSnapshot({
-          visibleKpis: Array.from({ length: 9 }, (_, i) => ({
-            label: `KPI ${i}`,
-            value: `${i}`,
-          })),
-        }),
-        history: [],
+      const blankLabel = validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SETTINGS,
+        actionType: HELPER_ACTION_TYPE.SET_DEFAULT_SETTLEMENT_HANDLE,
+        rawPayload: { handleId: HANDLE_ID },
+        previewFields: [{ label: "   ", value: "Valid" }],
       });
-      expect(tooManyKpis.success).toBe(false);
+      expect(blankLabel.ok).toBe(false);
 
-      const longPathname = helperChatRequestSchema.safeParse({
-        message: "Check pathname",
-        pageSnapshot: buildValidSnapshot({
-          pathname: `/${"a".repeat(121)}`,
-        }),
-        history: [],
+      const longValue = validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SETTINGS,
+        actionType: HELPER_ACTION_TYPE.SET_DEFAULT_SETTLEMENT_HANDLE,
+        rawPayload: { handleId: HANDLE_ID },
+        previewFields: [{ label: "Note", value: "x".repeat(201) }],
       });
-      expect(longPathname.success).toBe(false);
-
-      const nonOperationalPage = helperChatRequestSchema.safeParse({
-        message: "Check reports",
-        pageSnapshot: {
-          ...buildValidSnapshot(),
-          pageId: HELPER_PAGE_ID.REPORTS,
-        },
-        history: [],
-      });
-      expect(nonOperationalPage.success).toBe(false);
-
-      const longFilterSummary = helperChatRequestSchema.safeParse({
-        message: "Check filter",
-        pageSnapshot: buildValidSnapshot({
-          activeFilterSummary: "x".repeat(201),
-        }),
-        history: [],
-      });
-      expect(longFilterSummary.success).toBe(false);
+      expect(longValue.ok).toBe(false);
     });
   });
 });

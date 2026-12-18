@@ -2,15 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessDeniedError, ValidationError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
-  GROUP_CATEGORY,
-  GROUP_STATUS,
-  GROUP_TYPE,
   MEMBER_ROLE,
   MEMBER_STATUS,
   SPLIT_METHOD,
-  SPLIT_MODE,
   type ExpenseReport,
-  type Group,
   type GroupMember,
   type User,
 } from "@/types";
@@ -21,8 +16,8 @@ const { getClientMock, getAdminClientMock, getUserIdMock } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getClient: getClientMock,
     getAdminClient: getAdminClientMock,
     getUserId: getUserIdMock,
@@ -83,32 +78,6 @@ const SAMPLE_REPORT: ExpenseReport = {
   synced_at: "2026-12-08T10:00:00Z",
 };
 
-const SAMPLE_GROUP: Group = {
-  id: GROUP_ID,
-  name: "House",
-  slug: "house",
-  group_type: GROUP_TYPE.RESIDENTIAL,
-  category: GROUP_CATEGORY.HOME,
-  status: GROUP_STATUS.ACTIVE,
-  base_currency: "USD",
-  split_mode: SPLIT_MODE.EQUAL,
-  operational_budget_cents: null,
-  billing_cycle_anchor_day: 1,
-  cycle_reset_day: 1,
-  trip_auto_archive_enabled: false,
-  trip_auto_archive_days: 30,
-  residential_lease_prompt_enabled: false,
-  zero_balance_since: null,
-  lease_prompt_snoozed_until: null,
-  archived_at: null,
-  archived_by: null,
-  invite_token: "invite-token-1",
-  invite_token_version: 1,
-  created_by: USER_ID,
-  created_at: "2026-01-01T00:00:00Z",
-  updated_at: "2026-01-01T00:00:00Z",
-};
-
 const SAMPLE_USER: User = {
   id: USER_ID,
   full_name: "Alice",
@@ -148,14 +117,14 @@ describe("expenseReportsController", () => {
     else process.env.CRON_SECRET = originalCronSecret;
   });
 
-  it("rejects invalid query params and non-active group members in getReport", async () => {
-    await expect(expenseReportsController.getReport({ groupId: "not-a-uuid" })).rejects.toBeInstanceOf(ValidationError);
+  it("rejects invalid query params and non-active group members in list", async () => {
+    await expect(expenseReportsController.list({ groupId: "not-a-uuid" })).rejects.toBeInstanceOf(ValidationError);
 
     getUserIdMock.mockResolvedValue(USER_ID);
     const clientMock = createWrappedMockClient([{ data: { ...SAMPLE_MEMBERSHIP, status: MEMBER_STATUS.FORMER_MEMBER }, error: null }]);
     getClientMock.mockResolvedValue(clientMock.client);
 
-    await expect(expenseReportsController.getReport({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(expenseReportsController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
   });
 
   it("returns hydrated ExpenseReportResource list for active group member", async () => {
@@ -163,19 +132,17 @@ describe("expenseReportsController", () => {
     const clientMock = createWrappedMockClient([
       { data: SAMPLE_MEMBERSHIP, error: null },
       { data: [SAMPLE_REPORT], error: null, count: 1 },
-      { data: [SAMPLE_GROUP], error: null },
       { data: [SAMPLE_USER], error: null },
     ]);
     getClientMock.mockResolvedValue(clientMock.client);
 
-    const res = await expenseReportsController.getReport({ groupId: GROUP_ID, cycleSlug: "2026-12" });
+    const res = await expenseReportsController.list({ groupId: GROUP_ID, cycleSlug: "2026-12" });
     expect(res.meta?.totalCount).toBe(1);
     expect(res.meta?.groupId).toBe(GROUP_ID);
     expect(res.data).toHaveLength(1);
     expect(res.data[0]).toMatchObject({
       expenseId: EXPENSE_1_ID,
       groupId: GROUP_ID,
-      groupName: "House",
       amountCents: 4500,
       payer: { id: USER_ID, fullName: "Alice" },
     });

@@ -1,19 +1,23 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, KeyRound } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import type { GroupInvitePreviewResource } from "@/dto/group-invites";
-import { InvalidInviteCard } from "@/components/shared/join/invalid-invite-card";
-import { InviteSummaryCard } from "@/components/shared/join/invite-summary-card";
-import { UnauthenticatedJoinActions } from "@/components/shared/join/unauthenticated-join-actions";
+import { ArrowRight, CheckCircle2, KeyRound, RefreshCw } from "lucide-react";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import type {
+  GroupInvitePreviewResource,
+  GroupInvitePreviewStatusResource,
+} from "@/dto/group-invites";
+import { InvalidInviteCard } from "@/app/join/[slug]/components/invalid-invite-card";
+import { InviteSummaryCard } from "@/app/join/[slug]/components/invite-summary-card";
+import { UnauthenticatedJoinActions } from "@/app/join/[slug]/components/unauthenticated-join-actions";
 import {
   buildInviteJoinPath,
   GROUP_TYPE_LABEL,
-} from "@/components/shared/join/utils/join-group-helpers";
+} from "@/app/join/[slug]/utils/join-group-helpers";
 import { useJoinGroupActions } from "../hooks/use-join-group-actions";
 
 export interface JoinGroupClientProps {
@@ -35,33 +39,75 @@ export interface JoinGroupClientProps {
 }
 
 export function JoinGroupClient({ state }: JoinGroupClientProps) {
-  const validInvite = state.status === "valid" ? state.invite : null;
-  const token = state.status === "valid" ? state.token : "";
+  const [refreshedState, setRefreshedState] = React.useState<{
+    source: JoinGroupClientProps["state"];
+    value: JoinGroupClientProps["state"];
+  } | null>(null);
+
+  const previewState =
+    refreshedState && refreshedState.source === state
+      ? refreshedState.value
+      : state;
+
+  const validInvite =
+    previewState.status === "valid" ? previewState.invite : null;
+  const token = previewState.status === "valid" ? previewState.token : "";
   const isAuthenticated =
-    state.status === "valid" ? state.isAuthenticated : false;
-  const userEmail = state.status === "valid" ? state.userEmail : null;
+    previewState.status === "valid" ? previewState.isAuthenticated : false;
+  const userEmail =
+    previewState.status === "valid" ? previewState.userEmail : null;
   const joinPath = validInvite
     ? buildInviteJoinPath(validInvite.slug, token)
     : "";
+
+  const handlePreviewRefreshed = React.useCallback(
+    (next: GroupInvitePreviewStatusResource) => {
+      if (next.status === "invalid" || !next.invite) {
+        setRefreshedState({
+          source: state,
+          value: {
+            status: "invalid",
+            code: next.code ?? "INVALID_TOKEN",
+            message: next.message ?? "This invite link is invalid.",
+            slug: next.slug || validInvite?.slug || "",
+            isAuthenticated: next.isAuthenticated,
+          },
+        });
+        return;
+      }
+      setRefreshedState({
+        source: state,
+        value: {
+          status: "valid",
+          invite: next.invite,
+          token,
+          isAuthenticated: next.isAuthenticated,
+          userEmail: next.userEmail,
+        },
+      });
+    },
+    [state, token, validInvite?.slug],
+  );
 
   const actions = useJoinGroupActions({
     slug: validInvite?.slug ?? "",
     token,
     joinPath,
     isAuthenticated,
+    onPreviewRefreshed: handlePreviewRefreshed,
   });
 
-  if (state.status === "invalid" || !validInvite) {
+  if (previewState.status === "invalid" || !validInvite) {
     return (
       <InvalidInviteCard
-        code={state.status === "invalid" ? state.code : "INVALID_TOKEN"}
+        code={previewState.status === "invalid" ? previewState.code : "INVALID_TOKEN"}
         message={
-          state.status === "invalid"
-            ? state.message
+          previewState.status === "invalid"
+            ? previewState.message
             : "This invite link is invalid."
         }
-        slug={state.status === "invalid" ? state.slug : ""}
-        isAuthenticated={state.isAuthenticated}
+        slug={previewState.status === "invalid" ? previewState.slug : ""}
+        isAuthenticated={previewState.isAuthenticated}
       />
     );
   }
@@ -72,7 +118,8 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
     actions.isSendingMagicLink ||
     actions.isSendingGoogle ||
     actions.isPasskeyBusy ||
-    actions.isJoining;
+    actions.isJoining ||
+    actions.isRefreshingPreview;
 
   return (
     <Card padding="lg" className="w-full max-w-md">
@@ -80,9 +127,24 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
         <span className="font-display text-body-sm font-semibold tracking-tight text-primary">
           LedgerSplit
         </span>
-        <Badge tone={typeMeta.tone} size="sm" dot>
-          {typeMeta.label}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Button
+            id="join-group-refresh-btn"
+            type="button"
+            variant="ghost"
+            size="sm"
+            loading={actions.isRefreshingPreview}
+            disabled={isAuthBusy}
+            aria-label="Refresh invite details"
+            onClick={actions.refreshPreview}
+            leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+          >
+            Refresh
+          </Button>
+          <Badge tone={typeMeta.tone} size="sm" dot>
+            {typeMeta.label}
+          </Badge>
+        </div>
       </div>
 
       <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-ink">
@@ -178,6 +240,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             fullWidth
             loading={actions.isJoining}
             disabled={actions.isPasskeyBusy}
+            aria-label={`Join ${validInvite.name}`}
             onClick={actions.submitJoinGroup}
           >
             {actions.isJoining
@@ -192,6 +255,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             fullWidth
             loading={actions.isPasskeyBusy}
             disabled={actions.isJoining}
+            aria-label="Register Passkey & Join"
             onClick={actions.handlePasskeyOnboarding}
             leftIcon={<KeyRound className="h-4 w-4 text-primary" />}
           >

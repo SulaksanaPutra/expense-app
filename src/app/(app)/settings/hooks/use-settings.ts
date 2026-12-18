@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ToastItemProps } from "@/components/ui/Toast";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { parseJsonResponse } from "@/components/shared/settings/utils/constants";
+import type { ToastItemProps } from "@/components/ui/toast";
+import { useActiveGroup } from "@/components/shell/active-group-context";
+import { parseJsonResponse } from "@/app/(app)/settings/utils/constants";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type {
@@ -25,7 +25,7 @@ export function useSettings({
   initialSettlementHandles: SettlementHandleResource[];
 }) {
   const router = useRouter();
-  const { updateUserPreferences } = useActiveGroup();
+  const { groups, updateUserPreferences } = useActiveGroup();
 
   const [savedSettings, setSavedSettings] =
     React.useState<UserSettingResource>(initialUserSettings);
@@ -187,7 +187,12 @@ export function useSettings({
           return;
         }
 
-        const rows = payload.data.map(mapReportToExportRow);
+        const groupNameById = new Map(
+          (groups ?? []).map((group) => [group.id, group.name]),
+        );
+        const rows = payload.data.map((row) =>
+          mapReportToExportRow(row, groupNameById),
+        );
         downloadExpensesReport({
           scopeLabel: "all-groups",
           cycleSlug: "archive",
@@ -216,7 +221,7 @@ export function useSettings({
         setIsExporting(false);
       }
     },
-    [isExporting, pushToast],
+    [groups, isExporting, pushToast],
   );
 
   return {

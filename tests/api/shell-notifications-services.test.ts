@@ -6,8 +6,8 @@ import type { Notification } from "@/types";
 
 const getClientMock = vi.fn();
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getClient: () => getClientMock(),
   },
 }));

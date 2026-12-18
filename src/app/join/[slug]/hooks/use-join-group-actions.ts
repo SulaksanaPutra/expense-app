@@ -2,23 +2,27 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { parseJsonSafe } from "@/utils/http";
+import { fetchJson, parseJsonSafe } from "@/utils/http";
+import type { ApiResponse } from "@/dto/common";
+import type { GroupInvitePreviewStatusResource } from "@/dto/group-invites";
 import {
   EMAIL_PATTERN,
   isPasskeyDisabledError,
   PASSKEY_DISABLED_ONBOARDING_MESSAGE,
-} from "@/components/shared/join/utils/join-group-helpers";
+} from "@/app/join/[slug]/utils/join-group-helpers";
 
 export function useJoinGroupActions({
   slug,
   token,
   joinPath,
   isAuthenticated,
+  onPreviewRefreshed,
 }: {
   slug: string;
   token: string;
   joinPath: string;
   isAuthenticated: boolean;
+  onPreviewRefreshed?: (preview: GroupInvitePreviewStatusResource) => void;
 }) {
   const router = useRouter();
   const emailInputRef = React.useRef<HTMLInputElement>(null);
@@ -26,6 +30,7 @@ export function useJoinGroupActions({
   const isSendingMagicLinkRef = React.useRef(false);
   const isSendingGoogleRef = React.useRef(false);
   const isPasskeyBusyRef = React.useRef(false);
+  const isRefreshingPreviewRef = React.useRef(false);
 
   const [isJoining, setIsJoining] = React.useState(false);
   const [joinError, setJoinError] = React.useState<string | null>(null);
@@ -37,6 +42,7 @@ export function useJoinGroupActions({
   const [isSendingMagicLink, setIsSendingMagicLink] = React.useState(false);
   const [isSendingGoogle, setIsSendingGoogle] = React.useState(false);
   const [isPasskeyBusy, setIsPasskeyBusy] = React.useState(false);
+  const [isRefreshingPreview, setIsRefreshingPreview] = React.useState(false);
   const [passkeyRegisteredNotice, setPasskeyRegisteredNotice] = React.useState<
     string | null
   >(null);
@@ -280,6 +286,34 @@ export function useJoinGroupActions({
     }
   };
 
+  const refreshPreview = async () => {
+    if (isRefreshingPreviewRef.current || !slug) {
+      return;
+    }
+    isRefreshingPreviewRef.current = true;
+    setJoinError(null);
+    setIsRefreshingPreview(true);
+    try {
+      const params = new URLSearchParams({ slug });
+      if (token) {
+        params.set("token", token);
+      }
+      const payload = await fetchJson<
+        ApiResponse<GroupInvitePreviewStatusResource>
+      >(`/api/group-invites/preview?${params.toString()}`);
+      onPreviewRefreshed?.(payload.data);
+    } catch (error) {
+      setJoinError(
+        error instanceof Error
+          ? error.message
+          : "Unable to refresh invite details. Please try again.",
+      );
+    } finally {
+      isRefreshingPreviewRef.current = false;
+      setIsRefreshingPreview(false);
+    }
+  };
+
   return {
     emailInputRef,
     isJoining,
@@ -290,11 +324,13 @@ export function useJoinGroupActions({
     isSendingMagicLink,
     isSendingGoogle,
     isPasskeyBusy,
+    isRefreshingPreview,
     passkeyRegisteredNotice,
     submitJoinGroup,
     handleGoogleOnboarding,
     handleMagicLinkOnboarding,
     handlePasskeyOnboarding,
     handleEmailChange,
+    refreshPreview,
   };
 }

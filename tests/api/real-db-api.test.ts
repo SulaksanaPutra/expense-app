@@ -29,11 +29,18 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: vi.fn(() => dbConfig.hasEnv),
   createAdminClient: vi.fn(() => {
     if (!dbConfig.hasEnv) {
       throw new Error("Supabase environment variables are not configured.");
     }
     return createRealSupabaseAdminClient();
+  }),
+  createWrappedAdminClient: vi.fn(() => {
+    if (!dbConfig.hasEnv) {
+      throw new Error("Supabase environment variables are not configured.");
+    }
+    return wrapSupabaseClient(createRealSupabaseAdminClient());
   }),
 }));
 
@@ -85,8 +92,8 @@ describe.skipIf(!dbConfig.shouldRunRealDb)(
       const prevJwt = activeJwt;
       activeJwt = null;
       try {
-        const accountRes = await app.request("/api/account");
-        expect(accountRes.status).toBe(401);
+        const settingsRes = await app.request("/api/settings/user");
+        expect(settingsRes.status).toBe(401);
 
         const groupsRes = await app.request("/api/groups");
         expect(groupsRes.status).toBe(401);
@@ -95,18 +102,15 @@ describe.skipIf(!dbConfig.shouldRunRealDb)(
       }
     });
 
-    it("fetches authenticated user profile via GET /api/account", async () => {
+    it("fetches authenticated user profile via GET /api/shell", async () => {
       activeJwt = testUser.jwt;
-      const res = await app.request("/api/account");
+      const res = await app.request("/api/shell");
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
-        id?: string;
-        email?: string;
-        data?: { id?: string; email?: string };
+        data?: { user?: { id?: string; email?: string } | null };
       };
-      const account = body.data ?? body;
-      expect(account.id).toBe(testUser.id);
-      expect(account.email).toBe(testUser.email);
+      expect(body.data?.user?.id).toBe(testUser.id);
+      expect(body.data?.user?.email).toBe(testUser.email);
     });
 
     it("creates, reads, and updates a group in real Postgres via /api/groups", async () => {
@@ -122,7 +126,6 @@ describe.skipIf(!dbConfig.shouldRunRealDb)(
           splitMode: "EQUAL",
           operationalBudgetCents: 250000,
           billingCycleAnchorDay: 1,
-          memberEmails: [],
         }),
       });
       expect(createRes.status).toBe(201);
@@ -158,7 +161,6 @@ describe.skipIf(!dbConfig.shouldRunRealDb)(
           category: "Dining & Social",
           expenseDate: today,
           amountCents: 1500,
-          currency: "USD",
           splitMethod: "EQUAL",
         }),
       });
@@ -181,12 +183,12 @@ describe.skipIf(!dbConfig.shouldRunRealDb)(
       expect(expenses.some((e) => e.id === createdExpenseId)).toBe(true);
     });
 
-    it("serves read endpoints (/api/notifications, /api/settings, /api/settlement-handles, /api/report-templates) from real DB", async () => {
+    it("serves read endpoints (/api/notifications, /api/settings/user, /api/settings/handles, /api/report-templates) from real DB", async () => {
       activeJwt = testUser.jwt;
       for (const route of [
         "/api/notifications",
-        "/api/settings",
-        "/api/settlement-handles",
+        "/api/settings/user",
+        "/api/settings/handles",
         "/api/report-templates",
       ]) {
         const res = await app.request(route);

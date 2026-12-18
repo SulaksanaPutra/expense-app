@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
@@ -41,8 +42,8 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import { AppShell } from "@/components/shell/app-shell";
+import type { ShellUserResource } from "@/dto/shell";
 import {
   SplitGroupsClient,
   type SplitGroupsClientProps,
@@ -51,7 +52,7 @@ import { useGroupsData } from "@/app/(app)/split-groups/hooks/use-groups-data";
 
 const TS = "2026-11-01T00:00:00.000Z";
 
-function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
+function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
   return {
     id: group.id,
     name: group.name,
@@ -82,19 +83,15 @@ function stubFetch(...responses: Response[]) {
   let idx = 0;
   const fn = vi.fn<typeof fetch>(async (input) => {
     const url = String(input);
-    if (url.startsWith("/api/realtime/events")) {
-      return new Response(
-        JSON.stringify({
-          data: {
-            cursor: "2026-11-27T00:00:00.000Z",
-            notifications: [],
-            unreadCount: 0,
-            ledgerUpdatedAt: null,
-            hasChanges: false,
-          },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
+    if (
+      url.startsWith("/api/notifications") ||
+      url.startsWith("/api/expenses?") ||
+      url.startsWith("/api/settlements?")
+    ) {
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
     }
     if (url.startsWith("/api/dashboard?") || url.startsWith("/api/groups?")) {
       return new Response(JSON.stringify({ error: "ignored" }), {
@@ -340,7 +337,7 @@ const INITIAL_ACTIVE_GROUPS: SplitGroupsClientProps["initialData"]["activeGroups
 
 function renderSplitGroupsPage(
   dataOverrides?: Partial<SplitGroupsClientProps["initialData"]>,
-  shellGroups?: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[],
+  shellGroups?: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[],
 ) {
   const pageData: SplitGroupsClientProps["initialData"] = {
     activeGroups: INITIAL_ACTIVE_GROUPS,
@@ -624,7 +621,12 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       within(createDialog).getByText("Please enter a group name."),
     ).toBeInTheDocument();
     const mutationCallsBefore = fetchStub.mock.calls.filter(
-      ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/groups?"),
+      ([u, init]) =>
+        !String(u).startsWith("/api/notifications") &&
+        !String(u).startsWith("/api/expenses?") &&
+        !String(u).startsWith("/api/settlements?") &&
+        !String(u).startsWith("/api/groups?") &&
+        (init?.method ?? "GET") !== "GET",
     );
     expect(mutationCallsBefore).toHaveLength(0);
 

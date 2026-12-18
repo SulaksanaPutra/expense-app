@@ -18,10 +18,11 @@ export interface ReportExportRowInput {
 
 export function mapReportToExportRow(
   report: ExpenseReportResource,
+  groupNameById?: ReadonlyMap<string, string>,
 ): ReportExportRowInput {
   return {
     id: report.expenseId,
-    groupName: report.groupName,
+    groupName: groupNameById?.get(report.groupId) ?? "Group",
     expenseDate: report.expenseDate,
     description: report.description,
     category: report.category,

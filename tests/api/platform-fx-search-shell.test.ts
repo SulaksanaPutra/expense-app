@@ -7,8 +7,8 @@ const { hasSupabaseEnvMock, getUserIdMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/guards", () => ({ hasSupabaseEnv: hasSupabaseEnvMock }));
-vi.mock("@/services/session.service", () => ({
-  sessionService: { getUserId: getUserIdMock },
+vi.mock("@/lib/auth/session", () => ({
+  authSession: { getUserId: getUserIdMock },
 }));
 
 import { fxController } from "@/controllers/fx.controller";

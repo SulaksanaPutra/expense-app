@@ -2,6 +2,12 @@ import { createTransformer } from "@/lib/transform";
 import type { BillingCycle, BillingCycleStatus } from "@/types";
 import type { ApiResponse } from "./common";
 
+export interface CloseBillingCycleRequest {
+  groupId: string;
+  cycleSlug?: string;
+  billingCycleAnchorDay?: number;
+}
+
 interface CloseBillingCycleOutput {
   billingCycle: BillingCycle;
   lockedExpenseCount: number;

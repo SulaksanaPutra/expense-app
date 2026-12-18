@@ -4,19 +4,19 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Avatar, AvatarStack } from "@/components/ui/Avatar";
-import { Badge, StatusPill } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card, CardTitle } from "@/components/ui/Card";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Dialog } from "@/components/ui/Dialog";
-import { Dropdown, Select } from "@/components/ui/Select";
-import { Input, SearchInput } from "@/components/ui/Input";
-import { Pagination } from "@/components/ui/Pagination";
-import { ProgressBar, ProgressRing } from "@/components/ui/Progress";
-import { SegmentedControl, TabPanel } from "@/components/ui/SegmentedControl";
-import { Switch } from "@/components/ui/Switch";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Avatar, AvatarStack } from "@/components/ui/avatar";
+import { Badge, StatusPill } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { Dropdown, Select } from "@/components/ui/select";
+import { Input, SearchInput } from "@/components/ui/input";
+import { Pagination } from "@/components/ui/pagination";
+import { ProgressBar, ProgressRing } from "@/components/ui/progress";
+import { SegmentedControl, TabPanel } from "@/components/ui/segmented-control";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -25,8 +25,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/Table";
-import { ToastContainer, ToastProvider, useToast } from "@/components/ui/Toast";
+} from "@/components/ui/table";
+import { ToastContainer, ToastProvider, useToast } from "@/components/ui/toast";
 
 afterEach(() => {
   cleanup();

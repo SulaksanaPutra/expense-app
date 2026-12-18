@@ -13,6 +13,12 @@ import type {
 } from "@/types";
 import type { ApiResponse, PaginationRequest, PaginationResponse } from "./common";
 
+function cloneFilterList<T>(values: readonly T[] | undefined): T[] {
+  if (values === undefined) {
+    return [];
+  }
+  return [...values];
+}
 
 export interface ReportSpecFiltersRequest {
   categories?: string[];
@@ -91,12 +97,9 @@ export const ReportSpecResource = createTransformer<
   timeWindow: "timeWindow",
   groupBy: "groupBy",
   metrics: "metrics",
-  filterCategories: (src) =>
-    src.filters.categories !== undefined ? [...src.filters.categories] : [],
-  filterPaidByIds: (src) =>
-    src.filters.paidByIds !== undefined ? [...src.filters.paidByIds] : [],
-  filterSplitMethods: (src) =>
-    src.filters.splitMethods !== undefined ? [...src.filters.splitMethods] : [],
+  filterCategories: (src) => cloneFilterList(src.filters.categories),
+  filterPaidByIds: (src) => cloneFilterList(src.filters.paidByIds),
+  filterSplitMethods: (src) => cloneFilterList(src.filters.splitMethods),
   filterIsLocked: (src) =>
     src.filters.isLocked === undefined ? null : src.filters.isLocked,
   filterSearch: (src) =>

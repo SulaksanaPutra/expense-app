@@ -5,6 +5,9 @@ export const DEMO_USER_EMAIL =
   process.env.DEMO_USER_EMAIL ||
   "demo@ledgersplit.test";
 
+const MOCK_AUTH_COOKIE = "ledgersplit-mock-auth";
+const MOCK_EMPTY_USER_ID = "33333333-3333-4333-8333-333333333333";
+
 export interface E2EUserProfile {
   id: string;
   email: string;
@@ -29,10 +32,10 @@ export function isRealSiteMode(): boolean {
 }
 
 /**
- * Fetches the currently authenticated user profile from `/api/account`.
+ * Fetches the currently authenticated user profile from `/api/shell`.
  */
 export async function getCurrentUser(page: Page): Promise<E2EUserProfile> {
-  const meRes = await page.request.get("/api/account");
+  const meRes = await page.request.get("/api/shell");
   if (!meRes.ok()) {
     return { id: "", email: "", name: "" };
   }
@@ -49,6 +52,13 @@ export async function getCurrentUser(page: Page): Promise<E2EUserProfile> {
           fullName?: string;
           full_name?: string;
           name?: string;
+          user?: {
+            id?: string;
+            email?: string;
+            fullName?: string;
+            full_name?: string;
+            name?: string;
+          } | null;
         };
         user?: {
           id?: string;
@@ -56,11 +66,11 @@ export async function getCurrentUser(page: Page): Promise<E2EUserProfile> {
           fullName?: string;
           full_name?: string;
           name?: string;
-        };
+        } | null;
       }
     | null;
 
-  const record = meJson?.data ?? meJson?.user ?? meJson;
+  const record = meJson?.data?.user ?? meJson?.user ?? meJson?.data ?? meJson;
   return {
     id: record?.id || "",
     email: record?.email || "",
@@ -163,7 +173,7 @@ async function loginViaUiCredentials(
 /**
  * Authenticates the Playwright browser session for both local `dev:demo` servers
  * and real deployed websites:
- * 1. Reuses an existing authenticated session if `/api/account` already succeeds.
+ * 1. Reuses an existing authenticated session if `/api/shell` already returns a user.
  * 2. On real websites (or when `E2E_USER_EMAIL` + `E2E_USER_PASSWORD` are set),
  *    signs in via `/login` or Supabase Admin magic link.
  * 3. Otherwise falls back to `/api/dev/demo-login` for local `dev:demo` mode.
@@ -236,7 +246,10 @@ export async function suppressOnboarding(
           dashboard: true,
           expenses: true,
           "split-groups": true,
+          "split-rules": true,
           settings: true,
+          "add-expense": true,
+          "create-group": true,
         },
       }),
     );
@@ -340,16 +353,40 @@ export async function deleteGroupViaApi(
   await page.request.delete(`/api/groups/${groupId}`).catch(() => {});
 }
 
-
 /**
  * Authenticates as a brand-new unseeded user via Supabase Admin magic link so
- * SSR pages render genuine empty states. Falls back to loginAsDemo when admin
- * credentials are unavailable.
+ * SSR pages render genuine empty states. In `E2E_MOCK_SUPABASE=true` mode,
+ * signs in as an unseeded mock user with zero groups/expenses/handles.
+ * Falls back to loginAsDemo when admin credentials are unavailable.
  */
 export async function loginAsFreshEmptyUser(
   page: Page,
   nextPath = "/dashboard",
 ): Promise<{ userId: string; isFreshAdminUser: boolean }> {
+  if (process.env.E2E_MOCK_SUPABASE === "true") {
+    const healthRes = await page.request.get("/api/health").catch(() => null);
+    const cookieUrl = healthRes
+      ? new URL(healthRes.url()).origin
+      : (
+          process.env.E2E_BASE_URL ||
+          process.env.PLAYWRIGHT_BASE_URL ||
+          "http://127.0.0.1:3101"
+        ).replace(/\/$/, "");
+    await page.context().addCookies([
+      {
+        name: MOCK_AUTH_COOKIE,
+        value: MOCK_EMPTY_USER_ID,
+        url: cookieUrl,
+        httpOnly: true,
+        sameSite: "Lax",
+      },
+    ]);
+    const me = await getCurrentUser(page);
+    if (me.id) {
+      return { userId: me.id, isFreshAdminUser: false };
+    }
+  }
+
   const uniqueEmail = `e2e-empty-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@ledgersplit.test`;
   const ok = await loginViaSupabaseAdminMagicLink(page, uniqueEmail, nextPath);
   if (ok) {

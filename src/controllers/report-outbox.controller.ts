@@ -4,7 +4,6 @@ import {
   type RunReportOutboxCronResponse,
 } from "@/dto/report-outbox";
 import { AccessDeniedError } from "@/lib/errors";
-import { safeCompareSecret } from "@/lib/security/timing-safe";
 import { parseInput } from "@/lib/validation";
 import { reportOutboxService } from "@/services/report-outbox.service";
 import { REPORT_OUTBOX_ERROR_CODES } from "@/types";
@@ -26,6 +25,7 @@ async function runCron(
     rawInput,
   );
 
+  const { safeCompareSecret } = reportOutboxService;
   const cronSecret = process.env.CRON_SECRET?.trim() ?? "";
   const bearerToken = request.bearerToken?.trim() ?? "";
   if (

@@ -4,7 +4,7 @@ import {
   DatabaseOperationError,
   RecordNotFoundError,
 } from "@/lib/errors";
-import { loadOptionalRecord } from "@/lib/optional-record";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 
 describe("loadOptionalRecord", () => {
   it("returns resolved objects and falsy primitive values verbatim", async () => {

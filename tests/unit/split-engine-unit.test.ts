@@ -6,7 +6,7 @@ import {
   computePercentageSplit,
   computeSharesSplit,
   resolveSplitBreakdown,
-} from "@/lib/expense-splits";
+} from "@/lib/transform/expense-splits";
 import { EXPENSE_CATEGORY, type SplitMethod } from "@/types";
 
 function expectValidationCode(fn: () => unknown, code: string) {

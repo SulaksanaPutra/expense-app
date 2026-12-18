@@ -1,11 +1,12 @@
 "use client";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
-import type { ToastItemProps } from "@/components/ui/Toast";
+import type { ShellUserResource } from "@/dto/shell";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseResource } from "@/dto/expenses";
@@ -27,10 +28,10 @@ import {
 export function useExpensesClientController(params: {
   currentUserId: string;
   activeGroupId: string;
-  activeGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }) | null;
+  activeGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }) | null;
   cycle: string;
   initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
-  shellGroups: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
+  shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
   debts: GroupDebtResource[];
   billingCycles: BillingCycleResource[];
   selectedCategory: string;
@@ -243,6 +244,16 @@ export function useExpensesClientController(params: {
 
   const handleExportCsv = React.useCallback(async () => {
     const scopeLabel = activeGroup?.slug ?? "all-groups";
+    const groupNameById = new Map<string, string>();
+    for (const group of shellGroups) {
+      groupNameById.set(group.id, group.name);
+    }
+    for (const group of initialGroups) {
+      groupNameById.set(group.id, group.name);
+    }
+    if (activeGroup) {
+      groupNameById.set(activeGroup.id, activeGroup.name);
+    }
     const result = await exportExpensesReportCsv({
       activeGroupId,
       scopeLabel,
@@ -251,6 +262,7 @@ export function useExpensesClientController(params: {
       ownershipFilter,
       currentUserId,
       searchQuery,
+      groupNameById,
     });
     if (!result.ok) {
       pushToast({ tone: "error", title: "Export failed", description: result.error });
@@ -274,10 +286,12 @@ export function useExpensesClientController(params: {
     activeGroupId,
     currentUserId,
     cycle,
+    initialGroups,
     ownershipFilter,
     pushToast,
     searchQuery,
     selectedCategory,
+    shellGroups,
   ]);
 
   const handleSettled = React.useCallback(

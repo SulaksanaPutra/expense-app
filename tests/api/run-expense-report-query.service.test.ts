@@ -16,8 +16,8 @@ import {
 
 const rpcMock = vi.fn();
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getClient: vi.fn(async () => ({
       rpc: rpcMock,
     })),

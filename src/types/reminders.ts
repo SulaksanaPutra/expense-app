@@ -16,6 +16,16 @@ export const REMINDER_DELIVERY_MODE = {
 export type ReminderDeliveryMode =
   (typeof REMINDER_DELIVERY_MODE)[keyof typeof REMINDER_DELIVERY_MODE];
 
+export const REMINDER_BATCH_FAILURE_REASON = {
+  RECORD_NOT_FOUND: "RECORD_NOT_FOUND",
+  GROUP_MEMBER_REQUIRED: "GROUP_MEMBER_REQUIRED",
+  SELF_REMINDER_NOT_ALLOWED: "SELF_REMINDER_NOT_ALLOWED",
+  DOMAIN_CONFLICT: "DOMAIN_CONFLICT",
+} as const;
+
+export type ReminderBatchFailureReason =
+  (typeof REMINDER_BATCH_FAILURE_REASON)[keyof typeof REMINDER_BATCH_FAILURE_REASON];
+
 export const REMINDERS_TABLE = {
   REMINDER_LOGS: "reminder_logs",
 } as const;
