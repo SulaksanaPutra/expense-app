@@ -3,6 +3,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import type {
   ReminderCooldownResource,
@@ -27,13 +28,14 @@ export function useGroupsReminders({
   }) => void;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [cooldownOverrides, setCooldownOverrides] = React.useState<
     Record<string, ReminderCooldownResource>
   >({});
   const [sendingReminderKeys, setSendingReminderKeys] = React.useState<
     Record<string, boolean>
   >({});
-  const [nowTickMs, setNowTickMs] = React.useState(() => Date.now());
+  const [initialNowMs] = React.useState(() => Date.now());
   const inFlightReminderKeysRef = React.useRef<Set<string>>(new Set());
 
   const cooldownMap = React.useMemo(() => {
@@ -47,20 +49,22 @@ export function useGroupsReminders({
     return map;
   }, [cooldownOverrides, initialReminderCooldowns]);
 
-  const hasActiveCooldown = React.useMemo(() => {
-    return Object.values(cooldownMap).some((info) => {
-      const nextAllowedMs = Date.parse(info.nextAllowedAt);
-      return Number.isFinite(nextAllowedMs) && nextAllowedMs > nowTickMs;
-    });
-  }, [cooldownMap, nowTickMs]);
-
-  React.useEffect(() => {
-    if (!hasActiveCooldown) return;
-    const timer = window.setInterval(() => {
-      setNowTickMs(Date.now());
-    }, 60_000);
-    return () => window.clearInterval(timer);
-  }, [hasActiveCooldown]);
+  const { data: nowTickMs } = useQuery<number>({
+    queryKey: ["groups-reminders-clock"],
+    queryFn: () => Date.now(),
+    initialData: initialNowMs,
+    refetchInterval: (query) => {
+      const tick = query.state.data ?? Date.now();
+      const anyActive = Object.values(cooldownMap).some((info) => {
+        const nextAllowedMs = Date.parse(info.nextAllowedAt);
+        return Number.isFinite(nextAllowedMs) && nextAllowedMs > tick;
+      });
+      return anyActive ? 60_000 : false;
+    },
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    staleTime: Infinity,
+  });
 
   const getActiveCooldown = React.useCallback(
     (groupId: string, debtorId: string): ReminderCooldownResource | null => {
@@ -180,7 +184,7 @@ export function useGroupsReminders({
           remainingHours: 24,
         };
         setCooldownOverrides((prev) => ({ ...prev, [key]: cooldown }));
-        setNowTickMs(Date.now());
+        queryClient.setQueryData(["groups-reminders-clock"], Date.now());
 
         const viaSms = reminderData.channel === "SMS";
         pushToast({
@@ -209,7 +213,7 @@ export function useGroupsReminders({
         });
       }
     },
-    [pushToast, router, sendingReminderKeys],
+    [pushToast, queryClient, router, sendingReminderKeys],
   );
 
   return {

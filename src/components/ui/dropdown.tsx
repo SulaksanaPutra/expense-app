@@ -87,27 +87,6 @@ export function Dropdown({
     setPortalTarget(null);
   }, []);
 
-  React.useEffect(() => {
-    if (!open) return;
-    let rafId: number | null = null;
-    const handleReposition = () => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        setMenuStyle(computeMenuPosition());
-      });
-    };
-    window.addEventListener("scroll", handleReposition, true);
-    window.addEventListener("resize", handleReposition);
-    return () => {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-      window.removeEventListener("scroll", handleReposition, true);
-      window.removeEventListener("resize", handleReposition);
-    };
-  }, [open, computeMenuPosition]);
-
   const actionableItems = React.useMemo(
     () => items.filter((item) => !item.separator),
     [items],
@@ -125,21 +104,45 @@ export function Dropdown({
     return map;
   }, [items]);
 
-  React.useEffect(() => {
-    if (!open) return;
+  const menuRefCallback = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      menuRef.current = node;
+      if (!node) return;
 
-    const handleOutside = (e: MouseEvent) => {
-      const target = e.target as Node;
-      const inContainer = containerRef.current?.contains(target) ?? false;
-      const inMenu = menuRef.current?.contains(target) ?? false;
-      if (!inContainer && !inMenu) {
-        closeDropdown();
-      }
-    };
+      let rafId: number | null = null;
+      const handleReposition = () => {
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          setMenuStyle(computeMenuPosition());
+        });
+      };
 
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [open, closeDropdown]);
+      const handleOutside = (e: MouseEvent) => {
+        const target = e.target as Node;
+        const inContainer = containerRef.current?.contains(target) ?? false;
+        const inMenu = node.contains(target);
+        if (!inContainer && !inMenu) {
+          closeDropdown();
+        }
+      };
+
+      window.addEventListener("scroll", handleReposition, true);
+      window.addEventListener("resize", handleReposition);
+      document.addEventListener("mousedown", handleOutside);
+
+      return () => {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+        }
+        window.removeEventListener("scroll", handleReposition, true);
+        window.removeEventListener("resize", handleReposition);
+        document.removeEventListener("mousedown", handleOutside);
+        menuRef.current = null;
+      };
+    },
+    [computeMenuPosition, closeDropdown],
+  );
 
   const focusItem = (idx: number) => {
     itemRefs.current[idx]?.focus();
@@ -200,7 +203,7 @@ export function Dropdown({
 
   const menuNode = open ? (
     <div
-      ref={menuRef}
+      ref={menuRefCallback}
       id={menuId}
       role="menu"
       aria-labelledby={triggerId}

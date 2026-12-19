@@ -8,8 +8,9 @@
  */
 
 import * as React from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 import { useExpensesLedgerState } from "@/app/(app)/expenses/hooks/use-expenses-ledger";
 import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";

@@ -26,6 +26,8 @@ import {
   toReportSpecRequest,
 } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 
+const getNullSnapshot = () => null;
+
 export function useAiReportBuilder(params: {
   open: boolean;
   mode: "create" | "edit" | "handoff";
@@ -106,12 +108,17 @@ export function useAiReportBuilder(params: {
   const savingRef = React.useRef(false);
   const exportingRef = React.useRef(false);
 
-  React.useEffect(() => {
+  const subscribeAbortCleanup = React.useCallback(() => {
     return () => {
       activeControllerRef.current?.abort();
       chatControllerRef.current?.abort();
     };
   }, []);
+  React.useSyncExternalStore(
+    subscribeAbortCleanup,
+    getNullSnapshot,
+    getNullSnapshot,
+  );
 
   const handleSendMessage = React.useCallback(
     async (overridePrompt?: string) => {

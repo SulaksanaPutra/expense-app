@@ -1,11 +1,28 @@
 "use client";
 
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { ShellMembershipResource } from "@/dto/shell";
 import type { GroupResource } from "@/dto/groups";
 import type { ListGroupMembersResponse } from "@/dto/group-members";
 import type { GetGroupSettingsResponse } from "@/dto/group-settings";
 import { fetchJsonOrEmptyList, fetchJsonOrNull } from "@/utils/http";
+
+const GROUP_DATA_STALE_TIME_MS = 60 * 1000;
+
+type ExpenseGroupMember = {
+  id: string;
+  fullName: string;
+  email?: string;
+  avatarUrl?: string | null;
+  sharePercentage?: number;
+  shareUnits?: number;
+};
+
+type ExpenseGroupSettings = {
+  allowAnyMemberAddExpense: boolean;
+  requireReceiptOver100: boolean;
+};
 
 export function useExpenseGroupData(
   open: boolean,
@@ -23,40 +40,12 @@ export function useExpenseGroupData(
           currentUserStatus?: ShellMembershipResource["status"] | null;
           activeSplitCount: number;
         }) & {
-        members?: Array<{
-          id: string;
-          fullName: string;
-          email?: string;
-          avatarUrl?: string | null;
-          sharePercentage?: number;
-          shareUnits?: number;
-        }>;
+        members?: ExpenseGroupMember[];
         allowAnyMemberAddExpense?: boolean;
         requireReceiptOver100?: boolean;
       })
     | null,
 ) {
-  const [membersByGroupId, setMembersByGroupId] = React.useState<
-    Record<
-      string,
-      Array<{
-        id: string;
-        fullName: string;
-        email?: string;
-        avatarUrl?: string | null;
-        sharePercentage?: number;
-        shareUnits?: number;
-      }>
-    >
-  >({});
-  const [settingsByGroupId, setSettingsByGroupId] = React.useState<
-    Record<
-      string,
-      { allowAnyMemberAddExpense: boolean; requireReceiptOver100: boolean }
-    >
-  >({});
-  const [loadedGroupId, setLoadedGroupId] = React.useState<string | null>(null);
-
   const groupId = selectedGroup?.id ?? "";
   const hasProvidedMembers = Boolean(
     selectedGroup?.members && selectedGroup.members.length > 0,
@@ -65,125 +54,93 @@ export function useExpenseGroupData(
     selectedGroup?.allowAnyMemberAddExpense !== undefined &&
     selectedGroup?.requireReceiptOver100 !== undefined;
 
-  const needMembers = !hasProvidedMembers && !membersByGroupId[groupId];
-  const needSettings = !hasProvidedSettings && !settingsByGroupId[groupId];
-  const needsFetch = Boolean(
-    open &&
-    groupId &&
-    typeof fetch === "function" &&
-    (needMembers || needSettings),
-  );
+  const canFetch = Boolean(open && groupId && typeof fetch === "function");
+  const shouldFetchMembers = canFetch && !hasProvidedMembers;
+  const shouldFetchSettings = canFetch && !hasProvidedSettings;
 
-  React.useEffect(() => {
-    if (!needsFetch) return;
-
-    const controller = new AbortController();
-    const tasks: Promise<void>[] = [];
-
-    if (needMembers) {
-      tasks.push(
-        fetchJsonOrEmptyList<ListGroupMembersResponse>(
+  const membersQuery = useQuery<ExpenseGroupMember[]>({
+    queryKey: ["group-members", groupId],
+    enabled: shouldFetchMembers,
+    staleTime: GROUP_DATA_STALE_TIME_MS,
+    queryFn: async ({ signal }) => {
+      try {
+        const payload = await fetchJsonOrEmptyList<ListGroupMembersResponse>(
           `/api/group-members?groupId=${encodeURIComponent(groupId)}`,
-          controller.signal,
-        )
-          .then((payload) => {
-            if (controller.signal.aborted || !Array.isArray(payload?.data))
-              return;
-            const activeMembers: Array<{
-              id: string;
-              fullName: string;
-              email?: string;
-              avatarUrl?: string | null;
-              sharePercentage?: number;
-              shareUnits?: number;
-            }> = payload.data
-              .filter((m) => m.status === "ACTIVE")
-              .map((m) => ({
-                id: m.userId,
-                fullName: m.user.fullName,
-                email: m.user.email,
-                avatarUrl: m.user.avatarUrl,
-                sharePercentage: m.sharePercentage,
-                shareUnits: m.shareUnits,
-              }));
-            setMembersByGroupId((prev) => ({
-              ...prev,
-              [groupId]: activeMembers,
-            }));
-          })
-          .catch((err) => {
-            if (!(err instanceof DOMException && err.name === "AbortError")) {
-              console.error(
-                "[useExpenseGroupData] Failed to load members:",
-                err,
-              );
-            }
-          }),
-      );
-    }
-
-    if (needSettings) {
-      tasks.push(
-        fetchJsonOrNull<GetGroupSettingsResponse>(
-          `/api/groups/${encodeURIComponent(groupId)}/settings`,
-          controller.signal,
-        )
-          .then((payload) => {
-            if (controller.signal.aborted) return;
-            setSettingsByGroupId((prev) => ({
-              ...prev,
-              [groupId]: payload?.data
-                ? {
-                    allowAnyMemberAddExpense:
-                      payload.data.allowAnyMemberAddExpense,
-                    requireReceiptOver100: payload.data.requireReceiptOver100,
-                  }
-                : {
-                    allowAnyMemberAddExpense: true,
-                    requireReceiptOver100: false,
-                  },
-            }));
-          })
-          .catch((err) => {
-            if (!(err instanceof DOMException && err.name === "AbortError")) {
-              console.error(
-                "[useExpenseGroupData] Failed to load settings:",
-                err,
-              );
-            }
-          }),
-      );
-    }
-
-    void Promise.all(tasks).finally(() => {
-      if (!controller.signal.aborted) {
-        setLoadedGroupId(groupId);
+          signal,
+        );
+        if (!Array.isArray(payload?.data)) return [];
+        return payload.data
+          .filter((m) => m.status === "ACTIVE")
+          .map((m) => ({
+            id: m.userId,
+            fullName: m.user.fullName,
+            email: m.user.email,
+            avatarUrl: m.user.avatarUrl,
+            sharePercentage: m.sharePercentage,
+            shareUnits: m.shareUnits,
+          }));
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          throw err;
+        }
+        console.error("[useExpenseGroupData] Failed to load members:", err);
+        return [];
       }
-    });
+    },
+  });
 
-    return () => controller.abort();
-  }, [groupId, needMembers, needSettings, needsFetch]);
+  const settingsQuery = useQuery<ExpenseGroupSettings>({
+    queryKey: ["group-settings", groupId],
+    enabled: shouldFetchSettings,
+    staleTime: GROUP_DATA_STALE_TIME_MS,
+    queryFn: async ({ signal }) => {
+      try {
+        const payload = await fetchJsonOrNull<GetGroupSettingsResponse>(
+          `/api/groups/${encodeURIComponent(groupId)}/settings`,
+          signal,
+        );
+        return payload?.data
+          ? {
+              allowAnyMemberAddExpense: payload.data.allowAnyMemberAddExpense,
+              requireReceiptOver100: payload.data.requireReceiptOver100,
+            }
+          : {
+              allowAnyMemberAddExpense: true,
+              requireReceiptOver100: false,
+            };
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          throw err;
+        }
+        console.error("[useExpenseGroupData] Failed to load settings:", err);
+        return {
+          allowAnyMemberAddExpense: true,
+          requireReceiptOver100: false,
+        };
+      }
+    },
+  });
 
   const members = React.useMemo(
     () =>
       hasProvidedMembers
         ? (selectedGroup?.members ?? [])
-        : (membersByGroupId[groupId] ?? []),
-    [groupId, hasProvidedMembers, membersByGroupId, selectedGroup?.members],
+        : (membersQuery.data ?? []),
+    [hasProvidedMembers, membersQuery.data, selectedGroup?.members],
   );
-
-  const fetchedSettings = settingsByGroupId[groupId];
 
   return {
     members,
     allowAnyMemberAddExpense:
       selectedGroup?.allowAnyMemberAddExpense ??
-      fetchedSettings?.allowAnyMemberAddExpense ??
+      settingsQuery.data?.allowAnyMemberAddExpense ??
       true,
     requireReceiptOver100:
       selectedGroup?.requireReceiptOver100 ??
-      fetchedSettings?.requireReceiptOver100 ??
+      settingsQuery.data?.requireReceiptOver100 ??
       false,
-    isLoading: needsFetch && loadedGroupId !== groupId,
+    isLoading:
+      (shouldFetchMembers && membersQuery.isLoading) ||
+      (shouldFetchSettings && settingsQuery.isLoading),
   };
 }

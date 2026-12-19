@@ -99,11 +99,17 @@ export function useRecordSettlementState({
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const submittingRef = React.useRef(false);
-  const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  const [idempotencyKey, setIdempotencyKey] = React.useState<string>(() =>
+    generateIdempotencyKey(),
+  );
 
-  React.useEffect(() => {
-    if (open) idempotencyKeyRef.current = generateIdempotencyKey();
-  }, [open]);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setIdempotencyKey(generateIdempotencyKey());
+    }
+  }
 
   const activeHandle = React.useMemo(
     () =>
@@ -121,7 +127,7 @@ export function useRecordSettlementState({
 
   const handleDebtChange = (nextKey: string) => {
     setSelectedKey(nextKey);
-    idempotencyKeyRef.current = generateIdempotencyKey();
+    setIdempotencyKey(generateIdempotencyKey());
     const match =
       debts.find((d) => getSettlementDebtKey(d) === nextKey) ?? null;
     if (match) {
@@ -251,7 +257,7 @@ export function useRecordSettlementState({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": idempotencyKeyRef.current,
+          "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify(requestBody),
       });
@@ -263,7 +269,7 @@ export function useRecordSettlementState({
         setErrorMessage(payload.error || "Unable to record settlement.");
         return;
       }
-      idempotencyKeyRef.current = generateIdempotencyKey();
+      setIdempotencyKey(generateIdempotencyKey());
       onSettled?.(payload.data);
       onClose();
     } catch (err) {

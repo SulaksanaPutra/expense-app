@@ -236,10 +236,13 @@ export function useExpenseModalState({
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const submittingRef = React.useRef(false);
-  const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
-  const hasSubmittedRef = React.useRef(false);
   const hasEditedPercentagesRef = React.useRef(false);
-  const hydratedGroupKeyRef = React.useRef<string>("");
+  const [hydratedGroupKey, setHydratedGroupKey] = React.useState("");
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  const [hasSubmitted, setHasSubmitted] = React.useState(false);
+  const [idempotencyKey, setIdempotencyKey] = React.useState<string>(() =>
+    generateIdempotencyKey(),
+  );
 
   const receipt = useExpenseReceiptState(initialSeed.existingReceiptUrl, () =>
     setServerError(null),
@@ -255,41 +258,35 @@ export function useExpenseModalState({
   const [tipInput, setTipInput] = React.useState("");
   const [tipMode, setTipMode] = React.useState<"percent" | "amount">("percent");
 
-  React.useEffect(() => {
-    if (!selectedGroup || groupMembers.length === 0) return;
+  if (selectedGroup && groupMembers.length > 0) {
     const key = `${selectedGroup.id}:${groupMembers.map((m) => m.id).join(",")}`;
-    if (hydratedGroupKeyRef.current === key) return;
-    hydratedGroupKeyRef.current = key;
-    const next =
-      expense && (isEditMode || isAdjustmentMode)
-        ? buildInitialEditState(
-            selectedGroup,
-            groupMembers,
-            expense,
-            currentUser,
-          )
-        : buildInitialGroupState(selectedGroup, groupMembers, currentUser);
-    setPaidBy(next.paidBy);
-    setSplitMethod(next.splitMethod);
-    setIncludedMemberIds(next.includedMemberIds);
-    setPercentageInputs(next.percentageInputs);
-    setExactInputs(next.exactInputs);
-    setShareInputs(next.shareInputs);
-  }, [
-    currentUser,
-    expense,
-    groupMembers,
-    isAdjustmentMode,
-    isEditMode,
-    selectedGroup,
-  ]);
-
-  React.useEffect(() => {
-    if (open && hasSubmittedRef.current) {
-      idempotencyKeyRef.current = generateIdempotencyKey();
-      hasSubmittedRef.current = false;
+    if (hydratedGroupKey !== key) {
+      setHydratedGroupKey(key);
+      const next =
+        expense && (isEditMode || isAdjustmentMode)
+          ? buildInitialEditState(
+              selectedGroup,
+              groupMembers,
+              expense,
+              currentUser,
+            )
+          : buildInitialGroupState(selectedGroup, groupMembers, currentUser);
+      setPaidBy(next.paidBy);
+      setSplitMethod(next.splitMethod);
+      setIncludedMemberIds(next.includedMemberIds);
+      setPercentageInputs(next.percentageInputs);
+      setExactInputs(next.exactInputs);
+      setShareInputs(next.shareInputs);
     }
-  }, [open]);
+  }
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open && hasSubmitted) {
+      setIdempotencyKey(generateIdempotencyKey());
+      setHasSubmitted(false);
+    }
+  }
 
   const effectiveEntryCurrency = isAdjustmentMode
     ? baseCurrency
@@ -409,7 +406,7 @@ export function useExpenseModalState({
     splitEvaluation.ok;
 
   const handleGroupChange = (nextGroupId: string) => {
-    hydratedGroupKeyRef.current = "";
+    setHydratedGroupKey("");
     setSelectedGroupId(nextGroupId);
     const nextGroup =
       nonArchivedGroups.find((g) => g.id === nextGroupId) ?? null;
@@ -523,7 +520,7 @@ export function useExpenseModalState({
     setInlineCreatedGroups((prev) =>
       prev.some((g) => g.id === shellGroup.id) ? prev : [...prev, shellGroup],
     );
-    hydratedGroupKeyRef.current = "";
+    setHydratedGroupKey("");
     setSelectedGroupId(shellGroup.id);
     setEntryCurrency(shellGroup.baseCurrency);
     setCreateGroupOpen(false);
@@ -583,7 +580,7 @@ export function useExpenseModalState({
         attachedFile: receipt.attachedFile,
         existingReceiptUrl: receipt.existingReceiptUrl,
         cachedUpload: receipt.getCachedUpload(),
-        idempotencyKey: idempotencyKeyRef.current,
+        idempotencyKey,
       });
       if (outcome.kind === "receipt-error") {
         receipt.failReceiptUpload(outcome.error);
@@ -595,8 +592,8 @@ export function useExpenseModalState({
         return;
       }
       if (outcome.kind === "adjustment-saved") {
-        hasSubmittedRef.current = true;
-        idempotencyKeyRef.current = generateIdempotencyKey();
+        setHasSubmitted(true);
+        setIdempotencyKey(generateIdempotencyKey());
         onAdjustmentCreated?.(outcome.adjustment);
         onClose();
         return;
@@ -608,8 +605,8 @@ export function useExpenseModalState({
           notificationCount: outcome.notificationCount,
         });
       } else {
-        hasSubmittedRef.current = true;
-        idempotencyKeyRef.current = generateIdempotencyKey();
+        setHasSubmitted(true);
+        setIdempotencyKey(generateIdempotencyKey());
         onCreated?.(outcome.expense);
       }
       onClose();

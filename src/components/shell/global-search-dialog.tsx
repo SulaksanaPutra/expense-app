@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,84 +39,57 @@ export function GlobalSearchDialog() {
   const { groups, searchOpen, setSearchOpen, buildNavHref } = useActiveGroup();
 
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [searchExpenses, setSearchExpenses] = React.useState<
-    Array<
-      Pick<
-        ExpenseResource,
-        | "id"
-        | "groupId"
-        | "description"
-        | "category"
-        | "amountCents"
-        | "currency"
-        | "expenseDate"
-      > & {
-        groupName: string;
-        cycleSlug: string;
-      }
-    >
-  >([]);
-  const [searchGroupsState, setSearchGroupsState] = React.useState<{
-    query: string;
-    groups: GroupResource[];
-  } | null>(null);
-  const [searchError, setSearchError] = React.useState<string | null>(null);
-  const [isSearching, setIsSearching] = React.useState(false);
+  const [debouncedQuery, setDebouncedQuery] = React.useState("");
+  const debounceTimerRef = React.useRef<number | null>(null);
 
   const shellGroupById = React.useMemo(
     () => new Map(groups.map((g) => [g.id, g])),
     [groups],
   );
 
+  const clearDebounceTimer = React.useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  const resetSearchState = React.useCallback(() => {
+    clearDebounceTimer();
+    setSearchQuery("");
+    setDebouncedQuery("");
+  }, [clearDebounceTimer]);
+
+  const formRefCallback = React.useCallback(
+    (node: HTMLFormElement | null) => {
+      if (!node) return;
+      return () => {
+        clearDebounceTimer();
+      };
+    },
+    [clearDebounceTimer],
+  );
+
   const trimmedSearchQuery = searchQuery.trim();
 
-  const filteredGroups = React.useMemo<
-    Array<
-      Pick<GroupResource, "id" | "name" | "baseCurrency"> & {
-        activeSplitCount?: number;
-      }
-    >
-  >(() => {
-    if (!trimmedSearchQuery) {
-      return groups;
-    }
-    if (searchGroupsState && searchGroupsState.query === trimmedSearchQuery) {
-      return searchGroupsState.groups.map((g) => ({
-        id: g.id,
-        name: g.name,
-        baseCurrency: g.baseCurrency,
-        activeSplitCount: shellGroupById.get(g.id)?.activeSplitCount,
-      }));
-    }
-    const lowerQ = trimmedSearchQuery.toLowerCase();
-    return groups.filter(
-      (g) =>
-        g.name.toLowerCase().includes(lowerQ) ||
-        (g.slug?.toLowerCase().includes(lowerQ) ?? false),
-    );
-  }, [groups, searchGroupsState, shellGroupById, trimmedSearchQuery]);
-
-  React.useEffect(() => {
-    if (!searchOpen) return;
-    const q = searchQuery.trim();
-    if (!q || typeof fetch !== "function") return;
-
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setIsSearching(true);
-      setSearchError(null);
+  const searchResultQuery = useQuery({
+    queryKey: ["global-search", debouncedQuery],
+    enabled:
+      searchOpen && debouncedQuery.length > 0 && typeof fetch === "function",
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const q = debouncedQuery;
       try {
         const [groupsPayload, expensesPayload] = await Promise.all([
           fetchJsonOrEmptyList<ListGroupsResponse>(
             `/api/groups?q=${encodeURIComponent(q)}&pageSize=6`,
-            controller.signal,
+            signal,
           ),
           fetchJsonOrEmptyList<ListExpensesResponse>(
             `/api/expenses?searchQuery=${encodeURIComponent(q)}&pageSize=8`,
-            controller.signal,
+            signal,
           ),
         ]);
-        if (controller.signal.aborted) return;
 
         const rawGroups = Array.isArray(groupsPayload.data)
           ? groupsPayload.data
@@ -151,48 +125,78 @@ export function GlobalSearchDialog() {
           };
         });
 
-        setSearchGroupsState({ query: q, groups: activeGroups });
-        setSearchExpenses(expenseItems);
-        setSearchError(null);
+        return {
+          query: q,
+          groups: activeGroups,
+          expenses: expenseItems,
+        };
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
           console.error("[global-search] Search failed:", err);
         }
-        if (!controller.signal.aborted) {
-          setSearchExpenses([]);
-          setSearchError(
-            "Unable to search expenses right now. Please try again.",
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsSearching(false);
-        }
+        throw err;
       }
-    }, 150);
+    },
+  });
 
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [searchOpen, searchQuery, shellGroupById]);
+  const searchResultData = searchResultQuery.data;
+
+  const filteredGroups = React.useMemo<
+    Array<
+      Pick<GroupResource, "id" | "name" | "baseCurrency"> & {
+        activeSplitCount?: number;
+      }
+    >
+  >(() => {
+    if (!trimmedSearchQuery) {
+      return groups;
+    }
+    if (searchResultData && searchResultData.query === trimmedSearchQuery) {
+      return searchResultData.groups.map((g) => ({
+        id: g.id,
+        name: g.name,
+        baseCurrency: g.baseCurrency,
+        activeSplitCount: shellGroupById.get(g.id)?.activeSplitCount,
+      }));
+    }
+    const lowerQ = trimmedSearchQuery.toLowerCase();
+    return groups.filter(
+      (g) =>
+        g.name.toLowerCase().includes(lowerQ) ||
+        (g.slug?.toLowerCase().includes(lowerQ) ?? false),
+    );
+  }, [groups, searchResultData, shellGroupById, trimmedSearchQuery]);
 
   const visibleSearchExpenses =
-    searchOpen && trimmedSearchQuery.length > 0 ? searchExpenses : [];
+    searchOpen && trimmedSearchQuery.length > 0 && searchResultData
+      ? searchResultData.expenses
+      : [];
   const visibleSearchError =
-    searchOpen && trimmedSearchQuery.length > 0 ? searchError : null;
+    searchOpen && trimmedSearchQuery.length > 0 && searchResultQuery.isError
+      ? "Unable to search expenses right now. Please try again."
+      : null;
   const visibleSearching =
-    searchOpen && trimmedSearchQuery.length > 0 && isSearching;
+    searchOpen && trimmedSearchQuery.length > 0 && searchResultQuery.isFetching;
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    clearDebounceTimer();
+    const nextTrimmed = value.trim();
+    if (!nextTrimmed) {
+      setDebouncedQuery("");
+      return;
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      setDebouncedQuery(nextTrimmed);
+    }, 150);
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = searchQuery.trim();
     setSearchOpen(false);
-    setSearchQuery("");
-    setSearchGroupsState(null);
-    setSearchExpenses([]);
-    setSearchError(null);
-    setIsSearching(false);
+    resetSearchState();
     router.push(
       buildNavHref("/expenses", trimmed ? { q: trimmed } : undefined),
     );
@@ -204,15 +208,14 @@ export function GlobalSearchDialog() {
       open={searchOpen}
       onClose={() => {
         setSearchOpen(false);
-        setSearchQuery("");
-        setSearchGroupsState(null);
-        setSearchError(null);
+        resetSearchState();
       }}
       title="Quick Search"
       description="Jump to expenses or switch into an active split group."
       size="md"
     >
       <form
+        ref={formRefCallback}
         id="topbar-quick-search-form"
         aria-label="Quick search"
         onSubmit={handleSearchSubmit}
@@ -223,12 +226,8 @@ export function GlobalSearchDialog() {
           aria-label="Search expenses, merchants, or split groups"
           autoFocus
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          onClear={() => {
-            setSearchQuery("");
-            setSearchGroupsState(null);
-            setSearchError(null);
-          }}
+          onChange={(e) => handleSearchChange(e.target.value)}
+          onClear={resetSearchState}
           placeholder="Search expenses, merchants, or split groups..."
           shortcut="Enter"
         />
@@ -290,9 +289,7 @@ export function GlobalSearchDialog() {
                       aria-label={`View expense ${exp.description} in ${exp.groupName}`}
                       onClick={() => {
                         setSearchOpen(false);
-                        setSearchQuery("");
-                        setSearchGroupsState(null);
-                        setSearchError(null);
+                        resetSearchState();
                         router.push(
                           buildShellHref(
                             "/expenses",
@@ -342,9 +339,7 @@ export function GlobalSearchDialog() {
                     aria-label={`Open split group ${group.name}`}
                     onClick={() => {
                       setSearchOpen(false);
-                      setSearchQuery("");
-                      setSearchGroupsState(null);
-                      setSearchError(null);
+                      resetSearchState();
                       router.push(
                         buildNavHref("/split-groups", { group: group.id }),
                       );

@@ -661,8 +661,8 @@ describe("settlementsService mutation coverage", () => {
     expect(calls).toEqual([
       { method: "from", args: ["settlements"] },
       { method: "select", args: ["*", { count: "exact" }] },
-      { method: "eq", args: ["group_id", GROUP_ID] },
       { method: "order", args: ["settled_at", { ascending: false }] },
+      { method: "eq", args: ["group_id", GROUP_ID] },
       { method: "gte", args: ["settled_at", "2026-12-01T00:00:00.000Z"] },
       { method: "lt", args: ["settled_at", "2027-01-01T00:00:00.000Z"] },
       { method: "range", args: [5, 9] },
@@ -682,8 +682,8 @@ describe("settlementsService mutation coverage", () => {
     expect(calls).toEqual([
       { method: "from", args: ["settlements"] },
       { method: "select", args: ["*", { count: "exact" }] },
-      { method: "eq", args: ["group_id", GROUP_ID] },
       { method: "order", args: ["settled_at", { ascending: false }] },
+      { method: "eq", args: ["group_id", GROUP_ID] },
       { method: "range", args: [0, 19] },
     ]);
   });

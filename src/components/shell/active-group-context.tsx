@@ -19,6 +19,81 @@ import { useShellUrlState } from "./hooks/use-shell-url-state";
 
 export { SIDEBAR_COLLAPSED_STORAGE_KEY };
 
+function createSplitCountStore() {
+  let snapshot: Record<string, number> = {};
+  const emptySnapshot: Record<string, number> = {};
+  return {
+    getSnapshot: () => snapshot,
+    getServerSnapshot: () => emptySnapshot,
+    subscribe: (onStoreChange: () => void) => {
+      if (typeof window === "undefined") {
+        return () => {};
+      }
+      const handleExpenseCreated = (event: Event) => {
+        const detail = (
+          event as CustomEvent<{
+            groupId?: string | null;
+            group_id?: string | null;
+          }>
+        ).detail;
+        const gid = detail?.groupId ?? detail?.group_id;
+        if (!gid) return;
+        snapshot = { ...snapshot, [gid]: (snapshot[gid] ?? 0) + 1 };
+        onStoreChange();
+      };
+      window.addEventListener(
+        "ledgersplit:expense-created",
+        handleExpenseCreated,
+      );
+      return () =>
+        window.removeEventListener(
+          "ledgersplit:expense-created",
+          handleExpenseCreated,
+        );
+    },
+  };
+}
+
+type ShellGroupItem = ReturnType<typeof composeShellState>["groups"][number] & {
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+};
+
+function createGroupCreatedStore() {
+  let snapshot: ShellGroupItem[] = [];
+  const emptySnapshot: ShellGroupItem[] = [];
+  return {
+    getSnapshot: () => snapshot,
+    getServerSnapshot: () => emptySnapshot,
+    subscribe: (onStoreChange: () => void) => {
+      if (typeof window === "undefined") {
+        return () => {};
+      }
+      const handleGroupCreated = (event: Event) => {
+        const created = (event as CustomEvent<ShellGroupItem>).detail;
+        if (!created?.id) return;
+        if (snapshot.some((item) => item.id === created.id)) return;
+        snapshot = [...snapshot, created];
+        onStoreChange();
+      };
+      window.addEventListener("ledgersplit:group-created", handleGroupCreated);
+      return () =>
+        window.removeEventListener(
+          "ledgersplit:group-created",
+          handleGroupCreated,
+        );
+    },
+  };
+}
+
 const ActiveGroupContext = React.createContext<{
   pathname: string;
   groups: Array<
@@ -214,92 +289,40 @@ export function ActiveGroupProvider({
       >
     >
   >({});
-  const [splitCountState, setSplitCountState] = React.useState<{
-    forGroups: Array<
-      ReturnType<typeof composeShellState>["groups"][number] & {
-        members?: Array<{
-          id: string;
-          fullName: string;
-          email?: string;
-          avatarUrl?: string | null;
-          sharePercentage?: number;
-          shareUnits?: number;
-        }>;
-        allowAnyMemberAddExpense?: boolean;
-        requireReceiptOver100?: boolean;
-      }
-    >;
-    deltas: Record<string, number>;
-  }>({ forGroups: groups, deltas: {} });
-
-  const splitCountDeltas = React.useMemo(
-    () => (splitCountState.forGroups === groups ? splitCountState.deltas : {}),
-    [groups, splitCountState],
+  const splitCountStore = React.useMemo(
+    () => createSplitCountStore(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset deltas whenever groups prop reference changes
+    [groups],
   );
 
-  React.useEffect(() => {
-    const handleExpenseCreated = (event: Event) => {
-      const detail = (
-        event as CustomEvent<{
-          groupId?: string | null;
-          group_id?: string | null;
-        }>
-      ).detail;
-      const gid = detail?.groupId ?? detail?.group_id;
-      if (!gid) return;
-      setSplitCountState((prev) => {
-        const baseDeltas = prev.forGroups === groups ? prev.deltas : {};
-        return {
-          forGroups: groups,
-          deltas: { ...baseDeltas, [gid]: (baseDeltas[gid] ?? 0) + 1 },
-        };
-      });
-    };
-    window.addEventListener(
-      "ledgersplit:expense-created",
-      handleExpenseCreated,
-    );
-    return () =>
-      window.removeEventListener(
-        "ledgersplit:expense-created",
-        handleExpenseCreated,
-      );
-  }, [groups]);
+  const splitCountDeltas = React.useSyncExternalStore(
+    splitCountStore.subscribe,
+    splitCountStore.getSnapshot,
+    splitCountStore.getServerSnapshot,
+  );
 
-  React.useEffect(() => {
-    const handleGroupCreated = (event: Event) => {
-      const created = (
-        event as CustomEvent<
-          ReturnType<typeof composeShellState>["groups"][number] & {
-            members?: Array<{
-              id: string;
-              fullName: string;
-              email?: string;
-              avatarUrl?: string | null;
-              sharePercentage?: number;
-              shareUnits?: number;
-            }>;
-            allowAnyMemberAddExpense?: boolean;
-            requireReceiptOver100?: boolean;
-          }
-        >
-      ).detail;
-      if (!created?.id) return;
-      setLocalGroups((prev) =>
-        prev.some((item) => item.id === created.id) ? prev : [...prev, created],
-      );
-    };
-    window.addEventListener("ledgersplit:group-created", handleGroupCreated);
-    return () =>
-      window.removeEventListener(
-        "ledgersplit:group-created",
-        handleGroupCreated,
-      );
-  }, []);
+  const groupCreatedStore = React.useMemo(() => createGroupCreatedStore(), []);
+
+  const createdGroups = React.useSyncExternalStore(
+    groupCreatedStore.subscribe,
+    groupCreatedStore.getSnapshot,
+    groupCreatedStore.getServerSnapshot,
+  );
+
+  const mergedLocalGroups = React.useMemo(() => {
+    if (createdGroups.length === 0) return localGroups;
+    if (localGroups.length === 0) return createdGroups;
+    const seen = new Set(localGroups.map((g) => g.id));
+    const extras = createdGroups.filter((g) => !seen.has(g.id));
+    return extras.length === 0 ? localGroups : [...extras, ...localGroups];
+  }, [createdGroups, localGroups]);
 
   const archivedGroupIds = React.useMemo(
-    () => localGroups.filter((g) => g.status === "ARCHIVED").map((g) => g.id),
-    [localGroups],
+    () =>
+      mergedLocalGroups
+        .filter((g) => g.status === "ARCHIVED")
+        .map((g) => g.id),
+    [mergedLocalGroups],
   );
 
   const nonArchivedGroups = React.useMemo(() => {
@@ -321,7 +344,7 @@ export function ActiveGroupProvider({
     for (const g of groups) {
       baseById.set(g.id, g);
     }
-    for (const g of localGroups) {
+    for (const g of mergedLocalGroups) {
       const existing = baseById.get(g.id);
       baseById.set(g.id, existing ? { ...existing, ...g } : g);
     }
@@ -354,7 +377,7 @@ export function ActiveGroupProvider({
       );
     }
     return result;
-  }, [groupOverrides, groups, localGroups, splitCountDeltas]);
+  }, [groupOverrides, groups, mergedLocalGroups, splitCountDeltas]);
 
   const availableIds = React.useMemo(
     () => nonArchivedGroups.map((g) => g.id),

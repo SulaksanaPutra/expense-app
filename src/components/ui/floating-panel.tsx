@@ -39,16 +39,19 @@ export function FloatingPanel({
   className,
   children,
 }: FloatingPanelProps) {
-  React.useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      (onMinimize ?? onClose)();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose, onMinimize]);
+  const panelRefCallback = React.useCallback(
+    (node: HTMLElement | null) => {
+      if (!node) return;
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        (onMinimize ?? onClose)();
+      };
+      window.addEventListener("keydown", handleKeyDown);
+      return () => window.removeEventListener("keydown", handleKeyDown);
+    },
+    [onClose, onMinimize],
+  );
 
   if (!open) return null;
 
@@ -56,6 +59,7 @@ export function FloatingPanel({
 
   return (
     <section
+      ref={panelRefCallback}
       role="dialog"
       aria-modal="false"
       aria-label={ariaLabel ?? title}

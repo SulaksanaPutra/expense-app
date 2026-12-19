@@ -63,80 +63,81 @@ export function NotificationBell({
   const buttonRef = React.useRef<HTMLButtonElement>(null);
   const popoverRef = React.useRef<HTMLDivElement>(null);
 
-  React.useEffect(() => {
-    if (!open) return;
+  const popoverRefCallback = React.useCallback(
+    (popover: HTMLDivElement | null) => {
+      popoverRef.current = popover;
+      if (!popover) return;
 
-    const popover = popoverRef.current;
-    if (popover && !popover.contains(document.activeElement)) {
-      const firstFocusable = popover.querySelector<HTMLElement>(
-        'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      );
-      (firstFocusable ?? popover).focus();
-    }
-
-    const handleOutside = (event: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node)
-      ) {
-        onOpenChange(false);
-      }
-    };
-
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onOpenChange(false);
-        queueMicrotask(() => {
-          buttonRef.current?.focus();
-        });
-        return;
+      if (!popover.contains(document.activeElement)) {
+        const firstFocusable = popover.querySelector<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        (firstFocusable ?? popover).focus();
       }
 
-      if (event.key === "Tab" && popoverRef.current) {
-        const selector =
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-        const focusables = Array.from(
-          popoverRef.current.querySelectorAll<HTMLElement>(selector),
-        ).filter((el) => {
-          const style = window.getComputedStyle(el);
-          return (
-            style.display !== "none" &&
-            style.visibility !== "hidden" &&
-            !el.hasAttribute("disabled") &&
-            el.getAttribute("aria-hidden") !== "true"
-          );
-        });
-        if (focusables.length === 0) {
+      const handleOutside = (event: MouseEvent) => {
+        if (
+          containerRef.current &&
+          !containerRef.current.contains(event.target as Node)
+        ) {
+          onOpenChange(false);
+        }
+      };
+
+      const handleKey = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
           event.preventDefault();
-          popoverRef.current.focus();
+          onOpenChange(false);
+          queueMicrotask(() => {
+            buttonRef.current?.focus();
+          });
           return;
         }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const activeEl = document.activeElement;
-        if (event.shiftKey) {
-          if (activeEl === first || !popoverRef.current.contains(activeEl)) {
-            event.preventDefault();
-            last.focus();
-          }
-        } else if (
-          activeEl === last ||
-          !popoverRef.current.contains(activeEl)
-        ) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
 
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [onOpenChange, open]);
+        if (event.key === "Tab") {
+          const selector =
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+          const focusables = Array.from(
+            popover.querySelectorAll<HTMLElement>(selector),
+          ).filter((el) => {
+            const style = window.getComputedStyle(el);
+            return (
+              style.display !== "none" &&
+              style.visibility !== "hidden" &&
+              !el.hasAttribute("disabled") &&
+              el.getAttribute("aria-hidden") !== "true"
+            );
+          });
+          if (focusables.length === 0) {
+            event.preventDefault();
+            popover.focus();
+            return;
+          }
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const activeEl = document.activeElement;
+          if (event.shiftKey) {
+            if (activeEl === first || !popover.contains(activeEl)) {
+              event.preventDefault();
+              last.focus();
+            }
+          } else if (activeEl === last || !popover.contains(activeEl)) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      };
+
+      document.addEventListener("mousedown", handleOutside);
+      document.addEventListener("keydown", handleKey);
+      return () => {
+        popoverRef.current = null;
+        document.removeEventListener("mousedown", handleOutside);
+        document.removeEventListener("keydown", handleKey);
+      };
+    },
+    [onOpenChange],
+  );
 
   const filterOptions = React.useMemo<
     Array<SegmentedOptionProps<"all" | "unread">>
@@ -195,7 +196,7 @@ export function NotificationBell({
       {open && (
         <div
           id="topbar-notifications-popover"
-          ref={popoverRef}
+          ref={popoverRefCallback}
           tabIndex={-1}
           role="region"
           aria-label="Notifications"

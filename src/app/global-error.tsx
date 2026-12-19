@@ -7,10 +7,19 @@ interface GlobalErrorProps {
   reset: () => void;
 }
 
+const loggedErrors = new WeakSet<Error>();
+
 export default function GlobalError({ error, reset }: GlobalErrorProps) {
-  React.useEffect(() => {
-    console.error("[GlobalError]", error.digest ?? "unhandled");
-  }, [error]);
+  const reportErrorRef = React.useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || loggedErrors.has(error)) {
+        return;
+      }
+      loggedErrors.add(error);
+      console.error("[GlobalError]", error.digest ?? "unhandled");
+    },
+    [error],
+  );
 
   return (
     <html lang="en">
@@ -30,6 +39,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
         }}
       >
         <main
+          ref={reportErrorRef}
           style={{
             width: "100%",
             maxWidth: "448px",

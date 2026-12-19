@@ -134,39 +134,43 @@ export function MultiSelect({
     }
   }, []);
 
-  React.useEffect(() => {
-    if (!open) return;
+  const containerRefCallback = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      containerRef.current = node;
+      if (!node || !open) return;
 
-    const handleOutsideClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      const inContainer = containerRef.current?.contains(target) ?? false;
-      const inMenu = menuRef.current?.contains(target) ?? false;
-      if (!inContainer && !inMenu) {
-        closeMenu(false);
-      }
-    };
+      const handleOutsideClick = (e: MouseEvent) => {
+        const target = e.target as Node;
+        const inContainer = containerRef.current?.contains(target) ?? false;
+        const inMenu = menuRef.current?.contains(target) ?? false;
+        if (!inContainer && !inMenu) {
+          closeMenu(false);
+        }
+      };
 
-    let rafId: number | null = null;
-    const handleReposition = () => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        setMenuStyle(computeMenuPosition());
-      });
-    };
+      let rafId: number | null = null;
+      const handleReposition = () => {
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          setMenuStyle(computeMenuPosition());
+        });
+      };
 
-    document.addEventListener("mousedown", handleOutsideClick);
-    window.addEventListener("scroll", handleReposition, true);
-    window.addEventListener("resize", handleReposition);
-    return () => {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-      document.removeEventListener("mousedown", handleOutsideClick);
-      window.removeEventListener("scroll", handleReposition, true);
-      window.removeEventListener("resize", handleReposition);
-    };
-  }, [closeMenu, computeMenuPosition, open]);
+      document.addEventListener("mousedown", handleOutsideClick);
+      window.addEventListener("scroll", handleReposition, true);
+      window.addEventListener("resize", handleReposition);
+      return () => {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+        }
+        document.removeEventListener("mousedown", handleOutsideClick);
+        window.removeEventListener("scroll", handleReposition, true);
+        window.removeEventListener("resize", handleReposition);
+      };
+    },
+    [closeMenu, computeMenuPosition, open],
+  );
 
   const toggleOption = React.useCallback(
     (option: MultiSelectOptionProps) => {
@@ -269,11 +273,26 @@ export function MultiSelect({
       ? `${selectId}-opt-${clampedActiveIndex}`
       : undefined;
 
-  React.useEffect(() => {
-    if (!open || !activeOptionId) return;
-    const activeEl = document.getElementById(activeOptionId);
-    activeEl?.scrollIntoView?.({ block: "nearest" });
-  }, [activeOptionId, open]);
+  const triggerRefCallback = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      triggerRef.current = node;
+      if (!node || !open || !activeOptionId) return;
+      const activeEl = document.getElementById(activeOptionId);
+      if (activeEl) {
+        activeEl.scrollIntoView?.({ block: "nearest" });
+        return;
+      }
+      const rafId = window.requestAnimationFrame(() => {
+        document
+          .getElementById(activeOptionId)
+          ?.scrollIntoView?.({ block: "nearest" });
+      });
+      return () => {
+        window.cancelAnimationFrame(rafId);
+      };
+    },
+    [activeOptionId, open],
+  );
 
   const summaryText = React.useMemo(() => {
     if (selectedCount === 0) return placeholder;
@@ -283,7 +302,7 @@ export function MultiSelect({
 
   return (
     <div
-      ref={containerRef}
+      ref={containerRefCallback}
       id={`${selectId}-container`}
       aria-label={ariaLabel ?? label ?? placeholder}
       onKeyDown={handleKeyDown}
@@ -300,7 +319,7 @@ export function MultiSelect({
         </label>
       )}
       <button
-        ref={triggerRef}
+        ref={triggerRefCallback}
         id={selectId}
         data-testid={dataTestId}
         type="button"

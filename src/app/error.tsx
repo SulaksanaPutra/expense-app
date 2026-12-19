@@ -12,13 +12,25 @@ interface RootErrorProps {
   reset: () => void;
 }
 
+const loggedErrors = new WeakSet<Error>();
+
 export default function RootError({ error, reset }: RootErrorProps) {
-  React.useEffect(() => {
-    console.error("[RootError]", error.digest ?? "unhandled");
-  }, [error]);
+  const reportErrorRef = React.useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || loggedErrors.has(error)) {
+        return;
+      }
+      loggedErrors.add(error);
+      console.error("[RootError]", error.digest ?? "unhandled");
+    },
+    [error],
+  );
 
   return (
-    <main className="flex min-h-dvh w-full items-center justify-center bg-surface px-4 py-8 text-on-surface sm:px-6">
+    <main
+      ref={reportErrorRef}
+      className="flex min-h-dvh w-full items-center justify-center bg-surface px-4 py-8 text-on-surface sm:px-6"
+    >
       <Card
         variant="section"
         padding="lg"

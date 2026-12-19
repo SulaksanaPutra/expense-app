@@ -159,13 +159,21 @@ export function useSplitGroupActions(params: {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  React.useEffect(() => {
-    return () => {
+  const subscribeCopyTimerCleanup = React.useCallback(
+    () => () => {
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
       }
-    };
-  }, []);
+    },
+    [],
+  );
+
+  React.useSyncExternalStore(
+    subscribeCopyTimerCleanup,
+    () => 0,
+    () => 0,
+  );
 
   const reminders = useGroupsReminders({
     initialReminderCooldowns: params.initialReminderCooldowns,

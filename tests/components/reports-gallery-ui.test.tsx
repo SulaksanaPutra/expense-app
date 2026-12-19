@@ -5,11 +5,11 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 import type { PaginationResponse } from "@/dto/common";
 import type { ReportTemplateResource } from "@/dto/report-templates";
 import { ReportsGalleryClient } from "@/app/(app)/reports/components/reports-gallery-client";

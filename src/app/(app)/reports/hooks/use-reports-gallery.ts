@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PaginationResponse } from "@/dto/common";
 import type {
   ListReportTemplatesRequest,
@@ -15,6 +16,13 @@ import {
 } from "@/app/(app)/reports/utils/reports-gallery-api";
 
 const SEARCH_DEBOUNCE_MS = 300;
+const getNoopSnapshot = () => 0;
+
+interface GalleryQueryData {
+  templates: ReportTemplateResource[];
+  pagination: PaginationResponse;
+  totalCount: number;
+}
 
 export function useReportsGallery({
   initialTemplates,
@@ -31,20 +39,13 @@ export function useReportsGallery({
   groupIds?: string[];
   initialCycleSlug?: string | null;
 }) {
-  const [templates, setTemplates] =
-    React.useState<ReportTemplateResource[]>(initialTemplates);
-  const [pagination, setPagination] =
-    React.useState<PaginationResponse>(initialPagination);
-  const [totalCount, setTotalCount] = React.useState<number>(
-    initialTotalCount ?? initialPagination.totalItems,
-  );
-  const [searchInput, setSearchInput] = React.useState("");
+  const queryClient = useQueryClient();
+  const [searchInput, setSearchInputState] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [tab, setTab] = React.useState<"all" | "pinned">("all");
   const [sort, setSort] =
     React.useState<NonNullable<ListReportTemplatesRequest["sort"]>>("recent");
   const [page, setPage] = React.useState<number>(initialPagination.page || 1);
-  const [isLoading, setIsLoading] = React.useState(false);
   const [runningTemplateIds, setRunningTemplateIds] = React.useState<Set<string>>(
     () => new Set(),
   );
@@ -63,98 +64,158 @@ export function useReportsGallery({
   const [deleteTarget, setDeleteTarget] = React.useState<ReportTemplateResource | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
-  const hasMountedRef = React.useRef(false);
-  const requestIdRef = React.useRef(0);
-  const activeControllerRef = React.useRef<AbortController | null>(null);
   const runningIdsRef = React.useRef<Set<string>>(new Set());
   const mutatingIdsRef = React.useRef<Set<string>>(new Set());
   const isRenamingRef = React.useRef(false);
   const isDeletingRef = React.useRef(false);
+  const searchTimerRef = React.useRef<number | null>(null);
   const pageSize = initialPagination.pageSize || 12;
+
+  const clearSearchTimer = React.useCallback(() => {
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+  }, []);
+
+  const subscribeSearchCleanup = React.useCallback(
+    () => () => {
+      clearSearchTimer();
+    },
+    [clearSearchTimer],
+  );
+  React.useSyncExternalStore(subscribeSearchCleanup, getNoopSnapshot, getNoopSnapshot);
 
   const showError = React.useCallback((title: string, description: string) => {
     setBanner({ tone: "error", title, description });
   }, []);
 
-  React.useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed === debouncedSearch) return;
-    const timer = window.setTimeout(() => {
-      setDebouncedSearch(trimmed);
-      setPage(1);
-    }, SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [debouncedSearch, searchInput]);
-
-  const fetchTemplates = React.useCallback(
-    async (params: {
-      search: string;
-      tab: "all" | "pinned";
-      sort: NonNullable<ListReportTemplatesRequest["sort"]>;
-      page: number;
-    }) => {
-      activeControllerRef.current?.abort();
-      const controller = new AbortController();
-      activeControllerRef.current = controller;
-      const requestId = ++requestIdRef.current;
-
-      setIsLoading(true);
-      try {
-        const result = await listReportTemplatesApi(
-          {
-            page: params.page,
-            pageSize,
-            sort: params.sort,
-            search: params.search,
-            pinnedOnly: params.tab === "pinned",
-          },
-          controller.signal,
-        );
-        if (controller.signal.aborted || requestId !== requestIdRef.current) {
-          return;
-        }
-        if (!result.ok || !result.data) {
-          showError(
-            "Unable to load templates",
-            result.errorMessage ?? "Please try again in a moment.",
-          );
-          return;
-        }
-        setTemplates(result.data.templates);
-        setPagination(result.data.pagination);
-        setTotalCount(result.data.totalCount);
-      } catch (err) {
-        if (
-          controller.signal.aborted ||
-          requestId !== requestIdRef.current ||
-          (err instanceof DOMException && err.name === "AbortError")
-        ) {
-          return;
-        }
-        showError("Network error", "Could not reach the server to load report templates.");
-      } finally {
-        if (requestId === requestIdRef.current) {
-          setIsLoading(false);
-        }
-      }
-    },
-    [pageSize, showError],
+  const initialQueryParams = React.useMemo(
+    () => ({
+      templates: initialTemplates,
+      pagination: initialPagination,
+      totalCount: initialTotalCount ?? initialPagination.totalItems,
+    }),
+    [initialPagination, initialTemplates, initialTotalCount],
   );
 
-  React.useEffect(() => {
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      return;
-    }
-    void fetchTemplates({ search: debouncedSearch, tab, sort, page });
-    return () => {
-      activeControllerRef.current?.abort();
-    };
-  }, [debouncedSearch, fetchTemplates, page, sort, tab]);
+  const [initialKeyString] = React.useState(() =>
+    JSON.stringify({
+      page: initialPagination.page || 1,
+      pageSize,
+      sort: "recent",
+      search: "",
+      pinnedOnly: false,
+    }),
+  );
+
+  const currentKeyString = React.useMemo(
+    () =>
+      JSON.stringify({
+        page,
+        pageSize,
+        sort,
+        search: debouncedSearch,
+        pinnedOnly: tab === "pinned",
+      }),
+    [debouncedSearch, page, pageSize, sort, tab],
+  );
+
+  const galleryQueryKey = React.useMemo(
+    () =>
+      [
+        "report-templates",
+        {
+          page,
+          pageSize,
+          sort,
+          search: debouncedSearch,
+          pinnedOnly: tab === "pinned",
+        },
+      ] as const,
+    [debouncedSearch, page, pageSize, sort, tab],
+  );
+
+  const isInitialQuery = currentKeyString === initialKeyString;
+
+  const templatesQuery = useQuery<GalleryQueryData>({
+    queryKey: galleryQueryKey,
+    initialData: isInitialQuery ? initialQueryParams : undefined,
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      const result = await listReportTemplatesApi(
+        {
+          page,
+          pageSize,
+          sort,
+          search: debouncedSearch,
+          pinnedOnly: tab === "pinned",
+        },
+        signal,
+      );
+      if (!result.ok || !result.data) {
+        throw new Error(result.errorMessage ?? "Please try again in a moment.");
+      }
+      return {
+        templates: result.data.templates,
+        pagination: result.data.pagination,
+        totalCount: result.data.totalCount,
+      };
+    },
+  });
+
+  const data = templatesQuery.data ?? initialQueryParams;
+  const templates = data.templates;
+  const pagination = data.pagination;
+  const totalCount = data.totalCount;
+  const isLoading = templatesQuery.isFetching;
+
+  const effectiveBanner =
+    banner ??
+    (templatesQuery.isError
+      ? {
+          tone: "error" as const,
+          title: "Unable to load templates",
+          description:
+            templatesQuery.error instanceof Error
+              ? templatesQuery.error.message
+              : "Please try again in a moment.",
+        }
+      : null);
+
+  const updateCurrentCache = React.useCallback(
+    (updater: (prev: GalleryQueryData) => GalleryQueryData) => {
+      queryClient.setQueryData<GalleryQueryData>(galleryQueryKey, (prev) =>
+        updater(prev ?? initialQueryParams),
+      );
+    },
+    [galleryQueryKey, initialQueryParams, queryClient],
+  );
+
+  const setSearchInput = React.useCallback(
+    (next: string) => {
+      setSearchInputState(next);
+      const trimmed = next.trim();
+      clearSearchTimer();
+      if (trimmed === debouncedSearch) return;
+      if (typeof window !== "undefined") {
+        searchTimerRef.current = window.setTimeout(() => {
+          searchTimerRef.current = null;
+          setDebouncedSearch(trimmed);
+          setPage(1);
+        }, SEARCH_DEBOUNCE_MS);
+      } else {
+        setDebouncedSearch(trimmed);
+        setPage(1);
+      }
+    },
+    [clearSearchTimer, debouncedSearch],
+  );
 
   const refresh = React.useCallback(() => {
-    void fetchTemplates({ search: debouncedSearch, tab, sort, page });
-  }, [debouncedSearch, fetchTemplates, page, sort, tab]);
+    setBanner(null);
+    void queryClient.invalidateQueries({ queryKey: ["report-templates"] });
+  }, [queryClient]);
 
   const handleRunTemplate = React.useCallback(
     async (template: ReportTemplateResource) => {
@@ -173,13 +234,14 @@ export function useReportsGallery({
           return;
         }
         const nextRowCount = result.data.rowCount ?? template.lastRunRowCount;
-        setTemplates((prev) =>
-          prev.map((item) =>
+        updateCurrentCache((prev) => ({
+          ...prev,
+          templates: prev.templates.map((item) =>
             item.id === template.id
               ? { ...item, lastRunAt: result.data?.executedAt ?? item.lastRunAt, lastRunRowCount: nextRowCount }
               : item,
           ),
-        );
+        }));
         setBanner({
           tone: "success",
           title: `Ran "${template.name}"`,
@@ -195,7 +257,7 @@ export function useReportsGallery({
         setRunningTemplateIds(new Set(runningIdsRef.current));
       }
     },
-    [groupIds, initialCycleSlug, initialGroupId, showError],
+    [groupIds, initialCycleSlug, initialGroupId, showError, updateCurrentCache],
   );
 
   const handleTogglePin = React.useCallback(
@@ -212,14 +274,17 @@ export function useReportsGallery({
           return;
         }
         const updated = result.data ?? { ...template, isPinned: nextPinned };
-        setTemplates((prev) =>
-          tab === "pinned" && !updated.isPinned
-            ? prev.filter((item) => item.id !== template.id)
-            : prev.map((item) => (item.id === template.id ? updated : item)),
-        );
-        if (tab === "pinned" && !updated.isPinned) {
-          setTotalCount((prev) => Math.max(0, prev - 1));
-        }
+        updateCurrentCache((prev) => ({
+          ...prev,
+          templates:
+            tab === "pinned" && !updated.isPinned
+              ? prev.templates.filter((item) => item.id !== template.id)
+              : prev.templates.map((item) => (item.id === template.id ? updated : item)),
+          totalCount:
+            tab === "pinned" && !updated.isPinned
+              ? Math.max(0, prev.totalCount - 1)
+              : prev.totalCount,
+        }));
       } catch {
         showError("Unable to update pin status", "Network error while saving changes.");
       } finally {
@@ -227,7 +292,7 @@ export function useReportsGallery({
         setMutatingTemplateIds(new Set(mutatingIdsRef.current));
       }
     },
-    [showError, tab],
+    [showError, tab, updateCurrentCache],
   );
 
   const handleDuplicate = React.useCallback(
@@ -250,7 +315,7 @@ export function useReportsGallery({
           showError("Unable to duplicate template", result.errorMessage ?? `Could not duplicate "${template.name}".`);
           return;
         }
-        await fetchTemplates({ search: debouncedSearch, tab, sort, page });
+        await queryClient.invalidateQueries({ queryKey: ["report-templates"] });
         setBanner({ tone: "success", title: `Duplicated "${template.name}"` });
       } catch {
         showError("Unable to duplicate template", "Network error while duplicating template.");
@@ -259,7 +324,7 @@ export function useReportsGallery({
         setMutatingTemplateIds(new Set(mutatingIdsRef.current));
       }
     },
-    [debouncedSearch, fetchTemplates, page, showError, sort, tab],
+    [queryClient, showError],
   );
 
   const handleOpenRename = React.useCallback((template: ReportTemplateResource) => {
@@ -285,9 +350,10 @@ export function useReportsGallery({
         return;
       }
       const updated = result.data ?? { ...renameTarget, name: trimmed };
-      setTemplates((prev) =>
-        prev.map((item) => (item.id === renameTarget.id ? updated : item)),
-      );
+      updateCurrentCache((prev) => ({
+        ...prev,
+        templates: prev.templates.map((item) => (item.id === renameTarget.id ? updated : item)),
+      }));
       setRenameTarget(null);
       setBanner({ tone: "success", title: `Renamed template to "${updated.name}"` });
     } catch {
@@ -296,7 +362,7 @@ export function useReportsGallery({
       isRenamingRef.current = false;
       setIsRenaming(false);
     }
-  }, [isRenaming, renameTarget, renameValue]);
+  }, [isRenaming, renameTarget, renameValue, updateCurrentCache]);
 
   const handleConfirmDelete = React.useCallback(async () => {
     if (isDeleting || isDeletingRef.current || !deleteTarget) return;
@@ -315,7 +381,7 @@ export function useReportsGallery({
       if (nextPage !== page) {
         setPage(nextPage);
       } else {
-        await fetchTemplates({ search: debouncedSearch, tab, sort, page: nextPage });
+        await queryClient.invalidateQueries({ queryKey: ["report-templates"] });
       }
       setBanner({ tone: "success", title: `Deleted "${deletedName}"` });
     } catch {
@@ -324,27 +390,58 @@ export function useReportsGallery({
       isDeletingRef.current = false;
       setIsDeleting(false);
     }
-  }, [debouncedSearch, deleteTarget, fetchTemplates, isDeleting, page, showError, sort, tab, templates.length]);
+  }, [deleteTarget, isDeleting, page, queryClient, showError, templates.length]);
 
   const handleResetFilters = React.useCallback(() => {
-    setSearchInput("");
+    clearSearchTimer();
+    setSearchInputState("");
     setDebouncedSearch("");
     setTab("all");
     setSort("recent");
     setPage(1);
-  }, []);
+    setBanner(null);
+  }, [clearSearchTimer]);
 
   const runningTemplateId = Array.from(runningTemplateIds)[0] ?? null;
   const mutatingTemplateId = Array.from(mutatingTemplateIds)[0] ?? null;
 
   return {
-    templates, pagination, totalCount, searchInput, setSearchInput,
-    debouncedSearch, tab, setTab, sort, setSort, page, setPage, isLoading,
-    runningTemplateId, mutatingTemplateId, runningTemplateIds, mutatingTemplateIds,
-    banner, setBanner,
-    renameTarget, setRenameTarget, renameValue, setRenameValue,
-    renameError, setRenameError, isRenaming, deleteTarget, setDeleteTarget,
-    isDeleting, refresh, handleRunTemplate, handleTogglePin, handleDuplicate,
-    handleOpenRename, handleConfirmRename, handleConfirmDelete, handleResetFilters,
+    templates,
+    pagination,
+    totalCount,
+    searchInput,
+    setSearchInput,
+    debouncedSearch,
+    tab,
+    setTab,
+    sort,
+    setSort,
+    page,
+    setPage,
+    isLoading,
+    runningTemplateId,
+    mutatingTemplateId,
+    runningTemplateIds,
+    mutatingTemplateIds,
+    banner: effectiveBanner,
+    setBanner,
+    renameTarget,
+    setRenameTarget,
+    renameValue,
+    setRenameValue,
+    renameError,
+    setRenameError,
+    isRenaming,
+    deleteTarget,
+    setDeleteTarget,
+    isDeleting,
+    refresh,
+    handleRunTemplate,
+    handleTogglePin,
+    handleDuplicate,
+    handleOpenRename,
+    handleConfirmRename,
+    handleConfirmDelete,
+    handleResetFilters,
   };
 }

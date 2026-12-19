@@ -32,20 +32,16 @@ export function ExpensesCategoryOverflowMenu({
   const moreMenuRef = React.useRef<HTMLDivElement | null>(null);
   const moreButtonRef = React.useRef<HTMLButtonElement | null>(null);
 
-  React.useEffect(() => {
-    if (!moreMenuOpen) return;
+  const attachMenuRef = React.useCallback((menuEl: HTMLDivElement | null) => {
+    if (!menuEl) return;
 
-    const menuEl =
-      moreMenuRef.current?.querySelector<HTMLElement>('[role="menu"]');
-    if (menuEl) {
-      const checkedItem = menuEl.querySelector<HTMLElement>(
-        '[role="menuitemradio"][aria-checked="true"]',
-      );
-      const firstItem = menuEl.querySelector<HTMLElement>(
-        '[role="menuitemradio"]',
-      );
-      (checkedItem ?? firstItem)?.focus();
-    }
+    const checkedItem = menuEl.querySelector<HTMLElement>(
+      '[role="menuitemradio"][aria-checked="true"]',
+    );
+    const firstItem = menuEl.querySelector<HTMLElement>(
+      '[role="menuitemradio"]',
+    );
+    (checkedItem ?? firstItem)?.focus();
 
     const handlePointerDown = (event: MouseEvent) => {
       if (
@@ -63,11 +59,8 @@ export function ExpensesCategoryOverflowMenu({
         return;
       }
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        const menu =
-          moreMenuRef.current?.querySelector<HTMLElement>('[role="menu"]');
-        if (!menu) return;
         const items = Array.from(
-          menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+          menuEl.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
         );
         if (items.length === 0) return;
         event.preventDefault();
@@ -89,7 +82,7 @@ export function ExpensesCategoryOverflowMenu({
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [moreMenuOpen]);
+  }, []);
 
   if (overflowCategoryPills.length === 0) return null;
 
@@ -137,6 +130,7 @@ export function ExpensesCategoryOverflowMenu({
 
       {moreMenuOpen && (
         <div
+          ref={attachMenuRef}
           id="expenses-category-more-menu"
           role="menu"
           aria-label="More categories"

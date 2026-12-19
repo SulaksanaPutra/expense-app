@@ -1,6 +1,6 @@
 "use client";
 
-import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import type {
   ExpenseAdjustmentResource,
   ListExpenseAdjustmentsResponse,
@@ -11,44 +11,36 @@ import type {
 } from "@/dto/expense-revisions";
 import { fetchJsonOrEmptyList, HttpRequestError } from "@/utils/http";
 
+interface ExpenseInspectMetaResult {
+  revisions: ExpenseRevisionResource[];
+  adjustments: ExpenseAdjustmentResource[];
+  error: string | null;
+}
+
 export function useExpenseInspectMeta(
   inspectExpenseId: string | null,
   inspectGroupId: string | null,
 ) {
-  const [metaState, setMetaState] = React.useState<{
-    expenseId: string | null;
-    revisions: ExpenseRevisionResource[];
-    adjustments: ExpenseAdjustmentResource[];
-    error: string | null;
-  }>({
-    expenseId: null,
-    revisions: [],
-    adjustments: [],
-    error: null,
-  });
+  const hasIds = Boolean(inspectExpenseId && inspectGroupId);
 
-  React.useEffect(() => {
-    if (!inspectExpenseId || !inspectGroupId) {
-      return;
-    }
+  const query = useQuery<ExpenseInspectMetaResult>({
+    queryKey: ["expense-inspect-meta", inspectExpenseId, inspectGroupId],
+    enabled: hasIds,
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      const encId = encodeURIComponent(inspectExpenseId!);
+      const encGroup = encodeURIComponent(inspectGroupId!);
 
-    const controller = new AbortController();
-    const encId = encodeURIComponent(inspectExpenseId);
-    const encGroup = encodeURIComponent(inspectGroupId);
-
-    void (async () => {
       const [revResult, adjResult] = await Promise.allSettled([
         fetchJsonOrEmptyList<ListExpenseRevisionsResponse>(
           `/api/expenses/${encId}/revisions?groupId=${encGroup}`,
-          controller.signal,
+          signal,
         ),
         fetchJsonOrEmptyList<ListExpenseAdjustmentsResponse>(
           `/api/expenses/${encId}/adjustments?groupId=${encGroup}`,
-          controller.signal,
+          signal,
         ),
       ]);
-
-      if (controller.signal.aborted) return;
 
       const errors: string[] = [];
       let nextRevisions: ExpenseRevisionResource[] = [];
@@ -80,27 +72,19 @@ export function useExpenseInspectMeta(
         );
       }
 
-      setMetaState({
-        expenseId: inspectExpenseId,
+      return {
         revisions: nextRevisions,
         adjustments: nextAdjustments,
         error:
           errors.length > 0 ? `Unable to load ${errors.join(" and ")}.` : null,
-      });
-    })();
-
-    return () => {
-      controller.abort();
-    };
-  }, [inspectExpenseId, inspectGroupId]);
-
-  const hasIds = Boolean(inspectExpenseId && inspectGroupId);
-  const isMetaCurrent = hasIds && metaState.expenseId === inspectExpenseId;
+      };
+    },
+  });
 
   return {
-    isLoadingMeta: hasIds && metaState.expenseId !== inspectExpenseId,
-    revisions: isMetaCurrent ? metaState.revisions : [],
-    adjustments: isMetaCurrent ? metaState.adjustments : [],
-    metaError: isMetaCurrent ? metaState.error : null,
+    isLoadingMeta: hasIds && query.isPending,
+    revisions: hasIds && query.data ? query.data.revisions : [],
+    adjustments: hasIds && query.data ? query.data.adjustments : [],
+    metaError: hasIds && query.data ? query.data.error : null,
   };
 }

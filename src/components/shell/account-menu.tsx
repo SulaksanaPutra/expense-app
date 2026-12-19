@@ -51,72 +51,72 @@ export function AccountMenu({
 
   const containerRef = React.useRef<HTMLDivElement>(null);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
-  const menuRef = React.useRef<HTMLDivElement>(null);
+  const menuRefCallback = React.useCallback(
+    (menu: HTMLDivElement | null) => {
+      if (!menu) return;
 
-  React.useEffect(() => {
-    if (!open) return;
-
-    const menu = menuRef.current;
-    if (menu) {
       const items = Array.from(
         menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'),
       );
       items[0]?.focus();
-    }
 
-    const handleOutside = (event: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node)
-      ) {
-        onOpenChange(false);
-      }
-    };
+      const handleOutside = (event: MouseEvent) => {
+        if (
+          containerRef.current &&
+          !containerRef.current.contains(event.target as Node)
+        ) {
+          onOpenChange(false);
+        }
+      };
 
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onOpenChange(false);
-        queueMicrotask(() => buttonRef.current?.focus());
-        return;
-      }
-      if (event.key === "Tab") {
-        onOpenChange(false);
-        return;
-      }
-      const currentMenu = menuRef.current;
-      if (!currentMenu) return;
-      const items = Array.from(
-        currentMenu.querySelectorAll<HTMLElement>(
-          '[role="menuitem"]:not([disabled])',
-        ),
-      );
-      if (items.length === 0) return;
-      const currentIndex = items.indexOf(document.activeElement as HTMLElement);
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        items[
-          currentIndex === -1 ? 0 : (currentIndex + 1) % items.length
-        ]?.focus();
-      } else if (event.key === "ArrowUp") {
-        event.preventDefault();
-        items[currentIndex <= 0 ? items.length - 1 : currentIndex - 1]?.focus();
-      } else if (event.key === "Home") {
-        event.preventDefault();
-        items[0]?.focus();
-      } else if (event.key === "End") {
-        event.preventDefault();
-        items[items.length - 1]?.focus();
-      }
-    };
+      const handleKey = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onOpenChange(false);
+          queueMicrotask(() => buttonRef.current?.focus());
+          return;
+        }
+        if (event.key === "Tab") {
+          onOpenChange(false);
+          return;
+        }
+        const menuItems = Array.from(
+          menu.querySelectorAll<HTMLElement>(
+            '[role="menuitem"]:not([disabled])',
+          ),
+        );
+        if (menuItems.length === 0) return;
+        const currentIndex = menuItems.indexOf(
+          document.activeElement as HTMLElement,
+        );
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          menuItems[
+            currentIndex === -1 ? 0 : (currentIndex + 1) % menuItems.length
+          ]?.focus();
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          menuItems[
+            currentIndex <= 0 ? menuItems.length - 1 : currentIndex - 1
+          ]?.focus();
+        } else if (event.key === "Home") {
+          event.preventDefault();
+          menuItems[0]?.focus();
+        } else if (event.key === "End") {
+          event.preventDefault();
+          menuItems[menuItems.length - 1]?.focus();
+        }
+      };
 
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [onOpenChange, open]);
+      document.addEventListener("mousedown", handleOutside);
+      document.addEventListener("keydown", handleKey);
+      return () => {
+        document.removeEventListener("mousedown", handleOutside);
+        document.removeEventListener("keydown", handleKey);
+      };
+    },
+    [onOpenChange],
+  );
 
   const fullName = user?.fullName?.trim() || user?.email || "LedgerSplit User";
   const email = user?.email?.trim() || "";
@@ -154,7 +154,7 @@ export function AccountMenu({
       {open && (
         <div
           id="topbar-account-menu"
-          ref={menuRef}
+          ref={menuRefCallback}
           role="menu"
           aria-label="User account menu"
           className="motion-popover-in fixed inset-x-3 top-17 z-40 max-h-96 overflow-y-auto rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72"

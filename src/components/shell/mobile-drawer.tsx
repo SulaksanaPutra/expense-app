@@ -28,26 +28,6 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
     }
   }
 
-  React.useEffect(() => {
-    if (mobileDrawerOpen) {
-      let raf2 = 0;
-      const raf1 = window.requestAnimationFrame(() => {
-        raf2 = window.requestAnimationFrame(() => {
-          setIsVisible(true);
-        });
-      });
-      return () => {
-        window.cancelAnimationFrame(raf1);
-        window.cancelAnimationFrame(raf2);
-      };
-    }
-
-    const timer = window.setTimeout(() => {
-      setIsRendered(false);
-    }, MOBILE_DRAWER_EXIT_MS);
-    return () => window.clearTimeout(timer);
-  }, [mobileDrawerOpen]);
-
   const closeDrawer = React.useCallback(
     (options?: { restoreFocus?: boolean }) => {
       setMobileDrawerOpen(false);
@@ -60,25 +40,51 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
     [returnFocusRef, setMobileDrawerOpen],
   );
 
-  React.useEffect(() => {
-    if (!mobileDrawerOpen) return;
+  const attachOverlayRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      overlayRef.current = node;
+      if (!node) return;
 
-    const previousOverflow = document.documentElement.style.overflow;
-    document.documentElement.style.overflow = "hidden";
+      if (mobileDrawerOpen) {
+        const previousOverflow = document.documentElement.style.overflow;
+        document.documentElement.style.overflow = "hidden";
 
-    const handleDocKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeDrawer();
+        const handleDocKeyDown = (event: KeyboardEvent) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            closeDrawer();
+          }
+        };
+
+        document.addEventListener("keydown", handleDocKeyDown);
+
+        let raf2 = 0;
+        const raf1 = window.requestAnimationFrame(() => {
+          raf2 = window.requestAnimationFrame(() => {
+            setIsVisible(true);
+          });
+        });
+
+        return () => {
+          overlayRef.current = null;
+          window.cancelAnimationFrame(raf1);
+          window.cancelAnimationFrame(raf2);
+          document.documentElement.style.overflow = previousOverflow;
+          document.removeEventListener("keydown", handleDocKeyDown);
+        };
       }
-    };
 
-    document.addEventListener("keydown", handleDocKeyDown);
-    return () => {
-      document.documentElement.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", handleDocKeyDown);
-    };
-  }, [closeDrawer, mobileDrawerOpen]);
+      const timer = window.setTimeout(() => {
+        setIsRendered(false);
+      }, MOBILE_DRAWER_EXIT_MS);
+
+      return () => {
+        overlayRef.current = null;
+        window.clearTimeout(timer);
+      };
+    },
+    [closeDrawer, mobileDrawerOpen],
+  );
 
   if (!isRendered && !mobileDrawerOpen) {
     return null;
@@ -132,7 +138,7 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
 
   return (
     <div
-      ref={overlayRef}
+      ref={attachOverlayRef}
       id="mobile-nav-drawer"
       role={mobileDrawerOpen ? "dialog" : undefined}
       aria-modal={mobileDrawerOpen ? "true" : undefined}

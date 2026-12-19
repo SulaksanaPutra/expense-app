@@ -4,13 +4,13 @@ import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 
 const replaceMock = vi.fn();
 const pushMock = vi.fn();

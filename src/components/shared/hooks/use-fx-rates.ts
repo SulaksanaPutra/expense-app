@@ -1,9 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { GetFxRateResponse } from "@/dto/fx";
 import { fetchJsonOrNull } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
+
+const FX_RATE_STALE_TIME_MS = 5 * 60 * 1000;
 
 const DEFAULT_USD_PER_UNIT: Record<string, number> = {
   USD: 1,
@@ -40,64 +43,38 @@ export function useFxRate({
   toCurrency: string;
   enabled?: boolean;
 }) {
-  const [fxRatesByPair, setFxRatesByPair] = React.useState<
-    Record<string, number>
-  >({});
-  const inFlightFxPairsRef = React.useRef<Set<string>>(new Set());
-
   const isForeign = fromCurrency !== toCurrency;
-  const fxPairKey = `${fromCurrency}->${toCurrency}`;
+  const canFetch = enabled && isForeign && typeof fetch === "function";
 
-  React.useEffect(() => {
-    if (!enabled || !isForeign || typeof fetch !== "function") return;
-    if (fxRatesByPair[fxPairKey] !== undefined) return;
-    if (inFlightFxPairsRef.current.has(fxPairKey)) return;
-
-    let cancelled = false;
-    inFlightFxPairsRef.current.add(fxPairKey);
-
-    void fetchJsonOrNull<Partial<GetFxRateResponse>>(
-      `/api/fx?from=${encodeURIComponent(fromCurrency)}&to=${encodeURIComponent(toCurrency)}`,
-    )
-      .then((payload: Partial<GetFxRateResponse> | null) => {
-        if (cancelled) return;
+  const { data, isLoading } = useQuery<number>({
+    queryKey: ["fx-rate", fromCurrency, toCurrency],
+    enabled: canFetch,
+    staleTime: FX_RATE_STALE_TIME_MS,
+    queryFn: async ({ signal }) => {
+      try {
+        const payload = await fetchJsonOrNull<Partial<GetFxRateResponse>>(
+          `/api/fx?from=${encodeURIComponent(fromCurrency)}&to=${encodeURIComponent(toCurrency)}`,
+          signal,
+        );
         const rawRate = payload?.data?.rate;
-        const rate =
-          typeof rawRate === "number" && Number.isFinite(rawRate) && rawRate > 0
-            ? rawRate
-            : getFallbackFxRate(fromCurrency, toCurrency);
-        setFxRatesByPair((prev) => ({
-          ...prev,
-          [fxPairKey]: rate,
-        }));
-      })
-      .catch((err) => {
+        return typeof rawRate === "number" &&
+          Number.isFinite(rawRate) &&
+          rawRate > 0
+          ? rawRate
+          : getFallbackFxRate(fromCurrency, toCurrency);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          throw err;
+        }
         console.warn("[useFxRate] Falling back to static FX rate:", err);
-        if (cancelled) return;
-        setFxRatesByPair((prev) => ({
-          ...prev,
-          [fxPairKey]: getFallbackFxRate(fromCurrency, toCurrency),
-        }));
-      })
-      .finally(() => {
-        inFlightFxPairsRef.current.delete(fxPairKey);
-      });
+        return getFallbackFxRate(fromCurrency, toCurrency);
+      }
+    },
+  });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, fromCurrency, fxPairKey, fxRatesByPair, isForeign, toCurrency]);
+  const rate = data ?? getFallbackFxRate(fromCurrency, toCurrency);
 
-  const isLoading =
-    enabled &&
-    isForeign &&
-    typeof fetch === "function" &&
-    fxRatesByPair[fxPairKey] === undefined;
-
-  const rate =
-    fxRatesByPair[fxPairKey] ?? getFallbackFxRate(fromCurrency, toCurrency);
-
-  return { rate, isLoading };
+  return { rate, isLoading: canFetch && isLoading };
 }
 
 export function useDashboardFxRates(
@@ -105,10 +82,6 @@ export function useDashboardFxRates(
   effectiveDisplayCurrency: string,
   effectiveGroups: { baseCurrency: string }[],
 ): Record<string, number> | undefined {
-  const [liveFxRatesByTarget, setLiveFxRatesByTarget] = React.useState<
-    Record<string, Record<string, number>>
-  >({});
-
   const foreignCurrenciesKey = React.useMemo(() => {
     if (activeGroupId !== ALL_GROUPS_VALUE) return "";
     const foreign = Array.from(
@@ -121,21 +94,25 @@ export function useDashboardFxRates(
     return foreign.join(",");
   }, [activeGroupId, effectiveDisplayCurrency, effectiveGroups]);
 
-  React.useEffect(() => {
-    if (!foreignCurrenciesKey) {
-      return;
-    }
-    const currenciesToFetch = foreignCurrenciesKey.split(",").filter(Boolean);
-    const controller = new AbortController();
+  const canFetch = Boolean(foreignCurrenciesKey) && typeof fetch === "function";
 
-    void (async () => {
+  const { data } = useQuery<Record<string, number> | null>({
+    queryKey: [
+      "dashboard-fx-rates",
+      effectiveDisplayCurrency,
+      foreignCurrenciesKey,
+    ],
+    enabled: canFetch,
+    staleTime: FX_RATE_STALE_TIME_MS,
+    queryFn: async ({ signal }) => {
+      const currenciesToFetch = foreignCurrenciesKey.split(",").filter(Boolean);
       const nextRates: Record<string, number> = {};
       await Promise.all(
         currenciesToFetch.map(async (fromCurrency) => {
           try {
             const payload = await fetchJsonOrNull<Partial<GetFxRateResponse>>(
               `/api/fx?from=${encodeURIComponent(fromCurrency)}&to=${encodeURIComponent(effectiveDisplayCurrency)}`,
-              controller.signal,
+              signal,
             );
             if (!payload) return;
             const rate = payload.data?.rate;
@@ -153,25 +130,11 @@ export function useDashboardFxRates(
           }
         }),
       );
-      if (!controller.signal.aborted && Object.keys(nextRates).length > 0) {
-        setLiveFxRatesByTarget((prev) => ({
-          ...prev,
-          [effectiveDisplayCurrency]: {
-            ...prev[effectiveDisplayCurrency],
-            ...nextRates,
-          },
-        }));
-      }
-    })();
+      return Object.keys(nextRates).length > 0 ? nextRates : null;
+    },
+  });
 
-    return () => {
-      controller.abort();
-    };
-  }, [effectiveDisplayCurrency, foreignCurrenciesKey]);
-
-  return foreignCurrenciesKey
-    ? liveFxRatesByTarget[effectiveDisplayCurrency]
-    : undefined;
+  return foreignCurrenciesKey ? (data ?? undefined) : undefined;
 }
 
 export const useFxRates = useDashboardFxRates;

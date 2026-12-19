@@ -47,6 +47,30 @@ export function mergeShellSearchParams(
   return qs ? `${pathname}?${qs}` : pathname;
 }
 
+let popStateVersion = 0;
+
+function subscribePopState(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+  const handlePopState = () => {
+    popStateVersion += 1;
+    onStoreChange();
+  };
+  window.addEventListener("popstate", handlePopState);
+  return () => {
+    window.removeEventListener("popstate", handlePopState);
+  };
+}
+
+function getPopStateSnapshot(): number {
+  return popStateVersion;
+}
+
+function getPopStateServerSnapshot(): number {
+  return 0;
+}
+
 export function useShellUrlState({
   availableIds,
   initialGroupId,
@@ -59,6 +83,11 @@ export function useShellUrlState({
   const router = useRouter();
   const pathname = usePathname() || "/dashboard";
   const searchParams = useSearchParams();
+  const popVersion = React.useSyncExternalStore(
+    subscribePopState,
+    getPopStateSnapshot,
+    getPopStateServerSnapshot,
+  );
 
   const rawUrlGroup = searchParams.get("group");
   const rawUrlCycle = searchParams.get("cycle");
@@ -70,45 +99,26 @@ export function useShellUrlState({
   const [optimistic, setOptimistic] = React.useState<{
     group?: string;
     cycle?: string;
+    popVersion: number;
   } | null>(null);
 
-  React.useEffect(() => {
-    if (!optimistic) return;
+  const activeOptimistic = React.useMemo(() => {
+    if (!optimistic) return null;
+    if (optimistic.popVersion !== popVersion) return null;
     const groupMatched =
       optimistic.group === undefined || rawUrlGroup === optimistic.group;
     const cycleMatched =
       optimistic.cycle === undefined || rawUrlCycle === optimistic.cycle;
-    if (!groupMatched || !cycleMatched) return;
+    if (groupMatched && cycleMatched) return null;
+    return optimistic;
+  }, [optimistic, popVersion, rawUrlCycle, rawUrlGroup]);
 
-    let cancelled = false;
-    queueMicrotask(() => {
-      if (!cancelled) {
-        setOptimistic((prev) => {
-          if (!prev) return prev;
-          const prevGroupMatched =
-            prev.group === undefined || rawUrlGroup === prev.group;
-          const prevCycleMatched =
-            prev.cycle === undefined || rawUrlCycle === prev.cycle;
-          return prevGroupMatched && prevCycleMatched ? null : prev;
-        });
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [optimistic, rawUrlCycle, rawUrlGroup]);
+  if (optimistic !== null && activeOptimistic === null) {
+    setOptimistic(null);
+  }
 
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handlePopState = () => {
-      setOptimistic(null);
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
-
-  const optimisticGroup = optimistic?.group;
-  const optimisticCycle = optimistic?.cycle;
+  const optimisticGroup = activeOptimistic?.group;
+  const optimisticCycle = activeOptimistic?.cycle;
 
   const activeGroupId = React.useMemo(() => {
     const candidate =
@@ -164,14 +174,17 @@ export function useShellUrlState({
       const nextCycleParam = hasCycleInNav ? cycle : undefined;
       setOptimistic((prev) => ({
         group: groupId,
-        cycle: prev?.cycle ?? nextCycleParam,
+        cycle:
+          (prev && prev.popVersion === popVersion ? prev.cycle : undefined) ??
+          nextCycleParam,
+        popVersion,
       }));
       replaceUrlState({
         group: groupId,
         ...(nextCycleParam ? { cycle: nextCycleParam } : {}),
       });
     },
-    [cycle, hasCycleInNav, replaceUrlState],
+    [cycle, hasCycleInNav, popVersion, replaceUrlState],
   );
 
   const setActiveGroup = React.useCallback(
@@ -193,15 +206,18 @@ export function useShellUrlState({
       const normalizedCycle = parseCycleParam(nextCycle, cycle);
       const nextGroupParam = hasGroupInNav ? activeGroupId : undefined;
       setOptimistic((prev) => ({
-        group: prev?.group ?? nextGroupParam,
+        group:
+          (prev && prev.popVersion === popVersion ? prev.group : undefined) ??
+          nextGroupParam,
         cycle: normalizedCycle,
+        popVersion,
       }));
       replaceUrlState({
         ...(nextGroupParam ? { group: nextGroupParam } : {}),
         cycle: normalizedCycle,
       });
     },
-    [activeGroupId, cycle, hasGroupInNav, replaceUrlState],
+    [activeGroupId, cycle, hasGroupInNav, popVersion, replaceUrlState],
   );
 
   const stepCycle = React.useCallback(

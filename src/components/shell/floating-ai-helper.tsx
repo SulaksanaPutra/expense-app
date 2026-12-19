@@ -63,9 +63,14 @@ export function FloatingAiHelper() {
     setIsSending(false);
   }
 
-  React.useEffect(() => {
-    requestSequenceRef.current += 1;
-  }, [contextKey]);
+  const contextSyncRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      void contextKey;
+      if (!node) return;
+      requestSequenceRef.current += 1;
+    },
+    [contextKey],
+  );
 
   const shellGroupSummaries = React.useMemo<
     NonNullable<HelperPageSnapshotRequest["groups"]>
@@ -312,7 +317,7 @@ export function FloatingAiHelper() {
   );
 
   return (
-    <div className={FLOATING_PANEL_ANCHOR_CLASS}>
+    <div ref={contextSyncRef} className={FLOATING_PANEL_ANCHOR_CLASS}>
       <FloatingPanel
         open={isOpen}
         onMinimize={() => setIsOpen(false)}

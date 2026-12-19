@@ -4,6 +4,10 @@ import * as React from "react";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
 import type { ExpenseResource } from "@/dto/expenses";
 
+function getNoopSnapshot(): null {
+  return null;
+}
+
 export function useExpensesRealtimeSync(params: {
   initialExpenseIdsRef: React.RefObject<Set<string>>;
   setAddedExpenses: React.Dispatch<React.SetStateAction<ExpenseResource[]>>;
@@ -23,7 +27,10 @@ export function useExpensesRealtimeSync(params: {
     refreshLedger,
   } = params;
 
-  React.useEffect(() => {
+  const subscribeCreated = React.useCallback(() => {
+    if (typeof window === "undefined") {
+      return () => {};
+    }
     const handleCreated = (event: Event) => {
       const created = (event as CustomEvent<ExpenseResource>).detail;
       if (!created || !created.id) return;
@@ -38,7 +45,16 @@ export function useExpensesRealtimeSync(params: {
       window.removeEventListener("ledgersplit:expense-created", handleCreated);
   }, [refreshLedger, setAddedExpenses, triggerExpenseHighlight]);
 
-  React.useEffect(() => {
+  React.useSyncExternalStore(
+    subscribeCreated,
+    getNoopSnapshot,
+    getNoopSnapshot,
+  );
+
+  const subscribeRealtimeChange = React.useCallback(() => {
+    if (typeof window === "undefined") {
+      return () => {};
+    }
     const handleRealtimeChange = (event: Event) => {
       const detail = (
         event as CustomEvent<{
@@ -109,4 +125,10 @@ export function useExpensesRealtimeSync(params: {
     setDeletedExpenseIds,
     setEditedExpenses,
   ]);
+
+  React.useSyncExternalStore(
+    subscribeRealtimeChange,
+    getNoopSnapshot,
+    getNoopSnapshot,
+  );
 }

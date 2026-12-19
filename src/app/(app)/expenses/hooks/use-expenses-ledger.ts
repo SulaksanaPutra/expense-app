@@ -20,6 +20,51 @@ import {
 } from "./use-expenses-fetchers";
 import { useExpensesRealtimeSync } from "./use-expenses-realtime";
 
+function createHighlightStore() {
+  let currentId: string | null = null;
+  let timerId: number | null = null;
+  const listeners = new Set<() => void>();
+
+  const notify = () => {
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+
+  const clearTimer = () => {
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
+  return {
+    getSnapshot: () => currentId,
+    getServerSnapshot: () => null,
+    subscribe: (onStoreChange: () => void) => {
+      listeners.add(onStoreChange);
+      return () => {
+        listeners.delete(onStoreChange);
+        if (listeners.size === 0) {
+          clearTimer();
+        }
+      };
+    },
+    trigger: (expenseId: string) => {
+      clearTimer();
+      currentId = expenseId;
+      notify();
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        if (currentId === expenseId) {
+          currentId = null;
+          notify();
+        }
+      }, 950);
+    },
+  };
+}
+
 export function useExpensesLedgerState(params: {
   currentUserId: string;
   initialGroups: {
@@ -134,16 +179,18 @@ export function useExpensesLedgerState(params: {
   const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>(
     [],
   );
-  const [highlightedExpenseId, setHighlightedExpenseId] = React.useState<
-    string | null
-  >(null);
-  const highlightTimerRef = React.useRef<number | null>(null);
-  const initialExpenseIdsRef = React.useRef<Set<string>>(
-    new Set(initialExpenses.map((e) => e.id)),
+  const [highlightStore] = React.useState(createHighlightStore);
+  const highlightedExpenseId = React.useSyncExternalStore(
+    highlightStore.subscribe,
+    highlightStore.getSnapshot,
+    highlightStore.getServerSnapshot,
   );
-  React.useEffect(() => {
-    initialExpenseIdsRef.current = new Set(initialExpenses.map((e) => e.id));
-  }, [initialExpenses]);
+  const initialExpenseIdsRef = React.useMemo<React.RefObject<Set<string>>>(
+    () => ({
+      current: new Set(initialExpenses.map((e) => e.id)),
+    }),
+    [initialExpenses],
+  );
 
   const [refreshTick, setRefreshTick] = React.useState(0);
   const refreshLedger = React.useCallback(() => {
@@ -288,24 +335,12 @@ export function useExpensesLedgerState(params: {
     refreshTick,
   });
 
-  const triggerExpenseHighlight = React.useCallback((expenseId: string) => {
-    if (highlightTimerRef.current !== null) {
-      window.clearTimeout(highlightTimerRef.current);
-    }
-    setHighlightedExpenseId(expenseId);
-    highlightTimerRef.current = window.setTimeout(() => {
-      setHighlightedExpenseId((curr) => (curr === expenseId ? null : curr));
-      highlightTimerRef.current = null;
-    }, 950);
-  }, []);
-
-  React.useEffect(() => {
-    return () => {
-      if (highlightTimerRef.current !== null) {
-        window.clearTimeout(highlightTimerRef.current);
-      }
-    };
-  }, []);
+  const triggerExpenseHighlight = React.useCallback(
+    (expenseId: string) => {
+      highlightStore.trigger(expenseId);
+    },
+    [highlightStore],
+  );
 
   useExpensesRealtimeSync({
     initialExpenseIdsRef,

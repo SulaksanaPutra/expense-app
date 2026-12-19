@@ -22,53 +22,86 @@ function parseFiltersFromSearchParams(params: Pick<URLSearchParams, "get">) {
   };
 }
 
+let popStateVersion = 0;
+const popStateListeners = new Set<() => void>();
+
+function handleGlobalPopState() {
+  popStateVersion += 1;
+  for (const listener of popStateListeners) {
+    listener();
+  }
+}
+
+function subscribePopState(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  if (popStateListeners.size === 0) {
+    window.addEventListener("popstate", handleGlobalPopState);
+  }
+  popStateListeners.add(onStoreChange);
+  return () => {
+    popStateListeners.delete(onStoreChange);
+    if (popStateListeners.size === 0) {
+      window.removeEventListener("popstate", handleGlobalPopState);
+    }
+  };
+}
+
+function getPopStateVersion() {
+  return popStateVersion;
+}
+
+function getServerPopStateVersion() {
+  return 0;
+}
+
 export function useExpensesFilters() {
   const pathname = usePathname() || "/expenses";
   const searchParams = useSearchParams();
   const searchKey = searchParams.toString();
+  const popVersion = React.useSyncExternalStore(
+    subscribePopState,
+    getPopStateVersion,
+    getServerPopStateVersion,
+  );
 
+  const [prevSearchKey, setPrevSearchKey] = React.useState(searchKey);
+  const [routerPopVersion, setRouterPopVersion] = React.useState(popVersion);
   const [filterOverride, setFilterOverride] = React.useState<{
     forSearchKey: string;
+    forPopVersion: number;
     filters: ReturnType<typeof parseFiltersFromSearchParams>;
   } | null>(null);
-  const hasSyncedUrlRef = React.useRef(false);
 
-  React.useEffect(() => {
-    hasSyncedUrlRef.current = false;
-    let cancelled = false;
-    queueMicrotask(() => {
-      if (!cancelled) {
-        setFilterOverride((prev) =>
-          prev && prev.forSearchKey !== searchKey ? null : prev,
-        );
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [searchKey]);
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    setRouterPopVersion(popVersion);
+    if (filterOverride !== null) {
+      setFilterOverride(null);
+    }
+  }
 
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handlePopState = () => {
-      hasSyncedUrlRef.current = true;
-      const urlParams = new URLSearchParams(window.location.search);
-      setFilterOverride({
-        forSearchKey: searchKey,
-        filters: parseFiltersFromSearchParams(urlParams),
-      });
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, [searchKey]);
+  const isOverrideCurrent =
+    filterOverride !== null &&
+    filterOverride.forSearchKey === searchKey &&
+    filterOverride.forPopVersion === popVersion;
 
-  const filters = React.useMemo(
-    () =>
-      filterOverride && filterOverride.forSearchKey === searchKey
-        ? filterOverride.filters
-        : parseFiltersFromSearchParams(searchParams),
-    [filterOverride, searchKey, searchParams],
-  );
+  const filters = React.useMemo(() => {
+    if (isOverrideCurrent && filterOverride) {
+      return filterOverride.filters;
+    }
+    if (popVersion > routerPopVersion && typeof window !== "undefined") {
+      return parseFiltersFromSearchParams(
+        new URLSearchParams(window.location.search),
+      );
+    }
+    return parseFiltersFromSearchParams(searchParams);
+  }, [
+    filterOverride,
+    isOverrideCurrent,
+    popVersion,
+    routerPopVersion,
+    searchParams,
+  ]);
 
   const filterTransitionKey = `${filters.cat}|${filters.ownership}|${filters.status}|${filters.sort}|${filters.page}`;
 
@@ -81,9 +114,11 @@ export function useExpensesFilters() {
       sort?: NonNullable<ListExpensesRequest["sortBy"]>;
       page?: number;
     }) => {
+      const hasLocalUrlSync =
+        popVersion > routerPopVersion || isOverrideCurrent;
       const baseSearch =
         typeof window !== "undefined" &&
-        (hasSyncedUrlRef.current || window.location.search.length > 0)
+        (hasLocalUrlSync || window.location.search.length > 0)
           ? window.location.search
           : searchParams.toString();
       const nextParams = new URLSearchParams(baseSearch);
@@ -152,11 +187,18 @@ export function useExpensesFilters() {
 
       setFilterOverride((prev) => {
         const current =
-          prev && prev.forSearchKey === searchKey
+          prev &&
+          prev.forSearchKey === searchKey &&
+          prev.forPopVersion === popVersion
             ? prev.filters
-            : parseFiltersFromSearchParams(searchParams);
+            : popVersion > routerPopVersion && typeof window !== "undefined"
+              ? parseFiltersFromSearchParams(
+                  new URLSearchParams(window.location.search),
+                )
+              : parseFiltersFromSearchParams(searchParams);
         return {
           forSearchKey: searchKey,
+          forPopVersion: popVersion,
           filters: { ...current, ...nextStatePatch },
         };
       });
@@ -164,7 +206,6 @@ export function useExpensesFilters() {
       const qs = nextParams.toString();
       const nextUrl = qs ? `${pathname}?${qs}` : pathname;
       if (typeof window !== "undefined") {
-        hasSyncedUrlRef.current = true;
         const currentUrl = `${window.location.pathname}${window.location.search}`;
         if (nextUrl !== currentUrl) {
           const isDiscreteFilterChange =
@@ -179,7 +220,14 @@ export function useExpensesFilters() {
         }
       }
     },
-    [pathname, searchKey, searchParams],
+    [
+      isOverrideCurrent,
+      pathname,
+      popVersion,
+      routerPopVersion,
+      searchKey,
+      searchParams,
+    ],
   );
 
   return {

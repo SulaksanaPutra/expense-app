@@ -23,6 +23,44 @@ export function formatCooldownLabel(remainingHours: number): string {
   return `Reminded · ${safeHours}h left`;
 }
 
+const noopSubscribe = () => () => {};
+
+function createMinuteClockStore() {
+  let now = Date.now();
+  let timerId: number | null = null;
+  const listeners = new Set<() => void>();
+
+  const notify = () => {
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      if (timerId === null && typeof window !== "undefined") {
+        timerId = window.setInterval(() => {
+          now = Date.now();
+          notify();
+        }, 60_000);
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0 && timerId !== null) {
+          window.clearInterval(timerId);
+          timerId = null;
+        }
+      };
+    },
+    getSnapshot: () => now,
+    bump: () => {
+      now = Date.now();
+      notify();
+    },
+  };
+}
+
 export function useDashboardMobileActions({
   isDesktop,
   alwaysRunTimer = false,
@@ -51,7 +89,7 @@ export function useDashboardMobileActions({
   const [pendingActionIds, setPendingActionIds] = React.useState<
     Record<string, boolean>
   >({});
-  const [nowTickMs, setNowTickMs] = React.useState(() => Date.now());
+  const [clockStore] = React.useState(createMinuteClockStore);
   const sendingReminderRefs = React.useRef<Set<string>>(new Set());
   const pendingActionRefs = React.useRef<Set<string>>(new Set());
 
@@ -66,22 +104,19 @@ export function useDashboardMobileActions({
     return map;
   }, [cooldownOverrides, initialReminderCooldowns]);
 
-  const hasActiveCooldown = React.useMemo(() => {
-    const now = nowTickMs;
-    return Object.values(cooldownMap).some((info) => {
+  const currentNow = clockStore.getSnapshot();
+  const shouldTick =
+    (alwaysRunTimer || !isDesktop) &&
+    Object.values(cooldownMap).some((info) => {
       const nextAllowedMs = Date.parse(info.nextAllowedAt);
-      return Number.isFinite(nextAllowedMs) && nextAllowedMs > now;
+      return Number.isFinite(nextAllowedMs) && nextAllowedMs > currentNow;
     });
-  }, [cooldownMap, nowTickMs]);
 
-  React.useEffect(() => {
-    if (!alwaysRunTimer && (isDesktop || !hasActiveCooldown)) return;
-    if (alwaysRunTimer && !hasActiveCooldown) return;
-    const timer = window.setInterval(() => {
-      setNowTickMs(Date.now());
-    }, 60_000);
-    return () => window.clearInterval(timer);
-  }, [alwaysRunTimer, hasActiveCooldown, isDesktop]);
+  const nowTickMs = React.useSyncExternalStore(
+    shouldTick ? clockStore.subscribe : noopSubscribe,
+    clockStore.getSnapshot,
+    clockStore.getSnapshot,
+  );
 
   const getActiveCooldown = React.useCallback(
     (groupId: string, debtorId: string): ReminderCooldownResource | null => {
@@ -206,7 +241,7 @@ export function useDashboardMobileActions({
             remainingHours: 24,
           });
         setCooldownOverrides((prev) => ({ ...prev, [key]: cooldown }));
-        setNowTickMs(Date.now());
+        clockStore.bump();
 
         const viaSms = payload.data.channel === "SMS";
         onPushToast({
@@ -237,6 +272,7 @@ export function useDashboardMobileActions({
     },
     [
       buildCooldownFromErrorDetails,
+      clockStore,
       onPushToast,
       onRefresh,
       sendingReminderKeys,

@@ -9,6 +9,8 @@ import type { SettlementResource } from "@/dto/settlements";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
+const getNoopSnapshot = () => 0;
+
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
 }
@@ -63,15 +65,29 @@ export function useShellRealtime({
   const onRefreshRef = React.useRef(onRefresh);
   const onNotificationsSyncedRef = React.useRef(onNotificationsSynced);
 
-  React.useEffect(() => {
+  const subscribeOnRefresh = React.useCallback(() => {
     onRefreshRef.current = onRefresh;
+    return () => {};
   }, [onRefresh]);
 
-  React.useEffect(() => {
+  React.useSyncExternalStore(
+    subscribeOnRefresh,
+    getNoopSnapshot,
+    getNoopSnapshot,
+  );
+
+  const subscribeOnNotificationsSynced = React.useCallback(() => {
     onNotificationsSyncedRef.current = onNotificationsSynced;
+    return () => {};
   }, [onNotificationsSynced]);
 
-  React.useEffect(() => {
+  React.useSyncExternalStore(
+    subscribeOnNotificationsSynced,
+    getNoopSnapshot,
+    getNoopSnapshot,
+  );
+
+  const subscribeRealtime = React.useCallback(() => {
     if (prevActiveGroupIdRef.current !== activeGroupId) {
       prevActiveGroupIdRef.current = activeGroupId;
       lastSyncCursorRef.current = null;
@@ -79,12 +95,12 @@ export function useShellRealtime({
     }
 
     if (!userId) {
-      return;
+      return () => {};
     }
 
     if (!isOnline) {
       needsCatchupRef.current = true;
-      return;
+      return () => {};
     }
 
     let active = true;
@@ -377,4 +393,10 @@ export function useShellRealtime({
       }
     };
   }, [activeGroupId, isOnline, userId]);
+
+  React.useSyncExternalStore(
+    subscribeRealtime,
+    getNoopSnapshot,
+    getNoopSnapshot,
+  );
 }

@@ -47,41 +47,17 @@ export function InfoTooltip({
     setOpen(false);
   }, [clearCloseTimer]);
 
-  React.useEffect(() => {
-    return () => {
-      clearCloseTimer();
-    };
-  }, [clearCloseTimer]);
-
-  React.useEffect(() => {
-    if (!open) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        closeTooltip();
-      }
-    };
-
-    const handlePointerDownOutside = (event: MouseEvent | TouchEvent) => {
-      if (
-        wrapperRef.current &&
-        event.target instanceof Node &&
-        !wrapperRef.current.contains(event.target)
-      ) {
-        closeTooltip();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    document.addEventListener("mousedown", handlePointerDownOutside);
-    document.addEventListener("touchstart", handlePointerDownOutside);
-
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("mousedown", handlePointerDownOutside);
-      document.removeEventListener("touchstart", handlePointerDownOutside);
-    };
-  }, [open, closeTooltip]);
+  const wrapperRefCallback = React.useCallback(
+    (node: HTMLSpanElement | null) => {
+      wrapperRef.current = node;
+      if (!node) return;
+      return () => {
+        clearCloseTimer();
+        wrapperRef.current = null;
+      };
+    },
+    [clearCloseTimer],
+  );
 
   const computePosition = React.useCallback(() => {
     const buttonEl = buttonRef.current;
@@ -148,27 +124,57 @@ export function InfoTooltip({
     tooltipEl.style.margin = "0";
   }, [side, align]);
 
-  React.useLayoutEffect(() => {
-    if (!open) return;
-    computePosition();
-    let rafId: number | null = null;
-    const schedulePosition = () => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        computePosition();
-      });
-    };
-    window.addEventListener("scroll", schedulePosition, true);
-    window.addEventListener("resize", schedulePosition);
-    return () => {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-      window.removeEventListener("scroll", schedulePosition, true);
-      window.removeEventListener("resize", schedulePosition);
-    };
-  }, [open, computePosition]);
+  const tooltipRefCallback = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      tooltipRef.current = node;
+      if (!node) return;
+
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          closeTooltip();
+        }
+      };
+
+      const handlePointerDownOutside = (event: MouseEvent | TouchEvent) => {
+        if (
+          wrapperRef.current &&
+          event.target instanceof Node &&
+          !wrapperRef.current.contains(event.target)
+        ) {
+          closeTooltip();
+        }
+      };
+
+      computePosition();
+      let rafId: number | null = null;
+      const schedulePosition = () => {
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          computePosition();
+        });
+      };
+
+      document.addEventListener("keydown", handleKeyDown);
+      document.addEventListener("mousedown", handlePointerDownOutside);
+      document.addEventListener("touchstart", handlePointerDownOutside);
+      window.addEventListener("scroll", schedulePosition, true);
+      window.addEventListener("resize", schedulePosition);
+
+      return () => {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+        }
+        document.removeEventListener("keydown", handleKeyDown);
+        document.removeEventListener("mousedown", handlePointerDownOutside);
+        document.removeEventListener("touchstart", handlePointerDownOutside);
+        window.removeEventListener("scroll", schedulePosition, true);
+        window.removeEventListener("resize", schedulePosition);
+        tooltipRef.current = null;
+      };
+    },
+    [closeTooltip, computePosition],
+  );
 
   const handleMouseEnter = () => {
     clearCloseTimer();
@@ -235,7 +241,7 @@ export function InfoTooltip({
 
   return (
     <span
-      ref={wrapperRef}
+      ref={wrapperRefCallback}
       className={cn("relative inline-flex items-center", className)}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -257,7 +263,7 @@ export function InfoTooltip({
 
       {open && (
         <div
-          ref={tooltipRef}
+          ref={tooltipRefCallback}
           id={tooltipId}
           role="tooltip"
           className={cn(

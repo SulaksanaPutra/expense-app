@@ -4,7 +4,6 @@ import "@testing-library/jest-dom/vitest";
 import * as React from "react";
 import {
   cleanup,
-  render,
   screen,
   waitFor,
   within,
@@ -12,6 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 import { AddEditExpenseModal } from "@/components/shared/add-edit-expense-modal";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import type { ExpenseResource } from "@/dto/expenses";

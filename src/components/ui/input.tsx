@@ -42,18 +42,18 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const hintId = `${inputId}-hint`;
 
     const [shaking, setShaking] = React.useState(false);
-    const prevErrorRef = React.useRef<string | undefined>(error);
+    const [prevError, setPrevError] = React.useState<string | undefined>(error);
 
-    React.useEffect(() => {
-      const hadError = Boolean(prevErrorRef.current);
+    if (prevError !== error) {
+      const hadError = Boolean(prevError);
       const hasError = Boolean(error);
-      prevErrorRef.current = error;
+      setPrevError(error);
       if (!hadError && hasError) {
         setShaking(true);
       } else if (!hasError) {
         setShaking(false);
       }
-    }, [error]);
+    }
 
     const describedBy =
       [error ? errorId : null, hint && !error ? hintId : null, ariaDescribedBy]

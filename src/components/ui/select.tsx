@@ -123,50 +123,53 @@ export function Select({
       setPortalTarget(null);
     }
     setOpen(true);
-  }, [computeMenuPosition, options, value]);
-
-  React.useEffect(() => {
-    if (open && isSearchable) {
-      searchInputRef.current?.focus();
-    }
-  }, [open, isSearchable]);
-
-  React.useEffect(() => {
-    if (!open) return;
-
-    const handleOutsideClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      const inContainer = containerRef.current?.contains(target) ?? false;
-      const inMenu = menuRef.current?.contains(target) ?? false;
-      if (!inContainer && !inMenu) {
-        setOpen(false);
-        setMenuStyle(null);
-        setPortalTarget(null);
-        setSearchQuery("");
-      }
-    };
-
-    let rafId: number | null = null;
-    const handleReposition = () => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        setMenuStyle(computeMenuPosition());
+    if (isSearchable) {
+      queueMicrotask(() => {
+        searchInputRef.current?.focus();
       });
-    };
+    }
+  }, [computeMenuPosition, isSearchable, options, value]);
 
-    document.addEventListener("mousedown", handleOutsideClick);
-    window.addEventListener("scroll", handleReposition, true);
-    window.addEventListener("resize", handleReposition);
-    return () => {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-      document.removeEventListener("mousedown", handleOutsideClick);
-      window.removeEventListener("scroll", handleReposition, true);
-      window.removeEventListener("resize", handleReposition);
-    };
-  }, [computeMenuPosition, open]);
+  const containerRefCallback = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      containerRef.current = node;
+      if (!node || !open) return;
+
+      const handleOutsideClick = (e: MouseEvent) => {
+        const target = e.target as Node;
+        const inContainer = node.contains(target);
+        const inMenu = menuRef.current?.contains(target) ?? false;
+        if (!inContainer && !inMenu) {
+          setOpen(false);
+          setMenuStyle(null);
+          setPortalTarget(null);
+          setSearchQuery("");
+        }
+      };
+
+      let rafId: number | null = null;
+      const handleReposition = () => {
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          setMenuStyle(computeMenuPosition());
+        });
+      };
+
+      document.addEventListener("mousedown", handleOutsideClick);
+      window.addEventListener("scroll", handleReposition, true);
+      window.addEventListener("resize", handleReposition);
+      return () => {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+        }
+        document.removeEventListener("mousedown", handleOutsideClick);
+        window.removeEventListener("scroll", handleReposition, true);
+        window.removeEventListener("resize", handleReposition);
+      };
+    },
+    [computeMenuPosition, open],
+  );
 
   const closeMenu = (restoreFocus = false) => {
     setOpen(false);
@@ -279,7 +282,7 @@ export function Select({
 
   return (
     <div
-      ref={containerRef}
+      ref={containerRefCallback}
       id={`${selectId}-container`}
       aria-label={ariaLabel ?? label ?? placeholder}
       onKeyDown={handleKeyDown}

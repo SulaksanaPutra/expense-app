@@ -4,7 +4,6 @@ import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
-  render,
   screen,
   waitFor,
   within,
@@ -12,6 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 
 const refreshMock = vi.fn();
 const replaceMock = vi.fn();

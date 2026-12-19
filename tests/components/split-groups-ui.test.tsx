@@ -4,14 +4,16 @@ import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
-  render,
-  renderHook,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  renderHookWithQuery as renderHook,
+  renderWithQuery as render,
+} from "../helpers/query-wrapper";
 
 const replaceMock = vi.fn();
 const pushMock = vi.fn();
@@ -851,6 +853,9 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
         });
       }
       if (
+        url === "/api/group-balances/active" ||
+        url === "/api/group-debts" ||
+        url === "/api/group-cycle-summaries?cycleSlug=2026-10" ||
         url === "/api/groups/grp-apt-4b/debts" ||
         url === "/api/groups/grp-apt-4b/cycle-summaries?cycleSlug=2026-10" ||
         url === "/api/groups/grp-apt-4b/settings"

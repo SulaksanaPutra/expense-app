@@ -124,17 +124,18 @@ export function Avatar({
     (isCurrentUser ? "bg-primary text-on-primary" : getToneFromName(name));
 
   const [failedSrc, setFailedSrc] = React.useState<string | null>(null);
-  const imgRef = React.useRef<HTMLImageElement | null>(null);
   const displayInitials = initials ?? getInitials(name);
   const imgFailed = Boolean(resolvedSrc) && failedSrc === resolvedSrc;
   const showImage = Boolean(resolvedSrc) && !imgFailed;
 
-  React.useEffect(() => {
-    const img = imgRef.current;
-    if (resolvedSrc && img && img.complete && img.naturalWidth === 0) {
-      setFailedSrc(resolvedSrc);
-    }
-  }, [resolvedSrc]);
+  const handleImgRef = React.useCallback(
+    (img: HTMLImageElement | null) => {
+      if (resolvedSrc && img && img.complete && img.naturalWidth === 0) {
+        setFailedSrc(resolvedSrc);
+      }
+    },
+    [resolvedSrc],
+  );
 
   return (
     <span
@@ -151,7 +152,8 @@ export function Avatar({
     >
       {showImage ? (
         React.createElement("img", {
-          ref: imgRef,
+          key: resolvedSrc ?? undefined,
+          ref: handleImgRef,
           src: resolvedSrc ?? undefined,
           alt: name,
           referrerPolicy: "no-referrer",

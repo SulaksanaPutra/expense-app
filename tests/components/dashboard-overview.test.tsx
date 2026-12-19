@@ -4,13 +4,13 @@ import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 
 const refreshMock = vi.fn();
 const replaceMock = vi.fn();
@@ -521,6 +521,26 @@ function mockFlatDashboardFetch(params: {
           headers: { "Content-Type": "application/json" },
         },
       );
+    }
+    if (path === "/api/group-balances/active") {
+      return new Response(JSON.stringify({ data: balances }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (path === "/api/group-debts") {
+      return new Response(JSON.stringify({ data: debts }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (path === "/api/group-cycle-summaries") {
+      const cycleSlug = parsed.searchParams.get("cycleSlug") || "2026-11";
+      const list = summariesByCycle[cycleSlug] ?? [];
+      return new Response(JSON.stringify({ data: list }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
     }
     const groupMatch =
       /^\/api\/groups\/([^/]+)\/(balances|debts|cycle-summaries)$/.exec(path);

@@ -1,11 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { buildInviteJoinPath } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 import type { EmailInviteResource } from "@/dto/group-invites";
 import { fetchJsonOrEmptyList, parseJsonSafe } from "@/utils/http";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const INVITES_STALE_TIME_MS = 30 * 1000;
 
 export function useGroupsInvites({
   groupId,
@@ -22,6 +24,7 @@ export function useGroupsInvites({
     description: string;
   }) => void;
 }) {
+  const queryClient = useQueryClient();
   const [inviteEmail, setInviteEmail] = React.useState("");
   const [inviteError, setInviteError] = React.useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = React.useState<{
@@ -31,67 +34,42 @@ export function useGroupsInvites({
   const [copiedEmailInviteLink, setCopiedEmailInviteLink] =
     React.useState(false);
   const [sendingInvite, setSendingInvite] = React.useState(false);
-  const [invitesState, setInvitesState] = React.useState<{
-    groupId: string;
-    invites: EmailInviteResource[];
-    error: string | null;
-  }>({
-    groupId,
-    invites: [],
-    error: null,
-  });
   const [revokingInviteId, setRevokingInviteId] = React.useState<string | null>(
     null,
   );
   const sendingInviteRef = React.useRef(false);
 
-  const pendingInvites =
-    invitesState.groupId === groupId ? invitesState.invites : [];
-  const invitesLoadError =
-    invitesState.groupId === groupId ? invitesState.error : null;
+  const invitesQueryKey = React.useMemo(
+    () => ["group-invites", groupId, groupSlug ?? ""] as const,
+    [groupId, groupSlug],
+  );
 
-  React.useEffect(() => {
-    const controller = new AbortController();
+  const invitesQuery = useQuery<EmailInviteResource[]>({
+    queryKey: invitesQueryKey,
+    enabled: Boolean(groupId),
+    staleTime: INVITES_STALE_TIME_MS,
+    queryFn: async ({ signal }) => {
+      const payload = await fetchJsonOrEmptyList<{
+        data: EmailInviteResource[];
+      }>(`/api/group-invites?groupId=${encodeURIComponent(groupId)}`, signal);
+      const rows = Array.isArray(payload.data) ? payload.data : [];
+      return rows
+        .filter((inv) => inv.status === "PENDING")
+        .map((inv) => ({
+          ...inv,
+          invitePath:
+            inv.invitePath ??
+            (groupSlug ? buildInviteJoinPath(groupSlug, inv.token) : null),
+        }));
+    },
+  });
 
-    void (async () => {
-      try {
-        const payload = await fetchJsonOrEmptyList<{
-          data: EmailInviteResource[];
-        }>(
-          `/api/group-invites?groupId=${encodeURIComponent(groupId)}`,
-          controller.signal,
-        );
-        if (controller.signal.aborted) return;
-        const rows = Array.isArray(payload.data) ? payload.data : [];
-        setInvitesState({
-          groupId,
-          invites: rows
-            .filter((inv) => inv.status === "PENDING")
-            .map((inv) => ({
-              ...inv,
-              invitePath:
-                inv.invitePath ??
-                (groupSlug ? buildInviteJoinPath(groupSlug, inv.token) : null),
-            })),
-          error: null,
-        });
-      } catch (err) {
-        if (controller.signal.aborted) return;
-        setInvitesState({
-          groupId,
-          invites: [],
-          error:
-            err instanceof Error
-              ? err.message
-              : "Unable to load pending invitations.",
-        });
-      }
-    })();
-
-    return () => {
-      controller.abort();
-    };
-  }, [groupId, groupSlug]);
+  const pendingInvites = invitesQuery.data ?? [];
+  const invitesLoadError = invitesQuery.error
+    ? invitesQuery.error instanceof Error
+      ? invitesQuery.error.message
+      : "Unable to load pending invitations."
+    : null;
 
   const handleSendEmailInvite = async () => {
     if (!canEdit || sendingInvite || sendingInviteRef.current) return;
@@ -144,14 +122,10 @@ export function useGroupsInvites({
           ? `${window.location.origin}${resolvedInvitePath}`
           : resolvedInvitePath;
 
-      setInvitesState((prev) => ({
-        groupId,
-        invites: [
-          createdInvite,
-          ...(prev.groupId === groupId ? prev.invites : []),
-        ],
-        error: null,
-      }));
+      queryClient.setQueryData<EmailInviteResource[]>(
+        invitesQueryKey,
+        (prev = []) => [createdInvite, ...prev],
+      );
       setInviteEmail("");
       setCopiedEmailInviteLink(false);
       setInviteSuccess({
@@ -196,13 +170,10 @@ export function useGroupsInvites({
         });
         return;
       }
-      setInvitesState((prev) => ({
-        groupId,
-        invites: (prev.groupId === groupId ? prev.invites : []).filter(
-          (item) => item.id !== invite.id,
-        ),
-        error: prev.groupId === groupId ? prev.error : null,
-      }));
+      queryClient.setQueryData<EmailInviteResource[]>(
+        invitesQueryKey,
+        (prev = []) => prev.filter((item) => item.id !== invite.id),
+      );
       onNotify({
         tone: "success",
         title: "Invitation revoked",

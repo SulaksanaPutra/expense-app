@@ -62,44 +62,58 @@ export function useGroupsState({
     currentUserId,
   });
 
-  React.useEffect(() => {
-    const handleRealtimeChange = (event: Event) => {
-      const detail = (
-        event as CustomEvent<{
-          table?: string;
-          eventType?: string;
-          newRow?: Record<string, unknown> | null;
-          oldRow?: Record<string, unknown> | null;
-        }>
-      ).detail;
-      if (!detail) return;
-      if (detail.table === "groups" || detail.table === "group_members") {
-        const groupId =
-          (typeof detail.newRow?.group_id === "string" &&
-            detail.newRow.group_id) ||
-          (typeof detail.newRow?.id === "string" && detail.newRow.id) ||
-          (typeof detail.oldRow?.group_id === "string" &&
-            detail.oldRow.group_id) ||
-          (typeof detail.oldRow?.id === "string" && detail.oldRow.id) ||
-          null;
-        if (groupId) {
-          setGroupOverrides((prev) => {
-            if (!(groupId in prev)) return prev;
-            const next = { ...prev };
-            delete next[groupId];
-            return next;
-          });
+  const subscribeRealtime = React.useCallback(
+    (onStoreChange: () => void) => {
+      if (typeof window === "undefined") return () => {};
+      const handleRealtimeChange = (event: Event) => {
+        const detail = (
+          event as CustomEvent<{
+            table?: string;
+            eventType?: string;
+            newRow?: Record<string, unknown> | null;
+            oldRow?: Record<string, unknown> | null;
+          }>
+        ).detail;
+        if (!detail) return;
+        if (detail.table === "groups" || detail.table === "group_members") {
+          const groupId =
+            (typeof detail.newRow?.group_id === "string" &&
+              detail.newRow.group_id) ||
+            (typeof detail.newRow?.id === "string" && detail.newRow.id) ||
+            (typeof detail.oldRow?.group_id === "string" &&
+              detail.oldRow.group_id) ||
+            (typeof detail.oldRow?.id === "string" && detail.oldRow.id) ||
+            null;
+          if (groupId) {
+            setGroupOverrides((prev) => {
+              if (!(groupId in prev)) return prev;
+              const next = { ...prev };
+              delete next[groupId];
+              return next;
+            });
+          }
+          reload();
+          onStoreChange();
         }
-        reload();
-      }
-    };
-    window.addEventListener(REALTIME_LEDGER_CHANGE_EVENT, handleRealtimeChange);
-    return () =>
-      window.removeEventListener(
+      };
+      window.addEventListener(
         REALTIME_LEDGER_CHANGE_EVENT,
         handleRealtimeChange,
       );
-  }, [reload]);
+      return () =>
+        window.removeEventListener(
+          REALTIME_LEDGER_CHANGE_EVENT,
+          handleRealtimeChange,
+        );
+    },
+    [reload],
+  );
+
+  React.useSyncExternalStore(
+    subscribeRealtime,
+    () => 0,
+    () => 0,
+  );
 
   const effectiveActiveSource =
     serverData && serverData.cycleSlug === cycle

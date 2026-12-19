@@ -77,7 +77,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
       null,
     );
     const [shaking, setShaking] = React.useState(false);
-    const prevErrorRef = React.useRef<string | undefined>(error);
+    const [prevError, setPrevError] = React.useState<string | undefined>(error);
 
     const computePopoverPosition =
       React.useCallback((): React.CSSProperties | null => {
@@ -124,16 +124,16 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
       }
     }, []);
 
-    React.useEffect(() => {
-      const hadError = Boolean(prevErrorRef.current);
+    if (prevError !== error) {
+      const hadError = Boolean(prevError);
       const hasError = Boolean(error);
-      prevErrorRef.current = error;
+      setPrevError(error);
       if (!hadError && hasError) {
         setShaking(true);
       } else if (!hasError) {
         setShaking(false);
       }
-    }, [error]);
+    }
 
     const parsedValue = React.useMemo(() => parseIsoDate(value), [value]);
     const todayIso = React.useMemo(() => toIsoDate(new Date()), []);
@@ -145,54 +145,61 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
       const base = parsedValue ?? new Date();
       return { year: base.getFullYear(), month: base.getMonth() };
     });
+    const [prevValue, setPrevValue] = React.useState(value);
 
-    React.useEffect(() => {
+    if (prevValue !== value) {
+      setPrevValue(value);
       if (parsedValue) {
-        setViewMonth({
-          year: parsedValue.getFullYear(),
-          month: parsedValue.getMonth(),
-        });
+        const nextYear = parsedValue.getFullYear();
+        const nextMonth = parsedValue.getMonth();
+        if (viewMonth.year !== nextYear || viewMonth.month !== nextMonth) {
+          setViewMonth({ year: nextYear, month: nextMonth });
+        }
       }
-    }, [parsedValue]);
+    }
 
-    React.useEffect(() => {
-      if (!open) return;
-      const handleOutside = (e: MouseEvent) => {
-        const target = e.target as Node;
-        const inContainer = containerRef.current?.contains(target) ?? false;
-        const inPopover = popoverRef.current?.contains(target) ?? false;
-        if (!inContainer && !inPopover) {
-          closePopover(false);
-        }
-      };
-      const handleEsc = (e: KeyboardEvent) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          closePopover(true);
-        }
-      };
-      let rafId: number | null = null;
-      const handleReposition = () => {
-        if (rafId !== null) return;
-        rafId = window.requestAnimationFrame(() => {
-          rafId = null;
-          setPopoverStyle(computePopoverPosition());
-        });
-      };
-      document.addEventListener("mousedown", handleOutside);
-      document.addEventListener("keydown", handleEsc);
-      window.addEventListener("scroll", handleReposition, true);
-      window.addEventListener("resize", handleReposition);
-      return () => {
-        if (rafId !== null) {
-          window.cancelAnimationFrame(rafId);
-        }
-        document.removeEventListener("mousedown", handleOutside);
-        document.removeEventListener("keydown", handleEsc);
-        window.removeEventListener("scroll", handleReposition, true);
-        window.removeEventListener("resize", handleReposition);
-      };
-    }, [closePopover, computePopoverPosition, open]);
+    const containerRefCallback = React.useCallback(
+      (node: HTMLDivElement | null) => {
+        containerRef.current = node;
+        if (!node || !open) return;
+        const handleOutside = (e: MouseEvent) => {
+          const target = e.target as Node;
+          const inContainer = containerRef.current?.contains(target) ?? false;
+          const inPopover = popoverRef.current?.contains(target) ?? false;
+          if (!inContainer && !inPopover) {
+            closePopover(false);
+          }
+        };
+        const handleEsc = (e: KeyboardEvent) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            closePopover(true);
+          }
+        };
+        let rafId: number | null = null;
+        const handleReposition = () => {
+          if (rafId !== null) return;
+          rafId = window.requestAnimationFrame(() => {
+            rafId = null;
+            setPopoverStyle(computePopoverPosition());
+          });
+        };
+        document.addEventListener("mousedown", handleOutside);
+        document.addEventListener("keydown", handleEsc);
+        window.addEventListener("scroll", handleReposition, true);
+        window.addEventListener("resize", handleReposition);
+        return () => {
+          if (rafId !== null) {
+            window.cancelAnimationFrame(rafId);
+          }
+          document.removeEventListener("mousedown", handleOutside);
+          document.removeEventListener("keydown", handleEsc);
+          window.removeEventListener("scroll", handleReposition, true);
+          window.removeEventListener("resize", handleReposition);
+        };
+      },
+      [closePopover, computePopoverPosition, open],
+    );
 
     const describedBy = [error ? errorId : null, hint ? hintId : null]
       .filter(Boolean)
@@ -239,7 +246,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
 
     return (
       <div
-        ref={containerRef}
+        ref={containerRefCallback}
         className={cn("relative flex flex-col gap-1.5", containerClassName)}
       >
         {label && (

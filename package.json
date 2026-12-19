@@ -20,12 +20,15 @@
     "db:status": "supabase migration list --remote",
     "db:push": "supabase db push --remote --yes",
     "db:seed": "supabase db query --remote --yes --file supabase/seed.sql",
-    "docs": "node scripts/docs-erd.mjs && node scripts/docs-api.mjs && node scripts/docs-module-map.mjs"
+    "docs": "node scripts/docs-erd.mjs && node scripts/docs-api.mjs && node scripts/docs-module-map.mjs",
+    "verify:no-use-effect": "node verifications/tier1/arch/verify-no-use-effect.mjs",
+    "verify:network-n-plus-one": "playwright test --config verifications/tier1/perf/playwright.network-n-plus-one.config.ts"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
     "@supabase/ssr": "^0.9.0",
     "@supabase/supabase-js": "^2.90.0",
+    "@tanstack/react-query": "^5.108.9",
     "hono": "^5.0.0",
     "lucide-react": "^1.81.0",
     "next": "^16.4.6",

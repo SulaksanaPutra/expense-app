@@ -5,13 +5,13 @@ import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 
 const replaceMock = vi.fn();
 const pushMock = vi.fn();
@@ -1319,12 +1319,12 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       ).not.toBeInTheDocument();
       expect(
         fetchMock.mock.calls.some(([input]) =>
-          String(input).includes("/api/groups/grp-empty/debts"),
+          String(input).includes("/api/group-debts"),
         ),
       ).toBe(true);
       expect(
         fetchMock.mock.calls.some(([input]) =>
-          String(input).includes("/api/billing-cycles?groupId=grp-empty"),
+          String(input).includes("/api/billing-cycles"),
         ),
       ).toBe(true);
     },

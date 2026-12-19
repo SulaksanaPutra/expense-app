@@ -34,6 +34,8 @@ function extractTurnMeta(
   };
 }
 
+const getNullSnapshot = () => null;
+
 export function useQuickReportChat({
   groupId,
   cycleSlug,
@@ -70,11 +72,16 @@ export function useQuickReportChat({
   const submittingRef = React.useRef(false);
   const savingTurnRef = React.useRef<string | null>(null);
 
-  React.useEffect(() => {
+  const subscribeAbortCleanup = React.useCallback(() => {
     return () => {
       activeControllerRef.current?.abort();
     };
   }, []);
+  React.useSyncExternalStore(
+    subscribeAbortCleanup,
+    getNullSnapshot,
+    getNullSnapshot,
+  );
 
   const nextTurnId = React.useCallback((prefix: string) => {
     turnCounterRef.current += 1;

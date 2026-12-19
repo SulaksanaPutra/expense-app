@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { GroupResource } from "@/dto/groups";
 import type { ReportTemplateResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
@@ -19,6 +20,7 @@ import {
 } from "@/app/(app)/reports/utils/report-viewer-helpers";
 
 const SEARCH_DEBOUNCE_MS = 300;
+const getNoopSnapshot = () => 0;
 
 export function useReportViewerState(params: {
   template: ReportTemplateResource;
@@ -31,6 +33,7 @@ export function useReportViewerState(params: {
   onRefresh?: () => Promise<void> | void;
 }) {
   const { template, initialExecution, initialSearch, activeGroupId, groups, cycle, onExportCsv, onRefresh } = params;
+  const queryClient = useQueryClient();
 
   const defaultCategories = template.spec.filterCategories;
   const defaultPaidById = template.spec.filterPaidByIds[0] ?? "";
@@ -52,14 +55,16 @@ export function useReportViewerState(params: {
   const [initialUrlState] = React.useState(() =>
     parseReportUrlFilters(
       initialSearch ?? (typeof window !== "undefined" ? window.location.search : ""),
-      { categories: defaultCategories, paidById: defaultPaidById, splitMethod: defaultSplitMethod, isLocked: defaultIsLocked, searchQuery: defaultSearch },
+      {
+        categories: defaultCategories,
+        paidById: defaultPaidById,
+        splitMethod: defaultSplitMethod,
+        isLocked: defaultIsLocked,
+        searchQuery: defaultSearch,
+      },
     ),
   );
 
-  const [execution, setExecution] = React.useState<ReportExecutionResponse | null>(initialExecution);
-  const [extraGroups, setExtraGroups] = React.useState<
-    Array<{ id: string; name: string; baseCurrency?: string | null }>
-  >([]);
   const [categories, setCategories] = React.useState<string[]>(initialUrlState.filters.categories);
   const [paidById, setPaidById] = React.useState<string>(initialUrlState.filters.paidById);
   const [splitMethod, setSplitMethod] = React.useState<string>(initialUrlState.filters.splitMethod);
@@ -69,11 +74,27 @@ export function useReportViewerState(params: {
   const [sortField, setSortField] = React.useState<string>(template.spec.sortField);
   const [sortDirection, setSortDirection] = React.useState<"ASC" | "DESC">(template.spec.sortDirection);
   const [page, setPage] = React.useState<number>(initialExecution?.meta?.pagination?.page ?? 1);
-  const [loading, setLoading] = React.useState<boolean>(!initialExecution || initialUrlState.hasUrlOverrides);
   const [refreshing, setRefreshing] = React.useState<boolean>(false);
   const [exporting, setExporting] = React.useState<boolean>(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [exportTruncated, setExportTruncated] = React.useState<boolean>(false);
+  const [resetVersion, setResetVersion] = React.useState<number>(0);
+
+  const searchDebounceTimerRef = React.useRef<number | null>(null);
+  const clearSearchDebounceTimer = React.useCallback(() => {
+    if (searchDebounceTimerRef.current !== null) {
+      window.clearTimeout(searchDebounceTimerRef.current);
+      searchDebounceTimerRef.current = null;
+    }
+  }, []);
+
+  const subscribeSearchCleanup = React.useCallback(
+    () => () => {
+      clearSearchDebounceTimer();
+    },
+    [clearSearchDebounceTimer],
+  );
+  React.useSyncExternalStore(subscribeSearchCleanup, getNoopSnapshot, getNoopSnapshot);
 
   const templateVersionKey = `${template.id}:${template.updatedAt}`;
   const [prevTemplateVersion, setPrevTemplateVersion] = React.useState<string>(templateVersionKey);
@@ -88,6 +109,7 @@ export function useReportViewerState(params: {
     setSortField(template.spec.sortField);
     setSortDirection(template.spec.sortDirection);
     setPage(1);
+    setErrorMessage(null);
   }
 
   const scopeKey = `${activeGroupId}:${cycle}`;
@@ -110,112 +132,70 @@ export function useReportViewerState(params: {
   });
 
   const pageSize = initialExecution?.meta?.pagination?.pageSize ?? 25;
-  const isFirstEffectRef = React.useRef<boolean>(
-    Boolean(initialExecution) && !initialUrlState.hasUrlOverrides,
-  );
   const activeControllerRef = React.useRef<AbortController | null>(null);
   const requestIdRef = React.useRef<number>(0);
   const refreshIdRef = React.useRef<number>(0);
   const refreshingRef = React.useRef<boolean>(false);
-  const hasHydratedGroupsFromApiRef = React.useRef<boolean>(false);
 
   const activeGroupIds = React.useMemo(
     () => (groups && groups.length > 0 ? groups.map((g) => g.id) : undefined),
     [groups],
   );
 
-  const knownGroups = React.useMemo(
-    () => [...(groups ?? []), ...extraGroups],
-    [extraGroups, groups],
-  );
-
-  const recordSeenPayers = React.useCallback((res: ReportExecutionResponse) => {
-    const userEntities = res.data.entities.filter((e) => e.entityType === "USER");
-    if (userEntities.length === 0) return;
-    setSeenPayersState((prev) => {
-      const base =
-        prev.scopeKey === payerScopeKey
-          ? new Map(prev.payers)
-          : new Map<string, ReportExecutionResponse["data"]["entities"][number]>();
-      let changed = prev.scopeKey !== payerScopeKey;
-      for (const entity of userEntities) {
-        const existing = base.get(entity.id);
-        if (!existing || existing.label !== entity.label || existing.avatarUrl !== entity.avatarUrl) {
-          base.set(entity.id, entity);
-          changed = true;
+  const recordSeenPayers = React.useCallback(
+    (res: ReportExecutionResponse) => {
+      const userEntities = res.data.entities.filter((e) => e.entityType === "USER");
+      if (userEntities.length === 0) return;
+      setSeenPayersState((prev) => {
+        const base =
+          prev.scopeKey === payerScopeKey
+            ? new Map(prev.payers)
+            : new Map<string, ReportExecutionResponse["data"]["entities"][number]>();
+        let changed = prev.scopeKey !== payerScopeKey;
+        for (const entity of userEntities) {
+          const existing = base.get(entity.id);
+          if (!existing || existing.label !== entity.label || existing.avatarUrl !== entity.avatarUrl) {
+            base.set(entity.id, entity);
+            changed = true;
+          }
         }
-      }
-      return changed ? { scopeKey: payerScopeKey, payers: base } : prev;
-    });
-  }, [payerScopeKey]);
-
-  React.useEffect(() => {
-    if (hasHydratedGroupsFromApiRef.current) return;
-    const rowsList = execution?.data.rows ?? [];
-    if (rowsList.length === 0) return;
-    const coveredGroupIds = new Set<string>([
-      ...knownGroups.map((g) => g.id),
-      ...(execution?.data.entities ?? [])
-        .filter((e) => e.entityType === "GROUP")
-        .map((e) => e.id),
-    ]);
-    const hasMissingGroup = rowsList.some(
-      (row) => Boolean(row.groupId) && !coveredGroupIds.has(row.groupId!),
-    );
-    if (!hasMissingGroup) return;
-
-    hasHydratedGroupsFromApiRef.current = true;
-    const controller = new AbortController();
-    void fetchJsonOrEmptyList<{ data: GroupResource[] }>("/api/groups", {
-      method: "GET",
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (controller.signal.aborted || !Array.isArray(res?.data)) return;
-        setExtraGroups(
-          res.data.map((g) => ({
-            id: g.id,
-            name: g.name,
-            baseCurrency: g.baseCurrency,
-          })),
-        );
-      })
-      .catch((err: unknown) => {
-        if (!(err instanceof DOMException && err.name === "AbortError")) {
-          console.error("[use-report-viewer-state] Failed to hydrate groups:", err);
-        }
+        return changed ? { scopeKey: payerScopeKey, payers: base } : prev;
       });
-    return () => controller.abort();
-  }, [execution?.data.entities, execution?.data.rows, knownGroups]);
-
-  React.useEffect(() => {
-    if (searchQuery === debouncedSearchQuery) return;
-    const timerId = window.setTimeout(() => setDebouncedSearchQuery(searchQuery), SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timerId);
-  }, [debouncedSearchQuery, searchQuery]);
-
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const nextUrl = buildReportFilterUrl(
-      window.location.href,
-      { categories, paidById, splitMethod, isLocked, searchQuery: debouncedSearchQuery },
-      filterDefaults,
-    );
-    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    if (nextUrl !== currentUrl) {
-      window.history.replaceState(window.history.state, "", nextUrl);
-    }
-  }, [categories, debouncedSearchQuery, filterDefaults, isLocked, paidById, splitMethod]);
+    },
+    [payerScopeKey],
+  );
 
   const createQueryString = React.useCallback(
     (overrides?: { exportAll?: boolean; targetPage?: number; searchOverride?: string }) =>
       createReportRunQueryString({
-        activeGroupId, cycle, categories, paidById, splitMethod, isLocked,
+        activeGroupId,
+        cycle,
+        categories,
+        paidById,
+        splitMethod,
+        isLocked,
         searchQuery: overrides?.searchOverride ?? debouncedSearchQuery,
-        sortField, sortDirection, page: overrides?.targetPage ?? page, pageSize,
-        exportAll: overrides?.exportAll, defaults: filterDefaults,
+        sortField,
+        sortDirection,
+        page: overrides?.targetPage ?? page,
+        pageSize,
+        exportAll: overrides?.exportAll,
+        defaults: filterDefaults,
       }),
-    [activeGroupId, categories, cycle, debouncedSearchQuery, filterDefaults, isLocked, page, pageSize, paidById, sortDirection, sortField, splitMethod],
+    [
+      activeGroupId,
+      categories,
+      cycle,
+      debouncedSearchQuery,
+      filterDefaults,
+      isLocked,
+      page,
+      pageSize,
+      paidById,
+      sortDirection,
+      sortField,
+      splitMethod,
+    ],
   );
 
   const createMergedSpec = React.useCallback(
@@ -233,51 +213,182 @@ export function useReportViewerState(params: {
     [categories, debouncedSearchQuery, isLocked, paidById, sortDirection, sortField, splitMethod, template.spec],
   );
 
-  React.useEffect(() => {
-    if (isFirstEffectRef.current) {
-      isFirstEffectRef.current = false;
-      return;
-    }
+  const currentSpecKey = React.useMemo(
+    () =>
+      JSON.stringify({
+        templateId: template.id,
+        updatedAt: template.updatedAt,
+        activeGroupId,
+        activeGroupIds,
+        cycle,
+        categories,
+        paidById,
+        splitMethod,
+        isLocked,
+        searchQuery: debouncedSearchQuery,
+        sortField,
+        sortDirection,
+        page,
+        pageSize,
+      }),
+    [
+      activeGroupId,
+      activeGroupIds,
+      categories,
+      cycle,
+      debouncedSearchQuery,
+      isLocked,
+      page,
+      pageSize,
+      paidById,
+      sortDirection,
+      sortField,
+      splitMethod,
+      template.id,
+      template.updatedAt,
+    ],
+  );
 
-    activeControllerRef.current?.abort();
-    const controller = new AbortController();
-    activeControllerRef.current = controller;
-    const requestId = ++requestIdRef.current;
-    const spec = createMergedSpec();
+  const [initialSpecKey] = React.useState(() =>
+    JSON.stringify({
+      templateId: template.id,
+      updatedAt: template.updatedAt,
+      activeGroupId,
+      activeGroupIds,
+      cycle,
+      categories: initialUrlState.filters.categories,
+      paidById: initialUrlState.filters.paidById,
+      splitMethod: initialUrlState.filters.splitMethod,
+      isLocked: initialUrlState.filters.isLocked,
+      searchQuery: initialUrlState.filters.searchQuery,
+      sortField: template.spec.sortField,
+      sortDirection: template.spec.sortDirection,
+      page: initialExecution?.meta?.pagination?.page ?? 1,
+      pageSize,
+    }),
+  );
 
-    const runQuery = async () => {
-      await Promise.resolve();
-      if (controller.signal.aborted || requestId !== requestIdRef.current) return;
-      setLoading(true);
-      setErrorMessage(null);
-      try {
-        const res = await executeReportSpec(
-          {
-            spec,
-            activeGroupId,
-            groupIds: activeGroupIds,
-            cycleSlug: cycle || undefined,
-            page,
-            pageSize,
-          },
-          controller.signal,
-        );
-        if (!controller.signal.aborted && requestId === requestIdRef.current) {
-          setExecution(res);
-          recordSeenPayers(res);
+  const reportQueryKey = React.useMemo(
+    () => ["report-execution", currentSpecKey, resetVersion] as const,
+    [currentSpecKey, resetVersion],
+  );
+
+  const isInitialQuery =
+    currentSpecKey === initialSpecKey &&
+    resetVersion === 0 &&
+    Boolean(initialExecution) &&
+    !initialUrlState.hasUrlOverrides;
+
+  const reportQuery = useQuery<ReportExecutionResponse>({
+    queryKey: reportQueryKey,
+    initialData: isInitialQuery ? (initialExecution ?? undefined) : undefined,
+    placeholderData: (previousData) => previousData,
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      const spec = createMergedSpec();
+      return executeReportSpec(
+        {
+          spec,
+          activeGroupId,
+          groupIds: activeGroupIds,
+          cycleSlug: cycle || undefined,
+          page,
+          pageSize,
+        },
+        signal,
+      );
+    },
+  });
+
+  const execution = reportQuery.data ?? (isInitialQuery ? initialExecution : null);
+  const [prevExecutionRef, setPrevExecutionRef] = React.useState<ReportExecutionResponse | null>(initialExecution);
+  if (execution && execution !== prevExecutionRef) {
+    setPrevExecutionRef(execution);
+    const userEntities = execution.data.entities.filter((e) => e.entityType === "USER");
+    if (userEntities.length > 0) {
+      const base =
+        seenPayersState.scopeKey === payerScopeKey
+          ? new Map(seenPayersState.payers)
+          : new Map<string, ReportExecutionResponse["data"]["entities"][number]>();
+      let changed = seenPayersState.scopeKey !== payerScopeKey;
+      for (const entity of userEntities) {
+        const existing = base.get(entity.id);
+        if (!existing || existing.label !== entity.label || existing.avatarUrl !== entity.avatarUrl) {
+          base.set(entity.id, entity);
+          changed = true;
         }
-      } catch (err: unknown) {
-        const aborted = (err instanceof DOMException || err instanceof Error) && err.name === "AbortError";
-        if (controller.signal.aborted || requestId !== requestIdRef.current || aborted) return;
-        setErrorMessage(err instanceof Error ? err.message : "Failed to load report data.");
-      } finally {
-        if (requestId === requestIdRef.current) setLoading(false);
       }
-    };
+      if (changed) {
+        setSeenPayersState({ scopeKey: payerScopeKey, payers: base });
+      }
+    }
+  }
 
-    void runQuery();
-    return () => controller.abort();
-  }, [activeGroupId, activeGroupIds, createMergedSpec, cycle, page, pageSize, recordSeenPayers]);
+  const hasMissingGroup = React.useMemo(() => {
+    const rowsList = execution?.data.rows ?? [];
+    if (rowsList.length === 0) return false;
+    const coveredGroupIds = new Set<string>([
+      ...(groups ?? []).map((g) => g.id),
+      ...(execution?.data.entities ?? [])
+        .filter((e) => e.entityType === "GROUP")
+        .map((e) => e.id),
+    ]);
+    return rowsList.some((row) => Boolean(row.groupId) && !coveredGroupIds.has(row.groupId!));
+  }, [execution?.data.entities, execution?.data.rows, groups]);
+
+  const groupsHydrationQuery = useQuery({
+    queryKey: ["groups", "report-viewer-hydrate"],
+    enabled: hasMissingGroup,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async ({ signal }) => {
+      const res = await fetchJsonOrEmptyList<{ data: GroupResource[] }>("/api/groups", {
+        method: "GET",
+        signal,
+      });
+      if (!Array.isArray(res?.data)) return [];
+      return res.data.map((g) => ({
+        id: g.id,
+        name: g.name,
+        baseCurrency: g.baseCurrency,
+      }));
+    },
+  });
+
+  const knownGroups = React.useMemo(
+    () => [...(groups ?? []), ...(groupsHydrationQuery.data ?? [])],
+    [groups, groupsHydrationQuery.data],
+  );
+
+  const filterUrl = React.useMemo(() => {
+    if (typeof window === "undefined") return null;
+    return buildReportFilterUrl(
+      window.location.href,
+      { categories, paidById, splitMethod, isLocked, searchQuery: debouncedSearchQuery },
+      filterDefaults,
+    );
+  }, [categories, debouncedSearchQuery, filterDefaults, isLocked, paidById, splitMethod]);
+
+  const subscribeFilterUrl = React.useCallback(() => {
+    if (typeof window === "undefined" || filterUrl === null) {
+      return () => {};
+    }
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (filterUrl !== currentUrl) {
+      window.history.replaceState(window.history.state, "", filterUrl);
+    }
+    return () => {};
+  }, [filterUrl]);
+
+  React.useSyncExternalStore(subscribeFilterUrl, getNoopSnapshot, getNoopSnapshot);
+
+  const loading = reportQuery.isFetching && !refreshing;
+  const effectiveErrorMessage =
+    errorMessage ??
+    (reportQuery.error instanceof Error
+      ? reportQuery.error.message
+      : reportQuery.isError
+        ? "Failed to load report data."
+        : null);
 
   const hasActiveOverrides = React.useMemo(
     () => !areReportInlineFiltersEqual({ categories, paidById, splitMethod, isLocked, searchQuery }, filterDefaults),
@@ -285,14 +396,17 @@ export function useReportViewerState(params: {
   );
 
   const handleReset = React.useCallback(() => {
+    clearSearchDebounceTimer();
     setCategories(defaultCategories);
     setPaidById(defaultPaidById);
     setSplitMethod(defaultSplitMethod);
     setIsLocked(defaultIsLocked);
     setSearchQuery(defaultSearch);
     setDebouncedSearchQuery(defaultSearch);
+    setErrorMessage(null);
     setPage(1);
-  }, [defaultCategories, defaultIsLocked, defaultPaidById, defaultSearch, defaultSplitMethod]);
+    setResetVersion((v) => v + 1);
+  }, [clearSearchDebounceTimer, defaultCategories, defaultIsLocked, defaultPaidById, defaultSearch, defaultSplitMethod]);
 
   const handleSortChange = React.useCallback(
     (field: string) => {
@@ -305,6 +419,24 @@ export function useReportViewerState(params: {
       setPage(1);
     },
     [sortField],
+  );
+
+  const handleSearchQueryChange = React.useCallback(
+    (next: string) => {
+      setSearchQuery(next);
+      setPage(1);
+      clearSearchDebounceTimer();
+      if (next === debouncedSearchQuery) return;
+      if (typeof window !== "undefined") {
+        searchDebounceTimerRef.current = window.setTimeout(() => {
+          searchDebounceTimerRef.current = null;
+          setDebouncedSearchQuery(next);
+        }, SEARCH_DEBOUNCE_MS);
+      } else {
+        setDebouncedSearchQuery(next);
+      }
+    },
+    [clearSearchDebounceTimer, debouncedSearchQuery],
   );
 
   const handleRefresh = React.useCallback(async () => {
@@ -329,7 +461,6 @@ export function useReportViewerState(params: {
 
     refreshingRef.current = true;
     setRefreshing(true);
-    setLoading(false);
     setErrorMessage(null);
     const spec = createMergedSpec(searchQuery);
     try {
@@ -345,7 +476,7 @@ export function useReportViewerState(params: {
         controller.signal,
       );
       if (!controller.signal.aborted && requestId === requestIdRef.current) {
-        setExecution(res);
+        queryClient.setQueryData(reportQueryKey, res);
         recordSeenPayers(res);
         if (!hasActiveOverrides) {
           try {
@@ -369,15 +500,27 @@ export function useReportViewerState(params: {
       if (controller.signal.aborted || requestId !== requestIdRef.current || aborted) return;
       setErrorMessage(err instanceof Error ? err.message : "Failed to refresh report.");
     } finally {
-      if (requestId === requestIdRef.current) {
-        setLoading(false);
-      }
       if (refreshId === refreshIdRef.current) {
         refreshingRef.current = false;
         setRefreshing(false);
       }
     }
-  }, [activeGroupId, activeGroupIds, createMergedSpec, cycle, hasActiveOverrides, onRefresh, page, pageSize, recordSeenPayers, refreshing, searchQuery, template.id]);
+  }, [
+    activeGroupId,
+    activeGroupIds,
+    createMergedSpec,
+    cycle,
+    hasActiveOverrides,
+    onRefresh,
+    page,
+    pageSize,
+    queryClient,
+    recordSeenPayers,
+    refreshing,
+    reportQueryKey,
+    searchQuery,
+    template.id,
+  ]);
 
   const handleExportCsv = React.useCallback(async () => {
     if (exporting || execution?.meta?.isMock) return;
@@ -413,7 +556,19 @@ export function useReportViewerState(params: {
     } finally {
       setExporting(false);
     }
-  }, [activeGroupId, activeGroupIds, createMergedSpec, createQueryString, cycle, execution?.meta?.isMock, exporting, knownGroups, onExportCsv, pageSize, template]);
+  }, [
+    activeGroupId,
+    activeGroupIds,
+    createMergedSpec,
+    createQueryString,
+    cycle,
+    execution?.meta?.isMock,
+    exporting,
+    knownGroups,
+    onExportCsv,
+    pageSize,
+    template,
+  ]);
 
   const rows = React.useMemo(() => execution?.data.rows ?? [], [execution?.data.rows]);
 
@@ -441,14 +596,47 @@ export function useReportViewerState(params: {
   }, [execution?.data.entities, payerScopeKey, seenPayersState]);
 
   return {
-    execution, entities, categories, paidById, splitMethod, isLocked, searchQuery,
-    sortField, sortDirection, page, pageSize, loading, refreshing, exporting,
-    errorMessage, exportTruncated, hasActiveOverrides, availableCategories, availablePayers,
-    setCategories: (next: string[]) => { setCategories(next); setPage(1); },
-    setPaidById: (next: string) => { setPaidById(next); setPage(1); },
-    setSplitMethod: (next: string) => { setSplitMethod(next); setPage(1); },
-    setIsLocked: (next: boolean | null) => { setIsLocked(next); setPage(1); },
-    setSearchQuery: (next: string) => { setSearchQuery(next); setPage(1); },
-    setPage, setErrorMessage, handleReset, handleSortChange, handleRefresh, handleExportCsv,
+    execution,
+    entities,
+    categories,
+    paidById,
+    splitMethod,
+    isLocked,
+    searchQuery,
+    sortField,
+    sortDirection,
+    page,
+    pageSize,
+    loading,
+    refreshing,
+    exporting,
+    errorMessage: effectiveErrorMessage,
+    exportTruncated,
+    hasActiveOverrides,
+    availableCategories,
+    availablePayers,
+    setCategories: (next: string[]) => {
+      setCategories(next);
+      setPage(1);
+    },
+    setPaidById: (next: string) => {
+      setPaidById(next);
+      setPage(1);
+    },
+    setSplitMethod: (next: string) => {
+      setSplitMethod(next);
+      setPage(1);
+    },
+    setIsLocked: (next: boolean | null) => {
+      setIsLocked(next);
+      setPage(1);
+    },
+    setSearchQuery: handleSearchQueryChange,
+    setPage,
+    setErrorMessage,
+    handleReset,
+    handleSortChange,
+    handleRefresh,
+    handleExportCsv,
   };
 }

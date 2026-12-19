@@ -54,60 +54,67 @@ export function TourSpotlightOverlay() {
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
   const prevPathnameRef = React.useRef(pathname);
-  React.useEffect(() => {
-    if (prevPathnameRef.current !== pathname) {
-      prevPathnameRef.current = pathname;
-      if (isTourOpen) {
-        closeTour(false);
+  const routeSyncRef = React.useCallback(
+    (node: HTMLSpanElement | null) => {
+      if (!node) return;
+      if (prevPathnameRef.current !== pathname) {
+        prevPathnameRef.current = pathname;
+        if (isTourOpen) {
+          closeTour(false);
+        }
       }
-    }
-  }, [pathname, isTourOpen, closeTour]);
+    },
+    [pathname, isTourOpen, closeTour],
+  );
 
-  React.useEffect(() => {
-    if (!hydrated || isTourOpen) return;
-    if (
-      typeof document !== "undefined" &&
-      document.querySelector("dialog[open]")
-    ) {
-      return;
-    }
-    const scope = getRouteTourScope(pathname ?? "");
-    if (!scope || hasSeenScope(scope)) return;
-
-    let cancelled = false;
-    let attempts = 0;
-    const MAX_ATTEMPTS = 6;
-    let timerId: number | undefined;
-
-    const tryTrigger = () => {
-      if (cancelled) return;
+  const autoTriggerRef = React.useCallback(
+    (node: HTMLSpanElement | null) => {
+      if (!node || !hydrated || isTourOpen) return;
       if (
         typeof document !== "undefined" &&
         document.querySelector("dialog[open]")
       ) {
         return;
       }
-      const steps = PAGE_TOURS[scope];
-      const hasVisibleTarget = steps.some(
-        (s) => s.target !== null && findVisibleTarget(s.target) !== null,
-      );
-      if (hasVisibleTarget) {
-        startTour(scope);
-        return;
-      }
-      attempts += 1;
-      if (attempts < MAX_ATTEMPTS) {
-        timerId = window.setTimeout(tryTrigger, AUTO_TRIGGER_DELAY_MS);
-      }
-    };
+      const scope = getRouteTourScope(pathname ?? "");
+      if (!scope || hasSeenScope(scope)) return;
 
-    timerId = window.setTimeout(tryTrigger, AUTO_TRIGGER_DELAY_MS);
+      let cancelled = false;
+      let attempts = 0;
+      const MAX_ATTEMPTS = 6;
+      let timerId: number | undefined;
 
-    return () => {
-      cancelled = true;
-      if (timerId !== undefined) window.clearTimeout(timerId);
-    };
-  }, [hydrated, pathname, isTourOpen, hasSeenScope, startTour]);
+      const tryTrigger = () => {
+        if (cancelled) return;
+        if (
+          typeof document !== "undefined" &&
+          document.querySelector("dialog[open]")
+        ) {
+          return;
+        }
+        const steps = PAGE_TOURS[scope];
+        const hasVisibleTarget = steps.some(
+          (s) => s.target !== null && findVisibleTarget(s.target) !== null,
+        );
+        if (hasVisibleTarget) {
+          startTour(scope);
+          return;
+        }
+        attempts += 1;
+        if (attempts < MAX_ATTEMPTS) {
+          timerId = window.setTimeout(tryTrigger, AUTO_TRIGGER_DELAY_MS);
+        }
+      };
+
+      timerId = window.setTimeout(tryTrigger, AUTO_TRIGGER_DELAY_MS);
+
+      return () => {
+        cancelled = true;
+        if (timerId !== undefined) window.clearTimeout(timerId);
+      };
+    },
+    [hydrated, pathname, isTourOpen, hasSeenScope, startTour],
+  );
 
   const steps = React.useMemo(
     () => (activeScope ? PAGE_TOURS[activeScope] : []),
@@ -179,63 +186,71 @@ export function TourSpotlightOverlay() {
     );
   }, [isTourOpen, step]);
 
-  React.useLayoutEffect(() => {
-    if (!isTourOpen || !step) return;
+  const overlayMeasureRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node || !isTourOpen || !step) return;
 
-    const initialFound = step.target
-      ? findVisibleTargetWithRect(step.target)
-      : null;
-    if (initialFound && typeof initialFound.el.scrollIntoView === "function") {
-      const r = initialFound.rect;
-      const inView = r.top >= 48 && r.bottom <= window.innerHeight - 48;
-      if (!inView) {
-        const prefersReducedMotion =
-          typeof window !== "undefined" &&
-          typeof window.matchMedia === "function" &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        initialFound.el.scrollIntoView({
-          behavior: prefersReducedMotion ? "auto" : "smooth",
-          block: "center",
+      const initialFound = step.target
+        ? findVisibleTargetWithRect(step.target)
+        : null;
+      if (
+        initialFound &&
+        typeof initialFound.el.scrollIntoView === "function"
+      ) {
+        const r = initialFound.rect;
+        const inView = r.top >= 48 && r.bottom <= window.innerHeight - 48;
+        if (!inView) {
+          const prefersReducedMotion =
+            typeof window !== "undefined" &&
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          initialFound.el.scrollIntoView({
+            behavior: prefersReducedMotion ? "auto" : "smooth",
+            block: "center",
+          });
+        }
+      }
+
+      let rafGateId: number | null = null;
+      const scheduleMeasure = () => {
+        if (rafGateId !== null) return;
+        rafGateId = window.requestAnimationFrame(() => {
+          rafGateId = null;
+          measureCurrentTarget();
         });
-      }
-    }
+      };
 
-    let rafGateId: number | null = null;
-    const scheduleMeasure = () => {
-      if (rafGateId !== null) return;
-      rafGateId = window.requestAnimationFrame(() => {
-        rafGateId = null;
-        measureCurrentTarget();
+      const initialRafId = window.requestAnimationFrame(measureCurrentTarget);
+      const settleTimer = window.setTimeout(measureCurrentTarget, 220);
+
+      window.addEventListener("resize", scheduleMeasure);
+      window.addEventListener("scroll", scheduleMeasure, {
+        capture: true,
+        passive: true,
       });
-    };
 
-    const initialRafId = window.requestAnimationFrame(measureCurrentTarget);
-    const settleTimer = window.setTimeout(measureCurrentTarget, 220);
-
-    window.addEventListener("resize", scheduleMeasure);
-    window.addEventListener("scroll", scheduleMeasure, {
-      capture: true,
-      passive: true,
-    });
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined" && initialFound) {
-      observer = new ResizeObserver(scheduleMeasure);
-      observer.observe(initialFound.el);
-    }
-
-    return () => {
-      window.cancelAnimationFrame(initialRafId);
-      if (rafGateId !== null) {
-        window.cancelAnimationFrame(rafGateId);
-        rafGateId = null;
+      let observer: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== "undefined" && initialFound) {
+        observer = new ResizeObserver(scheduleMeasure);
+        observer.observe(initialFound.el);
       }
-      window.clearTimeout(settleTimer);
-      window.removeEventListener("resize", scheduleMeasure);
-      window.removeEventListener("scroll", scheduleMeasure, { capture: true });
-      observer?.disconnect();
-    };
-  }, [isTourOpen, step, measureCurrentTarget]);
+
+      return () => {
+        window.cancelAnimationFrame(initialRafId);
+        if (rafGateId !== null) {
+          window.cancelAnimationFrame(rafGateId);
+          rafGateId = null;
+        }
+        window.clearTimeout(settleTimer);
+        window.removeEventListener("resize", scheduleMeasure);
+        window.removeEventListener("scroll", scheduleMeasure, {
+          capture: true,
+        });
+        observer?.disconnect();
+      };
+    },
+    [isTourOpen, step, measureCurrentTarget],
+  );
 
   const availableSteps = React.useMemo(() => {
     if (!isTourOpen || viewport.width < 0 || viewport.height < 0) return [];
@@ -287,8 +302,8 @@ export function TourSpotlightOverlay() {
 
   const isOverlayOpen = isTourOpen && Boolean(activeScope) && Boolean(step);
 
-  React.useEffect(() => {
-    if (!isOverlayOpen) return;
+  const focusRef = React.useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
     const prev =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -312,60 +327,59 @@ export function TourSpotlightOverlay() {
         toRestore.focus();
       }
     };
-  }, [isOverlayOpen]);
+  }, []);
 
-  React.useEffect(() => {
-    if (!isTourOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        typeof document !== "undefined" &&
-        document.querySelector("dialog[open]")
-      ) {
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        closeTour(true);
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        handleNext();
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        handlePrev();
-      } else if (e.key === "Tab") {
-        const card = cardRef.current;
-        if (!card) return;
-        const focusables = getVisibleFocusableElements(card);
-        if (focusables.length === 0) {
-          e.preventDefault();
-          card.focus();
+  const keydownRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (
+          typeof document !== "undefined" &&
+          document.querySelector("dialog[open]")
+        ) {
           return;
         }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const activeEl = document.activeElement;
-        if (e.shiftKey) {
-          if (activeEl === first || !card.contains(activeEl)) {
-            e.preventDefault();
-            last.focus();
-          }
-        } else if (activeEl === last || !card.contains(activeEl)) {
+        if (e.key === "Escape") {
           e.preventDefault();
-          first.focus();
+          e.stopPropagation();
+          closeTour(true);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          handleNext();
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          handlePrev();
+        } else if (e.key === "Tab") {
+          const card = cardRef.current;
+          if (!card) return;
+          const focusables = getVisibleFocusableElements(card);
+          if (focusables.length === 0) {
+            e.preventDefault();
+            card.focus();
+            return;
+          }
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const activeEl = document.activeElement;
+          if (e.shiftKey) {
+            if (activeEl === first || !card.contains(activeEl)) {
+              e.preventDefault();
+              last.focus();
+            }
+          } else if (activeEl === last || !card.contains(activeEl)) {
+            e.preventDefault();
+            first.focus();
+          }
         }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isTourOpen, closeTour, handleNext, handlePrev]);
-
-  if (!isTourOpen || !activeScope || !step) {
-    return null;
-  }
+      };
+      window.addEventListener("keydown", onKeyDown);
+      return () => window.removeEventListener("keydown", onKeyDown);
+    },
+    [closeTour, handleNext, handlePrev],
+  );
 
   const tooltipPos =
-    !isMobile && spotlightRect
+    isOverlayOpen && !isMobile && spotlightRect
       ? computeTooltipPosition(
           spotlightRect,
           step.preferredPlacement,
@@ -379,24 +393,36 @@ export function TourSpotlightOverlay() {
   const maxCardWidth = Math.max(0, viewport.width - VIEWPORT_MARGIN * 2);
 
   return (
-    <TourSpotlightCard
-      activeScope={activeScope}
-      step={step}
-      progressSteps={progressSteps}
-      displayStepNumber={displayStepNumber}
-      displayTotalSteps={displayTotalSteps}
-      isFirstStep={isFirstStep}
-      isLastStep={isLastStep}
-      prevAvailableIndex={prevAvailableIndex}
-      isMobile={isMobile}
-      spotlightRect={spotlightRect}
-      tooltipPos={tooltipPos}
-      mobileBottomOffset={mobileBottomOffset}
-      maxCardWidth={maxCardWidth}
-      cardRef={cardRef}
-      onClose={() => closeTour(true)}
-      onPrev={handlePrev}
-      onNext={handleNext}
-    />
+    <>
+      <span ref={routeSyncRef} hidden aria-hidden="true" />
+      <span ref={autoTriggerRef} hidden aria-hidden="true" />
+      {isOverlayOpen && activeScope && step && (
+        <div ref={focusRef} className="contents">
+          <div ref={overlayMeasureRef} className="contents">
+            <div ref={keydownRef} className="contents">
+              <TourSpotlightCard
+                activeScope={activeScope}
+                step={step}
+                progressSteps={progressSteps}
+                displayStepNumber={displayStepNumber}
+                displayTotalSteps={displayTotalSteps}
+                isFirstStep={isFirstStep}
+                isLastStep={isLastStep}
+                prevAvailableIndex={prevAvailableIndex}
+                isMobile={isMobile}
+                spotlightRect={spotlightRect}
+                tooltipPos={tooltipPos}
+                mobileBottomOffset={mobileBottomOffset}
+                maxCardWidth={maxCardWidth}
+                cardRef={cardRef}
+                onClose={() => closeTour(true)}
+                onPrev={handlePrev}
+                onNext={handleNext}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

@@ -86,88 +86,90 @@ export function Dialog({
     setRendered(true);
   }
 
-  React.useEffect(() => {
-    if (!open) return;
-    lockBackgroundScroll();
-    return () => {
-      unlockBackgroundScroll();
-    };
-  }, [open]);
+  const dialogRefCallback = React.useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      dialogRef.current = dialog;
+      if (!dialog) return;
 
-  React.useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
+      if (open) {
+        lockBackgroundScroll();
 
-    if (open) {
-      if (document.activeElement instanceof HTMLElement) {
-        previousFocusRef.current = document.activeElement;
-      }
+        if (document.activeElement instanceof HTMLElement) {
+          previousFocusRef.current = document.activeElement;
+        }
 
-      if (typeof dialog.showModal === "function") {
-        try {
-          if (!dialog.open) dialog.showModal();
-        } catch (err) {
-          console.warn(
-            "[Dialog] showModal failed, falling back to open attribute:",
-            err,
-          );
+        if (typeof dialog.showModal === "function") {
+          try {
+            if (!dialog.open) dialog.showModal();
+          } catch (err) {
+            console.warn(
+              "[Dialog] showModal failed, falling back to open attribute:",
+              err,
+            );
+            dialog.setAttribute("open", "");
+          }
+        } else {
           dialog.setAttribute("open", "");
         }
-      } else {
-        dialog.setAttribute("open", "");
-      }
 
-      const autoFocused = dialog.querySelector<HTMLElement>(
-        "[data-autofocus='true'], [autofocus]",
-      );
-      if (autoFocused) {
-        autoFocused.focus();
-      } else if (
-        !document.activeElement ||
-        !dialog.contains(document.activeElement)
-      ) {
-        const firstField = dialog.querySelector<HTMLElement>(
-          'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])',
+        const autoFocused = dialog.querySelector<HTMLElement>(
+          "[data-autofocus='true'], [autofocus]",
         );
-        if (firstField) {
-          firstField.focus();
-        } else {
-          const focusables = getFocusableElements(dialog);
-          focusables[0]?.focus();
+        if (autoFocused) {
+          autoFocused.focus();
+        } else if (
+          !document.activeElement ||
+          !dialog.contains(document.activeElement)
+        ) {
+          const firstField = dialog.querySelector<HTMLElement>(
+            'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])',
+          );
+          if (firstField) {
+            firstField.focus();
+          } else {
+            const focusables = getFocusableElements(dialog);
+            focusables[0]?.focus();
+          }
         }
+
+        return () => {
+          unlockBackgroundScroll();
+        };
       }
-      return;
-    }
 
-    const supportsNativeModal = typeof dialog.showModal === "function";
+      if (!rendered && !dialog.open && !previousFocusRef.current) return;
 
-    if (typeof dialog.close === "function") {
-      try {
-        if (dialog.open) dialog.close();
-      } catch (err) {
-        console.warn("[Dialog] close failed, removing open attribute:", err);
+      const supportsNativeModal = typeof dialog.showModal === "function";
+
+      if (typeof dialog.close === "function") {
+        try {
+          if (dialog.open) dialog.close();
+        } catch (err) {
+          console.warn("[Dialog] close failed, removing open attribute:", err);
+          dialog.removeAttribute("open");
+        }
+      } else {
         dialog.removeAttribute("open");
       }
-    } else {
-      dialog.removeAttribute("open");
-    }
 
-    const prev = previousFocusRef.current;
-    if (prev && prev.isConnected) {
-      prev.focus();
-    }
-    previousFocusRef.current = null;
+      const prev = previousFocusRef.current;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+      previousFocusRef.current = null;
 
-    if (!supportsNativeModal) {
-      setRendered(false);
-      return;
-    }
+      if (!supportsNativeModal) {
+        setRendered(false);
+        return;
+      }
 
-    const timer = window.setTimeout(() => {
-      setRendered(false);
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, [open]);
+      const timer = window.setTimeout(() => {
+        setRendered(false);
+      }, 180);
+      return () => window.clearTimeout(timer);
+    },
+    [open, rendered],
+  );
 
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement>) => {
     e.preventDefault();
@@ -229,7 +231,7 @@ export function Dialog({
 
   return (
     <dialog
-      ref={dialogRef}
+      ref={dialogRefCallback}
       id={id}
       data-testid={dataTestId}
       aria-modal="true"
@@ -319,13 +321,20 @@ export function useRetainedModalValue<T>(value: T | null): T | null {
   if (value !== null && value !== retained) {
     setRetained(value);
   }
-  React.useEffect(() => {
-    if (value !== null) return;
+  const subscribe = React.useCallback(() => {
+    if (value !== null || typeof window === "undefined") {
+      return () => {};
+    }
     const timer = window.setTimeout(() => {
       setRetained(null);
     }, 200);
     return () => window.clearTimeout(timer);
   }, [value]);
+  React.useSyncExternalStore(
+    subscribe,
+    () => value ?? retained,
+    () => value,
+  );
   return value ?? retained;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import type {
   GroupMemberResource,
   ListGroupMembersResponse,
@@ -96,10 +97,6 @@ export function useCreateGroupState({
   }) => void;
 }) {
   const groupId = group?.id ?? null;
-  const [fetchedMembersState, setFetchedMembersState] = React.useState<{
-    groupId: string | null;
-    members: GroupMemberResource[];
-  }>({ groupId: null, members: [] });
   const [name, setName] = React.useState(() =>
     isEdit && group ? group.name : "",
   );
@@ -127,40 +124,29 @@ export function useCreateGroupState({
   const submittingRef = React.useRef(false);
   const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
 
-  React.useEffect(() => {
-    if (
-      !open ||
-      !isEdit ||
-      !groupId ||
-      providedMembers ||
-      typeof fetch !== "function"
-    ) {
-      return;
-    }
-    const controller = new AbortController();
-    void fetchJsonOrEmptyList<ListGroupMembersResponse>(
-      `/api/group-members?groupId=${encodeURIComponent(groupId)}`,
-      controller.signal,
-    )
-      .then((payload) => {
-        if (!controller.signal.aborted && Array.isArray(payload?.data)) {
-          setFetchedMembersState({ groupId, members: payload.data });
-        }
-      })
-      .catch((err) => {
-        if (!(err instanceof DOMException && err.name === "AbortError")) {
-          console.error(
-            "[create-group-modal] Failed to load group members:",
-            err,
-          );
-        }
-      });
-    return () => controller.abort();
-  }, [groupId, isEdit, open, providedMembers]);
+  const { data: queriedMembers } = useQuery({
+    queryKey: ["group-members", groupId],
+    queryFn: async ({ signal }) => {
+      const payload = await fetchJsonOrEmptyList<ListGroupMembersResponse>(
+        `/api/group-members?groupId=${encodeURIComponent(groupId!)}`,
+        signal,
+      );
+      return Array.isArray(payload?.data) ? payload.data : [];
+    },
+    enabled: Boolean(
+      open &&
+        isEdit &&
+        groupId &&
+        !providedMembers &&
+        typeof fetch === "function",
+    ),
+    staleTime: 0,
+  });
 
-  const fetchedMembers =
-    fetchedMembersState.groupId === groupId ? fetchedMembersState.members : [];
-  const effectiveMembers = providedMembers ?? fetchedMembers;
+  const effectiveMembers = React.useMemo(
+    () => providedMembers ?? queriedMembers ?? [],
+    [providedMembers, queriedMembers],
+  );
 
   const existingActiveMembers = React.useMemo(() => {
     if (!isEdit) return [];

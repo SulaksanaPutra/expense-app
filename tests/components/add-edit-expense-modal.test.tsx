@@ -5,13 +5,13 @@ import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
   fireEvent,
-  render,
   screen,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 
 const replaceMock = vi.fn();
 const pushMock = vi.fn();

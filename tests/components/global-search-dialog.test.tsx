@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
 } from "@testing-library/react";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 
 const mockPush = vi.hoisted(() => vi.fn());
 const mockSetSearchOpen = vi.hoisted(() => vi.fn());

@@ -47,6 +47,8 @@ function unlockBodyScroll() {
   }
 }
 
+const emptySubscribe = () => () => {};
+
 export function Drawer({
   open,
   onClose,
@@ -71,24 +73,35 @@ export function Drawer({
   const pointerDownTargetRef = React.useRef<EventTarget | null>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
   const onCloseRef = React.useRef(onClose);
+  const closeOnEscapeRef = React.useRef(closeOnEscape);
   const titleId = React.useId();
   const descriptionId = React.useId();
+  const isClient = React.useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
 
-  React.useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
+  const syncPropsRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      onCloseRef.current = onClose;
+      closeOnEscapeRef.current = closeOnEscape;
+    },
+    [onClose, closeOnEscape],
+  );
 
-  React.useEffect(() => {
-    if (!open) return;
+  const panelRefCallback = React.useCallback(
+    (panel: HTMLDivElement | null) => {
+      panelRef.current = panel;
+      if (!panel) return;
 
-    if (document.activeElement instanceof HTMLElement) {
-      previousFocusRef.current = document.activeElement;
-    }
+      if (document.activeElement instanceof HTMLElement) {
+        previousFocusRef.current = document.activeElement;
+      }
 
-    lockBodyScroll();
+      lockBodyScroll();
 
-    const panel = panelRef.current;
-    if (panel) {
       const autoFocused = panel.querySelector<HTMLElement>(
         "[data-autofocus='true'], [autofocus]",
       );
@@ -105,61 +118,63 @@ export function Drawer({
           panel.focus();
         }
       }
-    }
 
-    const handleDocumentKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (e.defaultPrevented) return;
-        if (!closeOnEscape) {
+      const handleDocumentKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          if (e.defaultPrevented) return;
+          if (!closeOnEscapeRef.current) {
+            e.preventDefault();
+            return;
+          }
           e.preventDefault();
-          return;
-        }
-        e.preventDefault();
-        e.stopPropagation();
-        onCloseRef.current();
-        return;
-      }
-
-      if (e.key === "Tab" && panelRef.current) {
-        const focusables = getFocusableElements(panelRef.current);
-        if (focusables.length === 0) {
-          e.preventDefault();
-          panelRef.current.focus();
+          e.stopPropagation();
+          onCloseRef.current();
           return;
         }
 
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const active = document.activeElement as HTMLElement | null;
+        if (e.key === "Tab") {
+          const focusables = getFocusableElements(panel);
+          if (focusables.length === 0) {
+            e.preventDefault();
+            panel.focus();
+            return;
+          }
 
-        if (!active || !panelRef.current.contains(active)) {
-          e.preventDefault();
-          (e.shiftKey ? last : first).focus();
-          return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const active = document.activeElement as HTMLElement | null;
+
+          if (!active || !panel.contains(active)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+            return;
+          }
+
+          if (e.shiftKey && active === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && active === last) {
+            e.preventDefault();
+            first.focus();
+          }
         }
+      };
 
-        if (e.shiftKey && active === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && active === last) {
-          e.preventDefault();
-          first.focus();
+      document.addEventListener("keydown", handleDocumentKeyDown);
+
+      return () => {
+        document.removeEventListener("keydown", handleDocumentKeyDown);
+        unlockBodyScroll();
+        const prev = previousFocusRef.current;
+        previousFocusRef.current = null;
+        if (prev && prev.isConnected) {
+          prev.focus();
         }
-      }
-    };
-
-    document.addEventListener("keydown", handleDocumentKeyDown);
-
-    return () => {
-      document.removeEventListener("keydown", handleDocumentKeyDown);
-      unlockBodyScroll();
-      const prev = previousFocusRef.current;
-      previousFocusRef.current = null;
-      if (prev && prev.isConnected) {
-        prev.focus();
-      }
-    };
-  }, [open, closeOnEscape]);
+        panelRef.current = null;
+      };
+    },
+    [],
+  );
 
   if (!open) return null;
 
@@ -180,7 +195,10 @@ export function Drawer({
   };
 
   const drawerContent = (
-    <div className="fixed inset-0 z-50 flex justify-end overflow-hidden">
+    <div
+      ref={syncPropsRef}
+      className="fixed inset-0 z-50 flex justify-end overflow-hidden"
+    >
       <div
         ref={backdropRef}
         id={id ? `${id}-backdrop` : `${titleId}-backdrop`}
@@ -192,7 +210,7 @@ export function Drawer({
         className="motion-backdrop-in motion-reduce:transition-none motion-reduce:animate-none fixed inset-0 bg-on-surface/45 backdrop-blur-xs"
       />
       <div
-        ref={panelRef}
+        ref={panelRefCallback}
         id={id}
         data-testid={dataTestId}
         role="dialog"
@@ -271,7 +289,7 @@ export function Drawer({
     </div>
   );
 
-  if (typeof document !== "undefined") {
+  if (isClient) {
     return createPortal(drawerContent, document.body);
   }
 

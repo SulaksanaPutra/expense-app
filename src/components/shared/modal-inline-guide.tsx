@@ -47,105 +47,96 @@ export function ModalInlineGuide({
     height: number;
   } | null>(null);
   const [viewport, setViewport] = React.useState({ width: 1280, height: 800 });
-  const prevReplayEpochRef = React.useRef(replayEpoch);
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  const [prevReplayEpoch, setPrevReplayEpoch] = React.useState(replayEpoch);
 
-  React.useEffect(() => {
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (!open) {
-      prevReplayEpochRef.current = replayEpoch;
-      let cancelled = false;
-      queueMicrotask(() => {
-        if (cancelled) return;
-        setIsGuideOpen(false);
-        setSpotlightRect(null);
-      });
-      return () => {
-        cancelled = true;
-      };
+      setIsGuideOpen(false);
+      setSpotlightRect(null);
     }
+  }
 
-    const replayTriggered =
-      prevReplayEpochRef.current !== replayEpoch && replayEpoch > 0;
-    prevReplayEpochRef.current = replayEpoch;
+  if (prevReplayEpoch !== replayEpoch) {
+    const replayTriggered = open && replayEpoch > 0;
+    setPrevReplayEpoch(replayEpoch);
     if (replayTriggered) {
-      let cancelled = false;
-      queueMicrotask(() => {
-        if (cancelled) return;
-        setStepIndex(0);
-        setIsGuideOpen(true);
-      });
-      return () => {
-        cancelled = true;
-      };
+      setStepIndex(0);
+      setIsGuideOpen(true);
     }
-  }, [open, scope, replayEpoch]);
-
-  const onActiveSectionChangeRef = React.useRef(onActiveSectionChange);
-  React.useEffect(() => {
-    onActiveSectionChangeRef.current = onActiveSectionChange;
-  }, [onActiveSectionChange]);
+  }
 
   const autoCheckedForOpenRef = React.useRef(false);
   const prevScopeRef = React.useRef(scope);
   const cardRef = React.useRef<HTMLDivElement>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
-  React.useEffect(() => {
-    if (prevScopeRef.current !== scope) {
-      prevScopeRef.current = scope;
-      autoCheckedForOpenRef.current = false;
-    }
+  const autoOpenRef = React.useCallback(
+    (node: HTMLSpanElement | null) => {
+      if (!node) return;
+      if (prevScopeRef.current !== scope) {
+        prevScopeRef.current = scope;
+        autoCheckedForOpenRef.current = false;
+      }
 
-    if (!open) {
-      autoCheckedForOpenRef.current = false;
-      return;
-    }
-
-    if (!hydrated || autoCheckedForOpenRef.current) return;
-
-    if (hasSeenScope(scope)) {
-      autoCheckedForOpenRef.current = true;
-      return;
-    }
-
-    let cancelled = false;
-    let attempts = 0;
-    let timerId: number | undefined;
-
-    const tryAutoOpen = () => {
-      if (cancelled) return;
-      const hasVisible = steps.some(
-        (s) => getVisibleTargetRect(findModalTourTarget(s.sectionId)) !== null,
-      );
-      if (hasVisible) {
-        autoCheckedForOpenRef.current = true;
-        setStepIndex(0);
-        setIsGuideOpen(true);
+      if (!open) {
+        autoCheckedForOpenRef.current = false;
         return;
       }
-      attempts += 1;
-      if (attempts < AUTO_OPEN_MAX_ATTEMPTS) {
-        timerId = window.setTimeout(tryAutoOpen, AUTO_OPEN_RETRY_MS);
-      } else {
+
+      if (!hydrated || autoCheckedForOpenRef.current) return;
+
+      if (hasSeenScope(scope)) {
         autoCheckedForOpenRef.current = true;
+        return;
       }
-    };
 
-    tryAutoOpen();
+      let cancelled = false;
+      let attempts = 0;
+      let timerId: number | undefined;
 
-    return () => {
-      cancelled = true;
-      if (timerId !== undefined) window.clearTimeout(timerId);
-    };
-  }, [open, hydrated, scope, hasSeenScope, steps]);
+      const tryAutoOpen = () => {
+        if (cancelled) return;
+        const hasVisible = steps.some(
+          (s) => getVisibleTargetRect(findModalTourTarget(s.sectionId)) !== null,
+        );
+        if (hasVisible) {
+          autoCheckedForOpenRef.current = true;
+          setStepIndex(0);
+          setIsGuideOpen(true);
+          return;
+        }
+        attempts += 1;
+        if (attempts < AUTO_OPEN_MAX_ATTEMPTS) {
+          timerId = window.setTimeout(tryAutoOpen, AUTO_OPEN_RETRY_MS);
+        } else {
+          autoCheckedForOpenRef.current = true;
+        }
+      };
 
-  React.useEffect(() => {
-    if (open && isGuideOpen) {
-      const current = steps[stepIndex] ?? steps[0];
-      onActiveSectionChangeRef.current?.(current?.sectionId ?? null);
-    } else {
-      onActiveSectionChangeRef.current?.(null);
-    }
-  }, [open, isGuideOpen, stepIndex, steps]);
+      tryAutoOpen();
+
+      return () => {
+        cancelled = true;
+        if (timerId !== undefined) window.clearTimeout(timerId);
+      };
+    },
+    [open, hydrated, scope, hasSeenScope, steps],
+  );
+
+  const sectionSyncRef = React.useCallback(
+    (node: HTMLSpanElement | null) => {
+      if (!node) return;
+      if (open && isGuideOpen) {
+        const current = steps[stepIndex] ?? steps[0];
+        onActiveSectionChange?.(current?.sectionId ?? null);
+      } else {
+        onActiveSectionChange?.(null);
+      }
+    },
+    [open, isGuideOpen, stepIndex, steps, onActiveSectionChange],
+  );
 
   const currentStep = steps[stepIndex] ?? steps[0];
 
@@ -188,85 +179,90 @@ export function ModalInlineGuide({
     );
   }, [open, isGuideOpen, currentStep]);
 
-  React.useLayoutEffect(() => {
-    if (!open || !isGuideOpen || !currentStep) return;
+  const overlayMeasureRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node || !open || !isGuideOpen || !currentStep) return;
 
-    const el = findModalTourTarget(currentStep.sectionId);
-    const initialRect = getVisibleTargetRect(el);
-    if (el && initialRect && typeof el.scrollIntoView === "function") {
-      const prefersReducedMotion =
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const scrollBehavior: ScrollBehavior = prefersReducedMotion
-        ? "auto"
-        : "smooth";
-      const scrollContainer = el.closest<HTMLElement>(".dialog-body-scroll");
-      if (scrollContainer) {
-        const cr = scrollContainer.getBoundingClientRect();
-        const inContainerView =
-          initialRect.top >= cr.top + 16 &&
-          initialRect.bottom <= cr.bottom - 16;
-        if (!inContainerView) {
-          el.scrollIntoView({ behavior: scrollBehavior, block: "center" });
-        }
-      } else {
-        const inView =
-          initialRect.top >= 48 &&
-          initialRect.bottom <= window.innerHeight - 48;
-        if (!inView) {
-          el.scrollIntoView({ behavior: scrollBehavior, block: "center" });
+      const el = findModalTourTarget(currentStep.sectionId);
+      const initialRect = getVisibleTargetRect(el);
+      if (el && initialRect && typeof el.scrollIntoView === "function") {
+        const prefersReducedMotion =
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const scrollBehavior: ScrollBehavior = prefersReducedMotion
+          ? "auto"
+          : "smooth";
+        const scrollContainer = el.closest<HTMLElement>(".dialog-body-scroll");
+        if (scrollContainer) {
+          const cr = scrollContainer.getBoundingClientRect();
+          const inContainerView =
+            initialRect.top >= cr.top + 16 &&
+            initialRect.bottom <= cr.bottom - 16;
+          if (!inContainerView) {
+            el.scrollIntoView({ behavior: scrollBehavior, block: "center" });
+          }
+        } else {
+          const inView =
+            initialRect.top >= 48 &&
+            initialRect.bottom <= window.innerHeight - 48;
+          if (!inView) {
+            el.scrollIntoView({ behavior: scrollBehavior, block: "center" });
+          }
         }
       }
-    }
 
-    let rafGateId: number | null = null;
-    const scheduleMeasure = () => {
-      if (rafGateId !== null) return;
-      rafGateId = window.requestAnimationFrame(() => {
-        rafGateId = null;
-        measureCurrentTarget();
+      let rafGateId: number | null = null;
+      const scheduleMeasure = () => {
+        if (rafGateId !== null) return;
+        rafGateId = window.requestAnimationFrame(() => {
+          rafGateId = null;
+          measureCurrentTarget();
+        });
+      };
+
+      const initialRafId = window.requestAnimationFrame(measureCurrentTarget);
+      const settleTimer = window.setTimeout(measureCurrentTarget, 220);
+
+      window.addEventListener("resize", scheduleMeasure);
+      window.addEventListener("scroll", scheduleMeasure, {
+        capture: true,
+        passive: true,
       });
-    };
 
-    const initialRafId = window.requestAnimationFrame(measureCurrentTarget);
-    const settleTimer = window.setTimeout(measureCurrentTarget, 220);
-
-    window.addEventListener("resize", scheduleMeasure);
-    window.addEventListener("scroll", scheduleMeasure, {
-      capture: true,
-      passive: true,
-    });
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined" && el) {
-      observer = new ResizeObserver(scheduleMeasure);
-      observer.observe(el);
-    }
-
-    return () => {
-      window.cancelAnimationFrame(initialRafId);
-      if (rafGateId !== null) {
-        window.cancelAnimationFrame(rafGateId);
-        rafGateId = null;
+      let observer: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== "undefined" && el) {
+        observer = new ResizeObserver(scheduleMeasure);
+        observer.observe(el);
       }
-      window.clearTimeout(settleTimer);
-      window.removeEventListener("resize", scheduleMeasure);
-      window.removeEventListener("scroll", scheduleMeasure, { capture: true });
-      observer?.disconnect();
-    };
-  }, [open, isGuideOpen, currentStep, measureCurrentTarget]);
+
+      return () => {
+        window.cancelAnimationFrame(initialRafId);
+        if (rafGateId !== null) {
+          window.cancelAnimationFrame(rafGateId);
+          rafGateId = null;
+        }
+        window.clearTimeout(settleTimer);
+        window.removeEventListener("resize", scheduleMeasure);
+        window.removeEventListener("scroll", scheduleMeasure, {
+          capture: true,
+        });
+        observer?.disconnect();
+      };
+    },
+    [open, isGuideOpen, currentStep, measureCurrentTarget],
+  );
 
   const dismissGuide = React.useCallback(() => {
     setIsGuideOpen(false);
     markScopeSeen(scope);
-    onActiveSectionChangeRef.current?.(null);
-  }, [markScopeSeen, scope]);
+    onActiveSectionChange?.(null);
+  }, [markScopeSeen, scope, onActiveSectionChange]);
 
   const isOverlayOpen = open && isGuideOpen && steps.length > 0;
 
-  React.useEffect(() => {
-    if (!isOverlayOpen) return;
+  const focusRef = React.useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
     const prev =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -295,45 +291,48 @@ export function ModalInlineGuide({
         (fallbackFocusables[0] ?? openDialog)?.focus();
       }
     };
-  }, [isOverlayOpen]);
+  }, []);
 
-  React.useEffect(() => {
-    if (!open || !isGuideOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation?.();
-        dismissGuide();
-      } else if (e.key === "Tab") {
-        const card = cardRef.current;
-        if (!card) return;
-        const focusables = getVisibleFocusableElements(card);
-        if (focusables.length === 0) {
+  const keydownRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
-          card.focus();
-          return;
-        }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const activeEl = document.activeElement;
-        if (e.shiftKey) {
-          if (activeEl === first || !card.contains(activeEl)) {
+          e.stopImmediatePropagation?.();
+          dismissGuide();
+        } else if (e.key === "Tab") {
+          const card = cardRef.current;
+          if (!card) return;
+          const focusables = getVisibleFocusableElements(card);
+          if (focusables.length === 0) {
             e.preventDefault();
             e.stopPropagation();
-            last.focus();
+            card.focus();
+            return;
           }
-        } else if (activeEl === last || !card.contains(activeEl)) {
-          e.preventDefault();
-          e.stopPropagation();
-          first.focus();
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const activeEl = document.activeElement;
+          if (e.shiftKey) {
+            if (activeEl === first || !card.contains(activeEl)) {
+              e.preventDefault();
+              e.stopPropagation();
+              last.focus();
+            }
+          } else if (activeEl === last || !card.contains(activeEl)) {
+            e.preventDefault();
+            e.stopPropagation();
+            first.focus();
+          }
         }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, isGuideOpen, dismissGuide]);
+      };
+      window.addEventListener("keydown", onKeyDown, true);
+      return () => window.removeEventListener("keydown", onKeyDown, true);
+    },
+    [dismissGuide],
+  );
 
   const handleNext = React.useCallback(() => {
     if (stepIndex < steps.length - 1) {
@@ -347,10 +346,6 @@ export function ModalInlineGuide({
     setStepIndex((prev) => Math.max(0, prev - 1));
   }, []);
 
-  if (!open || !isGuideOpen || steps.length === 0) {
-    return null;
-  }
-
   const isMobile = viewport.width < 640;
   const popoverPos =
     !isMobile && spotlightRect
@@ -358,22 +353,34 @@ export function ModalInlineGuide({
       : null;
 
   return (
-    <ModalInlineGuideCard
-      scope={scope}
-      cardRef={cardRef}
-      currentStep={currentStep}
-      stepIndex={stepIndex}
-      totalSteps={steps.length}
-      isFirst={stepIndex === 0}
-      isLast={stepIndex === steps.length - 1}
-      isMobile={isMobile}
-      spotlightRect={spotlightRect}
-      popoverPos={popoverPos}
-      className={className}
-      onDismiss={dismissGuide}
-      onPrev={handlePrev}
-      onNext={handleNext}
-    />
+    <>
+      <span ref={autoOpenRef} hidden aria-hidden="true" />
+      <span ref={sectionSyncRef} hidden aria-hidden="true" />
+      {isOverlayOpen && (
+        <div ref={focusRef} className="contents">
+          <div ref={overlayMeasureRef} className="contents">
+            <div ref={keydownRef} className="contents">
+              <ModalInlineGuideCard
+                scope={scope}
+                cardRef={cardRef}
+                currentStep={currentStep}
+                stepIndex={stepIndex}
+                totalSteps={steps.length}
+                isFirst={stepIndex === 0}
+                isLast={stepIndex === steps.length - 1}
+                isMobile={isMobile}
+                spotlightRect={spotlightRect}
+                popoverPos={popoverPos}
+                className={className}
+                onDismiss={dismissGuide}
+                onPrev={handlePrev}
+                onNext={handleNext}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

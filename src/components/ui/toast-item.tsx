@@ -44,22 +44,24 @@ export function Toast({
   dismissible = true,
   onDismiss,
 }: ToastProps) {
-  const [paused, setPaused] = React.useState(false);
   const [exiting, setExiting] = React.useState(false);
+  const exitingRef = React.useRef(false);
+  const pausedRef = React.useRef(false);
+  const autoTimerRef = React.useRef<number | null>(null);
   const exitTimerRef = React.useRef<number | null>(null);
   const { accent, Icon } = TONE_MAP[tone];
   const isError = tone === "error";
 
-  React.useEffect(() => {
-    return () => {
-      if (exitTimerRef.current !== null) {
-        window.clearTimeout(exitTimerRef.current);
-      }
-    };
+  const clearAutoTimer = React.useCallback(() => {
+    if (autoTimerRef.current !== null) {
+      window.clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = null;
+    }
   }, []);
 
   const handleDismiss = React.useCallback(() => {
-    if (exiting) return;
+    if (exitingRef.current) return;
+    clearAutoTimer();
     const shouldDismissImmediately =
       typeof window === "undefined" ||
       typeof window.matchMedia !== "function" ||
@@ -69,30 +71,54 @@ export function Toast({
       onDismiss(id);
       return;
     }
+    exitingRef.current = true;
     setExiting(true);
     exitTimerRef.current = window.setTimeout(() => {
       exitTimerRef.current = null;
       onDismiss(id);
     }, TOAST_EXIT_MS);
-  }, [exiting, id, onDismiss]);
+  }, [clearAutoTimer, id, onDismiss]);
 
-  React.useEffect(() => {
-    if (duration <= 0 || paused || exiting) return;
-    const timer = window.setTimeout(() => {
+  const startAutoTimer = React.useCallback(() => {
+    clearAutoTimer();
+    if (duration <= 0 || pausedRef.current || exitingRef.current) return;
+    autoTimerRef.current = window.setTimeout(() => {
+      autoTimerRef.current = null;
       handleDismiss();
     }, duration);
-    return () => window.clearTimeout(timer);
-  }, [duration, exiting, handleDismiss, paused]);
+  }, [clearAutoTimer, duration, handleDismiss]);
+
+  const handlePause = React.useCallback(() => {
+    pausedRef.current = true;
+    clearAutoTimer();
+  }, [clearAutoTimer]);
+
+  const handleResume = React.useCallback(() => {
+    pausedRef.current = false;
+    startAutoTimer();
+  }, [startAutoTimer]);
+
+  const toastRef = React.useCallback(() => {
+    startAutoTimer();
+    return () => {
+      clearAutoTimer();
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, [clearAutoTimer, startAutoTimer]);
 
   return (
     <div
+      ref={toastRef}
       id={id}
       role={isError ? "alert" : "status"}
       aria-live={isError ? "assertive" : "polite"}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onMouseEnter={handlePause}
+      onMouseLeave={handleResume}
+      onFocus={handlePause}
+      onBlur={handleResume}
       className={cn(
         exiting ? "motion-toast-out" : "motion-toast-in",
         "pointer-events-auto flex w-full max-w-sm items-start gap-3 border border-hairline bg-canvas text-on-surface shadow-lg",

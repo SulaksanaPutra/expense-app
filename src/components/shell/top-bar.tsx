@@ -127,22 +127,34 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
     [cycle],
   );
 
-  React.useEffect(() => {
-    const handleGlobalKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setNotifOpen(false);
-        setAccountMenuOpen(false);
-        setSearchOpen(true);
-      }
-    };
-    window.addEventListener("keydown", handleGlobalKeyDown);
-    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
-  }, [setSearchOpen]);
+  const headerRefCallback = React.useCallback(
+    (node: HTMLElement | null) => {
+      if (!node) return;
+      const handleGlobalKeyDown = (event: KeyboardEvent) => {
+        if (
+          (event.metaKey || event.ctrlKey) &&
+          event.key.toLowerCase() === "k"
+        ) {
+          event.preventDefault();
+          setNotifOpen(false);
+          setAccountMenuOpen(false);
+          setSearchOpen(true);
+        }
+      };
+      window.addEventListener("keydown", handleGlobalKeyDown);
+      return () => {
+        window.removeEventListener("keydown", handleGlobalKeyDown);
+      };
+    },
+    [setSearchOpen],
+  );
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-hairline bg-surface-container-lowest lg:z-20 lg:border-outline-variant/60 lg:bg-surface-container-lowest/85 lg:backdrop-blur-md">
+      <header
+        ref={headerRefCallback}
+        className="sticky top-0 z-30 border-b border-hairline bg-surface-container-lowest lg:z-20 lg:border-outline-variant/60 lg:bg-surface-container-lowest/85 lg:backdrop-blur-md"
+      >
         <div className="flex h-14 w-full items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-3.5 lg:h-16 lg:gap-3 lg:px-8">
           <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-1.5 lg:hidden">
             <Button

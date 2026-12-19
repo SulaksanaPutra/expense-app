@@ -79,32 +79,37 @@ export function SplitRulesInviteTab({
   const idPrefix = React.useId();
   const { hydrated, isTourOpen, hasSeenScope, startTour } = useOnboarding();
 
-  React.useEffect(() => {
-    if (!hydrated || isTourOpen || hasSeenScope("split-rules")) return;
-    if (
-      typeof document !== "undefined" &&
-      document.querySelector("dialog[open]")
-    ) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
+  const tourAutoStartRef = React.useCallback(
+    (node: HTMLFormElement | null) => {
+      if (!node || !hydrated || isTourOpen || hasSeenScope("split-rules")) {
+        return;
+      }
       if (
         typeof document !== "undefined" &&
         document.querySelector("dialog[open]")
       ) {
         return;
       }
-      const target = document.querySelector<HTMLElement>(
-        '[data-tour="split-rules-method"]',
-      );
-      if (!target) return;
-      const rect = target.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        startTour("split-rules");
-      }
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [hydrated, isTourOpen, hasSeenScope, startTour]);
+      const timer = window.setTimeout(() => {
+        if (
+          typeof document !== "undefined" &&
+          document.querySelector("dialog[open]")
+        ) {
+          return;
+        }
+        const target = document.querySelector<HTMLElement>(
+          '[data-tour="split-rules-method"]',
+        );
+        if (!target) return;
+        const rect = target.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          startTour("split-rules");
+        }
+      }, 300);
+      return () => window.clearTimeout(timer);
+    },
+    [hydrated, isTourOpen, hasSeenScope, startTour],
+  );
 
   const isAdmin = group.currentUserRole === "ADMIN";
   const isArchived = group.status === "ARCHIVED";
@@ -120,6 +125,7 @@ export function SplitRulesInviteTab({
 
   return (
     <form
+      ref={tourAutoStartRef}
       id={`${idPrefix}-form`}
       onSubmit={form.handleSaveRules}
       className="grid grid-cols-1 gap-8 lg:grid-cols-2"

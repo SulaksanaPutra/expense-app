@@ -3,6 +3,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { ListGroupAuditLogsRequest } from "@/dto/audit-logs";
 
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Download, RefreshCw, ShieldCheck } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
@@ -69,75 +70,46 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
   const [filter, setFilter] =
     React.useState<NonNullable<ListGroupAuditLogsRequest["filter"]>>("ALL");
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [fetchedState, setFetchedState] = React.useState<{
-    groupId: string;
-    entries: GroupAuditLogResource[];
-  } | null>(null);
-  const [isLoading, setIsLoading] = React.useState(false);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [refreshTick, setRefreshTick] = React.useState(0);
-
-  React.useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-
-    const load = async () => {
-      setIsLoading(true);
-      setLoadError(null);
-
-      try {
-        const payload = await fetchJsonOrEmptyList<{
-          data: GroupAuditLogResource[];
-        }>(
-          `/api/audit-logs?groupId=${encodeURIComponent(group.id)}`,
-          controller.signal,
-        );
-        if (!controller.signal.aborted) {
-          setFetchedState({
-            groupId: group.id,
-            entries: Array.isArray(payload.data) ? payload.data : [],
-          });
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setLoadError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load audit log history.",
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    void load();
-
-    return () => {
-      controller.abort();
-    };
-  }, [group.id, open, refreshTick]);
+  const auditLogsQuery = useQuery({
+    queryKey: ["audit-logs", group.id],
+    queryFn: async ({ signal }) => {
+      const payload = await fetchJsonOrEmptyList<{
+        data: GroupAuditLogResource[];
+      }>(`/api/audit-logs?groupId=${encodeURIComponent(group.id)}`, signal);
+      return Array.isArray(payload.data) ? payload.data : [];
+    },
+    enabled: open,
+    staleTime: 30_000,
+  });
 
   const handleRefresh = React.useCallback(() => {
-    setRefreshTick((prev) => prev + 1);
-  }, []);
+    void auditLogsQuery.refetch();
+  }, [auditLogsQuery]);
 
-  const hasFetchedCurrentGroup = fetchedState?.groupId === group.id;
+  const hasFetchedCurrentGroup = auditLogsQuery.data !== undefined;
+  const loadError =
+    auditLogsQuery.error instanceof Error
+      ? auditLogsQuery.error.message
+      : auditLogsQuery.isError
+        ? "Unable to load audit log history."
+        : null;
   const showInitialSkeleton =
-    open && (isLoading || !hasFetchedCurrentGroup) && !loadError;
+    open &&
+    (auditLogsQuery.isPending ||
+      auditLogsQuery.isFetching ||
+      !hasFetchedCurrentGroup) &&
+    !loadError;
 
   const entries = React.useMemo(() => {
     const localEntries = group.auditLogs ?? [];
     const merged = !hasFetchedCurrentGroup
       ? localEntries
-      : mergeAuditEntries(localEntries, fetchedState.entries);
+      : mergeAuditEntries(localEntries, auditLogsQuery.data);
     return merged.map((entry) => ({
       ...entry,
       details: entry.details.map(sanitizeAuditDetail),
     }));
-  }, [fetchedState, group.auditLogs, hasFetchedCurrentGroup]);
+  }, [auditLogsQuery.data, group.auditLogs, hasFetchedCurrentGroup]);
 
   const filteredEntries = React.useMemo(
     () => filterAuditLogEntries(entries, filter, searchQuery),

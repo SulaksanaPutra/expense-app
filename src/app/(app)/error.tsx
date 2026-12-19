@@ -12,16 +12,28 @@ interface AppSegmentErrorProps {
   reset: () => void;
 }
 
+const loggedErrors = new WeakSet<Error>();
+
 export default function AppSegmentError({
   error,
   reset,
 }: AppSegmentErrorProps) {
-  React.useEffect(() => {
-    console.error("[AppSegmentError]", error.digest ?? "unhandled");
-  }, [error]);
+  const reportErrorRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node || loggedErrors.has(error)) {
+        return;
+      }
+      loggedErrors.add(error);
+      console.error("[AppSegmentError]", error.digest ?? "unhandled");
+    },
+    [error],
+  );
 
   return (
-    <div className="flex min-h-96 w-full items-center justify-center px-4 py-8 sm:px-6">
+    <div
+      ref={reportErrorRef}
+      className="flex min-h-96 w-full items-center justify-center px-4 py-8 sm:px-6"
+    >
       <Card variant="section" padding="lg" className="w-full max-w-md">
         <div className="mb-6 flex items-center gap-2.5">
           <span

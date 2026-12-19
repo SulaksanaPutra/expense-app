@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 import {
   useDashboardFxRates,
   useFxRate,
@@ -113,7 +114,7 @@ describe("useFxRate", () => {
     expect(screen.getByTestId("rate")).toHaveTextContent("1.1234");
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/fx?from=EUR&to=USD",
-      undefined,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
   });
 

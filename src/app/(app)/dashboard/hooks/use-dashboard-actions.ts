@@ -12,6 +12,46 @@ import { fetchJsonOrEmptyList } from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 
+function createSpinTimerStore() {
+  let spinning = false;
+  let timerId: number | null = null;
+  const listeners = new Set<() => void>();
+
+  const notify = () => {
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0 && timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+          spinning = false;
+        }
+      };
+    },
+    getSnapshot: () => spinning,
+    getServerSnapshot: () => false,
+    trigger: () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+      spinning = true;
+      notify();
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        spinning = false;
+        notify();
+      }, 500);
+    },
+  };
+}
+
 export function useDashboardActions({
   activeGroup,
   activeGroupId,
@@ -46,8 +86,12 @@ export function useDashboardActions({
     string | null
   >(null);
   const [isRefreshing, startRefreshTransition] = React.useTransition();
-  const [isSpinning, setIsSpinning] = React.useState(false);
-  const spinTimerRef = React.useRef<number | null>(null);
+  const [spinStore] = React.useState(createSpinTimerStore);
+  const isSpinning = React.useSyncExternalStore(
+    spinStore.subscribe,
+    spinStore.getSnapshot,
+    spinStore.getServerSnapshot,
+  );
 
   const groupNameById = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -60,14 +104,6 @@ export function useDashboardActions({
     return map;
   }, [activeGroup, groups]);
 
-  React.useEffect(() => {
-    return () => {
-      if (spinTimerRef.current !== null) {
-        window.clearTimeout(spinTimerRef.current);
-      }
-    };
-  }, []);
-
   const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [...prev, { ...toast, id }]);
@@ -78,19 +114,12 @@ export function useDashboardActions({
   }, []);
 
   const handleRefresh = React.useCallback(() => {
-    if (spinTimerRef.current !== null) {
-      window.clearTimeout(spinTimerRef.current);
-    }
-    setIsSpinning(true);
-    spinTimerRef.current = window.setTimeout(() => {
-      setIsSpinning(false);
-      spinTimerRef.current = null;
-    }, 500);
+    spinStore.trigger();
     refreshSummary();
     startRefreshTransition(() => {
       router.refresh();
     });
-  }, [refreshSummary, router]);
+  }, [refreshSummary, router, spinStore]);
 
   const handleExportCsv = React.useCallback(async () => {
     const scopeLabel = activeGroup?.slug ?? "all-groups";
