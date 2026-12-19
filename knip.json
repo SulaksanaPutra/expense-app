@@ -15,6 +15,7 @@
   "entry": [
     "scripts/seed-demo.mjs",
     "scripts/seed-schemathesis.mjs",
+    "scripts/stryker-shard.mjs",
     "verifications/tier1/a11y/audit-a11y-dom-ids.mjs",
     "verifications/tier1/a11y/audit-arbitrary-classes.mjs",
     "verifications/tier1/a11y/check-design-tokens.mjs",
