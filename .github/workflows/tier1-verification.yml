@@ -261,11 +261,21 @@ jobs:
       - name: Install dependencies (scripts disabled)
         run: npm ci --ignore-scripts
 
+      - name: Cache Stryker incremental report
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-incremental-${{ runner.os }}-${{ hashFiles('reports/stryker-incremental.json') }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            stryker-incremental-${{ runner.os }}-${{ hashFiles('reports/stryker-incremental.json') }}-${{ github.ref_name }}-
+            stryker-incremental-${{ runner.os }}-${{ hashFiles('reports/stryker-incremental.json') }}-
+
       - name: Run diff-scoped incremental Stryker & enforce >=70% per-file score
         env:
           API_TEST_USE_REAL_DB: "false"
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF_NAME: ${{ github.base_ref }}
+          GITHUB_STEP_SUMMARY: ""
         run: |
           mkdir -p reports/mutation
           TRUSTED_STRYKER_CFG="_trusted_verifications/verifications/tier1/business-logic/stryker.config.mjs"
