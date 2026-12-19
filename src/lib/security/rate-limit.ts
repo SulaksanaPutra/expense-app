@@ -24,13 +24,14 @@ export async function checkRateLimit(params: {
   limit: number;
   windowSeconds: number;
   nowMs?: number;
+  backend?: "supabase" | "memory";
 }): Promise<{
   allowed: boolean;
   remaining: number;
   retryAfterSeconds: number;
   backend: "supabase" | "memory";
 }> {
-  const { key, limit, windowSeconds, nowMs } = params;
+  const { key, limit, windowSeconds, nowMs, backend = "supabase" } = params;
   const normalizedKey = key.trim().toLowerCase();
   const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 1;
   const safeWindowSeconds = Number.isFinite(windowSeconds)
@@ -39,6 +40,7 @@ export async function checkRateLimit(params: {
   const hasCustomNowMs = typeof nowMs === "number" && Number.isFinite(nowMs);
 
   if (
+    backend !== "memory" &&
     !hasCustomNowMs &&
     hasSupabaseAdminEnv() &&
     process.env.NODE_ENV !== "test"

@@ -34,7 +34,7 @@ const getCachedShellContext = React.cache(
       const [shellRes, groups, userSettings, notifications] = await Promise.all(
         [
           shellController.getContext({}),
-          resolveOptionalList(() => groupsController.list({})),
+          resolveOptionalList(() => groupsController.list({ pageSize: 100 })),
           (async (): Promise<UserSettingResource | null> => {
             try {
               return (await userSettingsController.get()).data;

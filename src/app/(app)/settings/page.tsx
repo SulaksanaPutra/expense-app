@@ -69,7 +69,7 @@ export default async function SettingsPage(): Promise<ReactNode> {
         },
       }),
       loadOrEmptyList(() => groupBalancesController.listByUser()),
-      loadOrEmptyList(() => groupsController.list({})),
+      loadOrEmptyList(() => groupsController.list({ pageSize: 100 })),
       shellController.getContext({}),
     ]);
   } catch (err) {

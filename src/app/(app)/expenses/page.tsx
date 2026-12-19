@@ -11,18 +11,31 @@ import { settlementsController } from "@/controllers/settlements.controller";
 import { shellController } from "@/controllers/shell.controller";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
-import { getCurrentCycleSlug, stepCycleSlug } from "@/utils/cycles";
+import {
+  getCurrentCycleSlug,
+  isValidCycleSlug,
+  stepCycleSlug,
+} from "@/utils/cycles";
 import { ExpensesClient } from "./components/expenses-client";
 
-async function loadExpensesSsrData() {
-  const currentCycleSlug = getCurrentCycleSlug();
+async function loadExpensesSsrData(options?: {
+  groupId?: string;
+  cycleSlug?: string;
+}) {
+  const currentCycleSlug =
+    options?.cycleSlug && isValidCycleSlug(options.cycleSlug)
+      ? options.cycleSlug
+      : getCurrentCycleSlug();
   const prevCycleSlug = stepCycleSlug(currentCycleSlug, -1);
+  const selectedGroupId =
+    options?.groupId && options.groupId !== "all" ? options.groupId : undefined;
 
   const [shellRes, groupsRes, expensesRes] = await Promise.all([
     shellController.getContext({}),
-    loadOrEmptyList(() => groupsController.list({})),
+    loadOrEmptyList(() => groupsController.list({ pageSize: 100 })),
     loadOrEmptyList(() =>
       expensesController.list({
+        ...(selectedGroupId ? { groupId: selectedGroupId } : {}),
         cycleSlug: currentCycleSlug,
         page: 1,
         pageSize: 8,
@@ -162,10 +175,18 @@ async function loadExpensesSsrData() {
   };
 }
 
-export default async function ExpensesPage() {
+export default async function ExpensesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ group?: string; cycle?: string }>;
+}) {
+  const params = searchParams ? await searchParams : undefined;
   let data: Awaited<ReturnType<typeof loadExpensesSsrData>>;
   try {
-    data = await loadExpensesSsrData();
+    data = await loadExpensesSsrData({
+      groupId: params?.group,
+      cycleSlug: params?.cycle,
+    });
   } catch (err) {
     handleSsrError(err);
   }

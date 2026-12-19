@@ -13,24 +13,41 @@ import { shellController } from "@/controllers/shell.controller";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
 import { GROUP_STATUS } from "@/types";
-import { getCurrentCycleSlug, stepCycleSlug } from "@/utils/cycles";
+import {
+  getCurrentCycleSlug,
+  isValidCycleSlug,
+  stepCycleSlug,
+} from "@/utils/cycles";
 import { DashboardClient } from "./components/dashboard-client";
 
-async function loadDashboardSsrData() {
-  const currentCycleSlug = getCurrentCycleSlug();
+async function loadDashboardSsrData(options?: {
+  groupId?: string;
+  cycleSlug?: string;
+}) {
+  const currentCycleSlug =
+    options?.cycleSlug && isValidCycleSlug(options.cycleSlug)
+      ? options.cycleSlug
+      : getCurrentCycleSlug();
   const prevCycleSlug = stepCycleSlug(currentCycleSlug, -1);
+  const selectedGroupId =
+    options?.groupId && options.groupId !== "all" ? options.groupId : undefined;
 
   const [shellRes, groupsRes, expensesRes, remindersRes] = await Promise.all([
     shellController.getContext({}),
-    loadOrEmptyList(() => groupsController.list({})),
+    loadOrEmptyList(() => groupsController.list({ pageSize: 100 })),
     loadOrEmptyList(() =>
       expensesController.list({
+        ...(selectedGroupId ? { groupId: selectedGroupId } : {}),
         cycleSlug: currentCycleSlug,
         page: 1,
         pageSize: 50,
       }),
     ),
-    loadOrEmptyList(() => remindersController.list({})),
+    loadOrEmptyList(() =>
+      remindersController.list(
+        selectedGroupId ? { groupId: selectedGroupId } : {},
+      ),
+    ),
   ]);
 
   const user = shellRes.data.user;
@@ -168,10 +185,18 @@ async function loadDashboardSsrData() {
   };
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ group?: string; cycle?: string }>;
+}) {
+  const params = searchParams ? await searchParams : undefined;
   let data: Awaited<ReturnType<typeof loadDashboardSsrData>>;
   try {
-    data = await loadDashboardSsrData();
+    data = await loadDashboardSsrData({
+      groupId: params?.group,
+      cycleSlug: params?.cycle,
+    });
   } catch (err) {
     handleSsrError(err);
   }

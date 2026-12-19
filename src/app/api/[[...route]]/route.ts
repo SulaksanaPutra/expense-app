@@ -103,10 +103,15 @@ function rateLimit(
     const resolvedKey =
       actorKey !== "anonymous" ? actorKey : `ip:${fallbackIp}`;
 
+    const method = c.req.method.toUpperCase();
+    const isReadOnlyGlobalBucket =
+      bucket === "api" &&
+      (method === "GET" || method === "HEAD" || method === "OPTIONS");
     const result = await checkRateLimit({
       key: `${bucket}:${resolvedKey}`,
       limit,
       windowSeconds,
+      backend: isReadOnlyGlobalBucket ? "memory" : "supabase",
     });
     if (!result.allowed) {
       throw new RateLimitExceededError({
