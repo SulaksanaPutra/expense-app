@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { formatShortDate } from "@/utils/date";
 
 describe("formatShortDate (mutation)", () => {
@@ -43,5 +43,62 @@ describe("formatShortDate (mutation)", () => {
   it("returns fallback or original string for unparseable non-ISO strings", () => {
     expect(formatShortDate("not-a-date")).toBe("not-a-date");
     expect(formatShortDate("not-a-date", "Unknown")).toBe("Unknown");
+    expect(formatShortDate("x2026-02-30", "Invalid")).toBe("Invalid");
+  });
+
+  it("normalizes only strictly formatted naive ISO datetimes with UTC suffix", () => {
+    const RealDate = globalThis.Date;
+    const seen: Array<string | number | Date> = [];
+    const spy = vi
+      .spyOn(globalThis, "Date")
+      .mockImplementation(function DateProxy(
+        value?: string | number | Date,
+      ): Date {
+        if (value !== undefined) {
+          seen.push(value);
+          return new RealDate(value);
+        }
+        return new RealDate();
+      } as unknown as typeof Date);
+
+    try {
+      seen.length = 0;
+      formatShortDate("2026-03-15 23:30");
+      expect(seen[1]).toBe("2026-03-15T23:30Z");
+
+      seen.length = 0;
+      formatShortDate("2026-03-15T23:30:45");
+      expect(seen[1]).toBe("2026-03-15T23:30:45Z");
+
+      seen.length = 0;
+      formatShortDate("2026-03-15 23:30:45.123");
+      expect(seen[1]).toBe("2026-03-15T23:30:45.123Z");
+
+      seen.length = 0;
+      formatShortDate("2026-03-15T23:30:45.");
+      expect(seen[1]).toBe("2026-03-15T23:30:45.");
+
+      seen.length = 0;
+      formatShortDate("x2026-03-15T23:30");
+      expect(seen[0]).toBe("x2026-03-15T23:30");
+
+      seen.length = 0;
+      formatShortDate("2026-3-15T23:30");
+      expect(seen[0]).toBe("2026-3-15T23:30");
+
+      seen.length = 0;
+      formatShortDate("2026-03-15T2:30");
+      expect(seen[1]).toBe("2026-03-15T2:30");
+
+      seen.length = 0;
+      formatShortDate("2026-03-15T23:3");
+      expect(seen[1]).toBe("2026-03-15T23:3");
+
+      seen.length = 0;
+      formatShortDate("2026-03-15T23:30:4");
+      expect(seen[1]).toBe("2026-03-15T23:30:4");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
