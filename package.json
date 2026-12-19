@@ -60,5 +60,9 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "minimatch": "^11.0.19",
+    "qs": "^6.17.2"
   }
 }
