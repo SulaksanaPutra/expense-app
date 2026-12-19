@@ -263,6 +263,7 @@ jobs:
 
       - name: Run diff-scoped incremental Stryker & enforce >=70% per-file score
         env:
+          API_TEST_USE_REAL_DB: "false"
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF_NAME: ${{ github.base_ref }}
         run: |
