@@ -90,15 +90,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Runs Playwright E2E in live mode against STAGING_PREVIEW_URL on push/merge to main; auto-reverts main on failure.
+  # Runs Playwright E2E in live mode against STAGING_PREVIEW_URL on push/merge to main.
   e2e-main-live:
     name: e2e-main-live
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.test_mode == 'live')
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    permissions:
-      contents: write
-      pull-requests: write
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -107,7 +104,6 @@ jobs:
 
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -167,27 +163,3 @@ jobs:
           path: playwright-report/e2e/
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Auto-revert main on live E2E failure
-        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before != '0000000000000000000000000000000000000000'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_SHA_SHORT: ${{ github.sha }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
-            git revert -m 1 --no-edit HEAD
-          else
-            git revert --no-edit HEAD
-          fi
-          AUTH_HEADER=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" push origin HEAD:refs/heads/main; then
-            REVERT_BRANCH="auto-revert/live-e2e-${GITHUB_SHA_SHORT:0:8}"
-            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" push origin "HEAD:refs/heads/${REVERT_BRANCH}"
-            gh pr create \
-              --base main \
-              --head "${REVERT_BRANCH}" \
-              --title "Revert ${GITHUB_SHA_SHORT:0:8}: live E2E tests failed on main" \
-              --body "Automated revert triggered because \`e2e-main-live\` failed on commit \`${GITHUB_SHA_SHORT}\` (Run #${GITHUB_RUN_NUMBER}). Direct push to \`main\` was blocked by branch protection; merge this PR to restore \`main\`."
-          fi
