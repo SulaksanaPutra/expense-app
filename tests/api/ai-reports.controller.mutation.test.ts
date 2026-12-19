@@ -143,7 +143,10 @@ describe("aiReportsController mutation coverage", () => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(USER_ID);
     getByGroupAndUserMock.mockResolvedValue(makeMember(GROUP_A));
-    listMembersByUserMock.mockResolvedValue([makeMember(GROUP_A)]);
+    listMembersByUserMock.mockResolvedValue([
+      makeMember(GROUP_A),
+      makeMember(GROUP_B),
+    ]);
     listMembersByGroupsMock.mockResolvedValue([
       makeMember(GROUP_A, USER_ID),
       makeMember(GROUP_A, CO_USER_ID),
@@ -168,7 +171,7 @@ describe("aiReportsController mutation coverage", () => {
     });
   });
 
-  it("createChatTurn() validates schema refinements, regex anchors, and slices messages to MAX_CHAT_TURNS", async () => {
+  it("createChatTurn() validates schema refinements, regex anchors, group fields, and slices messages", async () => {
     const baseSpec = makeSpec();
     const badInputs: unknown[] = [
       { messages: [] },
@@ -188,6 +191,10 @@ describe("aiReportsController mutation coverage", () => {
       {
         messages: [{ role: AI_CHAT_ROLE.USER, content: "hi" }],
         anchorCycleSlug: "12026-01",
+      },
+      {
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "hi" }],
+        anchorCycleSlug: "2026-01x",
       },
       {
         messages: [{ role: AI_CHAT_ROLE.USER, content: "hi" }],
@@ -225,6 +232,32 @@ describe("aiReportsController mutation coverage", () => {
           filters: { categories: [""] },
         },
       },
+      {
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "hi" }],
+        groups: [{ id: GROUP_A, name: "   ", status: GROUP_STATUS.ACTIVE }],
+      },
+      {
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "hi" }],
+        groups: [
+          {
+            id: GROUP_A,
+            name: "Bali Villa",
+            status: GROUP_STATUS.ACTIVE,
+            baseCurrency: "   ",
+          },
+        ],
+      },
+      {
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "hi" }],
+        groups: [
+          {
+            id: GROUP_A,
+            name: "Bali Villa",
+            status: GROUP_STATUS.ACTIVE,
+            baseCurrency: "A".repeat(11),
+          },
+        ],
+      },
     ];
 
     for (const bad of badInputs) {
@@ -233,7 +266,16 @@ describe("aiReportsController mutation coverage", () => {
       );
     }
 
-    // Message slicing + entity resolver deduplication, filtering, and memoization
+    // groupId membership guard (rejects non-member)
+    getByGroupAndUserMock.mockResolvedValueOnce(null);
+    await expect(
+      aiReportsController.createChatTurn({
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "hi" }],
+        groupId: GROUP_A,
+      }),
+    ).rejects.toThrow(AccessDeniedError);
+
+    // Message slicing + currentSpec passthrough + entity resolver filtering & memoization
     const manyMessages = Array.from(
       { length: REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS + 2 },
       (_, i) => ({
@@ -245,6 +287,7 @@ describe("aiReportsController mutation coverage", () => {
     interpretBuilderPromptMock.mockImplementationOnce(
       async (args: {
         messages: Array<{ content: string }>;
+        currentSpec: ReportTemplate["spec_json"] | null;
         resolveEntities: (q: {
           entityType: string;
           query: string;
@@ -254,13 +297,17 @@ describe("aiReportsController mutation coverage", () => {
           REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS,
         );
         expect(args.messages[0]?.content).toBe("Turn 2");
+        expect(args.currentSpec).toEqual(baseSpec);
 
         // Group lookup: filters unauthorized, deduplicates, supports empty & trimmed query, memoizes listByUser
         const allGroups = await args.resolveEntities({
           entityType: REPORT_ENTITY_TYPE.GROUP,
           query: "   ",
         });
-        expect(allGroups).toEqual([{ id: GROUP_A, name: "Bali Villa" }]);
+        expect(allGroups).toEqual([
+          { id: GROUP_A, name: "Bali Villa" },
+          { id: GROUP_B, name: "Tokyo Trip" },
+        ]);
 
         const filteredGroups = await args.resolveEntities({
           entityType: REPORT_ENTITY_TYPE.GROUP,
@@ -303,9 +350,18 @@ describe("aiReportsController mutation coverage", () => {
 
     const readyRes = await aiReportsController.createChatTurn({
       messages: manyMessages,
+      groupId: GROUP_A,
+      currentSpec: baseSpec,
+      anchorCycleSlug: "2026-12",
       groups: [
-        { id: GROUP_A, name: "Bali Villa", status: GROUP_STATUS.ACTIVE },
+        {
+          id: GROUP_A,
+          name: "Bali Villa",
+          status: GROUP_STATUS.ACTIVE,
+          baseCurrency: "USD",
+        },
         { id: GROUP_A, name: "Bali Villa Dup", status: GROUP_STATUS.ACTIVE },
+        { id: GROUP_B, name: "Tokyo Trip", status: GROUP_STATUS.ACTIVE },
         {
           id: UNAUTHORIZED_GROUP,
           name: "Secret",
@@ -313,15 +369,17 @@ describe("aiReportsController mutation coverage", () => {
         },
       ],
     });
+    expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_A, USER_ID);
     expect(readyRes.data.status).toBe(AI_CHAT_STATUS.READY);
     expect(readyRes.data.spec).not.toBeNull();
     expect(readyRes.meta?.isMock).toBe(true);
+    expect(readyRes.meta?.truncated).toBe(false);
     expect(readyRes.meta?.totalCount).toBe(readyRes.data.previewRows.length);
     expect(readyRes.meta?.limit).toBe(readyRes.data.previewRows.length);
     expect(readyRes.meta?.lastSyncedAt).toBeNull();
   });
 
-  it("createChatTurn() handles empty memberships in entity resolver and non-READY status", async () => {
+  it("createChatTurn() accepts empty groupBy+metrics currentSpec, handles empty memberships, and returns clarify even with non-null spec", async () => {
     listMembersByUserMock.mockRejectedValueOnce(new RecordNotFoundError());
     listUsersByIdsMock.mockResolvedValueOnce([
       makeUser(USER_ID, "Alex Putra", "alex@example.com"),
@@ -346,7 +404,7 @@ describe("aiReportsController mutation coverage", () => {
           assistantMessage: "Which group?",
           suggestedName: null,
           suggestedDescription: null,
-          spec: null,
+          spec: makeSpec(),
           resolvedEntities: [],
           clarificationCandidates: [],
         };
@@ -355,6 +413,7 @@ describe("aiReportsController mutation coverage", () => {
 
     const res = await aiReportsController.createChatTurn({
       messages: [{ role: AI_CHAT_ROLE.USER, content: "Show spend" }],
+      currentSpec: makeSpec({ groupBy: [], metrics: [] }),
     });
     expect(res.data.spec).toBeNull();
     expect(res.data.previewRows).toEqual([]);
@@ -367,27 +426,65 @@ describe("aiReportsController mutation coverage", () => {
     });
   });
 
-  it("createLivePreview() maps RecordNotFoundError to AccessDeniedError, rethrows other errors, and validates inputs", async () => {
-    const spec = makeSpec({ groupBy: [], metrics: [] });
+  it("createLivePreview() maps RecordNotFoundError to AccessDeniedError, rethrows other errors, validates inputs, and filters missing clientGroups", async () => {
+    const emptySpec = makeSpec({ groupBy: [], metrics: [] });
+    const groupedSpec = makeSpec();
 
     for (const bad of [
-      { spec, page: 0 },
-      { spec, pageSize: 0 },
-      { spec, pageSize: REPORT_TEMPLATE_LIMITS.MAX_PAGE_SIZE + 1 },
-      { spec, cycleSlug: "2026-13" },
+      { spec: emptySpec, page: 0 },
+      { spec: emptySpec, pageSize: 0 },
+      { spec: emptySpec, pageSize: REPORT_TEMPLATE_LIMITS.MAX_PAGE_SIZE + 1 },
+      { spec: emptySpec, cycleSlug: "2026-13" },
+      { spec: emptySpec, cycleSlug: "2026-00" },
+      { spec: emptySpec, cycleSlug: "12026-01" },
+      { spec: emptySpec, cycleSlug: "2026-01x" },
       {
         spec: {
-          ...spec,
+          ...emptySpec,
           groupBy: [REPORT_GROUP_BY.CATEGORY, REPORT_GROUP_BY.CATEGORY],
           metrics: [REPORT_METRIC.COUNT],
         },
       },
       {
         spec: {
-          ...spec,
+          ...emptySpec,
+          groupBy: [REPORT_GROUP_BY.CATEGORY],
+          metrics: [REPORT_METRIC.COUNT, REPORT_METRIC.COUNT],
+        },
+      },
+      {
+        spec: {
+          ...emptySpec,
+          kpis: [REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.TOTAL_SPEND],
+        },
+      },
+      {
+        spec: {
+          ...emptySpec,
+          filters: { categories: [""] },
+        },
+      },
+      {
+        spec: {
+          ...emptySpec,
           groupBy: [REPORT_GROUP_BY.CATEGORY],
           metrics: [],
         },
+      },
+      {
+        spec: emptySpec,
+        groups: [{ id: GROUP_A, name: "   ", status: GROUP_STATUS.ACTIVE }],
+      },
+      {
+        spec: emptySpec,
+        groups: [
+          {
+            id: GROUP_A,
+            name: "Ok",
+            status: GROUP_STATUS.ACTIVE,
+            baseCurrency: "   ",
+          },
+        ],
       },
     ]) {
       await expect(aiReportsController.createLivePreview(bad)).rejects.toThrow(
@@ -397,17 +494,24 @@ describe("aiReportsController mutation coverage", () => {
 
     getByGroupAndUserMock.mockRejectedValueOnce(new RecordNotFoundError());
     await expect(
-      aiReportsController.createLivePreview({ groupId: GROUP_A, spec }),
+      aiReportsController.createLivePreview({
+        groupId: GROUP_A,
+        spec: emptySpec,
+      }),
     ).rejects.toMatchObject({
       details: { code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED },
     });
 
     getByGroupAndUserMock.mockRejectedValueOnce(new Error("db offline"));
     await expect(
-      aiReportsController.createLivePreview({ groupId: GROUP_A, spec }),
+      aiReportsController.createLivePreview({
+        groupId: GROUP_A,
+        spec: emptySpec,
+      }),
     ).rejects.toThrow("db offline");
 
-    // Success with clientGroups (both with and without baseCurrency) and export: true
+    // Success with single metric grouped spec, clientGroups missing GROUP_A (tests undefined filter), and membership check
+    getByGroupAndUserMock.mockClear();
     getByGroupAndUserMock.mockResolvedValue(makeMember(GROUP_A));
     const okRes = await aiReportsController.createLivePreview({
       groupId: GROUP_A,
@@ -415,29 +519,73 @@ describe("aiReportsController mutation coverage", () => {
       page: "1",
       pageSize: "10",
       export: true,
-      spec,
+      spec: groupedSpec,
       groups: [
-        {
-          id: GROUP_A,
-          name: "Bali Villa",
-          status: GROUP_STATUS.ACTIVE,
-          baseCurrency: "IDR",
-        },
         { id: GROUP_B, name: "No Currency", status: GROUP_STATUS.ACTIVE },
       ],
     });
     expect(okRes.data.rows).toEqual([]);
+    // Controller checks membership once before calling executeLiveReportQuery (which checks again)
+    expect(getByGroupAndUserMock).toHaveBeenCalledTimes(2);
   });
 
-  it("quickChat() enforces activeGroupId and scopeOverride.groupId guards, slices messages, and builds meta accurately", async () => {
-    // Reject invalid activeGroupId error mapping
+  it("quickChat() validates inputs, enforces activeGroupId and scopeOverride.groupId guards, and builds meta accurately", async () => {
+    for (const bad of [
+      { messages: [{ role: AI_CHAT_ROLE.USER, content: "   " }] },
+      {
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "ok" }],
+        anchorCycleSlug: "12026-01",
+      },
+      {
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "ok" }],
+        anchorCycleSlug: "2026-01x",
+      },
+      {
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "ok" }],
+        anchorCycleSlug: "2026-00",
+      },
+      {
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "ok" }],
+        groups: [{ id: GROUP_A, name: "   ", status: GROUP_STATUS.ACTIVE }],
+      },
+      {
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "ok" }],
+        groups: [
+          {
+            id: GROUP_A,
+            name: "Ok",
+            status: GROUP_STATUS.ACTIVE,
+            baseCurrency: "   ",
+          },
+        ],
+      },
+      {
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "ok" }],
+        groups: [
+          {
+            id: GROUP_A,
+            name: "Ok",
+            status: GROUP_STATUS.ACTIVE,
+            baseCurrency: "A".repeat(11),
+          },
+        ],
+      },
+    ]) {
+      await expect(aiReportsController.quickChat(bad)).rejects.toThrow(
+        ValidationError,
+      );
+    }
+
+    // Reject invalid activeGroupId error mapping with GROUP_MEMBER_REQUIRED detail code
     getByGroupAndUserMock.mockRejectedValueOnce(new RecordNotFoundError());
     await expect(
       aiReportsController.quickChat({
         messages: [{ role: AI_CHAT_ROLE.USER, content: "Spend?" }],
         activeGroupId: GROUP_A,
       }),
-    ).rejects.toThrow(AccessDeniedError);
+    ).rejects.toMatchObject({
+      details: { code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED },
+    });
 
     getByGroupAndUserMock.mockRejectedValueOnce(new Error("unexpected"));
     await expect(
@@ -493,7 +641,45 @@ describe("aiReportsController mutation coverage", () => {
       }),
     ).rejects.toThrow("override db fail");
 
-    // READY with scopeOverride.cycleSlug and no groupId -> meta omits groupId
+    // READY with same groupId (no extra override membership check) and valid baseCurrency
+    getByGroupAndUserMock.mockClear();
+    getByGroupAndUserMock.mockResolvedValue(makeMember(GROUP_A));
+    interpretQuickChatPromptMock.mockResolvedValueOnce({
+      status: AI_CHAT_STATUS.READY,
+      assistantMessage: "Same group",
+      suggestedName: "Same",
+      suggestedDescription: null,
+      spec: makeSpec(),
+      scopeOverride: { groupId: GROUP_A, cycleSlug: null },
+      resolvedEntities: [],
+      clarificationCandidates: [],
+    });
+    const sameGroupRes = await aiReportsController.quickChat({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Same group spend" }],
+      activeGroupId: GROUP_A,
+      anchorCycleSlug: "2026-12",
+      groups: [
+        {
+          id: GROUP_A,
+          name: "Bali Villa",
+          status: GROUP_STATUS.ACTIVE,
+          baseCurrency: "USD",
+        },
+      ],
+    });
+    expect(interpretQuickChatPromptMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        activeGroupId: GROUP_A,
+        anchorCycleSlug: "2026-12",
+      }),
+    );
+    expect(sameGroupRes.meta?.groupId).toBe(GROUP_A);
+    expect(sameGroupRes.meta?.cycleSlug).toBe("2026-12");
+    expect(sameGroupRes.meta?.truncated).toBe(false);
+    // Called once for activeGroupId guard + once inside executeLiveReportQuery (not a 3rd time for override)
+    expect(getByGroupAndUserMock).toHaveBeenCalledTimes(2);
+
+    // READY with scopeOverride.cycleSlug and no groupId -> meta omits groupId, activeGroupId passed as null
     interpretQuickChatPromptMock.mockResolvedValueOnce({
       status: AI_CHAT_STATUS.READY,
       assistantMessage: "All groups",
@@ -508,21 +694,28 @@ describe("aiReportsController mutation coverage", () => {
       messages: [{ role: AI_CHAT_ROLE.USER, content: "All spend" }],
       anchorCycleSlug: "2026-12",
     });
+    expect(interpretQuickChatPromptMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        activeGroupId: null,
+        anchorCycleSlug: "2026-12",
+      }),
+    );
     expect(readyNoGroup.meta?.isMock).toBe(false);
+    expect(readyNoGroup.meta?.truncated).toBe(false);
     expect(readyNoGroup.meta?.cycleSlug).toBe("2026-10");
     expect(readyNoGroup.meta?.limit).toBe(
       REPORT_TEMPLATE_LIMITS.MAX_QUICK_CHAT_ROWS,
     );
     expect(readyNoGroup.meta).not.toHaveProperty("groupId");
 
-    // Non-READY with activeGroupId -> meta includes groupId and empty arrays
+    // Non-READY with non-null spec and activeGroupId -> returns CLARIFY, not READY
     getByGroupAndUserMock.mockResolvedValueOnce(makeMember(GROUP_A));
     interpretQuickChatPromptMock.mockResolvedValueOnce({
       status: AI_CHAT_STATUS.CLARIFY,
       assistantMessage: "Clarify please",
       suggestedName: null,
       suggestedDescription: null,
-      spec: null,
+      spec: makeSpec(),
       scopeOverride: null,
       resolvedEntities: [],
       clarificationCandidates: [],

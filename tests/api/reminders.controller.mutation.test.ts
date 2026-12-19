@@ -5,6 +5,7 @@ import {
   DomainConflictError,
   ERROR_DETAIL_CODES,
   RateLimitExceededError,
+  RecordNotFoundError,
   ValidationError,
 } from "@/lib/errors";
 import {
@@ -103,6 +104,27 @@ describe("remindersController mutation coverage", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("fresh module import evaluates 24h cooldown and 1h ms constants accurately", async () => {
+    vi.resetModules();
+    const { remindersController: freshController } = await import(
+      "@/controllers/reminders.controller"
+    );
+    remindersListMock.mockResolvedValueOnce({
+      logs: [makeLog({ id: "r-fresh", sent_at: "2026-12-10T10:00:00.000Z" })],
+      totalCount: 1,
+    });
+
+    const res = await freshController.list();
+    expect(remindersListMock).toHaveBeenCalledWith({
+      creditorId: USER_ID,
+      sentAfterIso: SENT_AFTER_ISO,
+      page: undefined,
+      pageSize: undefined,
+    });
+    expect(res.data[0]?.remainingHours).toBe(22);
+    expect(res.data[0]?.nextAllowedAt).toBe("2026-12-11T10:00:00.000Z");
   });
 
   it("list() computes cooldown timing across active, near-zero, expired, future, and invalid sent_at values", async () => {
@@ -353,6 +375,15 @@ describe("remindersController mutation coverage", () => {
       DOMAIN_ERROR_CODES.ACCESS_DENIED,
       DOMAIN_ERROR_CODES.DOMAIN_CONFLICT,
       DOMAIN_ERROR_CODES.DOMAIN_CONFLICT,
+    ]);
+    expect(res.data.failed.map((f) => f.message)).toEqual([
+      new RecordNotFoundError().message,
+      new AccessDeniedError({ code: ERROR_DETAIL_CODES.GROUP_MEMBER_REQUIRED })
+        .message,
+      new DomainConflictError({
+        code: ERROR_DETAIL_CODES.SELF_REMINDER_NOT_ALLOWED,
+      }).message,
+      new DomainConflictError().message,
     ]);
   });
 });

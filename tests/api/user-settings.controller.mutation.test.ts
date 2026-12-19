@@ -48,7 +48,19 @@ describe("userSettingsController mutation coverage", () => {
     getUserIdMock.mockResolvedValue(USER_ID);
   });
 
-  it("get() applies defaults when auto_include_in_expenses and default_split_method are missing, and preserves explicit false/method", async () => {
+  it("get() applies defaults when auto_include_in_expenses or notification_prefs are missing, and preserves explicit values", async () => {
+    getByUserIdMock.mockResolvedValueOnce({
+      user_id: USER_ID,
+      auto_include_in_expenses: undefined as unknown as boolean,
+      notification_prefs: undefined as unknown as UserSetting["notification_prefs"],
+      updated_at: TS,
+    });
+    const nullPrefs = await userSettingsController.get();
+    expect(nullPrefs.data.autoIncludeInExpenses).toBe(true);
+    expect(nullPrefs.data.notificationPrefs.defaultSplitMethod).toBe(
+      SPLIT_METHOD.EQUAL,
+    );
+
     getByUserIdMock.mockResolvedValueOnce({
       user_id: USER_ID,
       auto_include_in_expenses: undefined as unknown as boolean,

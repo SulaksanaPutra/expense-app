@@ -94,6 +94,44 @@ describe("receiptsController mutation coverage", () => {
     });
   });
 
+  it("fresh module import enforces strict UUID_REGEX anchors, lengths, and hex character classes", async () => {
+    vi.resetModules();
+    const { receiptsController: freshController } = await import(
+      "@/controllers/receipts.controller"
+    );
+
+    // Valid hex UUID succeeds for non-owner active member
+    getByGroupAndUserMock.mockResolvedValueOnce(
+      makeMember({ status: MEMBER_STATUS.ACTIVE }),
+    );
+    await expect(
+      freshController.getSignedUrl({
+        path: `${OTHER_USER_ID}/${GROUP_ID}/bill.png`,
+      }),
+    ).resolves.toMatchObject({
+      data: { signedUrl: "https://storage.example.com/signed" },
+    });
+
+    // Rejects leading/trailing junk and single-char segments
+    for (const badGroupId of [
+      `x${GROUP_ID}`,
+      `${GROUP_ID}x`,
+      "3-3333-4333-8333-333333333333",
+      "33333333-3-4333-8333-333333333333",
+      "33333333-3333-4-8333-333333333333",
+      "33333333-3333-4333-8-333333333333",
+      "33333333-3333-4333-8333-3",
+    ]) {
+      await expect(
+        freshController.getSignedUrl({
+          path: `${OTHER_USER_ID}/${badGroupId}/bill.png`,
+        }),
+      ).rejects.toMatchObject({
+        details: { code: RECEIPT_ERROR_CODES.FORBIDDEN },
+      });
+    }
+  });
+
   it("getSignedUrl() normalizes URL scheme and leading slashes and skips membership check for own receipt", async () => {
     const res = await receiptsController.getSignedUrl({
       path: `  ${RECEIPT_CONSTANTS.URL_SCHEME}///${USER_ID}/${GROUP_ID}/bill.png  `,
@@ -115,14 +153,27 @@ describe("receiptsController mutation coverage", () => {
     );
   });
 
-  it("getSignedUrl() rejects traversal, backslash, short paths, empty paths, and invalid format", async () => {
+  it("getSignedUrl() rejects traversal, backslash, short paths, empty paths, and invalid format with INVALID_RECEIPT_PATH", async () => {
     for (const bad of [
-      { path: "" },
-      { path: "   " },
       { path: `${RECEIPT_CONSTANTS.URL_SCHEME}///` },
       { path: `${USER_ID}/${GROUP_ID}/../secret.png` },
       { path: `${USER_ID}\\${GROUP_ID}\\secret.png` },
       { path: `${USER_ID}/${GROUP_ID}` },
+    ]) {
+      try {
+        await receiptsController.getSignedUrl(bad);
+        expect.fail("expected ValidationError");
+      } catch (err) {
+        expect(err).toBeInstanceOf(ValidationError);
+        expect(JSON.stringify((err as ValidationError).details)).toContain(
+          RECEIPT_ERROR_CODES.INVALID_RECEIPT_PATH,
+        );
+      }
+    }
+
+    for (const bad of [
+      { path: "" },
+      { path: "   " },
       { path: `${USER_ID}/${GROUP_ID}/ok.png`, format: "xml" },
     ]) {
       await expect(receiptsController.getSignedUrl(bad)).rejects.toThrow(
@@ -170,14 +221,18 @@ describe("receiptsController mutation coverage", () => {
       receiptsController.getSignedUrl({
         path: `${OTHER_USER_ID}/${GROUP_ID}/bill.png`,
       }),
-    ).rejects.toThrow(AccessDeniedError);
+    ).rejects.toMatchObject({
+      details: { code: RECEIPT_ERROR_CODES.FORBIDDEN },
+    });
 
     getByGroupAndUserMock.mockRejectedValueOnce(new RecordNotFoundError());
     await expect(
       receiptsController.getSignedUrl({
         path: `${OTHER_USER_ID}/${GROUP_ID}/bill.png`,
       }),
-    ).rejects.toThrow(AccessDeniedError);
+    ).rejects.toMatchObject({
+      details: { code: RECEIPT_ERROR_CODES.FORBIDDEN },
+    });
 
     getByGroupAndUserMock.mockRejectedValueOnce(new Error("db failure"));
     await expect(
@@ -252,8 +307,25 @@ describe("receiptsController mutation coverage", () => {
     });
     await expect(
       receiptsController.upload({ groupId: GROUP_ID, fileName: "a.png" }),
-    ).rejects.toThrow(DomainConflictError);
+    ).rejects.toMatchObject({
+      details: { code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED },
+    });
 
+    // Regular MEMBER succeeds when allowAnyMemberAddExpense is true
+    getByGroupAndUserMock.mockResolvedValueOnce(
+      makeMember({ role: MEMBER_ROLE.MEMBER }),
+    );
+    verifyReceiptUploadAccessMock.mockResolvedValueOnce({
+      groupStatus: GROUP_STATUS.ACTIVE,
+      allowAnyMemberAddExpense: true,
+    });
+    const memberOk = await receiptsController.upload({
+      groupId: GROUP_ID,
+      fileName: "member.png",
+    });
+    expect(memberOk.data.storagePath).toContain(GROUP_ID);
+
+    // Regular MEMBER is rejected when allowAnyMemberAddExpense is false
     getByGroupAndUserMock.mockResolvedValueOnce(
       makeMember({ role: MEMBER_ROLE.MEMBER }),
     );
@@ -267,6 +339,7 @@ describe("receiptsController mutation coverage", () => {
       details: { code: RECEIPT_ERROR_CODES.EXPENSE_CREATION_RESTRICTED },
     });
 
+    // ADMIN succeeds when allowAnyMemberAddExpense is false
     getByGroupAndUserMock.mockResolvedValueOnce(
       makeMember({ role: MEMBER_ROLE.ADMIN }),
     );
@@ -279,7 +352,8 @@ describe("receiptsController mutation coverage", () => {
       fileName: "admin.png",
     });
     expect(okRes.data.storagePath).toContain(GROUP_ID);
-    expect(GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED).toBeTruthy();
+    expect(AccessDeniedError).toBeDefined();
+    expect(DomainConflictError).toBeDefined();
   });
 
   it("upload() rejects empty fileName and negative or fractional sizeBytes", async () => {

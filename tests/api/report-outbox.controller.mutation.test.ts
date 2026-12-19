@@ -80,7 +80,7 @@ describe("reportOutboxController mutation coverage", () => {
     });
   });
 
-  it("throws AccessDeniedError with INVALID_CRON_SECRET when CRON_SECRET is missing or blank", async () => {
+  it("throws AccessDeniedError without calling safeCompareSecret when CRON_SECRET is missing or blank", async () => {
     delete process.env.CRON_SECRET;
     await expect(
       reportOutboxController.runCron({ bearerToken: "secret-token-304" }),
@@ -92,10 +92,11 @@ describe("reportOutboxController mutation coverage", () => {
     await expect(
       reportOutboxController.runCron({ bearerToken: "secret-token-304" }),
     ).rejects.toThrow(AccessDeniedError);
+    expect(safeCompareSecretMock).not.toHaveBeenCalled();
     expect(processBatchAtomicMock).not.toHaveBeenCalled();
   });
 
-  it("throws AccessDeniedError when bearerToken is missing, null, blank, or mismatched", async () => {
+  it("throws AccessDeniedError without calling safeCompareSecret when bearerToken is missing, null, or blank, and calls it on mismatch", async () => {
     await expect(reportOutboxController.runCron()).rejects.toThrow(
       AccessDeniedError,
     );
@@ -105,11 +106,17 @@ describe("reportOutboxController mutation coverage", () => {
     await expect(
       reportOutboxController.runCron({ bearerToken: "   " }),
     ).rejects.toThrow(AccessDeniedError);
+    expect(safeCompareSecretMock).not.toHaveBeenCalled();
+
     await expect(
       reportOutboxController.runCron({ bearerToken: "wrong" }),
     ).rejects.toMatchObject({
       details: { code: REPORT_OUTBOX_ERROR_CODES.INVALID_CRON_SECRET },
     });
+    expect(safeCompareSecretMock).toHaveBeenCalledWith(
+      "wrong",
+      "secret-token-304",
+    );
     expect(processBatchAtomicMock).not.toHaveBeenCalled();
   });
 
