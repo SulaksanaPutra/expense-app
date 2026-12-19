@@ -45,59 +45,69 @@ export async function fetchDashboardFlatSnapshot(params: {
     ? `/api/reminders?groupId=${encodeURIComponent(activeGroupId)}`
     : "/api/reminders";
 
-  const [expensesRes, remindersRes, perGroupResults] = await Promise.all([
+  const singleGroupId = groupIds.length === 1 ? groupIds[0] : null;
+  const encSingleId = singleGroupId ? encodeURIComponent(singleGroupId) : null;
+  const balancesUrl = encSingleId
+    ? `/api/groups/${encSingleId}/balances`
+    : "/api/group-balances/active";
+  const debtsUrl = encSingleId
+    ? `/api/groups/${encSingleId}/debts`
+    : "/api/group-debts";
+  const summariesUrl = encSingleId
+    ? `/api/groups/${encSingleId}/cycle-summaries?cycleSlug=${encodeURIComponent(cycle)}`
+    : `/api/group-cycle-summaries?cycleSlug=${encodeURIComponent(cycle)}`;
+  const prevSummariesUrl = encSingleId
+    ? `/api/groups/${encSingleId}/cycle-summaries?cycleSlug=${encodeURIComponent(prevCycle)}`
+    : `/api/group-cycle-summaries?cycleSlug=${encodeURIComponent(prevCycle)}`;
+  const settlementsUrl = encSingleId
+    ? `/api/settlements?groupId=${encSingleId}&page=1&pageSize=50`
+    : "/api/settlements?page=1&pageSize=100";
+  const billingCyclesUrl = encSingleId
+    ? `/api/billing-cycles?groupId=${encSingleId}`
+    : "/api/billing-cycles";
+
+  const [
+    expensesRes,
+    remindersRes,
+    balancesRes,
+    debtsRes,
+    summariesRes,
+    prevSummariesRes,
+    settlementsRes,
+    billingCyclesRes,
+  ] = await Promise.all([
     fetchJsonOrEmptyList<ListExpensesResponse>(
       `/api/expenses?${expensesQs.toString()}`,
       signal,
     ),
     fetchJsonOrEmptyList<ListRemindersResponse>(remindersUrl, signal),
-    Promise.all(
-      groupIds.map(async (groupId) => {
-        const encodedId = encodeURIComponent(groupId);
-        const [
-          balancesRes,
-          debtsRes,
-          summariesRes,
-          prevSummariesRes,
-          settlementsRes,
-          billingCyclesRes,
-        ] = await Promise.all([
-          fetchJsonOrEmptyList<ListGroupBalancesResponse>(
-            `/api/groups/${encodedId}/balances`,
-            signal,
-          ),
-          fetchJsonOrEmptyList<ListGroupDebtsResponse>(
-            `/api/groups/${encodedId}/debts`,
-            signal,
-          ),
-          fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
-            `/api/groups/${encodedId}/cycle-summaries?cycleSlug=${encodeURIComponent(cycle)}`,
-            signal,
-          ),
-          fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
-            `/api/groups/${encodedId}/cycle-summaries?cycleSlug=${encodeURIComponent(prevCycle)}`,
-            signal,
-          ),
-          fetchJsonOrEmptyList<ListSettlementsResponse>(
-            `/api/settlements?groupId=${encodedId}&page=1&pageSize=50`,
-            signal,
-          ),
-          fetchJsonOrEmptyList<ListBillingCyclesResponse>(
-            `/api/billing-cycles?groupId=${encodedId}`,
-            signal,
-          ),
-        ]);
-
-        return {
-          balances: balancesRes.data,
-          debts: debtsRes.data,
-          cycleSummaries: summariesRes.data,
-          prevCycleSummaries: prevSummariesRes.data,
-          settlements: settlementsRes.data,
-          billingCycles: billingCyclesRes.data,
-        };
-      }),
-    ),
+    groupIds.length > 0
+      ? fetchJsonOrEmptyList<ListGroupBalancesResponse>(balancesUrl, signal)
+      : Promise.resolve({ data: [] }),
+    groupIds.length > 0
+      ? fetchJsonOrEmptyList<ListGroupDebtsResponse>(debtsUrl, signal)
+      : Promise.resolve({ data: [] }),
+    groupIds.length > 0
+      ? fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
+          summariesUrl,
+          signal,
+        )
+      : Promise.resolve({ data: [] }),
+    groupIds.length > 0
+      ? fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
+          prevSummariesUrl,
+          signal,
+        )
+      : Promise.resolve({ data: [] }),
+    groupIds.length > 0
+      ? fetchJsonOrEmptyList<ListSettlementsResponse>(settlementsUrl, signal)
+      : Promise.resolve({ data: [] }),
+    groupIds.length > 0
+      ? fetchJsonOrEmptyList<ListBillingCyclesResponse>(
+          billingCyclesUrl,
+          signal,
+        )
+      : Promise.resolve({ data: [] }),
   ]);
 
   const nextExpenses = Array.isArray(expensesRes.data)
@@ -110,12 +120,12 @@ export async function fetchDashboardFlatSnapshot(params: {
   return {
     expenses: nextExpenses,
     totalExpenseCount: expensesRes.meta?.totalCount ?? nextExpenses.length,
-    balances: perGroupResults.flatMap((r) => r.balances),
-    debts: perGroupResults.flatMap((r) => r.debts),
-    cycleSummaries: perGroupResults.flatMap((r) => r.cycleSummaries),
-    prevCycleSummaries: perGroupResults.flatMap((r) => r.prevCycleSummaries),
-    settlements: perGroupResults.flatMap((r) => r.settlements),
-    billingCycles: perGroupResults.flatMap((r) => r.billingCycles),
+    balances: balancesRes.data,
+    debts: debtsRes.data,
+    cycleSummaries: summariesRes.data,
+    prevCycleSummaries: prevSummariesRes.data,
+    settlements: settlementsRes.data,
+    billingCycles: billingCyclesRes.data,
     reminderCooldowns: nextReminders,
   };
 }

@@ -9,7 +9,7 @@ import {
 import {
   createGroupViaApi,
   deleteGroupViaApi,
-  loginAsDemo,
+  authenticateE2EUser,
   suppressOnboarding as suppressDemoOnboarding,
 } from "./helpers/demo-auth";
 
@@ -31,7 +31,7 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
-    userId = await loginAsDemo(page);
+    userId = (await authenticateE2EUser(page, "seeded")).userId;
     const group = await createGroupViaApi(page, {
       name: `${E2E_PREFIX} Seeded Group ${RUN_ID}`,
       operationalBudgetCents: 250000,
@@ -44,7 +44,7 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
     if (!seededGroupId) return;
     const context = await browser.newContext();
     const page = await context.newPage();
-    await loginAsDemo(page);
+    await authenticateE2EUser(page, "seeded");
     await deleteGroupViaApi(page, seededGroupId);
     await context.close();
   });
@@ -54,12 +54,11 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
     browser,
     baseURL,
   }) => {
-    const resolvedBaseUrl =
-      baseURL ||
-      process.env.E2E_BASE_URL ||
-      process.env.PLAYWRIGHT_BASE_URL ||
-      "http://127.0.0.1:3000";
-    await loginAsDemo(page);
+    const resolvedBaseUrl = baseURL || process.env.E2E_BASE_URL || "";
+    if (!resolvedBaseUrl) {
+      throw new Error("Missing baseURL / E2E_BASE_URL.");
+    }
+    await authenticateE2EUser(page, "seeded");
     await suppressDemoOnboarding(page, userId);
 
     for (const route of [
@@ -100,7 +99,7 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
   test("2. explains page, writes zero helper storage keys, and resets ephemeral thread on context change", async ({
     page,
   }) => {
-    await loginAsDemo(page);
+    await authenticateE2EUser(page, "seeded");
     await suppressDemoOnboarding(page, userId);
 
     await page.route("**/api/ai-helper/chat", async (route) => {
@@ -162,7 +161,7 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
   test("3. renders explicit RedirectProposal without auto-navigating and preserves query params on click", async ({
     page,
   }) => {
-    await loginAsDemo(page);
+    await authenticateE2EUser(page, "seeded");
     await suppressDemoOnboarding(page, userId);
 
     const targetPath = `/expenses?group=${seededGroupId}&cycle=2026-11`;
@@ -212,7 +211,7 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
   test("4. executes single-use ActionPreviewCard against live POST /api/groups and cleans up", async ({
     page,
   }) => {
-    await loginAsDemo(page);
+    await authenticateE2EUser(page, "seeded");
     await suppressDemoOnboarding(page, userId);
 
     const createdGroupName = `${E2E_PREFIX} Helper Created Group`;
@@ -320,7 +319,7 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
     page,
   }, testInfo) => {
     const isMobile = testInfo.project.name.includes("mobile");
-    await loginAsDemo(page);
+    await authenticateE2EUser(page, "seeded");
     await suppressDemoOnboarding(page, userId);
 
     await page.goto(`/dashboard?group=${seededGroupId}&cycle=2026-11`, {

@@ -376,6 +376,18 @@ app.get(
   "/group-balances",
   dispatch(() => groupBalancesController.listByUser()),
 );
+app.get(
+  "/group-balances/active",
+  dispatch(() => groupBalancesController.listByActiveGroups()),
+);
+app.get(
+  "/group-debts",
+  dispatch(() => groupDebtsController.listByActiveGroups()),
+);
+app.get(
+  "/group-cycle-summaries",
+  dispatch(groupCycleSummariesController.listByActiveGroups),
+);
 
 app.get("/group-members", dispatch(groupMembersController.list));
 app.post("/group-members", dispatch(groupMembersController.add, 201));

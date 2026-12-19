@@ -120,6 +120,14 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Wait for Vercel deployment & Supabase migrations to settle
+        if: github.event_name == 'push'
+        env:
+          WAIT_SECONDS: ${{ vars.LIVE_DEPLOY_WAIT_SECONDS || '180' }}
+        run: |
+          echo "Waiting ${WAIT_SECONDS}s for Vercel deploy & Supabase migrations to finish before live E2E..."
+          sleep "$WAIT_SECONDS"
+
       - name: Run headless E2E (live mode) against STAGING_PREVIEW_URL
         env:
           RAW_BASE_URL: ${{ inputs.base_url || vars.STAGING_PREVIEW_URL }}

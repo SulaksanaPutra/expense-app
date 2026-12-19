@@ -14,24 +14,54 @@ import { authSession } from "@/lib/auth/session";
 import { parseInput } from "@/lib/validation";
 import { billingCyclesService } from "@/services/billing-cycles.service";
 import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
 import { transactionsService } from "@/services/transactions.service";
-import { GROUP_MEMBER_ERROR_CODES } from "@/types";
+import {
+  GROUP_MEMBER_ERROR_CODES,
+  GROUP_STATUS,
+  MEMBER_STATUS,
+} from "@/types";
 import { clampAnchorDay, parseCycleParam } from "@/utils/cycles";
 
-async function list(rawInput: unknown): Promise<ListBillingCyclesResponse> {
+async function list(
+  rawInput: unknown = {},
+): Promise<ListBillingCyclesResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().min(1),
+      groupId: z.string().min(1).optional(),
     }),
     rawInput,
   );
 
-  await assertActiveGroupMember(
-    () => authSession.getUserId(),
-    (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
-  );
+  if (request.groupId) {
+    const targetGroupId = request.groupId;
+    await assertActiveGroupMember(
+      () => authSession.getUserId(),
+      (userId) => groupMembersService.getByGroupAndUser(targetGroupId, userId),
+    );
+    const billingCycles = await billingCyclesService.listByGroup(targetGroupId);
+    return {
+      data: BillingCycleResource.fromMany(billingCycles),
+    };
+  }
 
-  const billingCycles = await billingCyclesService.listByGroup(request.groupId);
+  const userId = await authSession.getUserId();
+  const memberships = await groupMembersService.listByUser(userId);
+  const memberGroupIds = memberships
+    .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+    .map((m) => m.group_id);
+  const activeGroupIds =
+    memberGroupIds.length > 0
+      ? (await groupsService.listByIds(memberGroupIds))
+          .filter((g) => g.status === GROUP_STATUS.ACTIVE)
+          .map((g) => g.id)
+      : [];
+
+  if (activeGroupIds.length === 0) {
+    return { data: [] };
+  }
+
+  const billingCycles = await billingCyclesService.listByGroups(activeGroupIds);
   return {
     data: BillingCycleResource.fromMany(billingCycles),
   };

@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "./helpers/error-guard";
 import {
   deleteSupabaseAuthUser,
-  loginAsFreshEmptyUser,
+  authenticateE2EUser,
   suppressOnboarding,
 } from "./helpers/demo-auth";
 
@@ -36,7 +36,10 @@ test.describe("Issue #261 — Fresh User Empty-States E2E (Desktop & Mobile)", (
     const isMobile = testInfo.project.name.includes("mobile");
     const screenshotDir = resolveScreenshotDir();
 
-    const { userId, isFreshAdminUser } = await loginAsFreshEmptyUser(page);
+    const { userId, isFreshAdminUser } = await authenticateE2EUser(
+      page,
+      "fresh-empty",
+    );
     await suppressOnboarding(page, userId);
     try {
       // Mock 404 RECORD_NOT_FOUND empty responses so empty-state UI can be verified

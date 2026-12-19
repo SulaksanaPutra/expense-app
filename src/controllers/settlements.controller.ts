@@ -17,15 +17,23 @@ import {
 } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
 import { settlementsService } from "@/services/settlements.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
-import { COMMON_DEFAULT, PAYMENT_RAIL } from "@/types";
+import {
+  COMMON_DEFAULT,
+  GROUP_STATUS,
+  MEMBER_STATUS,
+  PAYMENT_RAIL,
+} from "@/types";
 
-async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
+async function list(
+  rawInput: unknown = {},
+): Promise<ListSettlementsResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().trim().min(1).max(128),
+      groupId: z.string().trim().min(1).max(128).optional(),
       cycleSlug: z.string().optional(),
       page: z.coerce.number().int().positive().optional(),
       pageSize: z.coerce.number().int().positive().optional(),
@@ -33,12 +41,40 @@ async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
     rawInput,
   );
 
-  await assertActiveGroupMember(
-    () => authSession.getUserId(),
-    (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
-  );
+  let activeGroupIds: string[] | undefined;
+  if (request.groupId) {
+    const targetGroupId = request.groupId;
+    await assertActiveGroupMember(
+      () => authSession.getUserId(),
+      (userId) => groupMembersService.getByGroupAndUser(targetGroupId, userId),
+    );
+  } else {
+    const userId = await authSession.getUserId();
+    const memberships = await groupMembersService.listByUser(userId);
+    const memberGroupIds = memberships
+      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+      .map((m) => m.group_id);
+    activeGroupIds =
+      memberGroupIds.length > 0
+        ? (await groupsService.listByIds(memberGroupIds))
+            .filter((g) => g.status === GROUP_STATUS.ACTIVE)
+            .map((g) => g.id)
+        : [];
+    if (activeGroupIds.length === 0) {
+      return {
+        data: [],
+        meta: {
+          pagination: buildPaginationMeta(0, request.page, request.pageSize),
+          totalCount: 0,
+        },
+      };
+    }
+  }
 
-  const output = await settlementsService.list(request);
+  const output = await settlementsService.list({
+    ...request,
+    ...(activeGroupIds ? { groupIds: activeGroupIds } : {}),
+  });
 
   const userById = await hydrateMapById(
     output.settlements.flatMap((s) => [s.payer_id, s.recipient_id]),
@@ -64,7 +100,7 @@ async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
         request.page,
         request.pageSize,
       ),
-      groupId: request.groupId,
+      ...(request.groupId ? { groupId: request.groupId } : {}),
       totalCount: output.totalCount,
     },
   };

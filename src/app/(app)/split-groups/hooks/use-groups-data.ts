@@ -73,51 +73,92 @@ export function useGroupsData({
           ? remindersPayload.data
           : [];
 
+        const encodedCycle = encodeURIComponent(cycle);
+        const [
+          activeBalancesPayload,
+          activeDebtsPayload,
+          activeSummariesPayload,
+        ] = await Promise.all([
+          fetchJsonOrEmptyList<{ data: GroupBalanceResource[] }>(
+            "/api/group-balances/active",
+            controller.signal,
+          ),
+          fetchJsonOrEmptyList<{ data: GroupDebtResource[] }>(
+            "/api/group-debts",
+            controller.signal,
+          ),
+          fetchJsonOrEmptyList<{ data: GroupCycleSummaryResource[] }>(
+            `/api/group-cycle-summaries?cycleSlug=${encodedCycle}`,
+            controller.signal,
+          ),
+        ]);
+
+        if (controller.signal.aborted) return;
+
+        const allActiveBalances = Array.isArray(activeBalancesPayload.data)
+          ? activeBalancesPayload.data
+          : [];
+        const allActiveDebts = Array.isArray(activeDebtsPayload.data)
+          ? activeDebtsPayload.data
+          : [];
+        const allActiveSummaries = Array.isArray(activeSummariesPayload.data)
+          ? activeSummariesPayload.data
+          : [];
+
         const hydrated = await Promise.all(
           groups.map(async (group) => {
             const encodedId = encodeURIComponent(group.id);
-            const encodedCycle = encodeURIComponent(cycle);
-            const [
-              membersPayload,
-              balancesPayload,
-              debtsPayload,
-              cycleSummariesPayload,
-              settingsPayload,
-            ] = await Promise.all([
-              fetchJsonOrEmptyList<{ data: GroupMemberResource[] }>(
-                `/api/group-members?groupId=${encodedId}`,
-                controller.signal,
-              ),
-              fetchJsonOrEmptyList<{ data: GroupBalanceResource[] }>(
-                `/api/groups/${encodedId}/balances`,
-                controller.signal,
-              ),
-              fetchJsonOrEmptyList<{ data: GroupDebtResource[] }>(
-                `/api/groups/${encodedId}/debts`,
-                controller.signal,
-              ),
-              fetchJsonOrEmptyList<{ data: GroupCycleSummaryResource[] }>(
-                `/api/groups/${encodedId}/cycle-summaries?cycleSlug=${encodedCycle}`,
-                controller.signal,
-              ),
-              fetchJsonOrNull<{ data?: GroupSettingResource | null }>(
-                `/api/groups/${encodedId}/settings`,
-                controller.signal,
-              ),
-            ]);
+            const isArchived = group.status === "ARCHIVED";
+            const [membersPayload, settingsPayload, archivedData] =
+              await Promise.all([
+                fetchJsonOrEmptyList<{ data: GroupMemberResource[] }>(
+                  `/api/group-members?groupId=${encodedId}`,
+                  controller.signal,
+                ),
+                fetchJsonOrNull<{ data?: GroupSettingResource | null }>(
+                  `/api/groups/${encodedId}/settings`,
+                  controller.signal,
+                ),
+                isArchived
+                  ? Promise.all([
+                      fetchJsonOrEmptyList<{ data: GroupBalanceResource[] }>(
+                        `/api/groups/${encodedId}/balances`,
+                        controller.signal,
+                      ),
+                      fetchJsonOrEmptyList<{ data: GroupDebtResource[] }>(
+                        `/api/groups/${encodedId}/debts`,
+                        controller.signal,
+                      ),
+                      fetchJsonOrEmptyList<{
+                        data: GroupCycleSummaryResource[];
+                      }>(
+                        `/api/groups/${encodedId}/cycle-summaries?cycleSlug=${encodedCycle}`,
+                        controller.signal,
+                      ),
+                    ])
+                  : Promise.resolve(null),
+              ]);
 
             return composeSplitGroupViewModel({
               group,
               members: Array.isArray(membersPayload.data)
                 ? membersPayload.data
                 : [],
-              balances: Array.isArray(balancesPayload.data)
-                ? balancesPayload.data
-                : [],
-              debts: Array.isArray(debtsPayload.data) ? debtsPayload.data : [],
-              cycleSummaries: Array.isArray(cycleSummariesPayload.data)
-                ? cycleSummariesPayload.data
-                : [],
+              balances: archivedData
+                ? Array.isArray(archivedData[0].data)
+                  ? archivedData[0].data
+                  : []
+                : allActiveBalances.filter((b) => b.groupId === group.id),
+              debts: archivedData
+                ? Array.isArray(archivedData[1].data)
+                  ? archivedData[1].data
+                  : []
+                : allActiveDebts.filter((d) => d.groupId === group.id),
+              cycleSummaries: archivedData
+                ? Array.isArray(archivedData[2].data)
+                  ? archivedData[2].data
+                  : []
+                : allActiveSummaries.filter((s) => s.groupId === group.id),
               settings: settingsPayload?.data ?? null,
               currentUserId,
             });

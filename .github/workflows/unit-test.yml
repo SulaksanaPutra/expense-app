@@ -127,6 +127,14 @@ jobs:
             exit 1
           fi
 
+      - name: Wait for Supabase migrations to settle
+        if: github.event_name == 'push'
+        env:
+          WAIT_SECONDS: ${{ vars.LIVE_DEPLOY_WAIT_SECONDS || '180' }}
+        run: |
+          echo "Waiting ${WAIT_SECONDS}s for Supabase migrations to finish before live tests..."
+          sleep "$WAIT_SECONDS"
+
       - name: Run unit, API & component tests (live staging DB) with zero-skip gate
         env:
           CI: "true"

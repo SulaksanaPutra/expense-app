@@ -16,8 +16,13 @@ async function list(
   let query = supabase
     .from("settlements")
     .select("*", { count: "exact" })
-    .eq("group_id", request.groupId)
     .order("settled_at", { ascending: false });
+
+  if (request.groupId) {
+    query = query.eq("group_id", request.groupId);
+  } else if (request.groupIds && request.groupIds.length > 0) {
+    query = query.in("group_id", Array.from(new Set(request.groupIds)));
+  }
 
   if (request.cycleSlug && isValidCycleSlug(request.cycleSlug)) {
     const [yearStr, monthStr] = request.cycleSlug.split("-");

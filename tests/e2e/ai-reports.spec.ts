@@ -2,7 +2,7 @@ import { expect, test, type Page } from "./helpers/error-guard";
 import {
   createGroupViaApi,
   deleteGroupViaApi,
-  loginAsDemo,
+  authenticateE2EUser,
   suppressOnboarding,
 } from "./helpers/demo-auth";
 
@@ -300,7 +300,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
-    e2eUserId = await loginAsDemo(page);
+    e2eUserId = (await authenticateE2EUser(page, "seeded")).userId;
 
     const usdGroup = await createGroupViaApi(page, {
       name: GROUP_USD_NAME,
@@ -357,7 +357,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
   test.afterAll(async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
-    await loginAsDemo(page);
+    await authenticateE2EUser(page, "seeded");
     for (const templateId of createdTemplateIds) {
       await page.request
         .delete(`/api/report-templates/${templateId}`)
@@ -378,7 +378,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const isMobile = testInfo.project.name.includes("mobile");
     const cycleSlug = getCurrentCycleSlug();
 
-    await loginAsDemo(page);
+    await authenticateE2EUser(page, "seeded");
     await suppressOnboarding(page, e2eUserId);
     await page.goto("/dashboard");
     await navigateToReports(page, isMobile);
@@ -500,7 +500,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const cycleSlug = getCurrentCycleSlug();
     const templateTitle = `E2E Builder Report ${RUN_ID}-${isMobile ? "m" : "d"}`;
 
-    await loginAsDemo(page);
+    await authenticateE2EUser(page, "seeded");
     await suppressOnboarding(page, e2eUserId);
     await page.goto("/reports");
     await expect(

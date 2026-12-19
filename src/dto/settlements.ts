@@ -8,7 +8,8 @@ import type {
 import type { UserResource } from "./users";
 
 export interface ListSettlementsRequest extends PaginationRequest {
-  groupId: string;
+  groupId?: string;
+  groupIds?: string[];
   cycleSlug?: string;
 }
 

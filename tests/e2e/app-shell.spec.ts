@@ -6,7 +6,7 @@ import {
   createGroupViaApi,
   deleteGroupViaApi,
   getCurrentUser,
-  loginAsDemo,
+  authenticateE2EUser,
   suppressOnboarding,
 } from "./helpers/demo-auth";
 
@@ -36,7 +36,7 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
     const isMobile = testInfo.project.name.includes("mobile");
     const screenshotDir = resolveScreenshotDir();
 
-    const userId = await loginAsDemo(page);
+    const { userId } = await authenticateE2EUser(page, "seeded");
     const currentUser = await getCurrentUser(page);
     await suppressOnboarding(page, userId);
 

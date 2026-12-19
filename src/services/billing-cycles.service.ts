@@ -34,8 +34,19 @@ async function getOpenByGroup(groupId: string): Promise<BillingCycle> {
     .single();
 }
 
+async function listByGroups(groupIds: string[]): Promise<BillingCycle[]> {
+  const uniqueIds = Array.from(new Set(groupIds));
+  const supabase = await authSession.getClient();
+  return supabase
+    .from("billing_cycles")
+    .select("*")
+    .in("group_id", uniqueIds)
+    .order("period_start", { ascending: false });
+}
+
 export const billingCyclesService = {
   listByGroup,
+  listByGroups,
   getById,
   getOpenByGroup,
 };

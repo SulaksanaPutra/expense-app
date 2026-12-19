@@ -1,8 +1,38 @@
+import fs from "node:fs";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
+function loadEnvLocal(): void {
+  const envPath = path.resolve(process.cwd(), ".env.local");
+  if (!fs.existsSync(envPath)) return;
+  for (const rawLine of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eqIndex = line.indexOf("=");
+    if (eqIndex <= 0) continue;
+    const key = line.slice(0, eqIndex).trim();
+    if (!key || process.env[key] !== undefined) continue;
+    let value = line.slice(eqIndex + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    process.env[key] = value;
+  }
+}
+
 const isMockMode = process.env.E2E_MOCK_SUPABASE === "true";
+if (!isMockMode) {
+  loadEnvLocal();
+}
 const defaultPort = isMockMode ? 3101 : 3100;
 const defaultBaseUrl = `http://127.0.0.1:${defaultPort}`;
+const resolvedBaseUrl = process.env.E2E_BASE_URL || defaultBaseUrl;
+if (!process.env.E2E_BASE_URL) {
+  process.env.E2E_BASE_URL = resolvedBaseUrl;
+}
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -18,7 +48,7 @@ export default defineConfig({
     : "list",
   timeout: 60_000,
   use: {
-    baseURL: process.env.E2E_BASE_URL || defaultBaseUrl,
+    baseURL: resolvedBaseUrl,
     trace: "retain-on-failure",
     video: process.env.CI ? "retain-on-failure" : "on",
   },
@@ -48,7 +78,6 @@ export default defineConfig({
         timeout: 120_000,
         env: {
           ...process.env,
-          LEDGERSPLIT_DEMO_MODE: "true",
           E2E_MOCK_SUPABASE: isMockMode ? "true" : "false",
         },
       },

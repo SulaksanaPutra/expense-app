@@ -1,11 +1,10 @@
 import type { Page } from "@playwright/test";
 
 export const DEMO_USER_EMAIL =
-  process.env.E2E_USER_EMAIL ||
-  process.env.DEMO_USER_EMAIL ||
-  "demo@ledgersplit.test";
+  process.env.E2E_USER_EMAIL || "demo@ledgersplit.test";
 
 const MOCK_AUTH_COOKIE = "ledgersplit-mock-auth";
+const MOCK_DEMO_USER_ID = "11111111-1111-4111-8111-111111111111";
 const MOCK_EMPTY_USER_ID = "33333333-3333-4333-8333-333333333333";
 
 export interface E2EUserProfile {
@@ -14,21 +13,43 @@ export interface E2EUserProfile {
   name: string;
 }
 
-function isLocalhostUrl(rawUrl: string): boolean {
-  if (!rawUrl) return true;
-  return (
-    rawUrl.includes("127.0.0.1") ||
-    rawUrl.includes("localhost") ||
-    rawUrl.startsWith("/")
-  );
+function resolveBaseUrl(): string {
+  const baseUrl = (process.env.E2E_BASE_URL || "").replace(/\/$/, "");
+  if (!baseUrl) {
+    throw new Error("[demo-auth] Missing E2E_BASE_URL.");
+  }
+  return baseUrl;
 }
 
-export function isRealSiteMode(): boolean {
-  if (process.env.E2E_USE_REAL_SITE === "1") return true;
-  if (process.env.E2E_USER_EMAIL && process.env.E2E_USER_PASSWORD) return true;
-  const baseUrl =
-    process.env.E2E_BASE_URL || process.env.PLAYWRIGHT_BASE_URL || "";
-  return Boolean(baseUrl && !isLocalhostUrl(baseUrl));
+function isMockSupabaseMode(): boolean {
+  return process.env.E2E_MOCK_SUPABASE === "true";
+}
+
+async function loginWithMockCookie(
+  page: Page,
+  mockUserId: string,
+  nextPath: string,
+): Promise<string> {
+  const baseUrl = resolveBaseUrl();
+  const cookieUrl = new URL(baseUrl).origin;
+  const redirectTo = `${baseUrl}${nextPath.startsWith("/") ? nextPath : `/${nextPath}`}`;
+  await page.context().addCookies([
+    {
+      name: MOCK_AUTH_COOKIE,
+      value: mockUserId,
+      url: cookieUrl,
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  await page.goto(redirectTo, { waitUntil: "domcontentloaded" });
+  const me = await getCurrentUser(page);
+  if (!me.id) {
+    throw new Error(
+      `[demo-auth] Mock cookie auth failed for user ${mockUserId} against ${cookieUrl}.`,
+    );
+  }
+  return me.id;
 }
 
 /**
@@ -76,17 +97,49 @@ export async function getCurrentUser(page: Page): Promise<E2EUserProfile> {
   };
 }
 
+const cachedSessionCookies = new Map<
+  string,
+  Array<{
+    name: string;
+    value: string;
+    url: string;
+    httpOnly: boolean;
+    secure: boolean;
+    sameSite: "Lax";
+  }>
+>();
+
 async function loginViaSupabaseAdminMagicLink(
   page: Page,
   email: string,
   nextPath: string,
-): Promise<boolean> {
+): Promise<void> {
   const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(
     /\/$/,
     "",
   );
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-  if (!supabaseUrl || !serviceKey) return false;
+  if (!supabaseUrl || !serviceKey) {
+    throw new Error(
+      "[demo-auth] Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY for live E2E auth.",
+    );
+  }
+
+  const baseUrl = resolveBaseUrl();
+  const redirectTo = `${baseUrl}${nextPath.startsWith("/") ? nextPath : `/${nextPath}`}`;
+  const targetOrigin = new URL(baseUrl).origin;
+  const cacheKey = `${targetOrigin}::${email}`;
+
+  const cached = cachedSessionCookies.get(cacheKey);
+  if (cached) {
+    await page.context().addCookies(cached);
+    const existing = await getCurrentUser(page);
+    if (existing.id) {
+      await page.goto(redirectTo, { waitUntil: "domcontentloaded" });
+      return;
+    }
+    cachedSessionCookies.delete(cacheKey);
+  }
 
   // Ensure the user exists in Supabase Auth (idempotent).
   await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
@@ -103,13 +156,6 @@ async function loginViaSupabaseAdminMagicLink(
     }),
   }).catch(() => {});
 
-  const baseUrl = (
-    process.env.E2E_BASE_URL ||
-    process.env.PLAYWRIGHT_BASE_URL ||
-    "http://127.0.0.1:3000"
-  ).replace(/\/$/, "");
-  const redirectTo = `${baseUrl}${nextPath.startsWith("/") ? nextPath : `/${nextPath}`}`;
-
   const linkRes = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
     method: "POST",
     headers: {
@@ -124,108 +170,124 @@ async function loginViaSupabaseAdminMagicLink(
     }),
   });
 
-  if (!linkRes.ok) return false;
+  if (!linkRes.ok) {
+    throw new Error(
+      `[demo-auth] generate_link failed for ${email}: HTTP ${linkRes.status}`,
+    );
+  }
   const linkJson = (await linkRes.json().catch(() => null)) as {
-    action_link?: string;
-    properties?: { action_link?: string };
+    hashed_token?: string;
+    properties?: { hashed_token?: string };
   } | null;
-  const actionLink = linkJson?.action_link || linkJson?.properties?.action_link;
-  if (!actionLink) return false;
-
-  await page.goto(actionLink, { waitUntil: "networkidle" });
-  return true;
-}
-
-async function loginViaUiCredentials(
-  page: Page,
-  email: string,
-  password: string,
-  nextPath: string,
-): Promise<boolean> {
-  await page.goto(`/login?next=${encodeURIComponent(nextPath)}`, {
-    waitUntil: "domcontentloaded",
-  });
-
-  const emailInput = page
-    .locator('input[type="email"], input[name="email"]')
-    .first();
-  const passwordInput = page
-    .locator('input[type="password"], input[name="password"]')
-    .first();
-
-  if ((await emailInput.count()) === 0 || (await passwordInput.count()) === 0) {
-    return false;
+  const hashedToken =
+    linkJson?.hashed_token || linkJson?.properties?.hashed_token;
+  if (!hashedToken) {
+    throw new Error(
+      `[demo-auth] generate_link returned no hashed_token for ${email}.`,
+    );
   }
 
-  await emailInput.fill(email);
-  await passwordInput.fill(password);
-
-  const submitBtn = page.locator('button[type="submit"]').first();
-  await submitBtn.click();
-  await page.waitForURL((url) => !url.pathname.startsWith("/login"), {
-    timeout: 25_000,
+  const verifyRes = await fetch(`${supabaseUrl}/auth/v1/verify`, {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      type: "magiclink",
+      token_hash: hashedToken,
+    }),
   });
-  return true;
+
+  if (!verifyRes.ok) {
+    throw new Error(
+      `[demo-auth] verify failed for ${email}: HTTP ${verifyRes.status}`,
+    );
+  }
+  const session = (await verifyRes.json().catch(() => null)) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    expires_at?: number;
+    token_type?: string;
+    user?: Record<string, unknown>;
+  } | null;
+  if (!session?.access_token || !session?.refresh_token) {
+    throw new Error(
+      `[demo-auth] verify returned no session tokens for ${email}.`,
+    );
+  }
+
+  const projectRef = new URL(supabaseUrl).hostname.split(".")[0] || "local";
+  const cookieName = `sb-${projectRef}-auth-token`;
+  const encoded = `base64-${Buffer.from(JSON.stringify(session), "utf8").toString("base64url")}`;
+  const chunkSize = 3180;
+  const isSecure = targetOrigin.startsWith("https://");
+
+  const cookies =
+    encoded.length <= chunkSize
+      ? [
+          {
+            name: cookieName,
+            value: encoded,
+            url: targetOrigin,
+            httpOnly: false,
+            secure: isSecure,
+            sameSite: "Lax" as const,
+          },
+        ]
+      : Array.from(
+          { length: Math.ceil(encoded.length / chunkSize) },
+          (_, i) => ({
+            name: `${cookieName}.${i}`,
+            value: encoded.slice(i * chunkSize, (i + 1) * chunkSize),
+            url: targetOrigin,
+            httpOnly: false,
+            secure: isSecure,
+            sameSite: "Lax" as const,
+          }),
+        );
+
+  cachedSessionCookies.set(cacheKey, cookies);
+  await page.context().addCookies(cookies);
+  await page.goto(redirectTo, { waitUntil: "domcontentloaded" });
 }
 
 /**
- * Authenticates the Playwright browser session for both local `dev:demo` servers
- * and real deployed websites:
- * 1. Reuses an existing authenticated session if `/api/shell` already returns a user.
- * 2. On real websites (or when `E2E_USER_EMAIL` + `E2E_USER_PASSWORD` are set),
- *    signs in via `/login` or Supabase Admin magic link.
- * 3. Otherwise falls back to `/api/dev/demo-login` for local `dev:demo` mode.
+ * Single E2E authentication entrypoint switched strictly on `E2E_MOCK_SUPABASE`:
+ * - `E2E_MOCK_SUPABASE=true`: sets the mock auth cookie directly.
+ * - `E2E_MOCK_SUPABASE=false`: signs in via Supabase Admin magic link (no fallback).
  */
-export async function loginAsDemo(
+export async function authenticateE2EUser(
   page: Page,
+  profile: "seeded" | "fresh-empty",
   nextPath = "/dashboard",
-): Promise<string> {
+): Promise<{ userId: string; isFreshAdminUser: boolean }> {
   const existing = await getCurrentUser(page);
-  if (existing.id) {
-    return existing.id;
+  if (existing.id && profile === "seeded") {
+    return { userId: existing.id, isFreshAdminUser: false };
   }
 
-  const email = process.env.E2E_USER_EMAIL || process.env.DEMO_USER_EMAIL || "";
-  const password = process.env.E2E_USER_PASSWORD || "";
+  if (isMockSupabaseMode()) {
+    const mockUserId =
+      profile === "fresh-empty" ? MOCK_EMPTY_USER_ID : MOCK_DEMO_USER_ID;
+    const userId = await loginWithMockCookie(page, mockUserId, nextPath);
+    return { userId, isFreshAdminUser: false };
+  }
 
-  if (email && password) {
-    const signedIn = await loginViaUiCredentials(
-      page,
-      email,
-      password,
-      nextPath,
+  const email =
+    profile === "fresh-empty"
+      ? `e2e-empty-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@ledgersplit.test`
+      : DEMO_USER_EMAIL;
+
+  await loginViaSupabaseAdminMagicLink(page, email, nextPath);
+  const user = await getCurrentUser(page);
+  if (!user.id) {
+    throw new Error(
+      `[demo-auth] Supabase magic-link auth completed but /api/shell returned no user for ${email}.`,
     );
-    if (signedIn) {
-      const user = await getCurrentUser(page);
-      if (user.id) return user.id;
-    }
   }
-
-  if (!isRealSiteMode()) {
-    const loginRes = await page.request.get(
-      `/api/dev/demo-login?next=${encodeURIComponent(nextPath)}`,
-      { maxRedirects: 0 },
-    );
-    if (loginRes.status() < 400) {
-      const user = await getCurrentUser(page);
-      return user.id;
-    }
-  }
-
-  const fallbackEmail = email || DEMO_USER_EMAIL;
-  const magicOk = await loginViaSupabaseAdminMagicLink(
-    page,
-    fallbackEmail,
-    nextPath,
-  );
-  if (magicOk) {
-    const user = await getCurrentUser(page);
-    if (user.id) return user.id;
-  }
-
-  throw new Error(
-    "E2E authentication failed. For real websites, configure E2E_USER_EMAIL and E2E_USER_PASSWORD (or NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY). For local dev, run with LEDGERSPLIT_DEMO_MODE=true.",
-  );
+  return { userId: user.id, isFreshAdminUser: profile === "fresh-empty" };
 }
 
 /**
@@ -350,55 +412,8 @@ export async function deleteGroupViaApi(
   if (!groupId) return;
   await page.request.delete(`/api/groups/${groupId}`).catch(() => {});
 }
-
 /**
- * Authenticates as a brand-new unseeded user via Supabase Admin magic link so
- * SSR pages render genuine empty states. In `E2E_MOCK_SUPABASE=true` mode,
- * signs in as an unseeded mock user with zero groups/expenses/handles.
- * Falls back to loginAsDemo when admin credentials are unavailable.
- */
-export async function loginAsFreshEmptyUser(
-  page: Page,
-  nextPath = "/dashboard",
-): Promise<{ userId: string; isFreshAdminUser: boolean }> {
-  if (process.env.E2E_MOCK_SUPABASE === "true") {
-    const healthRes = await page.request.get("/api/health").catch(() => null);
-    const cookieUrl = healthRes
-      ? new URL(healthRes.url()).origin
-      : (
-          process.env.E2E_BASE_URL ||
-          process.env.PLAYWRIGHT_BASE_URL ||
-          "http://127.0.0.1:3101"
-        ).replace(/\/$/, "");
-    await page.context().addCookies([
-      {
-        name: MOCK_AUTH_COOKIE,
-        value: MOCK_EMPTY_USER_ID,
-        url: cookieUrl,
-        httpOnly: true,
-        sameSite: "Lax",
-      },
-    ]);
-    const me = await getCurrentUser(page);
-    if (me.id) {
-      return { userId: me.id, isFreshAdminUser: false };
-    }
-  }
-
-  const uniqueEmail = `e2e-empty-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@ledgersplit.test`;
-  const ok = await loginViaSupabaseAdminMagicLink(page, uniqueEmail, nextPath);
-  if (ok) {
-    const me = await getCurrentUser(page);
-    if (me.id) {
-      return { userId: me.id, isFreshAdminUser: true };
-    }
-  }
-  const userId = await loginAsDemo(page, nextPath);
-  return { userId, isFreshAdminUser: false };
-}
-
-/**
- * Deletes a temporary Supabase Auth user created by loginAsFreshEmptyUser.
+ * Deletes a temporary Supabase Auth user created by authenticateE2EUser(page, "fresh-empty").
  */
 export async function deleteSupabaseAuthUser(userId: string): Promise<void> {
   const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(

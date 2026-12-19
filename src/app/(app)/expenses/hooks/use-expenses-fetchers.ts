@@ -217,46 +217,44 @@ export function useExpensesGroupMetricsFetch(params: {
 
     void (async () => {
       try {
-        const perGroup = await Promise.all(
-          groupIds.map(async (gid) => {
-            const encId = encodeURIComponent(gid);
-            const [bal, dbt, sum, prevSum, bcs] = await Promise.all([
-              fetchJsonOrEmptyList<ListGroupBalancesResponse>(
-                `/api/groups/${encId}/balances`,
-                controller.signal,
-              ),
-              fetchJsonOrEmptyList<ListGroupDebtsResponse>(
-                `/api/groups/${encId}/debts`,
-                controller.signal,
-              ),
-              fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
-                `/api/groups/${encId}/cycle-summaries?cycleSlug=${encodeURIComponent(cycle)}`,
-                controller.signal,
-              ),
-              fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
-                `/api/groups/${encId}/cycle-summaries?cycleSlug=${encodeURIComponent(prevCycle)}`,
-                controller.signal,
-              ),
-              fetchJsonOrEmptyList<ListBillingCyclesResponse>(
-                `/api/billing-cycles?groupId=${encId}`,
-                controller.signal,
-              ),
-            ]);
-            return {
-              balances: bal.data,
-              debts: dbt.data,
-              summaries: sum.data,
-              prevSummaries: prevSum.data,
-              billingCycles: bcs.data,
-            };
-          }),
-        );
+        const singleGroupId = groupIds.length === 1 ? groupIds[0] : null;
+        const encId = singleGroupId ? encodeURIComponent(singleGroupId) : null;
+        const [bal, dbt, sum, prevSum, bcs] = await Promise.all([
+          fetchJsonOrEmptyList<ListGroupBalancesResponse>(
+            encId
+              ? `/api/groups/${encId}/balances`
+              : "/api/group-balances/active",
+            controller.signal,
+          ),
+          fetchJsonOrEmptyList<ListGroupDebtsResponse>(
+            encId ? `/api/groups/${encId}/debts` : "/api/group-debts",
+            controller.signal,
+          ),
+          fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
+            encId
+              ? `/api/groups/${encId}/cycle-summaries?cycleSlug=${encodeURIComponent(cycle)}`
+              : `/api/group-cycle-summaries?cycleSlug=${encodeURIComponent(cycle)}`,
+            controller.signal,
+          ),
+          fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
+            encId
+              ? `/api/groups/${encId}/cycle-summaries?cycleSlug=${encodeURIComponent(prevCycle)}`
+              : `/api/group-cycle-summaries?cycleSlug=${encodeURIComponent(prevCycle)}`,
+            controller.signal,
+          ),
+          fetchJsonOrEmptyList<ListBillingCyclesResponse>(
+            encId
+              ? `/api/billing-cycles?groupId=${encId}`
+              : "/api/billing-cycles",
+            controller.signal,
+          ),
+        ]);
         if (controller.signal.aborted) return;
-        setServerBalances(perGroup.flatMap((r) => r.balances));
-        setServerDebts(perGroup.flatMap((r) => r.debts));
-        setServerCycleSummaries(perGroup.flatMap((r) => r.summaries));
-        setServerPrevCycleSummaries(perGroup.flatMap((r) => r.prevSummaries));
-        setServerBillingCycles(perGroup.flatMap((r) => r.billingCycles));
+        setServerBalances(bal.data);
+        setServerDebts(dbt.data);
+        setServerCycleSummaries(sum.data);
+        setServerPrevCycleSummaries(prevSum.data);
+        setServerBillingCycles(bcs.data);
         setFetchedScopeKey(scopeKey);
         setMetricsErrorState({ scopeKey, message: null });
       } catch (err) {

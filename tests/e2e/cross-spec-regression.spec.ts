@@ -4,7 +4,7 @@ import { expect, test, type Page } from "./helpers/error-guard";
 import {
   createGroupViaApi,
   deleteGroupViaApi,
-  loginAsDemo,
+  authenticateE2EUser,
   suppressOnboarding,
 } from "./helpers/demo-auth";
 
@@ -34,7 +34,7 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     if (createdGroupIds.length === 0) return;
     const context = await browser.newContext();
     const page = await context.newPage();
-    await loginAsDemo(page);
+    await authenticateE2EUser(page, "seeded");
     for (const gid of createdGroupIds) {
       await deleteGroupViaApi(page, gid);
     }
@@ -49,7 +49,7 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
 
     const isMobile = testInfo.project.name.includes("mobile");
     const screenshotDir = resolveScreenshotDir();
-    const userId = await loginAsDemo(page);
+    const { userId } = await authenticateE2EUser(page, "seeded");
     await suppressOnboarding(page, userId);
 
     const group = await createGroupViaApi(page, {

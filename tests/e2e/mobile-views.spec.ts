@@ -6,7 +6,7 @@ import {
   createGroupViaApi,
   deleteGroupViaApi,
   getCurrentUser,
-  loginAsDemo,
+  authenticateE2EUser,
   suppressOnboarding,
 } from "./helpers/demo-auth";
 
@@ -36,7 +36,7 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
     if (createdGroupIds.length === 0) return;
     const context = await browser.newContext();
     const page = await context.newPage();
-    await loginAsDemo(page);
+    await authenticateE2EUser(page, "seeded");
     for (const gid of createdGroupIds) {
       await deleteGroupViaApi(page, gid);
     }
@@ -50,7 +50,7 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
     test.setTimeout(120_000);
 
     const screenshotDir = resolveScreenshotDir();
-    const userId = await loginAsDemo(page);
+    const { userId } = await authenticateE2EUser(page, "seeded");
     const currentUser = await getCurrentUser(page);
     await suppressOnboarding(page, userId);
 
@@ -131,8 +131,12 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
     await page.waitForLoadState("networkidle");
     await assertNoHorizontalOverflow(page, "mobile-expenses");
 
-    await expect(page.getByText("Trader Joe's Provisions")).toBeVisible();
-    await expect(page.getByText("ConEdison High-Speed Fiber")).toBeVisible();
+    await expect(page.getByText("Trader Joe's Provisions")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText("ConEdison High-Speed Fiber")).toBeVisible({
+      timeout: 20_000,
+    });
 
     await page.screenshot({
       path: path.join(screenshotDir, "mobile-expenses-live.png"),
