@@ -148,10 +148,7 @@ describe("auditLogsController mutation coverage", () => {
     });
 
     expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_ID, USER_ID);
-    expect(usersListByIdsMock).toHaveBeenCalledWith([
-      USER_ID,
-      OTHER_USER_ID,
-    ]);
+    expect(usersListByIdsMock).toHaveBeenCalledWith([USER_ID, OTHER_USER_ID]);
     expect(res.data.map((d) => d.category)).toEqual([
       AUDIT_LOG_CATEGORIES.LEDGER,
       AUDIT_LOG_CATEGORIES.RATIOS,

@@ -29,7 +29,12 @@ describe("export utilities (mutation)", () => {
       expenseDate: "2026-04-05T12:00:00Z",
       description: "Dinner",
       category: "Dining & Social",
-      payer: { id: "u-1", fullName: "Alice", email: "alice@example.com", avatarUrl: null },
+      payer: {
+        id: "u-1",
+        fullName: "Alice",
+        email: "alice@example.com",
+        avatarUrl: null,
+      },
       amountCents: 2500,
       currency: "USD",
       splitMethod: "EQUAL",
@@ -238,29 +243,75 @@ describe("export utilities (mutation)", () => {
     expect(getDynamicReportCellValue(row, "AVG_AMOUNT")).toBe(667);
     expect(getDynamicReportCellValue(row, "avg_amount")).toBe(667);
     expect(getDynamicReportCellValue(row, "maxExpenseDate")).toBe("2026-04-20");
-    expect(getDynamicReportCellValue(row, "MAX_EXPENSE_DATE")).toBe("2026-04-20");
-    expect(getDynamicReportCellValue(row, "max_expense_date")).toBe("2026-04-20");
+    expect(getDynamicReportCellValue(row, "MAX_EXPENSE_DATE")).toBe(
+      "2026-04-20",
+    );
+    expect(getDynamicReportCellValue(row, "max_expense_date")).toBe(
+      "2026-04-20",
+    );
     expect(getDynamicReportCellValue(row, "nonexistent")).toBeUndefined();
   });
 
   it("serializes dynamic report CSV across all column types, fallback entity lookup, and date/badge edge cases", () => {
     const columns: ReportExecutionDataResource["columns"] = [
-      { key: "amountCents", label: "Amount", type: "MONEY", currencyKey: "currency", sortable: false },
+      {
+        key: "amountCents",
+        label: "Amount",
+        type: "MONEY",
+        currencyKey: "currency",
+        sortable: false,
+      },
       { key: "sumAmountCents", label: "Sum", type: "MONEY", sortable: false },
       { key: "count", label: "Count", type: "NUMBER", sortable: false },
       { key: "expenseDate", label: "Date", type: "DATE", sortable: false },
       { key: "isLocked", label: "Locked", type: "BOOLEAN", sortable: false },
       { key: "lockState", label: "State", type: "BADGE", sortable: false },
-      { key: "groupId", label: "Group", type: "STRING", entityType: "GROUP", sortable: false },
-      { key: "paidById", label: "Payer", type: "STRING", entityType: "USER", sortable: false },
+      {
+        key: "groupId",
+        label: "Group",
+        type: "STRING",
+        entityType: "GROUP",
+        sortable: false,
+      },
+      {
+        key: "paidById",
+        label: "Payer",
+        type: "STRING",
+        entityType: "USER",
+        sortable: false,
+      },
       { key: "description", label: "Desc", type: "STRING", sortable: false },
     ];
 
     const entities: ReportExecutionDataResource["entities"] = [
-      { entityType: "GROUP", id: "shared-id", label: "Group Label", secondaryLabel: null, avatarUrl: null },
-      { entityType: "USER", id: "shared-id", label: "User Label", secondaryLabel: null, avatarUrl: null },
-      { entityType: "GROUP", id: "fallback-id", label: "First Fallback", secondaryLabel: null, avatarUrl: null },
-      { entityType: "GROUP", id: "fallback-id", label: "Second Fallback", secondaryLabel: null, avatarUrl: null },
+      {
+        entityType: "GROUP",
+        id: "shared-id",
+        label: "Group Label",
+        secondaryLabel: null,
+        avatarUrl: null,
+      },
+      {
+        entityType: "USER",
+        id: "shared-id",
+        label: "User Label",
+        secondaryLabel: null,
+        avatarUrl: null,
+      },
+      {
+        entityType: "GROUP",
+        id: "fallback-id",
+        label: "First Fallback",
+        secondaryLabel: null,
+        avatarUrl: null,
+      },
+      {
+        entityType: "GROUP",
+        id: "fallback-id",
+        label: "Second Fallback",
+        secondaryLabel: null,
+        avatarUrl: null,
+      },
     ];
 
     const rows: ReportExecutionDataResource["rows"] = [
@@ -313,7 +364,9 @@ describe("export utilities (mutation)", () => {
 
     const csv = serializeDynamicReportCsv({ columns, rows, entities });
     const lines = csv.split("\n");
-    expect(lines[0]).toBe("Amount,Sum,Count,Date,Locked,State,Group,Payer,Desc");
+    expect(lines[0]).toBe(
+      "Amount,Sum,Count,Date,Locked,State,Group,Payer,Desc",
+    );
     expect(lines[1]).toBe(
       "15.00 EUR,30.00 EUR,4,2026-04-10,Yes,Locked,Group Label,User Label,Lunch",
     );
@@ -352,7 +405,9 @@ describe("export utilities (mutation)", () => {
     const csvWithCycle = downloadDynamicReportCsv({
       templateName: "Monthly Spend",
       cycleSlug: "2026-04",
-      columns: [{ key: "category", label: "Category", type: "STRING", sortable: false }],
+      columns: [
+        { key: "category", label: "Category", type: "STRING", sortable: false },
+      ],
       rows: [{ rowKey: "1", category: "Food" }],
       entities: [],
     });
@@ -364,7 +419,9 @@ describe("export utilities (mutation)", () => {
 
     downloadDynamicReportCsv({
       templateName: "All Time",
-      columns: [{ key: "category", label: "Category", type: "STRING", sortable: false }],
+      columns: [
+        { key: "category", label: "Category", type: "STRING", sortable: false },
+      ],
       rows: [],
       entities: [],
     });

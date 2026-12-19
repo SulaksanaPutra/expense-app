@@ -55,11 +55,13 @@ function makeJwt(payload: Record<string, unknown>): string {
   return `${header}.${body}.sig`;
 }
 
-function makeAuthSupabase(overrides: {
-  getUser?: ReturnType<typeof vi.fn>;
-  getSession?: ReturnType<typeof vi.fn>;
-  signOut?: ReturnType<typeof vi.fn>;
-} = {}) {
+function makeAuthSupabase(
+  overrides: {
+    getUser?: ReturnType<typeof vi.fn>;
+    getSession?: ReturnType<typeof vi.fn>;
+    signOut?: ReturnType<typeof vi.fn>;
+  } = {},
+) {
   return {
     auth: {
       getUser:
@@ -81,8 +83,7 @@ function makeAuthSupabase(overrides: {
           data: { session: null },
           error: null,
         }),
-      signOut:
-        overrides.signOut ?? vi.fn().mockResolvedValue({ error: null }),
+      signOut: overrides.signOut ?? vi.fn().mockResolvedValue({ error: null }),
     },
   };
 }
@@ -143,7 +144,9 @@ describe("securitySessionsService mutation coverage", () => {
     getClientMock.mockResolvedValueOnce(
       makeAuthSupabase({
         getSession: vi.fn().mockResolvedValue({
-          data: { session: { access_token: makeJwt({ session_id: "  sess-42  " }) } },
+          data: {
+            session: { access_token: makeJwt({ session_id: "  sess-42  " }) },
+          },
         }),
       }),
     );
@@ -422,7 +425,9 @@ describe("securitySessionsService mutation coverage", () => {
     getClientMock.mockResolvedValueOnce(
       makeAuthSupabase({
         getSession: vi.fn().mockResolvedValue({
-          data: { session: { access_token: makeJwt({ session_id: "sess-9" }) } },
+          data: {
+            session: { access_token: makeJwt({ session_id: "sess-9" }) },
+          },
         }),
         signOut: signOutMatch,
       }),
@@ -607,7 +612,11 @@ describe("receiptsService mutation coverage", () => {
     await expect(
       receiptsService.upload(
         USER_ID,
-        { fileName: "big.png", mimeType: "image/png", sizeBytes: maxSingle + 1 },
+        {
+          fileName: "big.png",
+          mimeType: "image/png",
+          sizeBytes: maxSingle + 1,
+        },
         PNG_BYTES,
       ),
     ).rejects.toMatchObject({
@@ -624,7 +633,9 @@ describe("receiptsService mutation coverage", () => {
     expect(uploadReceiptObjectMock).toHaveBeenLastCalledWith(
       expect.anything(),
       RECEIPT_CONSTANTS.BUCKET,
-      expect.stringContaining(`${USER_ID}/${RECEIPT_CONSTANTS.DEFAULT_GROUP_FOLDER}/`),
+      expect.stringContaining(
+        `${USER_ID}/${RECEIPT_CONSTANTS.DEFAULT_GROUP_FOLDER}/`,
+      ),
       expect.any(Buffer),
       RECEIPT_CONSTANTS.DEFAULT_MIME_TYPE,
     );
@@ -695,10 +706,16 @@ describe("receiptsService mutation coverage", () => {
     for (const spec of validSpecs) {
       const ok = await receiptsService.upload(
         USER_ID,
-        { fileName: spec.name, mimeType: spec.mime, sizeBytes: spec.bytes.length },
+        {
+          fileName: spec.name,
+          mimeType: spec.mime,
+          sizeBytes: spec.bytes.length,
+        },
         spec.bytes,
       );
-      expect(ok.receiptUrl).toBe(`${RECEIPT_CONSTANTS.URL_SCHEME}${ok.storagePath}`);
+      expect(ok.receiptUrl).toBe(
+        `${RECEIPT_CONSTANTS.URL_SCHEME}${ok.storagePath}`,
+      );
 
       // Truncated by 1 byte below minLen fails
       const truncated = spec.bytes.slice(0, spec.minLen - 1);
@@ -777,7 +794,9 @@ describe("receiptsService mutation coverage", () => {
       ),
     ).rejects.toThrow(DomainConflictError);
     expect(listMock).toHaveBeenCalledWith(USER_ID, { limit: 1000 });
-    expect(listMock).toHaveBeenCalledWith(`${USER_ID}/folder1`, { limit: 1000 });
+    expect(listMock).toHaveBeenCalledWith(`${USER_ID}/folder1`, {
+      limit: 1000,
+    });
 
     // Exactly at quota passes + sanitizes long filename + trims groupId
     listMock.mockResolvedValueOnce({

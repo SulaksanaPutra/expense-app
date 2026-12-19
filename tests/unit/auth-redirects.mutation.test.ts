@@ -16,9 +16,9 @@ describe("auth redirects mutation coverage", () => {
   });
 
   it("resolves the first string element when record value is an array", () => {
-    expect(
-      resolveRedirectParam({ next: ["/split-groups", "/settings"] }),
-    ).toBe("/split-groups");
+    expect(resolveRedirectParam({ next: ["/split-groups", "/settings"] })).toBe(
+      "/split-groups",
+    );
     expect(
       resolveRedirectParam({ redirect: ["/settings/profile", "/expenses"] }),
     ).toBe("/settings/profile");
@@ -27,11 +27,13 @@ describe("auth redirects mutation coverage", () => {
 
   it("falls back to custom fallback when record or getter has no valid redirect", () => {
     expect(resolveRedirectParam({}, "/custom-home")).toBe("/custom-home");
+    expect(resolveRedirectParam(new URLSearchParams(""), "/custom-home")).toBe(
+      "/custom-home",
+    );
     expect(
-      resolveRedirectParam(new URLSearchParams(""), "/custom-home"),
-    ).toBe("/custom-home");
-    expect(
-      resolveRedirectParam(new URLSearchParams("next=/expenses&redirect=/settings")),
+      resolveRedirectParam(
+        new URLSearchParams("next=/expenses&redirect=/settings"),
+      ),
     ).toBe("/expenses");
   });
 });

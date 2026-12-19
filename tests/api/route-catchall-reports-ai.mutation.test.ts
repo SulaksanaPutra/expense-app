@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { ctrl } = vi.hoisted(() => ({
+  ctrl: {
+    reportsPreview: vi.fn(),
+    reportsExecuteUnsaved: vi.fn(),
+    aiReportsChatTurn: vi.fn(),
+    aiReportsLivePreview: vi.fn(),
+    aiReportsQuickChat: vi.fn(),
+    reportTemplatesList: vi.fn(),
+    reportTemplatesGet: vi.fn(),
+    reportTemplatesCreate: vi.fn(),
+    reportTemplatesUpdate: vi.fn(),
+    reportTemplatesDuplicate: vi.fn(),
+    reportTemplatesRemove: vi.fn(),
+    aiHelperChat: vi.fn(),
+  },
+}));
+
+vi.mock("@/controllers/reports.controller", () => ({
+  reportsController: {
+    preview: ctrl.reportsPreview,
+    executeUnsaved: ctrl.reportsExecuteUnsaved,
+  },
+}));
+vi.mock("@/controllers/ai-reports.controller", () => ({
+  aiReportsController: {
+    createChatTurn: ctrl.aiReportsChatTurn,
+    createLivePreview: ctrl.aiReportsLivePreview,
+    quickChat: ctrl.aiReportsQuickChat,
+  },
+}));
+vi.mock("@/controllers/report-templates.controller", () => ({
+  reportTemplatesController: {
+    list: ctrl.reportTemplatesList,
+    get: ctrl.reportTemplatesGet,
+    create: ctrl.reportTemplatesCreate,
+    update: ctrl.reportTemplatesUpdate,
+    duplicate: ctrl.reportTemplatesDuplicate,
+    remove: ctrl.reportTemplatesRemove,
+  },
+}));
+vi.mock("@/controllers/ai-helper.controller", () => ({
+  aiHelperController: { chat: ctrl.aiHelperChat },
+}));
+
+import { app } from "@/app/api/[[...route]]/route";
+import { authSession } from "@/lib/auth/session";
+import { resetInMemoryRateLimitsForTests } from "@/lib/security/rate-limit";
+
+describe("route-catchall-reports-ai", () => {
+  beforeEach(() => {
+    resetInMemoryRateLimitsForTests();
+    for (const fn of Object.values(ctrl)) {
+      fn.mockReset();
+    }
+    vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue("anonymous");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("wires domain REST endpoints with expected methods, paths, status codes, and origin forwarding", async () => {
+    const cases: Array<{ method: string; path: string; status: number; mock: ReturnType<typeof vi.fn>; expectOrigin?: boolean }> = [
+      {
+        method: "POST",
+        path: "/api/reports/preview",
+        status: 200,
+        mock: ctrl.reportsPreview,
+      },
+      {
+        method: "POST",
+        path: "/api/reports/execute",
+        status: 200,
+        mock: ctrl.reportsExecuteUnsaved,
+      },
+      {
+        method: "POST",
+        path: "/api/ai/reports/builder",
+        status: 200,
+        mock: ctrl.aiReportsChatTurn,
+      },
+      {
+        method: "POST",
+        path: "/api/ai/reports/preview",
+        status: 200,
+        mock: ctrl.aiReportsLivePreview,
+      },
+      {
+        method: "POST",
+        path: "/api/ai/reports/quick-chat",
+        status: 200,
+        mock: ctrl.aiReportsQuickChat,
+      },
+      {
+        method: "GET",
+        path: "/api/report-templates",
+        status: 200,
+        mock: ctrl.reportTemplatesList,
+      },
+      {
+        method: "GET",
+        path: "/api/report-templates/t1",
+        status: 200,
+        mock: ctrl.reportTemplatesGet,
+      },
+      {
+        method: "POST",
+        path: "/api/report-templates",
+        status: 201,
+        mock: ctrl.reportTemplatesCreate,
+      },
+      {
+        method: "PATCH",
+        path: "/api/report-templates/t1",
+        status: 200,
+        mock: ctrl.reportTemplatesUpdate,
+      },
+      {
+        method: "POST",
+        path: "/api/report-templates/t1/duplicate",
+        status: 201,
+        mock: ctrl.reportTemplatesDuplicate,
+      },
+      {
+        method: "DELETE",
+        path: "/api/report-templates/t1",
+        status: 200,
+        mock: ctrl.reportTemplatesRemove,
+      },
+      {
+        method: "POST",
+        path: "/api/ai-helper/chat",
+        status: 200,
+        mock: ctrl.aiHelperChat,
+      },
+    ];
+
+    for (const tc of cases) {
+      resetInMemoryRateLimitsForTests();
+      tc.mock.mockReset();
+      tc.mock.mockResolvedValueOnce({ ok: true });
+      const res = await app.request(`http://localhost:3000${tc.path}`, {
+        method: tc.method,
+      });
+      expect(res.status, `${tc.method} ${tc.path}`).toBe(tc.status);
+      expect(tc.mock).toHaveBeenCalledTimes(1);
+      if (tc.expectOrigin) {
+        expect(tc.mock).toHaveBeenCalledWith(
+          expect.objectContaining({ origin: "http://localhost:3000" }),
+        );
+      }
+    }
+  });
+});

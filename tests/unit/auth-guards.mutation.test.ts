@@ -147,7 +147,9 @@ describe("auth guards mutation coverage", () => {
         }),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(AccessDeniedError);
-        expect((err as AccessDeniedError).details).toEqual({ code: "ADMIN_REQUIRED" });
+        expect((err as AccessDeniedError).details).toEqual({
+          code: "ADMIN_REQUIRED",
+        });
         return true;
       });
     });
@@ -167,7 +169,9 @@ describe("auth guards mutation coverage", () => {
         ),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(AccessDeniedError);
-        expect((err as AccessDeniedError).details).toEqual({ code: "ADMIN_REQUIRED" });
+        expect((err as AccessDeniedError).details).toEqual({
+          code: "ADMIN_REQUIRED",
+        });
         return true;
       });
 
@@ -178,7 +182,9 @@ describe("auth guards mutation coverage", () => {
         })),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(AccessDeniedError);
-        expect((err as AccessDeniedError).details).toEqual({ code: "ADMIN_REQUIRED" });
+        expect((err as AccessDeniedError).details).toEqual({
+          code: "ADMIN_REQUIRED",
+        });
         return true;
       });
 
@@ -189,7 +195,9 @@ describe("auth guards mutation coverage", () => {
         ),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(AccessDeniedError);
-        expect((err as AccessDeniedError).details).toEqual({ code: "CUSTOM_ADMIN_CODE" });
+        expect((err as AccessDeniedError).details).toEqual({
+          code: "CUSTOM_ADMIN_CODE",
+        });
         return true;
       });
     });
@@ -204,7 +212,9 @@ describe("auth guards mutation coverage", () => {
         ),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(AccessDeniedError);
-        expect((err as AccessDeniedError).details).toEqual({ code: "GROUP_MEMBER_REQUIRED" });
+        expect((err as AccessDeniedError).details).toEqual({
+          code: "GROUP_MEMBER_REQUIRED",
+        });
         return true;
       });
 
@@ -215,7 +225,9 @@ describe("auth guards mutation coverage", () => {
         ),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(AccessDeniedError);
-        expect((err as AccessDeniedError).details).toEqual({ code: "GROUP_MEMBER_REQUIRED" });
+        expect((err as AccessDeniedError).details).toEqual({
+          code: "GROUP_MEMBER_REQUIRED",
+        });
         return true;
       });
     });
@@ -228,7 +240,9 @@ describe("auth guards mutation coverage", () => {
         ),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(AccessDeniedError);
-        expect((err as AccessDeniedError).details).toEqual({ code: "GROUP_MEMBER_REQUIRED" });
+        expect((err as AccessDeniedError).details).toEqual({
+          code: "GROUP_MEMBER_REQUIRED",
+        });
         return true;
       });
 
@@ -239,7 +253,9 @@ describe("auth guards mutation coverage", () => {
         ),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(AccessDeniedError);
-        expect((err as AccessDeniedError).details).toEqual({ code: "GROUP_MEMBER_REQUIRED" });
+        expect((err as AccessDeniedError).details).toEqual({
+          code: "GROUP_MEMBER_REQUIRED",
+        });
         return true;
       });
     });

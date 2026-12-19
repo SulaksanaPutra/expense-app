@@ -194,23 +194,28 @@ describe("aiReportsService mutation coverage", () => {
     expect(out.clarificationCandidates).toEqual([
       { entityType: REPORT_ENTITY_TYPE.USER, id: USER_2, label: "Bob A" },
     ]);
-    const round1UsageTelemetry = (
-      vi.mocked(process.stdout.write).mock.calls
-        .map((c) => String(c[0]))
-        .find((line) => line.includes('"status":"CLARIFY"') && line.includes('"toolRounds":1')) ?? ""
-    );
+    const round1UsageTelemetry =
+      vi
+        .mocked(process.stdout.write)
+        .mock.calls.map((c) => String(c[0]))
+        .find(
+          (line) =>
+            line.includes('"status":"CLARIFY"') &&
+            line.includes('"toolRounds":1'),
+        ) ?? "";
     expect(round1UsageTelemetry).toContain('"totalTokens":30');
     // Verify functionResponse resolutionStatus values
-    const secondCallContents = mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1]?.[0]
-      .contents as Array<{
+    const secondCallContents = mockGenerateContent.mock.calls[
+      mockGenerateContent.mock.calls.length - 1
+    ]?.[0].contents as Array<{
       role: string;
       parts: Array<{
         functionResponse?: { response: { resolutionStatus: string } };
       }>;
     }>;
-    const statuses = secondCallContents[secondCallContents.length - 1]?.parts.map(
-      (p) => p.functionResponse?.response.resolutionStatus,
-    );
+    const statuses = secondCallContents[
+      secondCallContents.length - 1
+    ]?.parts.map((p) => p.functionResponse?.response.resolutionStatus);
     expect(statuses).toEqual([
       AI_ENTITY_RESOLUTION_STATUS.RESOLVED,
       AI_ENTITY_RESOLUTION_STATUS.RESOLVED,
@@ -240,7 +245,9 @@ describe("aiReportsService mutation coverage", () => {
       details: { reason: AI_SERVICE_ERROR_REASON.MAX_TOOL_ROUNDS_EXCEEDED },
     });
     const finalTurnArgs =
-      mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1]?.[0];
+      mockGenerateContent.mock.calls[
+        mockGenerateContent.mock.calls.length - 1
+      ]?.[0];
     expect(finalTurnArgs.config.responseMimeType).toBe(
       AI_GEMINI_CONFIG.RESPONSE_MIME_TYPE_JSON,
     );
@@ -258,7 +265,11 @@ describe("aiReportsService mutation coverage", () => {
       "{bad",
       "[1,2]",
       JSON.stringify({ status: "BOGUS", assistantMessage: "hi" }),
-      JSON.stringify({ status: AI_CHAT_STATUS.READY, assistantMessage: "hi", spec: null }),
+      JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "hi",
+        spec: null,
+      }),
     ]) {
       mockGenerateContent.mockResolvedValueOnce({ text: badText });
       await expect(
@@ -441,10 +452,11 @@ describe("aiReportsService mutation coverage", () => {
       kpis: [],
     });
     expect(ungroupedOut.scopeOverride).toBeNull();
-    const sliceCallArg =
-      mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1]?.[0] as {
-        contents: unknown[];
-      };
+    const sliceCallArg = mockGenerateContent.mock.calls[
+      mockGenerateContent.mock.calls.length - 1
+    ]?.[0] as {
+      contents: unknown[];
+    };
     expect(sliceCallArg.contents).toHaveLength(
       REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS,
     );
@@ -620,7 +632,9 @@ describe("aiReportsService mutation coverage", () => {
     const toolPending = aiReportsService.interpretBuilderPrompt({
       messages: [{ role: "user", content: "find SlowUser" }],
       timeoutMs: 50,
-      resolveEntities: vi.fn(() => new Promise<Array<{ id: string; name: string }>>(() => undefined)),
+      resolveEntities: vi.fn(
+        () => new Promise<Array<{ id: string; name: string }>>(() => undefined),
+      ),
     });
     const toolAssert = expect(toolPending).rejects.toMatchObject({
       details: { reason: AI_SERVICE_ERROR_REASON.TIMEOUT },
@@ -685,7 +699,9 @@ describe("aiReportsService mutation coverage", () => {
 
     const crossTypeOut = await aiReportsService.interpretQuickChatPrompt({
       messages: [{ role: "user", content: "Shared" }],
-      resolveEntities: vi.fn().mockResolvedValue([{ id: sharedId, name: "Shared" }]),
+      resolveEntities: vi
+        .fn()
+        .mockResolvedValue([{ id: sharedId, name: "Shared" }]),
     });
     expect(crossTypeOut.resolvedEntities).toEqual([
       { entityType: REPORT_ENTITY_TYPE.USER, id: sharedId, label: "Shared" },

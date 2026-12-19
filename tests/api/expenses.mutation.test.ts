@@ -189,9 +189,9 @@ describe("expensesController mutation coverage", () => {
       expensesController.list({ searchQuery: "s".repeat(201) }),
     ).rejects.toBeInstanceOf(ValidationError);
 
-    await expect(
-      expensesController.list({ page: 0 }),
-    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(expensesController.list({ page: 0 })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
 
     // Specific groupId, category, and searchQuery with leading/trailing spaces
     const groupCalls = mockClientWith([
@@ -219,7 +219,9 @@ describe("expensesController mutation coverage", () => {
     expect(
       groupCalls.some(
         (c) =>
-          c.method === "eq" && c.args[0] === "group_id" && c.args[1] === GROUP_1,
+          c.method === "eq" &&
+          c.args[0] === "group_id" &&
+          c.args[1] === GROUP_1,
       ),
     ).toBe(true);
     expect(

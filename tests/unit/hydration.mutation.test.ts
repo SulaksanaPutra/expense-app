@@ -42,7 +42,10 @@ describe("hydration utilities (mutation)", () => {
         return batch.map((id) => ({ id, rawName: `Raw ${id}` }));
       },
       (items) =>
-        items.map((item) => ({ id: item.id, name: item.rawName.toUpperCase() })),
+        items.map((item) => ({
+          id: item.id,
+          name: item.rawName.toUpperCase(),
+        })),
     );
 
     expect(seenBatches).toHaveLength(2);

@@ -477,9 +477,7 @@ describe("groupInvitesController mutation coverage", () => {
       userEmail: null,
     });
 
-    mockClientWith([
-      { data: null, error: { code: "42P01", message: "boom" } },
-    ]);
+    mockClientWith([{ data: null, error: { code: "42P01", message: "boom" } }]);
     await expect(
       groupInvitesController.preview({ slug: "apartment-4b" }),
     ).rejects.toBeInstanceOf(DatabaseOperationError);
@@ -644,9 +642,9 @@ describe("groupInvitesController mutation coverage", () => {
       fallbackMemberPreview.data.status === GROUP_INVITE_PREVIEW_STATUS.VALID
     ) {
       expect(fallbackMemberPreview.data.invite?.alreadyMember).toBe(true);
-      expect(
-        fallbackMemberPreview.data.invite?.projectedSharePercentage,
-      ).toBe(60);
+      expect(fallbackMemberPreview.data.invite?.projectedSharePercentage).toBe(
+        60,
+      );
     }
 
     // Authenticated non-member in CUSTOM mode -> projectedSharePercentage = 0, userEmail hydrated

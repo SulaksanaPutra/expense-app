@@ -26,9 +26,9 @@ describe("isPasskeyDisabledError (mutation)", () => {
     expect(isPasskeyDisabledError({ status: 404 })).toBe(true);
     expect(isPasskeyDisabledError({ status: 501 })).toBe(true);
     expect(isPasskeyDisabledError({ status: 500 })).toBe(false);
-    expect(isPasskeyDisabledError({ status: 400, message: "Bad request" })).toBe(
-      false,
-    );
+    expect(
+      isPasskeyDisabledError({ status: 400, message: "Bad request" }),
+    ).toBe(false);
   });
 
   it("inspects string code and message fields, ignores non-strings, and joins with space", () => {

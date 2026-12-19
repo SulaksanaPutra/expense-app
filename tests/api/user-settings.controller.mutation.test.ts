@@ -52,7 +52,8 @@ describe("userSettingsController mutation coverage", () => {
     getByUserIdMock.mockResolvedValueOnce({
       user_id: USER_ID,
       auto_include_in_expenses: undefined as unknown as boolean,
-      notification_prefs: undefined as unknown as UserSetting["notification_prefs"],
+      notification_prefs:
+        undefined as unknown as UserSetting["notification_prefs"],
       updated_at: TS,
     });
     const nullPrefs = await userSettingsController.get();

@@ -635,7 +635,11 @@ describe("aiHelperController mutation coverage", () => {
     );
     expect(otherMembers.items).toEqual([
       { id: USER_ID, label: "Alex Putra", detail: MEMBER_ROLE.ADMIN },
-      { id: OTHER_USER_ID, label: "sam@example.com", detail: MEMBER_ROLE.MEMBER },
+      {
+        id: OTHER_USER_ID,
+        label: "sam@example.com",
+        detail: MEMBER_ROLE.MEMBER,
+      },
       { id: THIRD_USER_ID, label: THIRD_USER_ID, detail: MEMBER_ROLE.MEMBER },
       { id: FOURTH_USER_ID, label: FOURTH_USER_ID, detail: MEMBER_ROLE.MEMBER },
     ]);
@@ -755,11 +759,21 @@ describe("aiHelperController mutation coverage", () => {
     });
 
     if (!lookupFn) throw new Error("lookupFn not captured");
-    expect((await lookupFn({ entityKind: HELPER_ENTITY_KIND.GROUPS })).items).toEqual([]);
-    expect((await lookupFn({ entityKind: HELPER_ENTITY_KIND.MEMBERS })).items).toEqual([]);
-    expect((await lookupFn({ entityKind: HELPER_ENTITY_KIND.EXPENSES })).items).toEqual([]);
-    expect((await lookupFn({ entityKind: HELPER_ENTITY_KIND.SETTLEMENTS })).items).toEqual([]);
-    expect((await lookupFn({ entityKind: HELPER_ENTITY_KIND.HANDLES })).items).toEqual([]);
+    expect(
+      (await lookupFn({ entityKind: HELPER_ENTITY_KIND.GROUPS })).items,
+    ).toEqual([]);
+    expect(
+      (await lookupFn({ entityKind: HELPER_ENTITY_KIND.MEMBERS })).items,
+    ).toEqual([]);
+    expect(
+      (await lookupFn({ entityKind: HELPER_ENTITY_KIND.EXPENSES })).items,
+    ).toEqual([]);
+    expect(
+      (await lookupFn({ entityKind: HELPER_ENTITY_KIND.SETTLEMENTS })).items,
+    ).toEqual([]);
+    expect(
+      (await lookupFn({ entityKind: HELPER_ENTITY_KIND.HANDLES })).items,
+    ).toEqual([]);
   });
 
   it("validates ACTION_PROPOSAL including same-group vs cross-group auth, JSON error handling, non-object payloads, off-page redirect, danger-zone, and unknown action", async () => {
@@ -1030,7 +1044,8 @@ describe("aiHelperController mutation coverage", () => {
       capabilities: [],
       followUpChips: [],
       actionProposal: {
-        actionType: "TOTALLY_UNKNOWN_ACTION" as unknown as HelperActionTypeParam,
+        actionType:
+          "TOTALLY_UNKNOWN_ACTION" as unknown as HelperActionTypeParam,
         title: "Unknown",
         summary: "Unknown",
         endpoint: "/api/unknown",

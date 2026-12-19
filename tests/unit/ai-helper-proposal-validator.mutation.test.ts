@@ -55,8 +55,13 @@ describe("validateHelperActionProposal (mutation)", () => {
     if (!offPage.ok) {
       expect(offPage.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE);
     }
-    if (!offPage.ok && offPage.reason === HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
-      expect(offPage.redirectProposal.targetPageId).toBe(HELPER_PAGE_ID.EXPENSES);
+    if (
+      !offPage.ok &&
+      offPage.reason === HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE
+    ) {
+      expect(offPage.redirectProposal.targetPageId).toBe(
+        HELPER_PAGE_ID.EXPENSES,
+      );
       expect(offPage.redirectProposal.reason).toContain("Create Expense");
       expect(offPage.redirectProposal.targetPath).toContain(UUID_1);
       expect(offPage.redirectProposal.targetPath).toContain("2026-04");
@@ -184,7 +189,10 @@ describe("validateHelperActionProposal (mutation)", () => {
         previewFields: [],
       });
       expect(res.ok).toBe(false);
-      if (!res.ok && res.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+      if (
+        !res.ok &&
+        res.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+      ) {
         expect(res.issues).toEqual(c.expectedIssues);
       }
     }
@@ -211,7 +219,10 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [{ label: "Amount", value: "$5.00" }],
     });
     expect(sameParty.ok).toBe(false);
-    if (!sameParty.ok && sameParty.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !sameParty.ok &&
+      sameParty.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(sameParty.issues).toContain(
         "recipientId: payerId and recipientId must be different",
       );
@@ -304,7 +315,10 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(badReminder.ok).toBe(false);
-    if (!badReminder.ok && badReminder.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !badReminder.ok &&
+      badReminder.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(badReminder.issues).toEqual([
         "groupId: Invalid UUID",
         "debtorId: Invalid UUID",
@@ -343,7 +357,12 @@ describe("validateHelperActionProposal (mutation)", () => {
     });
     expect(dec31Create.ok).toBe(true);
 
-    for (const badDate of ["2026-00-15", "2026-13-15", "2026-01-00", "2026-01-32"]) {
+    for (const badDate of [
+      "2026-00-15",
+      "2026-13-15",
+      "2026-01-00",
+      "2026-01-32",
+    ]) {
       const res = validateHelperActionProposal({
         currentPageId: HELPER_PAGE_ID.EXPENSES,
         actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
@@ -357,7 +376,10 @@ describe("validateHelperActionProposal (mutation)", () => {
         previewFields: [],
       });
       expect(res.ok).toBe(false);
-      if (!res.ok && res.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+      if (
+        !res.ok &&
+        res.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+      ) {
         expect(res.issues).toContain("expenseDate: Invalid calendar date");
       }
     }
@@ -422,18 +444,39 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(invalidCreate.ok).toBe(false);
-    if (!invalidCreate.ok && invalidCreate.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
-      expect(invalidCreate.issues).toContain("description: Must be at least 1 characters");
+    if (
+      !invalidCreate.ok &&
+      invalidCreate.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
+      expect(invalidCreate.issues).toContain(
+        "description: Must be at least 1 characters",
+      );
       expect(invalidCreate.issues).toContain("category: Expected string");
       expect(invalidCreate.issues).toContain("amountCents: Expected integer");
-      expect(invalidCreate.issues).toContain("expenseDate: Invalid calendar date");
-      expect(invalidCreate.issues).toContain("splitBreakdown.0: Expected object");
-      expect(invalidCreate.issues).toContain("splitBreakdown.1.userId: Invalid UUID");
-      expect(invalidCreate.issues).toContain("splitBreakdown.1.shareCents: Expected integer");
-      expect(invalidCreate.issues).toContain("splitBreakdown.1.percentage: Must be between 0 and 100");
-      expect(invalidCreate.issues).toContain("splitBreakdown.1.shares: Must be non-negative");
-      expect(invalidCreate.issues).toContain("splitBreakdown.2.percentage: Must be between 0 and 100");
-      expect(invalidCreate.issues).toContain("splitBreakdown.2.shares: Must be non-negative");
+      expect(invalidCreate.issues).toContain(
+        "expenseDate: Invalid calendar date",
+      );
+      expect(invalidCreate.issues).toContain(
+        "splitBreakdown.0: Expected object",
+      );
+      expect(invalidCreate.issues).toContain(
+        "splitBreakdown.1.userId: Invalid UUID",
+      );
+      expect(invalidCreate.issues).toContain(
+        "splitBreakdown.1.shareCents: Expected integer",
+      );
+      expect(invalidCreate.issues).toContain(
+        "splitBreakdown.1.percentage: Must be between 0 and 100",
+      );
+      expect(invalidCreate.issues).toContain(
+        "splitBreakdown.1.shares: Must be non-negative",
+      );
+      expect(invalidCreate.issues).toContain(
+        "splitBreakdown.2.percentage: Must be between 0 and 100",
+      );
+      expect(invalidCreate.issues).toContain(
+        "splitBreakdown.2.shares: Must be non-negative",
+      );
     }
 
     const badUpdateFields = validateHelperActionProposal({
@@ -454,7 +497,10 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(badUpdateFields.ok).toBe(false);
-    if (!badUpdateFields.ok && badUpdateFields.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !badUpdateFields.ok &&
+      badUpdateFields.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(badUpdateFields.issues).toEqual([
         "paidBy: Invalid UUID",
         "description: Must be at least 1 characters",
@@ -492,7 +538,10 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(zeroDelta.ok).toBe(false);
-    if (!zeroDelta.ok && zeroDelta.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !zeroDelta.ok &&
+      zeroDelta.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(zeroDelta.issues).toEqual([
         "reason: Must be at least 1 characters",
         "deltaCents: Must be non-zero",
@@ -574,12 +623,21 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(invalidGroup.ok).toBe(false);
-    if (!invalidGroup.ok && invalidGroup.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
-      expect(invalidGroup.issues).toContain("name: Must be at most 120 characters");
+    if (
+      !invalidGroup.ok &&
+      invalidGroup.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
+      expect(invalidGroup.issues).toContain(
+        "name: Must be at most 120 characters",
+      );
       expect(invalidGroup.issues).toContain("category: Required");
-      expect(invalidGroup.issues).toContain("baseCurrency: Currency must be a 3-letter ISO code");
+      expect(invalidGroup.issues).toContain(
+        "baseCurrency: Currency must be a 3-letter ISO code",
+      );
       expect(invalidGroup.issues).toContain("splitMode: Required");
-      expect(invalidGroup.issues).toContain("billingCycleAnchorDay: Must be at most 28");
+      expect(invalidGroup.issues).toContain(
+        "billingCycleAnchorDay: Must be at most 28",
+      );
     }
 
     const updateGroup = validateHelperActionProposal({
@@ -611,7 +669,10 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(badUpdateGroup.ok).toBe(false);
-    if (!badUpdateGroup.ok && badUpdateGroup.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !badUpdateGroup.ok &&
+      badUpdateGroup.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(badUpdateGroup.issues).toEqual([
         "name: Must be at least 1 characters",
         "category: Invalid enum value",
@@ -650,7 +711,10 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(badGroupSettings.ok).toBe(false);
-    if (!badGroupSettings.ok && badGroupSettings.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !badGroupSettings.ok &&
+      badGroupSettings.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(badGroupSettings.issues).toEqual([
         "autoSettleOnReset: Expected boolean",
         "allowAnyMemberAddExpense: Expected boolean",
@@ -675,7 +739,10 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(badInvite.ok).toBe(false);
-    if (!badInvite.ok && badInvite.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !badInvite.ok &&
+      badInvite.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(badInvite.issues).toContain("email: Invalid email");
     }
 
@@ -694,7 +761,10 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(badClose.ok).toBe(false);
-    if (!badClose.ok && badClose.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !badClose.ok &&
+      badClose.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(badClose.issues).toContain("cycleSlug: Invalid format");
     }
   });
@@ -734,20 +804,31 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(badNotifObj.ok).toBe(false);
-    if (!badNotifObj.ok && badNotifObj.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
-      expect(badNotifObj.issues).toEqual(["notificationPrefs: Expected object"]);
+    if (
+      !badNotifObj.ok &&
+      badNotifObj.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
+      expect(badNotifObj.issues).toEqual([
+        "notificationPrefs: Expected object",
+      ]);
     }
 
     const badNotifField = validateHelperActionProposal({
       currentPageId: HELPER_PAGE_ID.SETTINGS,
       actionType: HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS,
       rawPayload: {
-        notificationPrefs: { newExpenseAdded: "nope", defaultSplitMethod: "BAD" },
+        notificationPrefs: {
+          newExpenseAdded: "nope",
+          defaultSplitMethod: "BAD",
+        },
       },
       previewFields: [],
     });
     expect(badNotifField.ok).toBe(false);
-    if (!badNotifField.ok && badNotifField.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !badNotifField.ok &&
+      badNotifField.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(badNotifField.issues).toEqual([
         "notificationPrefs.newExpenseAdded: Expected boolean",
         "notificationPrefs.defaultSplitMethod: Invalid enum value",
@@ -794,7 +875,10 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(badUpdateHandle.ok).toBe(false);
-    if (!badUpdateHandle.ok && badUpdateHandle.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !badUpdateHandle.ok &&
+      badUpdateHandle.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(badUpdateHandle.issues).toEqual([
         "provider: Invalid enum value",
         "handle: Must be at least 1 characters",
@@ -845,7 +929,10 @@ describe("validateHelperActionProposal (mutation)", () => {
         },
         { label: "", value: "x".repeat(201) },
         { label: "x".repeat(81), value: "" },
-        { label: 123, value: 456 } as unknown as { label: string; value: string },
+        { label: 123, value: 456 } as unknown as {
+          label: string;
+          value: string;
+        },
       ],
     });
     expect(badPreviewFields.ok).toBe(false);
@@ -881,7 +968,9 @@ describe("validateHelperActionProposal (mutation)", () => {
     });
     expect(withHandleId.ok).toBe(true);
     if (withHandleId.ok) {
-      expect(JSON.parse(withHandleId.proposal.payloadJson).settlementHandleId).toBe(UUID_3);
+      expect(
+        JSON.parse(withHandleId.proposal.payloadJson).settlementHandleId,
+      ).toBe(UUID_3);
     }
 
     const nullNonNullableUuid = validateHelperActionProposal({
@@ -897,7 +986,11 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(nullNonNullableUuid.ok).toBe(false);
-    if (!nullNonNullableUuid.ok && nullNonNullableUuid.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+    if (
+      !nullNonNullableUuid.ok &&
+      nullNonNullableUuid.reason ===
+        HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
       expect(nullNonNullableUuid.issues).toContain("paidBy: Invalid UUID");
     }
 
@@ -920,7 +1013,9 @@ describe("validateHelperActionProposal (mutation)", () => {
       const body = JSON.parse(createWithMinimalBreakdown.proposal.payloadJson);
       expect(body.paidBy).toBe(UUID_2);
       expect(body.splitMethod).toBe(SPLIT_METHOD.EQUAL);
-      expect(body.splitBreakdown).toEqual([{ userId: UUID_2, shareCents: 1000 }]);
+      expect(body.splitBreakdown).toEqual([
+        { userId: UUID_2, shareCents: 1000 },
+      ]);
     }
 
     const updateNormalized = validateHelperActionProposal({
@@ -963,7 +1058,9 @@ describe("validateHelperActionProposal (mutation)", () => {
       expect(body.paidBy).toBe(UUID_3);
       expect(body.reason).toBe("Refund");
       expect(body.splitMethod).toBe(SPLIT_METHOD.EXACT);
-      expect(body.splitBreakdown).toEqual([{ userId: UUID_2, shareCents: -100 }]);
+      expect(body.splitBreakdown).toEqual([
+        { userId: UUID_2, shareCents: -100 },
+      ]);
     }
 
     const createGroupNormalized = validateHelperActionProposal({
@@ -1013,7 +1110,9 @@ describe("validateHelperActionProposal (mutation)", () => {
     });
     expect(inviteTrimmed.ok).toBe(true);
     if (inviteTrimmed.ok) {
-      expect(JSON.parse(inviteTrimmed.proposal.payloadJson).email).toBe("alice@example.com");
+      expect(JSON.parse(inviteTrimmed.proposal.payloadJson).email).toBe(
+        "alice@example.com",
+      );
     }
 
     const badAutoInclude = validateHelperActionProposal({
@@ -1023,8 +1122,13 @@ describe("validateHelperActionProposal (mutation)", () => {
       previewFields: [],
     });
     expect(badAutoInclude.ok).toBe(false);
-    if (!badAutoInclude.ok && badAutoInclude.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
-      expect(badAutoInclude.issues).toEqual(["autoIncludeInExpenses: Expected boolean"]);
+    if (
+      !badAutoInclude.ok &&
+      badAutoInclude.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
+      expect(badAutoInclude.issues).toEqual([
+        "autoIncludeInExpenses: Expected boolean",
+      ]);
     }
 
     const addHandleNormalized = validateHelperActionProposal({
@@ -1074,7 +1178,9 @@ describe("validateHelperActionProposal (mutation)", () => {
     });
     expect(updateHandleNullNote.ok).toBe(true);
     if (updateHandleNullNote.ok) {
-      expect(JSON.parse(updateHandleNullNote.proposal.payloadJson).displayNote).toBeNull();
+      expect(
+        JSON.parse(updateHandleNullNote.proposal.payloadJson).displayNote,
+      ).toBeNull();
     }
   });
 });

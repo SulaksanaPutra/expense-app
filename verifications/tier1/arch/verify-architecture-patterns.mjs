@@ -53,10 +53,7 @@ function getComponentLineLimits(rel) {
 }
 
 function getModuleLineLimits(rel, isUtilsFile) {
-  if (
-    rel.startsWith("src/lib/supabase/mock") &&
-    rel.endsWith(".ts")
-  ) {
+  if (rel.startsWith("src/lib/supabase/mock") && rel.endsWith(".ts")) {
     return {
       warn: MAX_SUPABASE_MOCK_WARN_LINES,
       max: MAX_SUPABASE_MOCK_LINES,

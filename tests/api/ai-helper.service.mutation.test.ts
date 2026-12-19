@@ -94,17 +94,23 @@ describe("aiHelperService mutation coverage", () => {
 
     process.env.GEMINI_API_KEY = "  my-key  ";
     process.env.GEMINI_MODEL = "   ";
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.EXPLANATION,
-            message: "  Explained  ",
-            followUpChips: ["  Chip 1 ", "", 123, "Chip 2", "Chip 3", "Chip 4", "Chip 5"],
-          }),
-        ),
-      );
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "  Explained  ",
+          followUpChips: [
+            "  Chip 1 ",
+            "",
+            123,
+            "Chip 2",
+            "Chip 3",
+            "Chip 4",
+            "Chip 5",
+          ],
+        }),
+      ),
+    );
 
     const out = await aiHelperService.generateReply(
       {
@@ -201,7 +207,9 @@ describe("aiHelperService mutation coverage", () => {
 
     // Custom GEMINI_MODEL with surrounding whitespace is trimmed
     process.env.GEMINI_MODEL = "  gemini-2.5-pro  ";
-    const customModelFetcher = vi.fn<(url: string) => Promise<Response>>(async () => geminiTextResp("ok"));
+    const customModelFetcher = vi.fn<(url: string) => Promise<Response>>(
+      async () => geminiTextResp("ok"),
+    );
     const customOut = await aiHelperService.generateReply(
       {
         request: {
@@ -291,14 +299,17 @@ describe("aiHelperService mutation coverage", () => {
       entityKind: HELPER_ENTITY_KIND.MEMBERS,
       items: Array.from({ length: HELPER_LIMITS.ENTITY_LIMIT + 5 }, (_, i) => ({
         id: `id-${i}`,
-        label: `User ${i}`, detail: "member",
+        label: `User ${i}`,
+        detail: "member",
       })),
     }));
 
     const seenBodies: Array<Record<string, unknown>> = [];
     let callIdx = 0;
     const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
-      seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      seenBodies.push(
+        JSON.parse(String(init?.body)) as Record<string, unknown>,
+      );
       callIdx += 1;
       if (callIdx === 1) {
         return jsonResp({
@@ -323,7 +334,9 @@ describe("aiHelperService mutation coverage", () => {
           ],
         });
       }
-      return geminiTextResp("```json\n{\"kind\":\"EXPLANATION\",\"message\":\"\"}\n```");
+      return geminiTextResp(
+        '```json\n{"kind":"EXPLANATION","message":""}\n```',
+      );
     });
 
     const out = await aiHelperService.generateReply(
@@ -347,8 +360,8 @@ describe("aiHelperService mutation coverage", () => {
       role: string;
       parts: Array<{ functionResponse?: { response: { items: unknown[] } } }>;
     }>;
-    const fnResp = round2Contents[round2Contents.length - 1]?.parts[0]
-      ?.functionResponse;
+    const fnResp =
+      round2Contents[round2Contents.length - 1]?.parts[0]?.functionResponse;
     expect(fnResp?.response.items).toHaveLength(HELPER_LIMITS.ENTITY_LIMIT);
     expect(round2Contents[round2Contents.length - 2]?.parts).toHaveLength(1);
     expect(out.message).toBe(HELPER_MESSAGES.DEFAULT_EXPLANATION);
@@ -394,7 +407,9 @@ describe("aiHelperService mutation coverage", () => {
             ],
           });
         }
-        return geminiTextResp("```json\n  {\"kind\":\"EXPLANATION\",\"message\":\"   \"}  \n```");
+        return geminiTextResp(
+          '```json\n  {"kind":"EXPLANATION","message":"   "}  \n```',
+        );
       },
     );
     expect(blankArgsResolver).toHaveBeenCalledWith({
@@ -461,7 +476,13 @@ describe("aiHelperService mutation coverage", () => {
     expect(plain.message).toBe("Plain helpful answer");
 
     // Malformed JSON, JSON array, JSON null, and partial-brace text fall back to plain explanation
-    for (const raw of ["{not valid json}", "[1,2,3]", "null", "{starts only", "ends only}"]) {
+    for (const raw of [
+      "{not valid json}",
+      "[1,2,3]",
+      "null",
+      "{starts only",
+      "ends only}",
+    ]) {
       const fb = await aiHelperService.generateReply(
         req(),
         emptyResolver,
@@ -487,8 +508,12 @@ describe("aiHelperService mutation coverage", () => {
     );
     expect(redir1.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
     expect(redir1.redirectProposal?.reason).toBe("View summary there");
-    expect(redir1.capabilities).toEqual(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].capabilities);
-    expect(JSON.stringify(redir1.redirectProposal)).toContain(`group=${GROUP_ID}`);
+    expect(redir1.capabilities).toEqual(
+      HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].capabilities,
+    );
+    expect(JSON.stringify(redir1.redirectProposal)).toContain(
+      `group=${GROUP_ID}`,
+    );
     expect(JSON.stringify(redir1.redirectProposal)).toContain("cycle=2026-12");
 
     // Non-REDIRECT kind with redirectPageId does NOT become a redirect
@@ -588,9 +613,7 @@ describe("aiHelperService mutation coverage", () => {
           }),
         ),
     );
-    expect(lockedExpenses.message).toBe(
-      HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE,
-    );
+    expect(lockedExpenses.message).toBe(HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE);
     expect(lockedExpenses.followUpChips).toEqual([
       HELPER_MESSAGES.LOCKED_CHIP_ADJUST,
       HELPER_MESSAGES.LOCKED_CHIP_EXPLAIN,
@@ -680,7 +703,9 @@ describe("aiHelperService mutation coverage", () => {
         ),
     );
     expect(validAction.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-    expect(validAction.capabilities).toEqual(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].capabilities);
+    expect(validAction.capabilities).toEqual(
+      HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].capabilities,
+    );
     expect(validAction.actionProposal?.actionType).toBe(
       HELPER_ACTION_TYPE.CREATE_EXPENSE,
     );

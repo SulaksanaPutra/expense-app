@@ -108,9 +108,8 @@ describe("remindersController mutation coverage", () => {
 
   it("fresh module import evaluates 24h cooldown and 1h ms constants accurately", async () => {
     vi.resetModules();
-    const { remindersController: freshController } = await import(
-      "@/controllers/reminders.controller"
-    );
+    const { remindersController: freshController } =
+      await import("@/controllers/reminders.controller");
     remindersListMock.mockResolvedValueOnce({
       logs: [makeLog({ id: "r-fresh", sent_at: "2026-12-10T10:00:00.000Z" })],
       totalCount: 1,

@@ -330,9 +330,7 @@ describe("groupDebtsService mutation coverage", () => {
     mockUserClient([{ data: [], error: null }]);
     expect(await groupDebtsService.findByGroups([GROUP_1])).toEqual([]);
 
-    mockUserClient([
-      { data: null, error: { code: "XX000", message: "boom" } },
-    ]);
+    mockUserClient([{ data: null, error: { code: "XX000", message: "boom" } }]);
     await expect(
       groupDebtsService.findByGroups([GROUP_1]),
     ).rejects.toBeInstanceOf(DatabaseOperationError);

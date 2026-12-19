@@ -148,7 +148,13 @@ describe("executeLiveReportQuery (mutation)", () => {
     const emptyRes = await executeLiveReportQuery(
       USER_1,
       makeSpec({ filters: { paidByIds: [USER_2, USER_1, ""] } }),
-      { groupIds: [""], cycleSlug: "2026-04", page: 2, pageSize: 10, exportAll: false },
+      {
+        groupIds: [""],
+        cycleSlug: "2026-04",
+        page: 2,
+        pageSize: 10,
+        exportAll: false,
+      },
       emptyDeps,
     );
     expect(emptyDeps.listMembersByUser).not.toHaveBeenCalled();
@@ -194,7 +200,12 @@ describe("executeLiveReportQuery (mutation)", () => {
     const authRes = await executeLiveReportQuery(
       USER_1,
       makeSpec({ filters: { search: "   " } }),
-      { groupIds: [GROUP_1, GROUP_1], cycleSlug: "2026-04", page: 2, exportAll: false },
+      {
+        groupIds: [GROUP_1, GROUP_1],
+        cycleSlug: "2026-04",
+        page: 2,
+        exportAll: false,
+      },
       authDeps,
     );
     expect(authDeps.runExpenseReportQuery).toHaveBeenCalledWith(
@@ -253,8 +264,18 @@ describe("executeLiveReportQuery (mutation)", () => {
 
   it("filters archived groups and inactive memberships when unscoped, and reuses hydrated group map", async () => {
     const listGroupsByIds = vi.fn(async () => [
-      { id: GROUP_1, name: "Active Group", status: GROUP_STATUS.ACTIVE, base_currency: "USD" },
-      { id: GROUP_2, name: "Archived Group", status: GROUP_STATUS.ARCHIVED, base_currency: "EUR" },
+      {
+        id: GROUP_1,
+        name: "Active Group",
+        status: GROUP_STATUS.ACTIVE,
+        base_currency: "USD",
+      },
+      {
+        id: GROUP_2,
+        name: "Archived Group",
+        status: GROUP_STATUS.ARCHIVED,
+        base_currency: "EUR",
+      },
     ]);
     const runExpenseReportQuery = vi.fn(async () => ({
       rows: [
@@ -310,7 +331,10 @@ describe("executeLiveReportQuery (mutation)", () => {
       listMembersByUser: vi.fn(async () => [
         makeMember(GROUP_1, MEMBER_STATUS.ACTIVE),
         makeMember(GROUP_2, MEMBER_STATUS.ACTIVE),
-        makeMember("00000000-0000-4000-8000-000000000103", MEMBER_STATUS.FORMER_MEMBER),
+        makeMember(
+          "00000000-0000-4000-8000-000000000103",
+          MEMBER_STATUS.FORMER_MEMBER,
+        ),
       ]),
       listGroupsByIds,
       listUsersByIds: vi.fn(async () => [makeUser(USER_1, "Alice", "a@b.com")]),
@@ -403,7 +427,7 @@ describe("executeLiveReportQuery (mutation)", () => {
     const deps = makeDeps({
       listGroupsByIds: vi.fn(async () => []),
       runExpenseReportQuery: vi.fn(async () => ({
-        rows: ([
+        rows: [
           {
             groupId: GROUP_1,
             paid_by_id: USER_2,
@@ -422,7 +446,7 @@ describe("executeLiveReportQuery (mutation)", () => {
             isLocked: true,
           },
           {},
-        ] as Array<Record<string, string | number | boolean | null>>),
+        ] as Array<Record<string, string | number | boolean | null>>,
         totalCount: REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS + 50,
         truncated: true,
         lastSyncedAt: null,
@@ -473,19 +497,29 @@ describe("executeLiveReportQuery (mutation)", () => {
   it("handles ungrouped synthetic rowKey, ungrouped truncation, LOCK_COVERAGE lockedCount, and sorted entities without paidByIds filter", async () => {
     const deps = makeDeps({
       listGroupsByIds: vi.fn(async () => [
-        { id: GROUP_2, name: "Group Two", status: GROUP_STATUS.ACTIVE, base_currency: "EUR" },
-        { id: GROUP_1, name: "Group One", status: GROUP_STATUS.ACTIVE, base_currency: "USD" },
+        {
+          id: GROUP_2,
+          name: "Group Two",
+          status: GROUP_STATUS.ACTIVE,
+          base_currency: "EUR",
+        },
+        {
+          id: GROUP_1,
+          name: "Group One",
+          status: GROUP_STATUS.ACTIVE,
+          base_currency: "USD",
+        },
       ]),
       listUsersByIds: vi.fn(async () => [
         makeUser(USER_2, "Bob", "bob@example.com"),
         makeUser(USER_1, "Alice", "alice@example.com"),
       ]),
       runExpenseReportQuery: vi.fn(async () => ({
-        rows: ([
+        rows: [
           {},
           { group_id: GROUP_2, paid_by: USER_2, expense_id: "exp-b" },
           { group_id: GROUP_1, paid_by: USER_1, expense_id: "exp-a" },
-        ] as Array<Record<string, string | number | boolean | null>>),
+        ] as Array<Record<string, string | number | boolean | null>>,
         totalCount: REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS + 50,
         truncated: true,
         lastSyncedAt: null,

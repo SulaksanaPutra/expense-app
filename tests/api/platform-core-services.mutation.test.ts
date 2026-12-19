@@ -89,7 +89,9 @@ type BuilderMock = Record<
 function createSpyClient(results: DbResult[]) {
   const queue = [...results];
   const next = (): DbResult =>
-    queue.length > 0 ? (queue.shift() as DbResult) : { data: null, error: null };
+    queue.length > 0
+      ? (queue.shift() as DbResult)
+      : { data: null, error: null };
 
   const builder = Object.fromEntries(
     BUILDER_METHODS.map((m) => [m, vi.fn(() => builder)]),
@@ -292,7 +294,10 @@ describe("remindersService mutation coverage", () => {
     expect(builder.order).toHaveBeenCalledWith(REMINDERS_COLUMN.SENT_AT, {
       ascending: false,
     });
-    expect(builder.eq).toHaveBeenCalledWith(REMINDERS_COLUMN.GROUP_ID, GROUP_ID);
+    expect(builder.eq).toHaveBeenCalledWith(
+      REMINDERS_COLUMN.GROUP_ID,
+      GROUP_ID,
+    );
     expect(builder.eq).toHaveBeenCalledWith(
       REMINDERS_COLUMN.CREDITOR_ID,
       USER_ID,
@@ -324,7 +329,9 @@ describe("remindersService mutation coverage", () => {
         channel: REMINDER_CHANNEL.EMAIL,
       }),
     ).toEqual(MOCK_REMINDER);
-    expect(builder.update).toHaveBeenCalledWith({ channel: REMINDER_CHANNEL.EMAIL });
+    expect(builder.update).toHaveBeenCalledWith({
+      channel: REMINDER_CHANNEL.EMAIL,
+    });
     expect(builder.eq).toHaveBeenCalledWith(
       REMINDERS_COLUMN.CREDITOR_ID,
       USER_ID,
@@ -570,7 +577,10 @@ describe("notificationsService mutation coverage", () => {
       NOTIFICATIONS_COLUMN.USER_ID,
       USER_ID,
     );
-    expect(builder.eq).toHaveBeenCalledWith(NOTIFICATIONS_COLUMN.IS_READ, false);
+    expect(builder.eq).toHaveBeenCalledWith(
+      NOTIFICATIONS_COLUMN.IS_READ,
+      false,
+    );
     expect(builder.order).toHaveBeenCalledWith(
       NOTIFICATIONS_COLUMN.CREATED_AT,
       { ascending: false },
@@ -607,7 +617,10 @@ describe("notificationsService mutation coverage", () => {
       NOTIFICATIONS_COLUMN.USER_ID,
       USER_ID,
     );
-    expect(builder.eq).toHaveBeenCalledWith(NOTIFICATIONS_COLUMN.IS_READ, false);
+    expect(builder.eq).toHaveBeenCalledWith(
+      NOTIFICATIONS_COLUMN.IS_READ,
+      false,
+    );
 
     expect(await notificationsService.getUnreadCount(USER_ID)).toEqual({
       unreadCount: 0,
@@ -632,7 +645,10 @@ describe("notificationsService mutation coverage", () => {
       NOTIFICATIONS_COLUMN.USER_ID,
       USER_ID,
     );
-    expect(builder.eq).toHaveBeenCalledWith(NOTIFICATIONS_COLUMN.IS_READ, false);
+    expect(builder.eq).toHaveBeenCalledWith(
+      NOTIFICATIONS_COLUMN.IS_READ,
+      false,
+    );
     expect(builder.in).toHaveBeenCalledWith(NOTIFICATIONS_COLUMN.ID, [
       NOTIF_ID_1,
       NOTIF_ID_2,

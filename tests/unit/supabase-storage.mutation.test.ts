@@ -43,9 +43,9 @@ describe("supabase storage mutation coverage", () => {
         createReceiptSignedUrl(client, "receipts", "missing.png", 60),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(RecordNotFoundError);
-        expect((err as RecordNotFoundError).details).toEqual({ code: 
-          RECEIPT_ERROR_CODES.RECEIPT_NOT_FOUND,
-         });
+        expect((err as RecordNotFoundError).details).toEqual({
+          code: RECEIPT_ERROR_CODES.RECEIPT_NOT_FOUND,
+        });
         return true;
       });
     });
@@ -66,9 +66,9 @@ describe("supabase storage mutation coverage", () => {
         createReceiptSignedUrl(client, "receipts", "empty.png", 60),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(RecordNotFoundError);
-        expect((err as RecordNotFoundError).details).toEqual({ code: 
-          RECEIPT_ERROR_CODES.RECEIPT_NOT_FOUND,
-         });
+        expect((err as RecordNotFoundError).details).toEqual({
+          code: RECEIPT_ERROR_CODES.RECEIPT_NOT_FOUND,
+        });
         return true;
       });
     });
@@ -116,9 +116,9 @@ describe("supabase storage mutation coverage", () => {
         ),
       ).rejects.toSatisfy((err: unknown) => {
         expect(err).toBeInstanceOf(DatabaseOperationError);
-        expect((err as DatabaseOperationError).details).toEqual({ code: 
-          RECEIPT_ERROR_CODES.RECEIPT_UPLOAD_UNAVAILABLE,
-         });
+        expect((err as DatabaseOperationError).details).toEqual({
+          code: RECEIPT_ERROR_CODES.RECEIPT_UPLOAD_UNAVAILABLE,
+        });
         return true;
       });
     });

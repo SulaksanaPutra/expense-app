@@ -264,8 +264,8 @@ describe("rate-limit mutation coverage", () => {
     const [prefix, loggedErr] = warnSpy.mock.calls[0] ?? [];
     expect(prefix).toBe("[rate-limit] RPC fallback");
     expect(loggedErr).toBeInstanceOf(QueryTimeoutError);
-    expect((loggedErr as QueryTimeoutError).details).toEqual({ code: 
-      "RATE_LIMIT_RPC_TIMEOUT",
-     });
+    expect((loggedErr as QueryTimeoutError).details).toEqual({
+      code: "RATE_LIMIT_RPC_TIMEOUT",
+    });
   });
 });

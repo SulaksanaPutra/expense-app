@@ -96,9 +96,8 @@ describe("receiptsController mutation coverage", () => {
 
   it("fresh module import enforces strict UUID_REGEX anchors, lengths, and hex character classes", async () => {
     vi.resetModules();
-    const { receiptsController: freshController } = await import(
-      "@/controllers/receipts.controller"
-    );
+    const { receiptsController: freshController } =
+      await import("@/controllers/receipts.controller");
 
     // Valid hex UUID succeeds for non-owner active member
     getByGroupAndUserMock.mockResolvedValueOnce(

@@ -213,9 +213,9 @@ describe("transactionsService mutation coverage", () => {
       p_split_method: SPLIT_METHOD.EQUAL,
       p_split_breakdown: [],
     };
-    expect(await transactionsService.createExpenseAtomic(createExpArgs)).toEqual(
-      SAMPLE_EXPENSE,
-    );
+    expect(
+      await transactionsService.createExpenseAtomic(createExpArgs),
+    ).toEqual(SAMPLE_EXPENSE);
     expect(c1).toEqual([
       { fn: TRANSACTION_RPC_NAME.CREATE_EXPENSE_ATOMIC, args: createExpArgs },
     ]);
@@ -227,9 +227,9 @@ describe("transactionsService mutation coverage", () => {
       p_actor_id: USER_1,
       p_description: "Updated",
     };
-    expect(await transactionsService.updateExpenseAtomic(updateExpArgs)).toEqual(
-      SAMPLE_EXPENSE,
-    );
+    expect(
+      await transactionsService.updateExpenseAtomic(updateExpArgs),
+    ).toEqual(SAMPLE_EXPENSE);
     expect(c2).toEqual([
       { fn: TRANSACTION_RPC_NAME.UPDATE_EXPENSE_ATOMIC, args: updateExpArgs },
     ]);
@@ -240,9 +240,9 @@ describe("transactionsService mutation coverage", () => {
       p_expense_id: EXPENSE_ID,
       p_actor_id: USER_1,
     };
-    expect(await transactionsService.deleteExpenseAtomic(deleteExpArgs)).toEqual(
-      SAMPLE_EXPENSE,
-    );
+    expect(
+      await transactionsService.deleteExpenseAtomic(deleteExpArgs),
+    ).toEqual(SAMPLE_EXPENSE);
     expect(c3).toEqual([
       { fn: TRANSACTION_RPC_NAME.DELETE_EXPENSE_ATOMIC, args: deleteExpArgs },
     ]);
@@ -282,7 +282,10 @@ describe("transactionsService mutation coverage", () => {
       await transactionsService.createSettlementAtomic(createSetArgs),
     ).toEqual(SAMPLE_SETTLEMENT);
     expect(c5).toEqual([
-      { fn: TRANSACTION_RPC_NAME.CREATE_SETTLEMENT_ATOMIC, args: createSetArgs },
+      {
+        fn: TRANSACTION_RPC_NAME.CREATE_SETTLEMENT_ATOMIC,
+        args: createSetArgs,
+      },
     ]);
 
     const c6 = mockAdminRpc([{ data: SAMPLE_SETTLEMENT, error: null }]);
@@ -304,9 +307,9 @@ describe("transactionsService mutation coverage", () => {
       p_settlement_id: SETTLEMENT_ID,
       p_actor_id: USER_1,
     };
-    expect(await transactionsService.deleteSettlementAtomic(delSetArgs)).toEqual(
-      SAMPLE_SETTLEMENT,
-    );
+    expect(
+      await transactionsService.deleteSettlementAtomic(delSetArgs),
+    ).toEqual(SAMPLE_SETTLEMENT);
     expect(c7).toEqual([
       { fn: TRANSACTION_RPC_NAME.DELETE_SETTLEMENT_ATOMIC, args: delSetArgs },
     ]);
@@ -383,9 +386,7 @@ describe("transactionsService mutation coverage", () => {
   });
 
   it("createGroupWithAdmin trims name/slug, falls back to trimmed slug, and throws when group_id missing", async () => {
-    const calls = mockAdminRpc([
-      { data: { group_id: GROUP_ID }, error: null },
-    ]);
+    const calls = mockAdminRpc([{ data: { group_id: GROUP_ID }, error: null }]);
     const res = await transactionsService.createGroupWithAdmin({
       name: "  Trip  ",
       slug: "  trip-2026  ",
@@ -469,7 +470,10 @@ describe("transactionsService mutation coverage", () => {
 
   it("createGroupInviteAtomic normalizes fields, handles null token, and throws when invite or group_slug missing", async () => {
     const calls = mockAdminRpc([
-      { data: { invite: SAMPLE_INVITE, group_slug: "beach-house" }, error: null },
+      {
+        data: { invite: SAMPLE_INVITE, group_slug: "beach-house" },
+        error: null,
+      },
     ]);
     const res = await transactionsService.createGroupInviteAtomic({
       groupId: ` ${GROUP_ID} `,
@@ -876,7 +880,9 @@ describe("transactionsService mutation coverage", () => {
       transactionsService.claimReportOutboxBatch(),
     ).rejects.toBeInstanceOf(DatabaseOperationError);
 
-    const cDelDefault = mockAdminRpc([{ data: { deleted: true }, error: null }]);
+    const cDelDefault = mockAdminRpc([
+      { data: { deleted: true }, error: null },
+    ]);
     expect(await transactionsService.deleteAccountAtomic()).toEqual({
       deleted: true,
     });

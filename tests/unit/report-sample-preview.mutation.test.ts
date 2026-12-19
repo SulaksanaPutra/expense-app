@@ -55,7 +55,9 @@ describe("generateSampleReportPreview (mutation)", () => {
       "2026-04",
     );
     expect(byCat.rows).toHaveLength(2);
-    expect(byCat.rows.every((r) => r.category === EXPENSE_CATEGORY.GROCERIES)).toBe(true);
+    expect(
+      byCat.rows.every((r) => r.category === EXPENSE_CATEGORY.GROCERIES),
+    ).toBe(true);
 
     const byKnownAndExternal = generateSampleReportPreview(
       makeSpec({
@@ -106,7 +108,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const noMatches = generateSampleReportPreview(
       makeSpec({
-        filters: { search: "no-such-expense", paidByIds: [EXTERNAL_USER_A, ""] },
+        filters: {
+          search: "no-such-expense",
+          paidByIds: [EXTERNAL_USER_A, ""],
+        },
       }),
       "2026-04",
     );
@@ -136,8 +141,12 @@ describe("generateSampleReportPreview (mutation)", () => {
       makeSpec({ groupBy: [REPORT_GROUP_BY.GROUP_ID] }),
       "2026-04",
     );
-    const homeRow = byGroup.rows.find((r) => r.groupId === SAMPLE_GROUP_HOME_ID);
-    const tripRow = byGroup.rows.find((r) => r.groupId === SAMPLE_GROUP_TRIP_ID);
+    const homeRow = byGroup.rows.find(
+      (r) => r.groupId === SAMPLE_GROUP_HOME_ID,
+    );
+    const tripRow = byGroup.rows.find(
+      (r) => r.groupId === SAMPLE_GROUP_TRIP_ID,
+    );
     expect(homeRow?.rowKey).toBe(`${SAMPLE_GROUP_HOME_ID}|USD`);
     expect(homeRow?.lockState).toBe(REPORT_LOCK_AGGREGATE_STATE.PARTIAL);
     expect(homeRow?.paidById).toBeUndefined();
@@ -185,7 +194,9 @@ describe("generateSampleReportPreview (mutation)", () => {
       "PERCENTAGE|USD",
       "SHARES|EUR",
     ]);
-    expect(bySplit.rows.every((r) => typeof r.splitMethod === "string")).toBe(true);
+    expect(bySplit.rows.every((r) => typeof r.splitMethod === "string")).toBe(
+      true,
+    );
     expect(bySplit.rows.every((r) => r.cycleSlug === undefined)).toBe(true);
 
     const byLocked = generateSampleReportPreview(
@@ -199,7 +210,9 @@ describe("generateSampleReportPreview (mutation)", () => {
       "true|USD",
     ]);
     expect(byLocked.rows.every((r) => r.lockState === undefined)).toBe(true);
-    expect(byLocked.rows.every((r) => typeof r.isLocked === "boolean")).toBe(true);
+    expect(byLocked.rows.every((r) => typeof r.isLocked === "boolean")).toBe(
+      true,
+    );
 
     const byCategory = generateSampleReportPreview(
       makeSpec({
@@ -216,7 +229,9 @@ describe("generateSampleReportPreview (mutation)", () => {
       ),
     ).toBe(true);
     expect(
-      byCategory.entities.every((e) => e.entityType === REPORT_ENTITY_TYPE.USER),
+      byCategory.entities.every(
+        (e) => e.entityType === REPORT_ENTITY_TYPE.USER,
+      ),
     ).toBe(true);
     const groceries = byCategory.rows.find(
       (r) => r.category === EXPENSE_CATEGORY.GROCERIES,
@@ -231,7 +246,8 @@ describe("generateSampleReportPreview (mutation)", () => {
     );
     expect(housing?.lockState).toBe(REPORT_LOCK_AGGREGATE_STATE.ALL_LOCKED);
     const diningUsd = byCategory.rows.find(
-      (r) => r.category === EXPENSE_CATEGORY.DINING_SOCIAL && r.currency === "USD",
+      (r) =>
+        r.category === EXPENSE_CATEGORY.DINING_SOCIAL && r.currency === "USD",
     );
     expect(diningUsd?.lockState).toBe(REPORT_LOCK_AGGREGATE_STATE.OPEN);
   });
@@ -239,7 +255,10 @@ describe("generateSampleReportPreview (mutation)", () => {
   it("sorts deterministically across numeric, text, and fallback sort fields in ASC and DESC directions", () => {
     const amountAsc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.AMOUNT_CENTS, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.AMOUNT_CENTS,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -250,7 +269,10 @@ describe("generateSampleReportPreview (mutation)", () => {
     const sumDesc = generateSampleReportPreview(
       makeSpec({
         groupBy: [REPORT_GROUP_BY.CATEGORY],
-        sort: { field: REPORT_SORT_FIELD.SUM_AMOUNT, direction: REPORT_SORT_DIRECTION.DESC },
+        sort: {
+          field: REPORT_SORT_FIELD.SUM_AMOUNT,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
       }),
       "2026-04",
     );
@@ -261,7 +283,10 @@ describe("generateSampleReportPreview (mutation)", () => {
     const sumAsc = generateSampleReportPreview(
       makeSpec({
         groupBy: [REPORT_GROUP_BY.CATEGORY],
-        sort: { field: REPORT_SORT_FIELD.SUM_AMOUNT, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.SUM_AMOUNT,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -272,7 +297,10 @@ describe("generateSampleReportPreview (mutation)", () => {
     const avgAsc = generateSampleReportPreview(
       makeSpec({
         groupBy: [REPORT_GROUP_BY.CATEGORY],
-        sort: { field: REPORT_SORT_FIELD.AVG_AMOUNT, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.AVG_AMOUNT,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -283,7 +311,10 @@ describe("generateSampleReportPreview (mutation)", () => {
     const avgDesc = generateSampleReportPreview(
       makeSpec({
         groupBy: [REPORT_GROUP_BY.CATEGORY],
-        sort: { field: REPORT_SORT_FIELD.AVG_AMOUNT, direction: REPORT_SORT_DIRECTION.DESC },
+        sort: {
+          field: REPORT_SORT_FIELD.AVG_AMOUNT,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
       }),
       "2026-04",
     );
@@ -294,7 +325,10 @@ describe("generateSampleReportPreview (mutation)", () => {
     const countAsc = generateSampleReportPreview(
       makeSpec({
         groupBy: [REPORT_GROUP_BY.CATEGORY],
-        sort: { field: REPORT_SORT_FIELD.COUNT, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.COUNT,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -309,7 +343,10 @@ describe("generateSampleReportPreview (mutation)", () => {
     const countDesc = generateSampleReportPreview(
       makeSpec({
         groupBy: [REPORT_GROUP_BY.CATEGORY],
-        sort: { field: REPORT_SORT_FIELD.COUNT, direction: REPORT_SORT_DIRECTION.DESC },
+        sort: {
+          field: REPORT_SORT_FIELD.COUNT,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
       }),
       "2026-04",
     );
@@ -318,7 +355,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const dateAsc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.EXPENSE_DATE, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.EXPENSE_DATE,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -328,7 +368,10 @@ describe("generateSampleReportPreview (mutation)", () => {
     const maxDateAsc = generateSampleReportPreview(
       makeSpec({
         groupBy: [REPORT_GROUP_BY.CATEGORY],
-        sort: { field: REPORT_SORT_FIELD.MAX_EXPENSE_DATE, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.MAX_EXPENSE_DATE,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -337,7 +380,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const catAsc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.CATEGORY, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.CATEGORY,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -346,7 +392,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const descAsc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.DESCRIPTION, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.DESCRIPTION,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -355,7 +404,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const cycleAsc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.CYCLE_SLUG, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.CYCLE_SLUG,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -364,7 +416,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const cycleDesc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.CYCLE_SLUG, direction: REPORT_SORT_DIRECTION.DESC },
+        sort: {
+          field: REPORT_SORT_FIELD.CYCLE_SLUG,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
       }),
       "2026-04",
     );
@@ -373,7 +428,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const splitAsc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.SPLIT_METHOD, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.SPLIT_METHOD,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -382,7 +440,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const currAsc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.CURRENCY, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.CURRENCY,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -391,7 +452,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const currDesc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.CURRENCY, direction: REPORT_SORT_DIRECTION.DESC },
+        sort: {
+          field: REPORT_SORT_FIELD.CURRENCY,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
       }),
       "2026-04",
     );
@@ -400,7 +464,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const lockedAsc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.IS_LOCKED, direction: REPORT_SORT_DIRECTION.ASC },
+        sort: {
+          field: REPORT_SORT_FIELD.IS_LOCKED,
+          direction: REPORT_SORT_DIRECTION.ASC,
+        },
       }),
       "2026-04",
     );
@@ -409,7 +476,10 @@ describe("generateSampleReportPreview (mutation)", () => {
 
     const lockedDesc = generateSampleReportPreview(
       makeSpec({
-        sort: { field: REPORT_SORT_FIELD.IS_LOCKED, direction: REPORT_SORT_DIRECTION.DESC },
+        sort: {
+          field: REPORT_SORT_FIELD.IS_LOCKED,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
       }),
       "2026-04",
     );

@@ -106,7 +106,10 @@ function collectTargetMigrations(rootDir, checkAll) {
     }
 
     if (files.size === 0) {
-      const hasPrev = runGit(["rev-parse", "--verify", "--quiet", "HEAD~1"], rootDir);
+      const hasPrev = runGit(
+        ["rev-parse", "--verify", "--quiet", "HEAD~1"],
+        rootDir,
+      );
       if (hasPrev) {
         const diffOut = runGit(
           [
@@ -163,7 +166,9 @@ function main() {
   });
 
   if (result.error) {
-    console.error(`[tier1:squawk] Failed to launch squawk-cli: ${result.error.message}`);
+    console.error(
+      `[tier1:squawk] Failed to launch squawk-cli: ${result.error.message}`,
+    );
     process.exit(1);
   }
 
