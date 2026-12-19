@@ -383,15 +383,15 @@ app.get(
 );
 app.get(
   "/group-balances/active",
-  dispatch(() => groupBalancesController.listByActiveGroups()),
+  dispatch(() => groupBalancesController.list()),
 );
 app.get(
   "/group-debts",
-  dispatch(() => groupDebtsController.listByActiveGroups()),
+  dispatch(() => groupDebtsController.list()),
 );
 app.get(
   "/group-cycle-summaries",
-  dispatch(groupCycleSummariesController.listByActiveGroups),
+  dispatch(groupCycleSummariesController.list),
 );
 
 app.get("/group-members", dispatch(groupMembersController.list));

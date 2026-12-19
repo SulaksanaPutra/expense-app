@@ -66,90 +66,96 @@ async function loadExpensesSsrData(options?: {
     ),
   );
 
-  const [perGroupResults, fxResults] = await Promise.all([
-    Promise.all(
-      activeGroups.map(async (group) => {
-        const [
-          balancesRes,
-          debtsRes,
-          summariesRes,
-          prevSummariesRes,
-          settlementsRes,
-          billingCyclesRes,
-          membersRes,
-        ] = await Promise.all([
-          loadOrEmptyList(() =>
-            groupBalancesController.list({ groupId: group.id }),
-          ),
-          loadOrEmptyList(() =>
-            groupDebtsController.list({ groupId: group.id }),
-          ),
-          loadOrEmptyList(() =>
-            groupCycleSummariesController.list({
-              groupId: group.id,
-              cycleSlug: currentCycleSlug,
-            }),
-          ),
-          loadOrEmptyList(() =>
-            groupCycleSummariesController.list({
-              groupId: group.id,
-              cycleSlug: prevCycleSlug,
-            }),
-          ),
-          loadOrEmptyList(() =>
-            settlementsController.list({
-              groupId: group.id,
-              page: 1,
-              pageSize: 50,
-            }),
-          ),
-          loadOrEmptyList(() =>
-            billingCyclesController.list({ groupId: group.id }),
-          ),
-          loadOrEmptyList(() =>
-            groupMembersController.list({ groupId: group.id }),
-          ),
-        ]);
-
-        const currentMember = membersRes.data.find((m) => m.isCurrentUser);
-        const ledgerGroup = {
-          id: group.id,
-          name: group.name,
-          slug: group.slug,
-          status: group.status,
-          baseCurrency: group.baseCurrency,
-          splitMode: group.splitMode,
-          operationalBudgetCents: group.operationalBudgetCents,
-          billingCycleAnchorDay: group.billingCycleAnchorDay,
-          cycleResetDay: group.cycleResetDay,
-          autoSettleOnReset: true,
-          currentUserRole: group.currentUserRole,
-          currentUserStatus: currentMember?.status ?? null,
-          members: membersRes.data.map((m) => ({
-            userId: m.userId,
-            fullName: m.user.fullName,
-            avatarUrl: m.user.avatarUrl,
-            status: m.status,
-          })),
-        };
-
-        return {
-          ledgerGroup,
-          balances: balancesRes.data,
-          debts: debtsRes.data,
-          cycleSummaries: summariesRes.data,
-          prevCycleSummaries: prevSummariesRes.data,
-          settlements: settlementsRes.data,
-          billingCycles: billingCyclesRes.data,
-        };
-      }),
-    ),
+  const activeGroupIds = activeGroups.map((g) => g.id);
+  const [
+    balancesRes,
+    debtsRes,
+    summariesRes,
+    prevSummariesRes,
+    settlementsRes,
+    billingCyclesRes,
+    membersRes,
+    fxResults,
+  ] = await Promise.all([
+    activeGroupIds.length > 0
+      ? loadOrEmptyList(() => groupBalancesController.list())
+      : Promise.resolve({ data: [] }),
+    activeGroupIds.length > 0
+      ? loadOrEmptyList(() => groupDebtsController.list())
+      : Promise.resolve({ data: [] }),
+    activeGroupIds.length > 0
+      ? loadOrEmptyList(() =>
+          groupCycleSummariesController.list({
+            cycleSlug: currentCycleSlug,
+          }),
+        )
+      : Promise.resolve({ data: [] }),
+    activeGroupIds.length > 0
+      ? loadOrEmptyList(() =>
+          groupCycleSummariesController.list({
+            cycleSlug: prevCycleSlug,
+          }),
+        )
+      : Promise.resolve({ data: [] }),
+    activeGroupIds.length > 0
+      ? loadOrEmptyList(() =>
+          settlementsController.list({ page: 1, pageSize: 200 }),
+        )
+      : Promise.resolve({ data: [] }),
+    activeGroupIds.length > 0
+      ? loadOrEmptyList(() => billingCyclesController.list({}))
+      : Promise.resolve({ data: [] }),
+    activeGroupIds.length > 0
+      ? loadOrEmptyList(() =>
+          groupMembersController.list({
+            groupIds: activeGroupIds,
+          }),
+        )
+      : Promise.resolve({ data: [] }),
     Promise.all(
       foreignCurrencies.map((from) =>
         fxController.getRate({ from, to: userDisplayCurrency }),
       ),
     ),
   ]);
+
+  const membersByGroupId = new Map<
+    string,
+    Array<(typeof membersRes.data)[number]>
+  >();
+  for (const member of membersRes.data) {
+    const existing = membersByGroupId.get(member.groupId);
+    if (existing) {
+      existing.push(member);
+    } else {
+      membersByGroupId.set(member.groupId, [member]);
+    }
+  }
+
+  const initialGroups = activeGroups.map((group) => {
+    const groupMembers = membersByGroupId.get(group.id) ?? [];
+    const currentMember = groupMembers.find((m) => m.isCurrentUser);
+    return {
+      id: group.id,
+      name: group.name,
+      slug: group.slug,
+      status: group.status,
+      baseCurrency: group.baseCurrency,
+      splitMode: group.splitMode,
+      operationalBudgetCents: group.operationalBudgetCents,
+      billingCycleAnchorDay: group.billingCycleAnchorDay,
+      cycleResetDay: group.cycleResetDay,
+      autoSettleOnReset: true,
+      currentUserRole: group.currentUserRole,
+      currentUserStatus: currentMember?.status ?? null,
+      members: groupMembers.map((m) => ({
+        userId: m.userId,
+        fullName: m.user.fullName,
+        avatarUrl: m.user.avatarUrl,
+        status: m.status,
+      })),
+    };
+  });
 
   const initialFxRates: Record<string, number> = {};
   for (const fxRes of fxResults) {
@@ -160,16 +166,14 @@ async function loadExpensesSsrData(options?: {
     currentUserId: user.id,
     userBaseCurrency: userDisplayCurrency,
     personalShareCapCents: user.personalShareCapCents ?? null,
-    initialGroups: perGroupResults.map((r) => r.ledgerGroup),
+    initialGroups,
     initialExpenses: expensesRes.data,
-    initialBalances: perGroupResults.flatMap((r) => r.balances),
-    initialDebts: perGroupResults.flatMap((r) => r.debts),
-    initialCycleSummaries: perGroupResults.flatMap((r) => r.cycleSummaries),
-    initialPrevCycleSummaries: perGroupResults.flatMap(
-      (r) => r.prevCycleSummaries,
-    ),
-    initialSettlements: perGroupResults.flatMap((r) => r.settlements),
-    initialBillingCycles: perGroupResults.flatMap((r) => r.billingCycles),
+    initialBalances: balancesRes.data,
+    initialDebts: debtsRes.data,
+    initialCycleSummaries: summariesRes.data,
+    initialPrevCycleSummaries: prevSummariesRes.data,
+    initialSettlements: settlementsRes.data,
+    initialBillingCycles: billingCyclesRes.data,
     initialFxRates,
     initialPagination: expensesRes.meta?.pagination,
   };

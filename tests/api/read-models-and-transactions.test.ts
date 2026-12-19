@@ -114,9 +114,6 @@ describe("write-time read-model controllers", () => {
 
   describe("groupBalancesController", () => {
     it("validates query params inline with Zod", async () => {
-      await expect(groupBalancesController.list({})).rejects.toThrow(
-        ValidationError,
-      );
       await expect(
         groupBalancesController.list({ groupId: "not-a-uuid" }),
       ).rejects.toThrow(ValidationError);
@@ -209,9 +206,9 @@ describe("write-time read-model controllers", () => {
 
   describe("groupDebtsController", () => {
     it("validates groupId inline with Zod", async () => {
-      await expect(groupDebtsController.list({})).rejects.toThrow(
-        ValidationError,
-      );
+      await expect(
+        groupDebtsController.list({ groupId: "not-a-uuid" }),
+      ).rejects.toThrow(ValidationError);
     });
 
     it("propagates RecordNotFoundError and propagates other errors", async () => {
@@ -292,9 +289,9 @@ describe("write-time read-model controllers", () => {
 
   describe("groupCycleSummariesController", () => {
     it("validates query params inline with Zod", async () => {
-      await expect(groupCycleSummariesController.list({})).rejects.toThrow(
-        ValidationError,
-      );
+      await expect(
+        groupCycleSummariesController.list({ groupId: "not-a-uuid" }),
+      ).rejects.toThrow(ValidationError);
       await expect(
         groupCycleSummariesController.list({
           groupId: GROUP_ID,

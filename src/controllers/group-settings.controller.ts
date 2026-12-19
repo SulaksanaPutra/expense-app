@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ApiResponse } from "@/dto/common";
 import {
   GroupSettingResource,
   type GetGroupSettingsResponse,
@@ -74,7 +75,37 @@ async function update(rawInput: unknown): Promise<UpdateGroupSettingsResponse> {
   };
 }
 
+async function list(
+  rawInput: unknown = {},
+): Promise<ApiResponse<GroupSettingResource[]>> {
+  const request = parseInput(
+    z
+      .object({
+        groupIds: z.array(z.uuid()).max(200).optional(),
+      })
+      .optional()
+      .default({}),
+    rawInput,
+  );
+  const userId = await authSession.getUserId();
+  const memberships = await groupMembersService.listByUser(userId);
+  const allowedGroupIds = memberships
+    .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+    .map((m) => m.group_id);
+  const targetGroupIds = request.groupIds
+    ? request.groupIds.filter((id) => allowedGroupIds.includes(id))
+    : allowedGroupIds;
+  if (targetGroupIds.length === 0) {
+    return { data: [] };
+  }
+  const settings = await groupSettingsService.listByGroups(targetGroupIds);
+  return {
+    data: GroupSettingResource.fromMany(settings),
+  };
+}
+
 export const groupSettingsController = {
   get,
+  list,
   update,
 };

@@ -15,6 +15,15 @@ async function getByGroup(groupId: string): Promise<GroupSetting> {
     .single();
 }
 
+async function listByGroups(groupIds: string[]): Promise<GroupSetting[]> {
+  const uniqueGroupIds = Array.from(new Set(groupIds.filter(Boolean)));
+  const supabase = await authSession.getClient();
+  return supabase
+    .from("group_settings")
+    .select("*")
+    .in("group_id", uniqueGroupIds);
+}
+
 async function upsert(
   groupId: string,
   request: Omit<UpdateGroupSettingsRequest, "groupId">,
@@ -75,6 +84,7 @@ async function update(
 
 export const groupSettingsService = {
   getByGroup,
+  listByGroups,
   upsert,
   update,
 };

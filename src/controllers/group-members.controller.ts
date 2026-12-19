@@ -20,10 +20,11 @@ import { authSession } from "@/lib/auth/session";
 import { usersService } from "@/services/users.service";
 import { GROUP_MEMBER_ERROR_CODES, MEMBER_ROLE, MEMBER_STATUS } from "@/types";
 
-async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
+async function list(rawInput: unknown = {}): Promise<ListGroupMembersResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.uuid(),
+      groupId: z.uuid().optional(),
+      groupIds: z.array(z.uuid()).max(200).optional(),
       page: z.coerce.number().int().positive().optional(),
       pageSize: z.coerce.number().int().positive().optional(),
     }),
@@ -31,42 +32,62 @@ async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
   );
 
   const currentUserId = await authSession.getUserId();
-  let membership: Awaited<
-    ReturnType<typeof groupMembersService.getByGroupAndUser>
-  >;
-  try {
-    membership = await groupMembersService.getByGroupAndUser(
-      request.groupId,
-      currentUserId,
-    );
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
+  let members;
+  let totalCount: number;
+
+  if (request.groupId) {
+    let membership: Awaited<
+      ReturnType<typeof groupMembersService.getByGroupAndUser>
+    >;
+    try {
+      membership = await groupMembersService.getByGroupAndUser(
+        request.groupId,
+        currentUserId,
+      );
+    } catch (err) {
+      if (err instanceof RecordNotFoundError) {
+        throw new AccessDeniedError({
+          code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+        });
+      }
+      throw err;
+    }
+    if (membership.status !== MEMBER_STATUS.ACTIVE) {
       throw new AccessDeniedError({
         code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
       });
     }
-    throw err;
-  }
-  if (membership.status !== MEMBER_STATUS.ACTIVE) {
-    throw new AccessDeniedError({
-      code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
-    });
-  }
 
-  const output = await groupMembersService.listByGroup(
-    request.groupId,
-    request,
-  );
+    const output = await groupMembersService.listByGroup(
+      request.groupId,
+      request,
+    );
+    members = output.members;
+    totalCount = output.totalCount;
+  } else {
+    const memberships = await groupMembersService.listByUser(currentUserId);
+    const allowedGroupIds = memberships
+      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+      .map((m) => m.group_id);
+    const targetGroupIds = request.groupIds
+      ? request.groupIds.filter((id) => allowedGroupIds.includes(id))
+      : allowedGroupIds;
+    if (targetGroupIds.length === 0) {
+      return { data: [], meta: { totalCount: 0 } };
+    }
+    members = await groupMembersService.listByGroups(targetGroupIds);
+    totalCount = members.length;
+  }
 
   const userById = await hydrateMapById(
-    output.members.map((m) => m.user_id),
+    members.map((m) => m.user_id),
     (ids) => usersService.listByIds(ids),
     (users) => UserResource.fromMany(users),
   );
 
   return {
     data: GroupMemberResource.fromMany(
-      output.members.map((member) => ({
+      members.map((member) => ({
         ...member,
         user:
           userById.get(member.user_id) ??
@@ -76,8 +97,8 @@ async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
       })),
     ),
     meta: {
-      groupId: request.groupId,
-      totalCount: output.totalCount,
+      ...(request.groupId ? { groupId: request.groupId } : {}),
+      totalCount,
     },
   };
 }

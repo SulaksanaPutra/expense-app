@@ -17,20 +17,48 @@ import { groupsService } from "@/services/groups.service";
 import { usersService } from "@/services/users.service";
 import { GROUP_STATUS, MEMBER_STATUS } from "@/types";
 
-async function list(rawInput: unknown): Promise<ListGroupBalancesResponse> {
+async function list(
+  rawInput: unknown = {},
+): Promise<ListGroupBalancesResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.uuid(),
+      groupId: z.uuid().optional(),
     }),
     rawInput,
   );
 
-  await assertActiveGroupMember(
-    () => authSession.getUserId(),
-    (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
-  );
+  let balances;
+  if (request.groupId) {
+    const targetGroupId = request.groupId;
+    await assertActiveGroupMember(
+      () => authSession.getUserId(),
+      (uid) => groupMembersService.getByGroupAndUser(targetGroupId, uid),
+    );
+    balances = await groupBalancesService.listByGroup(targetGroupId);
+  } else {
+    const userId = await authSession.getUserId();
+    const memberships = await groupMembersService.listByUser(userId);
+    const memberGroupIds = memberships
+      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+      .map((m) => m.group_id);
+    const activeGroupIds =
+      memberGroupIds.length > 0
+        ? (await groupsService.listByIds(memberGroupIds))
+            .filter((g) => g.status === GROUP_STATUS.ACTIVE)
+            .map((g) => g.id)
+        : [];
 
-  const balances = await groupBalancesService.listByGroup(request.groupId);
+    if (activeGroupIds.length === 0) {
+      return {
+        data: [],
+        meta: {
+          totalCount: 0,
+        },
+      };
+    }
+
+    balances = await groupBalancesService.listByGroups(activeGroupIds);
+  }
 
   const userById = await hydrateMapById(
     balances.map((balance) => balance.user_id),
@@ -50,7 +78,7 @@ async function list(rawInput: unknown): Promise<ListGroupBalancesResponse> {
   return {
     data,
     meta: {
-      groupId: request.groupId,
+      ...(request.groupId ? { groupId: request.groupId } : {}),
       totalCount: data.length,
     },
   };
@@ -83,54 +111,7 @@ async function listByUser(): Promise<ListGroupBalancesResponse> {
   };
 }
 
-async function listByActiveGroups(): Promise<ListGroupBalancesResponse> {
-  const userId = await authSession.getUserId();
-  const memberships = await groupMembersService.listByUser(userId);
-  const memberGroupIds = memberships
-    .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-    .map((m) => m.group_id);
-  const activeGroupIds =
-    memberGroupIds.length > 0
-      ? (await groupsService.listByIds(memberGroupIds))
-          .filter((g) => g.status === GROUP_STATUS.ACTIVE)
-          .map((g) => g.id)
-      : [];
-
-  if (activeGroupIds.length === 0) {
-    return {
-      data: [],
-      meta: {
-        totalCount: 0,
-      },
-    };
-  }
-
-  const balances = await groupBalancesService.listByGroups(activeGroupIds);
-  const userById = await hydrateMapById(
-    balances.map((balance) => balance.user_id),
-    (ids) => usersService.listByIds(ids),
-    (rows) => UserResource.fromMany(rows),
-  );
-
-  const data = GroupBalanceResource.fromMany(
-    balances.map((balance) => ({
-      ...balance,
-      user:
-        userById.get(balance.user_id) ??
-        buildFallbackUserResource(balance.user_id),
-    })),
-  );
-
-  return {
-    data,
-    meta: {
-      totalCount: data.length,
-    },
-  };
-}
-
 export const groupBalancesController = {
   list,
   listByUser,
-  listByActiveGroups,
 };
