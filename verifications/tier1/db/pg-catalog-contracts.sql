@@ -10,7 +10,7 @@ DECLARE
   v_offenders text;
 BEGIN
   -- 1. Every base/partitioned table in `public` MUST have RLS enabled and MUST NOT be UNLOGGED.
-  SELECT string_agg(c.relname || ' (rls=' || c.relrowsecurity || ', persistence=' || c.relpersistence || ')', ', ')
+  SELECT string_agg(c.relname || ' (rls=' || c.relrowsecurity::text || ', persistence=' || c.relpersistence::text || ')', ', ')
     INTO v_offenders
   FROM pg_catalog.pg_class c
   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -151,7 +151,7 @@ BEGIN
 
   -- 8. Foreign keys in `public` referencing `auth.users` MUST declare ON DELETE CASCADE or SET NULL
   --    so user account deletion is never blocked by orphaned constraints.
-  SELECT string_agg(con.conname || ' on ' || src_tbl.relname || ' (confdeltype=' || con.confdeltype || ')', ', ')
+  SELECT string_agg(con.conname || ' on ' || src_tbl.relname || ' (confdeltype=' || con.confdeltype::text || ')', ', ')
     INTO v_offenders
   FROM pg_catalog.pg_constraint con
   JOIN pg_catalog.pg_class src_tbl ON src_tbl.oid = con.conrelid

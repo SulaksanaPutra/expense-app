@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MockInstance } from "vitest";
 import {
   COMMON_FETCH_CACHE,
   COMMON_HEALTH_LOG_EVENT,
@@ -18,7 +19,7 @@ vi.mock("@/lib/auth/guards", () => ({
 import { healthService } from "@/services/health.service";
 
 const originalEnv = { ...process.env };
-let fetchSpy: ReturnType<typeof vi.spyOn<typeof globalThis, "fetch">>;
+let fetchSpy: MockInstance<typeof globalThis.fetch>;
 
 beforeEach(() => {
   vi.clearAllMocks();
