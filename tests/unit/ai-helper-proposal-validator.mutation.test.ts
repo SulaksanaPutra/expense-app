@@ -52,6 +52,9 @@ describe("validateHelperActionProposal (mutation)", () => {
       cycleSlug: "2026-04",
     });
     expect(offPage.ok).toBe(false);
+    if (!offPage.ok) {
+      expect(offPage.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE);
+    }
     if (!offPage.ok && offPage.reason === HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
       expect(offPage.redirectProposal.targetPageId).toBe(HELPER_PAGE_ID.EXPENSES);
       expect(offPage.redirectProposal.reason).toContain("Create Expense");
@@ -860,6 +863,218 @@ describe("validateHelperActionProposal (mutation)", () => {
         "4.label: Must be 1-80 characters",
         "4.value: Must be 1-200 characters",
       ]);
+    }
+  });
+
+  it("normalizes trimmed/uppercased/nullable optional fields and preserves splitBreakdown optional properties", () => {
+    const withHandleId = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.DASHBOARD,
+      actionType: HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
+      rawPayload: {
+        groupId: UUID_1,
+        payerId: UUID_2,
+        recipientId: UUID_3,
+        amountCents: 250,
+        settlementHandleId: UUID_3,
+      },
+      previewFields: [],
+    });
+    expect(withHandleId.ok).toBe(true);
+    if (withHandleId.ok) {
+      expect(JSON.parse(withHandleId.proposal.payloadJson).settlementHandleId).toBe(UUID_3);
+    }
+
+    const nullNonNullableUuid = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.EXPENSES,
+      actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+      rawPayload: {
+        groupId: UUID_1,
+        paidBy: null,
+        description: "Test",
+        category: "Food",
+        amountCents: 100,
+      },
+      previewFields: [],
+    });
+    expect(nullNonNullableUuid.ok).toBe(false);
+    if (!nullNonNullableUuid.ok && nullNonNullableUuid.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+      expect(nullNonNullableUuid.issues).toContain("paidBy: Invalid UUID");
+    }
+
+    const createWithMinimalBreakdown = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.EXPENSES,
+      actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+      rawPayload: {
+        groupId: UUID_1,
+        paidBy: UUID_2,
+        description: "Lunch",
+        category: "Food",
+        amountCents: 1000,
+        splitMethod: SPLIT_METHOD.EQUAL,
+        splitBreakdown: [{ userId: UUID_2, shareCents: 1000 }],
+      },
+      previewFields: [],
+    });
+    expect(createWithMinimalBreakdown.ok).toBe(true);
+    if (createWithMinimalBreakdown.ok) {
+      const body = JSON.parse(createWithMinimalBreakdown.proposal.payloadJson);
+      expect(body.paidBy).toBe(UUID_2);
+      expect(body.splitMethod).toBe(SPLIT_METHOD.EQUAL);
+      expect(body.splitBreakdown).toEqual([{ userId: UUID_2, shareCents: 1000 }]);
+    }
+
+    const updateNormalized = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.EXPENSES,
+      actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+      rawPayload: {
+        groupId: UUID_1,
+        expenseId: UUID_2,
+        description: "  Updated  ",
+        category: "  Travel  ",
+        receiptUrl: null,
+      },
+      previewFields: [],
+    });
+    expect(updateNormalized.ok).toBe(true);
+    if (updateNormalized.ok) {
+      const body = JSON.parse(updateNormalized.proposal.payloadJson);
+      expect(body.description).toBe("Updated");
+      expect(body.category).toBe("Travel");
+      expect(body.receiptUrl).toBeNull();
+    }
+
+    const adjFull = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.EXPENSES,
+      actionType: HELPER_ACTION_TYPE.ADD_EXPENSE_ADJUSTMENT,
+      rawPayload: {
+        groupId: UUID_1,
+        expenseId: UUID_2,
+        paidBy: UUID_3,
+        reason: "  Refund  ",
+        deltaCents: -100,
+        splitMethod: SPLIT_METHOD.EXACT,
+        splitBreakdown: [{ userId: UUID_2, shareCents: -100 }],
+      },
+      previewFields: [],
+    });
+    expect(adjFull.ok).toBe(true);
+    if (adjFull.ok) {
+      const body = JSON.parse(adjFull.proposal.payloadJson);
+      expect(body.paidBy).toBe(UUID_3);
+      expect(body.reason).toBe("Refund");
+      expect(body.splitMethod).toBe(SPLIT_METHOD.EXACT);
+      expect(body.splitBreakdown).toEqual([{ userId: UUID_2, shareCents: -100 }]);
+    }
+
+    const createGroupNormalized = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+      actionType: HELPER_ACTION_TYPE.CREATE_GROUP,
+      rawPayload: {
+        name: "  Home  ",
+        category: GROUP_CATEGORY.HOME,
+        groupType: GROUP_TYPE.RESIDENTIAL,
+        baseCurrency: " usd ",
+        splitMode: SPLIT_MODE.EQUAL,
+        operationalBudgetCents: null,
+        billingCycleAnchorDay: 1,
+      },
+      previewFields: [],
+    });
+    expect(createGroupNormalized.ok).toBe(true);
+    if (createGroupNormalized.ok) {
+      const body = JSON.parse(createGroupNormalized.proposal.payloadJson);
+      expect(body.name).toBe("Home");
+      expect(body.groupType).toBe(GROUP_TYPE.RESIDENTIAL);
+      expect(body.operationalBudgetCents).toBeNull();
+    }
+
+    const updateGroupNormalized = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+      actionType: HELPER_ACTION_TYPE.UPDATE_GROUP,
+      rawPayload: {
+        groupId: UUID_1,
+        name: "  Renamed  ",
+        baseCurrency: " eur ",
+      },
+      previewFields: [],
+    });
+    expect(updateGroupNormalized.ok).toBe(true);
+    if (updateGroupNormalized.ok) {
+      const body = JSON.parse(updateGroupNormalized.proposal.payloadJson);
+      expect(body.name).toBe("Renamed");
+      expect(body.baseCurrency).toBe("EUR");
+    }
+
+    const inviteTrimmed = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+      actionType: HELPER_ACTION_TYPE.INVITE_GROUP_MEMBER,
+      rawPayload: { groupId: UUID_1, email: "  alice@example.com  " },
+      previewFields: [],
+    });
+    expect(inviteTrimmed.ok).toBe(true);
+    if (inviteTrimmed.ok) {
+      expect(JSON.parse(inviteTrimmed.proposal.payloadJson).email).toBe("alice@example.com");
+    }
+
+    const badAutoInclude = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.SETTINGS,
+      actionType: HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS,
+      rawPayload: { autoIncludeInExpenses: "yes" },
+      previewFields: [],
+    });
+    expect(badAutoInclude.ok).toBe(false);
+    if (!badAutoInclude.ok && badAutoInclude.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD) {
+      expect(badAutoInclude.issues).toEqual(["autoIncludeInExpenses: Expected boolean"]);
+    }
+
+    const addHandleNormalized = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.SETTINGS,
+      actionType: HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE,
+      rawPayload: {
+        provider: SETTLEMENT_HANDLE_PROVIDER.VENMO,
+        handle: "  @alice  ",
+        displayNote: "  Main  ",
+        isDefault: true,
+      },
+      previewFields: [],
+    });
+    expect(addHandleNormalized.ok).toBe(true);
+    if (addHandleNormalized.ok) {
+      const body = JSON.parse(addHandleNormalized.proposal.payloadJson);
+      expect(body.handle).toBe("@alice");
+      expect(body.displayNote).toBe("Main");
+      expect(body.isDefault).toBe(true);
+    }
+
+    const updateHandleNormalized = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.SETTINGS,
+      actionType: HELPER_ACTION_TYPE.UPDATE_SETTLEMENT_HANDLE,
+      rawPayload: {
+        handleId: UUID_1,
+        handle: "  alice@bank.com  ",
+        displayNote: "  Primary  ",
+      },
+      previewFields: [],
+    });
+    expect(updateHandleNormalized.ok).toBe(true);
+    if (updateHandleNormalized.ok) {
+      const body = JSON.parse(updateHandleNormalized.proposal.payloadJson);
+      expect(body.handle).toBe("alice@bank.com");
+      expect(body.displayNote).toBe("Primary");
+    }
+
+    const updateHandleNullNote = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.SETTINGS,
+      actionType: HELPER_ACTION_TYPE.UPDATE_SETTLEMENT_HANDLE,
+      rawPayload: {
+        handleId: UUID_1,
+        displayNote: null,
+      },
+      previewFields: [],
+    });
+    expect(updateHandleNullNote.ok).toBe(true);
+    if (updateHandleNullNote.ok) {
+      expect(JSON.parse(updateHandleNullNote.proposal.payloadJson).displayNote).toBeNull();
     }
   });
 });

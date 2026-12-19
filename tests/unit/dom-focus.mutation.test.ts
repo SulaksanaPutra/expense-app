@@ -88,7 +88,7 @@ describe("getFocusableElements (mutation)", () => {
     container.remove();
   });
 
-  it("stops ancestor style traversal at container boundary", () => {
+  it("stops ancestor style traversal at container boundary and tolerates missing getComputedStyle", () => {
     const container = document.createElement("div");
     container.style.display = "none";
     container.innerHTML = `<button id="inside-hidden-container">Inside</button>`;
@@ -96,6 +96,24 @@ describe("getFocusableElements (mutation)", () => {
 
     const ids = getFocusableElements(container).map((el) => el.id);
     expect(ids).toEqual(["inside-hidden-container"]);
+
+    const origGetComputedStyle = window.getComputedStyle;
+    Object.defineProperty(window, "getComputedStyle", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      expect(getFocusableElements(container).map((el) => el.id)).toEqual([
+        "inside-hidden-container",
+      ]);
+    } finally {
+      Object.defineProperty(window, "getComputedStyle", {
+        value: origGetComputedStyle,
+        configurable: true,
+        writable: true,
+      });
+    }
 
     container.remove();
   });

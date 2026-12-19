@@ -68,18 +68,28 @@ describe("computeSplitPreview (mutation)", () => {
     });
   });
 
-  it("handles EQUAL splits with multi-cent remainders, payerIndex 0, no payer, and negative remainders", () => {
+  it("handles EQUAL splits with multi-cent remainders, zero total, payerIndex 0, no payer, and negative remainders", () => {
     const multiRem = computeSplitPreview({
       method: "EQUAL",
       amountCents: 101,
       paidBy: "u2",
       participants: [{ userId: "u1" }, { userId: "u2" }, { userId: "u3" }],
     });
+    expect(multiRem.isBalanced).toBe(true);
+    expect(multiRem.remainingCents).toBe(0);
+    expect(multiRem.totalPercentage).toBe(100);
     expect(multiRem.lines).toEqual([
       { userId: "u1", shareCents: 34, percentage: 33.33 },
       { userId: "u2", shareCents: 34, percentage: 33.34 },
       { userId: "u3", shareCents: 33, percentage: 33.33 },
     ]);
+
+    const zeroEqual = computeSplitPreview({
+      method: "EQUAL",
+      amountCents: 0,
+      participants: [{ userId: "u1" }],
+    });
+    expect(zeroEqual.isBalanced).toBe(false);
 
     const payerZero = computeSplitPreview({
       method: "EQUAL",
@@ -137,7 +147,7 @@ describe("computeSplitPreview (mutation)", () => {
     ]);
   });
 
-  it("handles PERCENTAGE splits with multi-cent remainder, no payer, zero/negative pcts, and zero total", () => {
+  it("handles PERCENTAGE splits with multi-cent remainder, unbalanced bps, no payer, zero/negative pcts, and zero total", () => {
     const multiRem = computeSplitPreview({
       method: "PERCENTAGE",
       amountCents: 102,
@@ -150,10 +160,29 @@ describe("computeSplitPreview (mutation)", () => {
     });
     expect(multiRem.isBalanced).toBe(true);
     expect(multiRem.allocatedCents).toBe(102);
+    expect(multiRem.remainingCents).toBe(0);
+    expect(multiRem.totalPercentage).toBe(100);
     expect(multiRem.lines).toEqual([
       { userId: "u1", shareCents: 34, percentage: 33.33 },
       { userId: "u2", shareCents: 34, percentage: 33.33 },
       { userId: "u3", shareCents: 34, percentage: 33.34 },
+    ]);
+
+    const unbalancedPct = computeSplitPreview({
+      method: "PERCENTAGE",
+      amountCents: 100,
+      participants: [
+        { userId: "u1", percentage: 33.33 },
+        { userId: "u2", percentage: 33.33 },
+      ],
+    });
+    expect(unbalancedPct.isBalanced).toBe(false);
+    expect(unbalancedPct.totalPercentage).toBe(66.66);
+    expect(unbalancedPct.allocatedCents).toBe(66);
+    expect(unbalancedPct.remainingCents).toBe(34);
+    expect(unbalancedPct.lines).toEqual([
+      { userId: "u1", shareCents: 33, percentage: 33.33 },
+      { userId: "u2", shareCents: 33, percentage: 33.33 },
     ]);
 
     const noPayer = computeSplitPreview({
@@ -171,7 +200,7 @@ describe("computeSplitPreview (mutation)", () => {
 
     const res = computeSplitPreview({
       method: "PERCENTAGE",
-      amountCents: 100,
+      amountCents: 102,
       paidBy: "u1",
       participants: [
         { userId: "u1", percentage: 0 },
@@ -182,10 +211,12 @@ describe("computeSplitPreview (mutation)", () => {
       ],
     });
     expect(res.isBalanced).toBe(true);
-    expect(res.lines[0]).toEqual({ userId: "u1", shareCents: 0, percentage: 0 });
-    expect(res.lines[1]?.shareCents).toBe(34);
-    expect(res.lines[2]?.shareCents).toBe(33);
-    expect(res.lines[3]?.shareCents).toBe(33);
+    expect(res.lines).toEqual([
+      { userId: "u1", shareCents: 0, percentage: 0 },
+      { userId: "u2", shareCents: 34, percentage: 33.33 },
+      { userId: "u3", shareCents: 34, percentage: 33.33 },
+      { userId: "u4", shareCents: 34, percentage: 33.34 },
+    ]);
 
     const negPct = computeSplitPreview({
       method: "PERCENTAGE",
@@ -212,9 +243,10 @@ describe("computeSplitPreview (mutation)", () => {
     });
     expect(zeroAmt.isBalanced).toBe(false);
     expect(zeroAmt.allocatedCents).toBe(0);
+    expect(zeroAmt.totalPercentage).toBe(100);
   });
 
-  it("handles SHARES splits with zero-weight exclusion, multi-cent remainders, no payer, and zero total", () => {
+  it("handles SHARES splits with negative/zero weights, multi-cent remainders, no payer, and zero total", () => {
     const allZero = computeSplitPreview({
       method: "SHARES",
       amountCents: 500,
@@ -239,6 +271,22 @@ describe("computeSplitPreview (mutation)", () => {
       ],
     });
 
+    const mixedNegShares = computeSplitPreview({
+      method: "SHARES",
+      amountCents: 100,
+      participants: [
+        { userId: "u1", shares: 2 },
+        { userId: "u2", shares: -1 },
+      ],
+    });
+    expect(mixedNegShares.isBalanced).toBe(true);
+    expect(mixedNegShares.totalShares).toBe(2);
+    expect(mixedNegShares.remainingCents).toBe(0);
+    expect(mixedNegShares.lines).toEqual([
+      { userId: "u1", shareCents: 100, percentage: 100 },
+      { userId: "u2", shareCents: 0, percentage: 0 },
+    ]);
+
     const tinyScaledZero = computeSplitPreview({
       method: "SHARES",
       amountCents: 500,
@@ -259,6 +307,7 @@ describe("computeSplitPreview (mutation)", () => {
       ],
     });
     expect(zeroWeightPayer.isBalanced).toBe(true);
+    expect(zeroWeightPayer.remainingCents).toBe(0);
     expect(zeroWeightPayer.lines).toEqual([
       { userId: "u1", shareCents: 0, percentage: 0 },
       { userId: "u2", shareCents: 34, percentage: 33.33 },
@@ -299,6 +348,7 @@ describe("computeSplitPreview (mutation)", () => {
     });
     expect(negShares.isBalanced).toBe(false);
     expect(negShares.allocatedCents).toBe(-10);
+    expect(negShares.remainingCents).toBe(0);
     expect(negShares.lines).toEqual([
       { userId: "u1", shareCents: -3, percentage: 33.33 },
       { userId: "u2", shareCents: -4, percentage: 33.33 },
