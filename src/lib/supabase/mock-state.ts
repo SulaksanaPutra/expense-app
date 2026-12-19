@@ -319,7 +319,22 @@ export function getMockDb(): MockDbState {
           updated_at: nowIso,
         },
       ],
-      expense_reports: [],
+      expense_reports: [
+        {
+          expense_id: "exp-1111",
+          group_id: DEMO_GROUP_ID,
+          cycle_slug: periodStart.slice(0, 7),
+          expense_date: periodStart,
+          description: "Trader Joe's Groceries",
+          category: "Groceries",
+          paid_by: DEMO_USER_ID,
+          amount_cents: 8450,
+          currency: "USD",
+          split_method: "EQUAL",
+          is_locked: false,
+          synced_at: nowIso,
+        },
+      ],
       report_outbox: [],
       report_templates: [],
     };

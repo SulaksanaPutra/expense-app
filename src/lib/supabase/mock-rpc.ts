@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { createSignedInviteToken } from "@/lib/security/invite-token";
 import { DEMO_USER_ID, getMockDb, type MockDbState } from "./mock-state";
+import {
+  enqueueMockReportOutboxEvent,
+  processMockReportOutboxBatch,
+} from "./mock-report-rpc";
 
 const REPORT_SORT_COLUMN_MAP: Record<string, string> = {
   SUM_AMOUNT: "sum_amount_cents",
@@ -112,6 +116,7 @@ export async function handleMockRpc(
     }
 
     case "create_expense_atomic": {
+      const expenseDate = String(args.p_expense_date ?? nowIso.slice(0, 10));
       const expense: Record<string, unknown> = {
         id: randomUUID(),
         group_id: args.p_group_id,
@@ -121,7 +126,7 @@ export async function handleMockRpc(
         category: args.p_category ?? "General",
         amount_cents: Number(args.p_amount_cents ?? 0),
         currency: args.p_currency ?? "USD",
-        expense_date: args.p_expense_date ?? nowIso.slice(0, 10),
+        expense_date: expenseDate,
         split_method: args.p_split_method ?? "EQUAL",
         split_breakdown: args.p_split_breakdown ?? [],
         receipt_url: args.p_receipt_url ?? null,
@@ -131,6 +136,24 @@ export async function handleMockRpc(
         updated_at: nowIso,
       };
       db.tables.expenses.push(expense);
+      enqueueMockReportOutboxEvent(
+        db,
+        "EXPENSE_CREATED",
+        {
+          expense_id: expense.id,
+          group_id: expense.group_id,
+          cycle_slug: expenseDate.slice(0, 7),
+          expense_date: expense.expense_date,
+          description: expense.description,
+          category: expense.category,
+          paid_by: expense.paid_by,
+          amount_cents: expense.amount_cents,
+          currency: expense.currency,
+          split_method: expense.split_method,
+          is_locked: false,
+        },
+        nowIso,
+      );
       return { data: expense, error: null };
     }
 
@@ -143,13 +166,33 @@ export async function handleMockRpc(
           error: { message: "Expense not found", code: "P0002" },
         };
       const existing = db.tables.expenses[idx];
-      db.tables.expenses[idx] = {
+      const updated: Record<string, unknown> = {
         ...existing,
         description: args.p_description ?? existing.description,
         category: args.p_category ?? existing.category,
         amount_cents: args.p_amount_cents ?? existing.amount_cents,
         updated_at: nowIso,
       };
+      db.tables.expenses[idx] = updated;
+      const updatedDate = String(updated.expense_date ?? nowIso.slice(0, 10));
+      enqueueMockReportOutboxEvent(
+        db,
+        "EXPENSE_UPDATED",
+        {
+          expense_id: updated.id,
+          group_id: updated.group_id,
+          cycle_slug: updatedDate.slice(0, 7),
+          expense_date: updated.expense_date,
+          description: updated.description,
+          category: updated.category,
+          paid_by: updated.paid_by,
+          amount_cents: updated.amount_cents,
+          currency: updated.currency,
+          split_method: updated.split_method,
+          is_locked: Boolean(updated.is_locked),
+        },
+        nowIso,
+      );
       return { data: db.tables.expenses[idx], error: null };
     }
 
@@ -167,6 +210,15 @@ export async function handleMockRpc(
         deleted_at: nowIso,
         updated_at: nowIso,
       };
+      enqueueMockReportOutboxEvent(
+        db,
+        "EXPENSE_DELETED",
+        {
+          expense_id: id,
+          group_id: db.tables.expenses[idx].group_id,
+        },
+        nowIso,
+      );
       return { data: db.tables.expenses[idx], error: null };
     }
 
@@ -346,14 +398,13 @@ export async function handleMockRpc(
           : 25;
       const exportAll = Boolean(args.p_export);
 
-      const filtered = (db.tables.expenses ?? []).filter((e) => {
-        if (e.deleted_at != null) return false;
+      const filtered = (db.tables.expense_reports ?? []).filter((e) => {
         if (groupIds?.length && !groupIds.includes(String(e.group_id ?? "")))
           return false;
-        if (
-          cycleSlugs?.length &&
-          !cycleSlugs.includes(String(e.expense_date ?? "").slice(0, 7))
-        )
+        const rowCycleSlug = String(
+          e.cycle_slug ?? String(e.expense_date ?? "").slice(0, 7),
+        );
+        if (cycleSlugs?.length && !cycleSlugs.includes(rowCycleSlug))
           return false;
         if (
           categories?.length &&
@@ -535,7 +586,7 @@ export async function handleMockRpc(
         allRows = filtered.map((e) => {
           const expDate = String(e.expense_date ?? "");
           return {
-            expense_id: String(e.id ?? ""),
+            expense_id: String(e.expense_id ?? e.id ?? ""),
             group_id: String(e.group_id ?? ""),
             paid_by_id: String(e.paid_by ?? ""),
             category: String(e.category ?? ""),
@@ -561,6 +612,14 @@ export async function handleMockRpc(
         return asc ? (av < bv ? -1 : 1) : av < bv ? 1 : -1;
       });
 
+      const lastSyncedAt = filtered.reduce<string | null>((latest, row) => {
+        const synced =
+          typeof row.synced_at === "string" ? row.synced_at : null;
+        if (!synced) return latest;
+        if (!latest || synced > latest) return synced;
+        return latest;
+      }, null);
+
       const pagedRows = exportAll
         ? allRows
         : allRows.slice((page - 1) * pageSize, page * pageSize);
@@ -569,7 +628,7 @@ export async function handleMockRpc(
           rows: pagedRows,
           total_count: allRows.length,
           truncated: false,
-          last_synced_at: nowIso,
+          last_synced_at: lastSyncedAt,
           summary,
         },
         error: null,
@@ -857,6 +916,12 @@ export async function handleMockRpc(
 
     case "claim_report_outbox_batch":
       return { data: [], error: null };
+
+    case "process_report_outbox_batch_atomic":
+      return {
+        data: processMockReportOutboxBatch(db, args, nowIso),
+        error: null,
+      };
 
     default:
       return { data: null, error: null };

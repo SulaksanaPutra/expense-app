@@ -5,6 +5,7 @@ import type {
 import { authSession } from "@/lib/auth/session";
 import { RecordNotFoundError } from "@/lib/errors";
 import { safeCompareSecret } from "@/lib/security/timing-safe";
+import { mapProcessReportOutboxBatchResult } from "@/lib/transform/report-outbox";
 import {
   REPORT_OUTBOX_ERROR_CODES,
   REPORT_OUTBOX_STATUS,
@@ -33,39 +34,10 @@ async function processBatchAtomic(
       last_synced_at?: string | null;
     } | null;
 
-    if (!data) {
-      return {
-        claimedCount: 0,
-        processedCount: 0,
-        failedCount: 0,
-        upsertedCount: 0,
-        deletedCount: 0,
-        lockedCount: 0,
-        lastSyncedAt: null,
-      };
-    }
-
-    return {
-      claimedCount: Number(data.claimed_count ?? 0),
-      processedCount: Number(data.processed_count ?? 0),
-      failedCount: Number(data.failed_count ?? 0),
-      upsertedCount: Number(data.upserted_count ?? 0),
-      deletedCount: Number(data.deleted_count ?? 0),
-      lockedCount: Number(data.locked_count ?? 0),
-      lastSyncedAt:
-        typeof data.last_synced_at === "string" ? data.last_synced_at : null,
-    };
+    return mapProcessReportOutboxBatchResult(data);
   } catch (err) {
     if (err instanceof RecordNotFoundError) {
-      return {
-        claimedCount: 0,
-        processedCount: 0,
-        failedCount: 0,
-        upsertedCount: 0,
-        deletedCount: 0,
-        lockedCount: 0,
-        lastSyncedAt: null,
-      };
+      return mapProcessReportOutboxBatchResult(null);
     }
     throw err;
   }

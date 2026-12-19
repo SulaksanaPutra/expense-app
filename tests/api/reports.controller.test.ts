@@ -34,6 +34,7 @@ const serviceMocks = vi.hoisted(() => ({
   getMemberByGroupAndUser: vi.fn(),
   listMembersByUser: vi.fn(),
   listUsersByIds: vi.fn(),
+  processBatchAtomic: vi.fn(),
   runExpenseReportQuery: vi.fn(),
 }));
 
@@ -55,6 +56,7 @@ vi.mock("@/services/group-members.service", () => ({
 vi.mock("@/services/transactions.service", () => ({
   transactionsService: {
     runExpenseReportQuery: serviceMocks.runExpenseReportQuery,
+    processReportOutboxBatchAtomic: serviceMocks.processBatchAtomic,
   },
 }));
 
@@ -144,6 +146,15 @@ function makeUser(id: string, fullName: string, email: string): User {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  serviceMocks.processBatchAtomic.mockResolvedValue({
+    claimedCount: 0,
+    processedCount: 0,
+    failedCount: 0,
+    upsertedCount: 0,
+    deletedCount: 0,
+    lockedCount: 0,
+    lastSyncedAt: null,
+  });
 });
 
 afterEach(() => {

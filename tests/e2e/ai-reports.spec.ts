@@ -349,7 +349,13 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
         splitMethod: "EQUAL",
       },
     ]) {
-      await page.request.post("/api/expenses", { data: exp });
+      const expenseRes = await page.request.post("/api/expenses", {
+        data: exp,
+      });
+      expect(
+        expenseRes.ok(),
+        `Failed to seed expense "${exp.description}": HTTP ${expenseRes.status()}`,
+      ).toBe(true);
     }
     await context.close();
   });

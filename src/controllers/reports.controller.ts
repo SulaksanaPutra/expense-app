@@ -264,6 +264,10 @@ async function executeUnsaved(
       throw err;
     }
   }
+  await transactionsService.processReportOutboxBatchAtomic({
+    batchSize: 100,
+    leaseTimeoutSeconds: 300,
+  });
   return executeLiveReportQuery(
     userId,
     request.spec,

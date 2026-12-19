@@ -25,6 +25,8 @@ import type {
   DeleteSettlementAtomicRequest,
   GetGroupInviteContextBySlugRequest,
   GroupInviteContextOutput,
+  ProcessReportOutboxBatchAtomicOutput,
+  ProcessReportOutboxBatchAtomicRequest,
   SetDefaultSettlementHandleAtomicOutput,
   SetDefaultSettlementHandleAtomicRequest,
   UpdateExpenseAtomicRequest,
@@ -35,6 +37,7 @@ import type {
 } from "@/dto/transactions";
 import { DatabaseOperationError, RecordNotFoundError } from "@/lib/errors";
 import { authSession } from "@/lib/auth/session";
+import { mapProcessReportOutboxBatchResult } from "@/lib/transform/report-outbox";
 import {
   GROUP_STATUS,
   REPORT_KPI_KEY,
@@ -637,6 +640,29 @@ async function getGroupInviteContextBySlug(
   };
 }
 
+async function processReportOutboxBatchAtomic(
+  request: ProcessReportOutboxBatchAtomicRequest = {},
+): Promise<ProcessReportOutboxBatchAtomicOutput> {
+  const admin = await authSession.getAdminClient();
+  const data = (await admin.rpc(
+    TRANSACTION_RPC_NAME.PROCESS_REPORT_OUTBOX_BATCH_ATOMIC,
+    {
+      p_batch_size: request.batchSize ?? 100,
+      p_lease_timeout_seconds: request.leaseTimeoutSeconds ?? 300,
+    },
+  )) as {
+    claimed_count?: number;
+    processed_count?: number;
+    failed_count?: number;
+    upserted_count?: number;
+    deleted_count?: number;
+    locked_count?: number;
+    last_synced_at?: string | null;
+  } | null;
+
+  return mapProcessReportOutboxBatchResult(data);
+}
+
 export const transactionsService = {
   createExpenseAtomic,
   updateExpenseAtomic,
@@ -656,6 +682,7 @@ export const transactionsService = {
   createSettlementHandleAtomic,
   updateSettlementHandleAtomic,
   claimReportOutboxBatch,
+  processReportOutboxBatchAtomic,
   deleteAccountAtomic,
   runExpenseReportQuery,
   verifyReceiptUploadAccess,
