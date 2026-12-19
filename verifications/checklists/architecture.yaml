@@ -17,6 +17,9 @@ path_triggers:
   - "verifications/tier1/arch/verify-error-contracts.mjs"
   - "verifications/tier1/arch/verify-typed-constants.mjs"
   - "verifications/tier1/arch/verify-ledger-atomicity.mjs"
+  - "verifications/tier1/arch/verify-no-use-effect.mjs"
+  - "verifications/tier1/perf/network-n-plus-one.spec.ts"
+  - "verifications/tier1/perf/playwright.network-n-plus-one.config.ts"
 
 criteria:
   - id: ARCH-01
@@ -96,3 +99,17 @@ criteria:
     verifier: verify-layer-boundaries
     question: "Does src/lib/ organize all modules into explicit tiered category folders (supabase, errors, security, auth, api, validation, transform) with zero root files, and does src/components/{ui,shell,shared}/ enforce depth-2 subdirectory boundaries and 2+-route consumer justification?"
     evidence_required: "Exit code 0 from verify-layer-boundaries.mjs (no-root-files-in-lib, components-colocation-boundary) and verify-architecture-patterns.mjs (no-single-route-shared-component)"
+
+  - id: ARCH-12
+    constraint: must_have
+    tier: 1
+    verifier: verify-no-use-effect
+    question: "Is src/ completely free of useEffect imports, destructuring, calls, and references (pages, components, hooks, layouts, libs, utils) with zero exemptions or allowlists?"
+    evidence_required: "Exit code 0 from node verifications/tier1/arch/verify-no-use-effect.mjs"
+
+  - id: ARCH-13
+    constraint: must_have
+    tier: 1
+    verifier: verify-network-n-plus-one
+    question: "Are all page loads free of duplicate/double/triple API requests and N+1 bleeding/request loops (excluding explicitly allowlisted notification polling, SSE streams, and auth/health probes)?"
+    evidence_required: "Exit code 0 from npx playwright test --config verifications/tier1/perf/playwright.network-n-plus-one.config.ts"

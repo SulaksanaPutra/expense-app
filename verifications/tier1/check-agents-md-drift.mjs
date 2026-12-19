@@ -26,6 +26,7 @@
  *   node verifications/tier1/arch/check-agents-md-drift.mjs [--root=.] [--agents-file=AGENTS.md] [--check | --write] [--json]
  */
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -379,11 +380,15 @@ export function syncAgentsMd(rootDir, options = {}) {
     : path.join(resolvedRoot, agentsRel);
   const generatedBlock = buildGeneratedSyncBlock(resolvedRoot);
 
-  if (!fs.existsSync(agentsPath)) {
-    throw new Error(`Cannot sync missing file: ${agentsPath}`);
+  let content;
+  try {
+    content = fs.readFileSync(agentsPath, "utf8").replace(/\r\n/g, "\n");
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      throw new Error(`Cannot sync missing file: ${agentsPath}`);
+    }
+    throw err;
   }
-
-  const content = fs.readFileSync(agentsPath, "utf8").replace(/\r\n/g, "\n");
   const beginIdx = content.indexOf(BEGIN_MARKER);
   const endIdx = content.indexOf(END_MARKER);
 
@@ -399,7 +404,18 @@ export function syncAgentsMd(rootDir, options = {}) {
 
   const changed = updated !== content;
   if (changed) {
-    fs.writeFileSync(agentsPath, updated, "utf8");
+    const tmpPath = `${agentsPath}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+    try {
+      fs.writeFileSync(tmpPath, updated, { encoding: "utf8", flag: "wx" });
+      fs.renameSync(tmpPath, agentsPath);
+    } catch (err) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore cleanup errors if temp file was never created or already renamed
+      }
+      throw err;
+    }
   }
   return { file: agentsRel, changed };
 }

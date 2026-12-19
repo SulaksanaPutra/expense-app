@@ -16,10 +16,6 @@ import ts from "typescript";
 
 const CODE_EXTENSIONS = new Set([".ts", ".tsx"]);
 
-const HTTP_STATUS_CODES = new Set([
-  400, 401, 403, 404, 409, 422, 429, 500, 503,
-]);
-
 const BANNED_VERB_PREFIX_RE = /^(append|fetch|load|build)(?:[A-Z]|$)/i;
 const NON_SCOPED_DELETE_RE = /^delete(?!By[A-Z])[A-Z][A-Za-z0-9]*$/;
 const REDUNDANT_CRUD_VERB_RE =
@@ -1913,16 +1909,6 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
     const alsTypeNames = collectAsyncLocalStorageTypeNames(sf);
     const isHttpErrorMapper =
       /^src\/lib\/errors\/.*(?:http|mapper).*\.ts$/.test(rel);
-    const isDomainErrorScope =
-      isAnyServiceFile ||
-      isAnyControllerFile ||
-      rel.startsWith("src/lib/supabase/") ||
-      rel === "src/lib/errors/index.ts" ||
-      rel === "src/lib/errors/app-errors.ts" ||
-      (rel.startsWith("src/lib/errors/") && !isHttpErrorMapper) ||
-      (rel.startsWith("src/lib/") &&
-        !rel.startsWith("src/lib/security/") &&
-        !isHttpErrorMapper);
 
     const domainSlug = isController
       ? path.basename(rel, ".controller.ts")

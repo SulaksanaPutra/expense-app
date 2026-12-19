@@ -96,8 +96,7 @@ export function checkTypeScriptCompilerRuntime(rootDir = process.cwd()) {
       path.join(path.resolve(rootDir), "package.json"),
     );
     tsModule = pkgReq("typescript");
-  } catch (err) {
-    loadError = err;
+  } catch {
     try {
       const localReq = createRequire(import.meta.url);
       tsModule = localReq("typescript");
@@ -178,6 +177,7 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "package.json",
     "package-lock.json",
     "verifications/tier1/arch/**",
+    "verifications/tier1/perf/**",
     "verifications/tier1/run-tier1-local.mjs",
   ],
   security: [
@@ -203,6 +203,7 @@ export const ASPECT_GATE_MAP = {
     "arbitrary-classes",
     "design-tokens",
     "verify-client-http-contracts",
+    "verify-no-use-effect",
     "anti-mocking-audit",
   ],
   database: [
@@ -243,8 +244,10 @@ export const ASPECT_GATE_MAP = {
     "verify-client-http-contracts",
     "verify-typed-constants",
     "verify-ledger-atomicity",
+    "verify-no-use-effect",
     "suppression-gate",
     "production-stub-scan",
+    "verify-network-n-plus-one",
   ],
   security: [
     "typecheck",
@@ -274,6 +277,7 @@ export const GATE_ORDER = [
   "verify-client-http-contracts",
   "verify-typed-constants",
   "verify-ledger-atomicity",
+  "verify-no-use-effect",
   "supabase-config-validate",
   "migration-audit",
   "squawk",
@@ -284,6 +288,7 @@ export const GATE_ORDER = [
   "suppression-gate",
   "production-stub-scan",
   "vitest",
+  "verify-network-n-plus-one",
   "stryker",
   "stryker-per-file",
 ];
@@ -299,6 +304,7 @@ export const FAST_STATIC_GATES = new Set([
   "verify-client-http-contracts",
   "verify-typed-constants",
   "verify-ledger-atomicity",
+  "verify-no-use-effect",
   "supabase-config-validate",
   "migration-audit",
   "squawk",
@@ -314,6 +320,7 @@ export const FAST_STATIC_GATES = new Set([
 export const FAST_LOOP_EXCLUDED_GATES = new Set([
   "knip",
   "dependency-cruiser",
+  "verify-network-n-plus-one",
   "stryker",
   "stryker-per-file",
 ]);
@@ -1131,6 +1138,16 @@ export function buildGateRegistry(rootDir, options = {}) {
       "--incremental",
     ],
   );
+  const networkAuditCommand = resolveNodeBin(
+    rootDir,
+    "node_modules/@playwright/test/cli.js",
+    "playwright",
+    [
+      "test",
+      "--config",
+      vPath("tier1", "perf", "playwright.network-n-plus-one.config.ts"),
+    ],
+  );
 
   return {
     gates: {
@@ -1211,6 +1228,18 @@ export function buildGateRegistry(rootDir, options = {}) {
         type: "command",
         cmd: nodeCmd,
         args: [vPath("tier1", "arch", "verify-ledger-atomicity.mjs")],
+      },
+      "verify-no-use-effect": {
+        name: "verify-no-use-effect",
+        type: "command",
+        cmd: nodeCmd,
+        args: [vPath("tier1", "arch", "verify-no-use-effect.mjs")],
+      },
+      "verify-network-n-plus-one": {
+        name: "verify-network-n-plus-one",
+        type: "command",
+        ...networkAuditCommand,
+        timeoutMs: 300_000,
       },
       "dependency-cruiser": {
         name: "dependency-cruiser",
@@ -1776,7 +1805,7 @@ export function groupGatesBySpeed(orderedGates) {
     "knip",
     "dependency-cruiser",
   ]);
-  const heavySet = new Set(["vitest"]);
+  const heavySet = new Set(["vitest", "verify-network-n-plus-one"]);
   const heaviestSet = new Set(["stryker", "stryker-per-file"]);
 
   const fastest = [];

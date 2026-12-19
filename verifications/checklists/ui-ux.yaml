@@ -78,3 +78,10 @@ criteria:
     verifier: playwright-mcp-evaluator
     question: "Can an authenticated group member navigate Dashboard -> + Add Expense -> Split Groups -> Mark Settled on desktop and mobile viewports, observe updated balances and toast confirmation without console errors, and maintain database conservation parity?"
     evidence_required: "trace.zip + session.webm + aria-snapshots + db-outcome-diff.json + verdict.json"
+
+  - id: UI-09
+    constraint: must_have
+    tier: 1
+    verifier: verify-no-use-effect
+    question: "Are all pages, components, hooks, layouts, and source files under src/ free of useEffect imports, destructuring, calls, and references with zero exemptions or allowlists?"
+    evidence_required: "CLI exit code 0 from node verifications/tier1/arch/verify-no-use-effect.mjs"

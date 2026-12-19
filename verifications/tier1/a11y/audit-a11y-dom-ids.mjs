@@ -238,7 +238,6 @@ function isInteractiveTag(tagName, attrs, uiPrimitives) {
 function walk(dir, rootDir) {
   const out = [];
   if (!fs.existsSync(dir)) return out;
-  const uiPrimitivesDir = path.join(rootDir, "src", "components", "ui");
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
     const full = path.join(dir, entry.name);
@@ -430,19 +429,6 @@ function findJsxOpeningTags(
   return { tags, staticIdLines };
 }
 
-function hasProp(attrs, propName) {
-  const re = new RegExp(`(?:^|[\\s{])${propName}\\s*=`);
-  return re.test(attrs);
-}
-
-function getStaticPropValue(attrs, propName) {
-  const re = new RegExp(
-    `(?:^|[\\s{])${propName}\\s*=\\s*(?:"([^"]+)"|'([^']+)'|\\{\\s*["'\`]([^"'\`]+)["'\`]\\s*\\})`,
-  );
-  const match = attrs.match(re);
-  return match ? match[1] || match[2] || match[3] || null : null;
-}
-
 function collectLabelHtmlForIds(source) {
   const ids = new Set();
   const re =
@@ -453,17 +439,6 @@ function collectLabelHtmlForIds(source) {
     if (val) ids.add(val);
   }
   return ids;
-}
-
-function hasVisibleText(inner) {
-  if (!inner) return false;
-  // Strip JSX comments `{/* ... */}`, HTML comments, and nested JSX tags before checking text
-  const stripped = inner
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<[^>]+>/g, " ")
-    .trim();
-  return stripped.length > 0;
 }
 
 export function auditA11yDomIds(rootDir = process.cwd()) {

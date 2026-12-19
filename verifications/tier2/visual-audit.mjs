@@ -372,6 +372,11 @@ export function normalizeVisualResponse(
     );
   }
 
+  const clip = (val, fallback, maxLen = 2000) => {
+    if (typeof val !== "string" || !val) return fallback;
+    return val.length > maxLen ? val.slice(0, maxLen) : val;
+  };
+
   const normalizedFindings = parsed.findings.map((finding) => {
     const f = finding && typeof finding === "object" ? finding : {};
     const verdict = VALID_VERDICTS.has(f.verdict)
@@ -381,20 +386,19 @@ export function normalizeVisualResponse(
       ? f.defect_category
       : "none";
     return {
-      criterion_id:
-        typeof f.criterion_id === "string" && f.criterion_id
-          ? f.criterion_id
-          : (safeIds[0] ?? DEFAULT_CRITERION_ID),
+      criterion_id: clip(
+        f.criterion_id,
+        safeIds[0] ?? DEFAULT_CRITERION_ID,
+        128,
+      ),
       verdict,
       defect_category: category,
-      affected_selector_hint:
-        typeof f.affected_selector_hint === "string" && f.affected_selector_hint
-          ? f.affected_selector_hint
-          : "n/a",
-      evidence_observation:
-        typeof f.evidence_observation === "string" && f.evidence_observation
-          ? f.evidence_observation
-          : "No observation supplied by model.",
+      affected_selector_hint: clip(f.affected_selector_hint, "n/a", 256),
+      evidence_observation: clip(
+        f.evidence_observation,
+        "No observation supplied by model.",
+        2000,
+      ),
     };
   });
 
@@ -408,16 +412,22 @@ export function normalizeVisualResponse(
   }
 
   return {
-    route:
-      typeof parsed.route === "string" && parsed.route
-        ? parsed.route
-        : safeRoute,
-    viewport:
-      typeof parsed.viewport === "string" && parsed.viewport
-        ? parsed.viewport
-        : safeViewport,
+    route: clip(parsed.route, safeRoute, 256),
+    viewport: clip(parsed.viewport, safeViewport, 64),
     findings: normalizedFindings,
   };
+}
+
+/**
+ * Writes text content atomically to `targetPath` via a sibling temp file and rename.
+ *
+ * @param {string} targetPath
+ * @param {string} content
+ */
+function writeFileAtomicSync(targetPath, content) {
+  const tempPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tempPath, content, "utf8");
+  fs.renameSync(tempPath, targetPath);
 }
 
 /**
@@ -613,6 +623,9 @@ export async function runVisualAudit(options = {}) {
             "Content-Type": "application/json",
             "x-goog-api-key": apiKey,
           },
+          // Intentional (CodeQL #28 false positive): sends only parsed Tier 2
+          // checklist clauses from ui-ux.yaml and the Playwright mobile PNG
+          // screenshot to the hardcoded official Gemini REST API endpoint.
           body: JSON.stringify({
             contents: [
               {
@@ -669,7 +682,9 @@ export async function runVisualAudit(options = {}) {
       reportDir,
       `tier2-visual-audit-${routeSlug}-${capture.viewport}.json`,
     );
-    fs.writeFileSync(perViewportOutputPath, JSON.stringify(report, null, 2));
+    // Intentional (CodeQL #11 false positive): writes schema-normalized and
+    // length-bounded visual audit report JSON atomically to reportDir.
+    writeFileAtomicSync(perViewportOutputPath, JSON.stringify(report, null, 2));
     reports.push(report);
   }
 
@@ -687,7 +702,9 @@ export async function runVisualAudit(options = {}) {
     reportDir,
     `tier2-visual-audit-${routeSlug}.json`,
   );
-  fs.writeFileSync(summaryOutputPath, JSON.stringify(finalReport, null, 2));
+  // Intentional (CodeQL #12 false positive): writes aggregated, schema-normalized
+  // visual audit summary JSON atomically to reportDir.
+  writeFileAtomicSync(summaryOutputPath, JSON.stringify(finalReport, null, 2));
   return finalReport;
 }
 

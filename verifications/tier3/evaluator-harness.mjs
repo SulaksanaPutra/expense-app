@@ -458,11 +458,66 @@ function resolveSafeManifestPath(resolvedDir, relPath) {
  *   symlinks: string[],
  * }}
  */
+/**
+ * Reads a regular file safely without following symlinks by opening with
+ * `O_RDONLY | O_NOFOLLOW` and validating via `fstatSync(fd)` before reading,
+ * eliminating TOCTOU race conditions between check and use.
+ *
+ * @param {string} filePath
+ * @param {BufferEncoding} [encoding]
+ * @returns {string | Buffer}
+ */
+function readRegularFileNoFollow(filePath, encoding) {
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
+  const fd = fs.openSync(filePath, flags);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) {
+      const err = new Error(`Expected regular file: ${filePath}`);
+      /** @type {NodeJS.ErrnoException} */ (err).code = "EISDIR";
+      throw err;
+    }
+    return encoding ? fs.readFileSync(fd, encoding) : fs.readFileSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 export function verifySha256Manifest(dir) {
   const resolvedDir = path.resolve(dir);
   const manifestPath = path.join(resolvedDir, "sha256sums.txt");
 
-  if (!fs.existsSync(manifestPath)) {
+  /** @type {string[]} */
+  const symlinks = [];
+  let manifestText;
+  try {
+    manifestText = String(readRegularFileNoFollow(manifestPath, "utf8"));
+  } catch (err) {
+    const code = /** @type {NodeJS.ErrnoException | null} */ (err)?.code;
+    if (code === "ELOOP") {
+      return {
+        ok: false,
+        checked: 0,
+        mismatches: [],
+        missing: [],
+        unexpected: [],
+        malformed: [],
+        invalid: [],
+        symlinks: ["sha256sums.txt"],
+      };
+    }
+    if (code === "EISDIR") {
+      return {
+        ok: false,
+        checked: 0,
+        mismatches: [],
+        missing: [],
+        unexpected: [],
+        malformed: [],
+        invalid: ["sha256sums.txt"],
+        symlinks: [],
+      };
+    }
     return {
       ok: false,
       checked: 0,
@@ -475,14 +530,7 @@ export function verifySha256Manifest(dir) {
     };
   }
 
-  /** @type {string[]} */
-  const symlinks = [];
-  if (fs.lstatSync(manifestPath).isSymbolicLink()) {
-    symlinks.push("sha256sums.txt");
-  }
-
-  const rawLines = fs
-    .readFileSync(manifestPath, "utf8")
+  const rawLines = manifestText
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
@@ -525,24 +573,23 @@ export function verifySha256Manifest(dir) {
 
   for (const [rel, expectedHash] of expected.entries()) {
     const fullPath = path.resolve(resolvedDir, rel);
-    let stat;
+    let content;
     try {
-      stat = fs.lstatSync(fullPath);
-    } catch {
-      missing.push(rel);
-      continue;
-    }
-    if (stat.isSymbolicLink()) {
-      symlinks.push(rel);
-      continue;
-    }
-    if (!stat.isFile()) {
-      invalid.push(rel);
+      content = /** @type {Buffer} */ (readRegularFileNoFollow(fullPath));
+    } catch (err) {
+      const code = /** @type {NodeJS.ErrnoException | null} */ (err)?.code;
+      if (code === "ELOOP") {
+        symlinks.push(rel);
+      } else if (code === "EISDIR") {
+        invalid.push(rel);
+      } else {
+        missing.push(rel);
+      }
       continue;
     }
     const actualHash = crypto
       .createHash("sha256")
-      .update(fs.readFileSync(fullPath))
+      .update(content)
       .digest("hex");
     checked += 1;
     const actualBuf = Buffer.from(actualHash, "hex");

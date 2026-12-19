@@ -334,8 +334,40 @@ function inspectZodUsage(relPath, content, existingSf = null) {
 }
 
 function isUseClientFile(content) {
-  return /^\s*(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*["']use client["']\s*;?/.test(
-    content,
+  let i = 0;
+  const len = content.length;
+  while (i < len) {
+    const ch = content[i];
+    if (
+      ch === " " ||
+      ch === "\t" ||
+      ch === "\n" ||
+      ch === "\r" ||
+      /\s/.test(ch)
+    ) {
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && i + 1 < len) {
+      const next = content[i + 1];
+      if (next === "/") {
+        const nl = content.indexOf("\n", i + 2);
+        if (nl === -1) return false;
+        i = nl + 1;
+        continue;
+      }
+      if (next === "*") {
+        const close = content.indexOf("*/", i + 2);
+        if (close === -1) return false;
+        i = close + 2;
+        continue;
+      }
+    }
+    break;
+  }
+  return (
+    content.startsWith('"use client"', i) ||
+    content.startsWith("'use client'", i)
   );
 }
 
@@ -463,12 +495,6 @@ function extractControllerFunctions(cleanContent) {
   }
 
   return fns;
-}
-
-function hasExportedFunctionWithParams(cleanContent) {
-  return extractControllerFunctions(cleanContent).some(
-    (fn) => fn.params.trim().length > 0,
-  );
 }
 
 /**
