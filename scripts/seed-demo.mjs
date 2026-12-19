@@ -242,6 +242,7 @@ async function resetDemoData(supabase) {
       (u) => u.email && DEMO_EMAILS.includes(u.email.toLowerCase()),
     );
 
+    let deletedUserCount = 0;
     for (const user of demoAuthUsers) {
       const { error: delErr } = await supabase.auth.admin.deleteUser(user.id);
       if (delErr) {
@@ -249,8 +250,9 @@ async function resetDemoData(supabase) {
           `Failed to delete demo auth user ${user.email}: ${delErr.message}`,
         );
       }
+      deletedUserCount += 1;
     }
-    console.log(`  Deleted ${demoAuthUsers.length} demo user(s).`);
+    console.log(`  Deleted ${deletedUserCount} demo user(s).`);
   } else {
     console.log(
       "  Kept demo user accounts referenced by locked demo group(s).",
@@ -1209,7 +1211,16 @@ async function main() {
   );
 }
 
+function redactSensitive(message) {
+  return String(message)
+    .replaceAll(DEMO_PASSWORD, "[REDACTED]")
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
+    .replace(/eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[REDACTED_JWT]")
+    .replace(/(password["']?\s*[:=]\s*["']?)[^"'\s,&]+/gi, "$1[REDACTED]");
+}
+
 main().catch((err) => {
-  console.error("Demo seed failed:", err instanceof Error ? err.message : err);
+  const detail = err instanceof Error ? err.message : String(err);
+  console.error("Demo seed failed:", redactSensitive(detail));
   process.exit(1);
 });

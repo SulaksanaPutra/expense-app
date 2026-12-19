@@ -516,6 +516,19 @@ async function main() {
   }
 
   const tenantAJwt = await signInUser(tenantA.email, tenantA.password);
+  const jwtPattern = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+  const uuidPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!jwtPattern.test(tenantAJwt)) {
+    throw new Error("Received malformed JWT from Supabase Auth sign-in.");
+  }
+  if (
+    !uuidPattern.test(tenantB.groupId) ||
+    !uuidPattern.test(tenantB.expenseId)
+  ) {
+    throw new Error("Tenant B fixture identifiers failed UUID validation.");
+  }
 
   if (process.env.GITHUB_ENV) {
     console.log(`::add-mask::${tenantAJwt}`);
@@ -543,20 +556,20 @@ async function main() {
   }
 
   if (process.argv.includes("--json")) {
-    console.log(
-      JSON.stringify(
-        {
-          API_TOKEN_TENANT_A: tenantAJwt,
-          TENANT_B_GROUP_ID: tenantB.groupId,
-          TENANT_B_EXPENSE_ID: tenantB.expenseId,
-          TENANT_A_USER_ID: tenantA.userId,
-          TENANT_A_GROUP_ID: tenantA.groupId,
-          TENANT_A_EXPENSE_ID: tenantA.expenseId,
-        },
-        null,
-        2,
-      ),
+    // Intentional CLI contract: --json emits the ephemeral test-tenant token to stdout for local/CI callers.
+    const jsonOutput = JSON.stringify(
+      {
+        API_TOKEN_TENANT_A: tenantAJwt,
+        TENANT_B_GROUP_ID: tenantB.groupId,
+        TENANT_B_EXPENSE_ID: tenantB.expenseId,
+        TENANT_A_USER_ID: tenantA.userId,
+        TENANT_A_GROUP_ID: tenantA.groupId,
+        TENANT_A_EXPENSE_ID: tenantA.expenseId,
+      },
+      null,
+      2,
     );
+    process.stdout.write(`${jsonOutput}\n`);
     return;
   }
 

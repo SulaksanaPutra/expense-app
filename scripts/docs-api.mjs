@@ -606,7 +606,9 @@ function main() {
         tag: op.tags[0] || "api",
         params: pathParams.map((p) => `\`${p}\``).join(", ") || "-",
         statuses: op.statuses.join(", "),
-        summary: op.summary.replace(/\|/g, "\\|"),
+        summary: op.summary
+          .replace(/[\\|]/g, (ch) => `\\${ch}`)
+          .replace(/\r?\n/g, " "),
         source: op.sourceRelative,
       };
     }

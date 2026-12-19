@@ -48,7 +48,7 @@ function toPosix(filePath) {
 }
 
 function escapeGlobBrackets(filePath) {
-  return filePath.replace(/\[/g, "\\[").replace(/\]/g, "\\]");
+  return filePath.replace(/([\\[\]])/g, "\\$1");
 }
 
 function parseArgs(argv) {
@@ -340,10 +340,16 @@ function cmdMerge(args) {
 
 function cmdNormalize(args) {
   const file = toPosix(args.file || DEFAULT_INCREMENTAL_FILE);
-  if (!fs.existsSync(file)) {
-    throw new Error(`File not found: ${file}`);
+  let raw;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error && error.code === "ENOENT") {
+      throw new Error(`File not found: ${file}`);
+    }
+    throw error;
   }
-  const report = JSON.parse(fs.readFileSync(file, "utf8"));
+  const report = JSON.parse(raw);
   let normalizedFiles = 0;
   let normalizedTestFiles = 0;
   for (const entry of Object.values(report.files || {})) {
@@ -358,7 +364,17 @@ function cmdNormalize(args) {
       normalizedTestFiles += 1;
     }
   }
-  fs.writeFileSync(file, JSON.stringify(report), "utf8");
+  const tmpFile = `${file}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmpFile, JSON.stringify(report), {
+      encoding: "utf8",
+      flag: "wx",
+    });
+    fs.renameSync(tmpFile, file);
+  } catch (error) {
+    fs.rmSync(tmpFile, { force: true });
+    throw error;
+  }
   console.log(
     `[stryker-shard] Normalized LF line endings in ${file}: ${normalizedFiles} source file(s), ${normalizedTestFiles} test file(s).`,
   );

@@ -25,15 +25,17 @@ export interface ErrorGuard {
 }
 
 export async function stubExternalFonts(page: Page): Promise<void> {
-  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
-    route.fulfill({
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) => {
+    const { hostname } = new URL(route.request().url());
+    return route.fulfill({
       status: 200,
-      contentType: route.request().url().includes("fonts.googleapis.com")
-        ? "text/css; charset=utf-8"
-        : "font/woff2",
+      contentType:
+        hostname === "fonts.googleapis.com"
+          ? "text/css; charset=utf-8"
+          : "font/woff2",
       body: "",
-    }),
-  );
+    });
+  });
 }
 
 export function attachErrorGuard(
