@@ -239,7 +239,7 @@ function cmdMerge(args) {
 
   const mergedFiles = {};
   const mergedTestFiles = {};
-  const canonicalToNewTestId = new Map();
+  const canonicalToNewTestId = Object.create(null);
   let nextTestId = 0;
   let nextMutantId = 0;
   let baseReport = null;
@@ -255,7 +255,7 @@ function cmdMerge(args) {
     }
 
     // 1. Merge testFiles and build oldTestId -> newTestId map for this shard.
-    const oldToNewTestId = new Map();
+    const oldToNewTestId = Object.create(null);
     for (const [rawTestPath, testEntry] of Object.entries(shard.testFiles || {})) {
       const testPath = toPosix(rawTestPath);
       if (!mergedTestFiles[testPath]) {
@@ -269,12 +269,12 @@ function cmdMerge(args) {
       );
       for (const test of testEntry.tests || []) {
         const key = testCanonicalKey(testPath, test);
-        let newId = canonicalToNewTestId.get(key);
+        let newId = canonicalToNewTestId[key];
         if (!newId) {
           newId = String(nextTestId++);
-          canonicalToNewTestId.set(key, newId);
+          canonicalToNewTestId[key] = newId;
         }
-        oldToNewTestId.set(String(test.id), newId);
+        oldToNewTestId[String(test.id)] = newId;
         if (!existingByKey.has(key)) {
           existingByKey.set(key, newId);
           mergedTestFiles[testPath].tests.push({
@@ -288,19 +288,15 @@ function cmdMerge(args) {
     const remapIds = (ids) => {
       if (!Array.isArray(ids)) return undefined;
       const seen = new Set();
-      const out = [];
       for (const id of ids) {
-        const mapped = oldToNewTestId.get(String(id));
+        const mapped = oldToNewTestId[String(id)];
         if (!mapped) {
           droppedRefs += 1;
           continue;
         }
-        if (!seen.has(mapped)) {
-          seen.add(mapped);
-          out.push(mapped);
-        }
+        seen.add(mapped);
       }
-      return out;
+      return Array.from(seen);
     };
 
     // 2. Merge files and remap mutant coveredBy/killedBy + assign unique mutant IDs.
