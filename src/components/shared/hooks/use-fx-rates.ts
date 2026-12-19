@@ -81,6 +81,7 @@ export function useDashboardFxRates(
   activeGroupId: string,
   effectiveDisplayCurrency: string,
   effectiveGroups: { baseCurrency: string }[],
+  initialFxRates?: Readonly<Record<string, number>>,
 ): Record<string, number> | undefined {
   const foreignCurrenciesKey = React.useMemo(() => {
     if (activeGroupId !== ALL_GROUPS_VALUE) return "";
@@ -94,6 +95,35 @@ export function useDashboardFxRates(
     return foreign.join(",");
   }, [activeGroupId, effectiveDisplayCurrency, effectiveGroups]);
 
+  const [initialCurrency] = React.useState(() => effectiveDisplayCurrency);
+  const seededInitialData = React.useMemo<
+    Record<string, number> | undefined
+  >(() => {
+    if (
+      !foreignCurrenciesKey ||
+      !initialFxRates ||
+      effectiveDisplayCurrency !== initialCurrency
+    ) {
+      return undefined;
+    }
+    const needed = foreignCurrenciesKey.split(",").filter(Boolean);
+    const seeded: Record<string, number> = {};
+    for (const code of needed) {
+      const rate = initialFxRates[code];
+      if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
+        seeded[code] = rate;
+      }
+    }
+    return needed.length > 0 && Object.keys(seeded).length === needed.length
+      ? seeded
+      : undefined;
+  }, [
+    effectiveDisplayCurrency,
+    foreignCurrenciesKey,
+    initialCurrency,
+    initialFxRates,
+  ]);
+
   const canFetch = Boolean(foreignCurrenciesKey) && typeof fetch === "function";
 
   const { data } = useQuery<Record<string, number> | null>({
@@ -104,6 +134,8 @@ export function useDashboardFxRates(
     ],
     enabled: canFetch,
     staleTime: FX_RATE_STALE_TIME_MS,
+    initialData: seededInitialData,
+    initialDataUpdatedAt: seededInitialData ? 0 : undefined,
     queryFn: async ({ signal }) => {
       const currenciesToFetch = foreignCurrenciesKey.split(",").filter(Boolean);
       const nextRates: Record<string, number> = {};

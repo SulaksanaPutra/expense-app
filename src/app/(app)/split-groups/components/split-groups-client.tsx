@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import { useActiveGroup } from "@/components/shell/active-group-context";
 import { usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
@@ -46,7 +45,6 @@ export function SplitGroupsClient({
   initialData,
   defaultCurrency = "USD",
 }: SplitGroupsClientProps) {
-  const router = useRouter();
   const isDesktop = useIsDesktop();
   const {
     activeGroupId,
@@ -261,7 +259,6 @@ export function SplitGroupsClient({
 
   const handleRetry = () => {
     state.reload();
-    router.refresh();
   };
 
   const sharedViewProps = {

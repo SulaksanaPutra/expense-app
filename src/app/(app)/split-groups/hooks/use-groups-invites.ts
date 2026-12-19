@@ -3,11 +3,12 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { buildInviteJoinPath } from "@/app/(app)/split-groups/utils/group-ui-helpers";
+import { GROUP_QUERY_STALE_TIME_MS } from "@/components/shared/hooks/use-group-queries";
 import type { EmailInviteResource } from "@/dto/group-invites";
+import { groupKeys, invalidateGroupDomain } from "@/lib/query/group-keys";
 import { fetchJsonOrEmptyList, parseJsonSafe } from "@/utils/http";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const INVITES_STALE_TIME_MS = 30 * 1000;
 
 export function useGroupsInvites({
   groupId,
@@ -40,14 +41,14 @@ export function useGroupsInvites({
   const sendingInviteRef = React.useRef(false);
 
   const invitesQueryKey = React.useMemo(
-    () => ["group-invites", groupId, groupSlug ?? ""] as const,
-    [groupId, groupSlug],
+    () => groupKeys.invites(groupId),
+    [groupId],
   );
 
   const invitesQuery = useQuery<EmailInviteResource[]>({
     queryKey: invitesQueryKey,
     enabled: Boolean(groupId),
-    staleTime: INVITES_STALE_TIME_MS,
+    staleTime: GROUP_QUERY_STALE_TIME_MS,
     queryFn: async ({ signal }) => {
       const payload = await fetchJsonOrEmptyList<{
         data: EmailInviteResource[];
@@ -126,6 +127,10 @@ export function useGroupsInvites({
         invitesQueryKey,
         (prev = []) => [createdInvite, ...prev],
       );
+      void invalidateGroupDomain(queryClient, {
+        groupId,
+        scope: "detail",
+      });
       setInviteEmail("");
       setCopiedEmailInviteLink(false);
       setInviteSuccess({
@@ -174,6 +179,10 @@ export function useGroupsInvites({
         invitesQueryKey,
         (prev = []) => prev.filter((item) => item.id !== invite.id),
       );
+      void invalidateGroupDomain(queryClient, {
+        groupId,
+        scope: "detail",
+      });
       onNotify({
         tone: "success",
         title: "Invitation revoked",

@@ -1,7 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cache } from "react";
+import { headers } from "next/headers";
 import { UnauthenticatedError } from "@/lib/errors";
 import { createWrappedAdminClient } from "@/lib/supabase/admin";
+import {
+  VERIFIED_USER_HEADER,
+  VERIFIED_USER_SIG_HEADER,
+  verifyVerifiedUserHeaders,
+} from "@/lib/supabase/middleware";
 import { createWrappedClient } from "@/lib/supabase/server";
 import { RATE_LIMIT_ACTOR } from "@/types";
 
@@ -42,8 +48,28 @@ const getAdminClient = cache(
   },
 );
 
+async function readVerifiedUserIdFromMiddlewareHeaders(): Promise<
+  string | null
+> {
+  try {
+    const headerStore = await headers();
+    return verifyVerifiedUserHeaders(
+      headerStore.get(VERIFIED_USER_HEADER),
+      headerStore.get(VERIFIED_USER_SIG_HEADER),
+    );
+  } catch {
+    return null;
+  }
+}
+
 async function resolveOptionalUserIdUncached(): Promise<string | null> {
   const bearerToken = requestSessionStorage.getStore()?.bearerToken;
+  if (!bearerToken) {
+    const verifiedUserId = await readVerifiedUserIdFromMiddlewareHeaders();
+    if (verifiedUserId) {
+      return verifiedUserId;
+    }
+  }
   const supabase = await getClient();
   const {
     data: { user },

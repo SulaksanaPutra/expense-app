@@ -76,7 +76,7 @@ export function useShellUrlState({
   initialGroupId,
   initialCycle,
 }: {
-  availableIds: string[];
+  availableIds: readonly string[];
   initialGroupId?: string;
   initialCycle?: string;
 }) {
@@ -188,12 +188,12 @@ export function useShellUrlState({
   );
 
   const setActiveGroup = React.useCallback(
-    (nextGroupId: string) => {
+    (nextGroupId: string, options?: { force?: boolean }) => {
       const trimmed = nextGroupId.trim();
       activateGroupInUrl(
         !trimmed ||
           trimmed === ALL_GROUPS_VALUE ||
-          !availableIds.includes(trimmed)
+          (!options?.force && !availableIds.includes(trimmed))
           ? ALL_GROUPS_VALUE
           : trimmed,
       );

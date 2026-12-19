@@ -25,53 +25,75 @@ async function list(rawInput: unknown = {}): Promise<ListGroupMembersResponse> {
     z.object({
       groupId: z.uuid().optional(),
       groupIds: z.array(z.uuid()).max(200).optional(),
+      currentUserId: z.uuid().optional(),
+      allowedGroupIds: z.array(z.uuid()).max(200).optional(),
       page: z.coerce.number().int().positive().optional(),
       pageSize: z.coerce.number().int().positive().optional(),
     }),
     rawInput,
   );
 
-  const currentUserId = await authSession.getUserId();
+  const currentUserId = request.currentUserId ?? (await authSession.getUserId());
   let members;
   let totalCount: number;
 
   if (request.groupId) {
-    let membership: Awaited<
-      ReturnType<typeof groupMembersService.getByGroupAndUser>
-    >;
+    const groupId = request.groupId;
+    let membership;
     try {
       membership = await groupMembersService.getByGroupAndUser(
-        request.groupId,
+        groupId,
         currentUserId,
       );
-    } catch (err) {
-      if (err instanceof RecordNotFoundError) {
+    } catch (error) {
+      if (error instanceof RecordNotFoundError) {
         throw new AccessDeniedError({
           code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
         });
       }
-      throw err;
+      throw error;
     }
-    if (membership.status !== MEMBER_STATUS.ACTIVE) {
+    if (!membership || membership.status !== MEMBER_STATUS.ACTIVE) {
       throw new AccessDeniedError({
         code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
       });
     }
 
-    const output = await groupMembersService.listByGroup(
-      request.groupId,
-      request,
-    );
+    const output = await groupMembersService.listByGroup(groupId, request);
     members = output.members;
     totalCount = output.totalCount;
+  } else if (request.allowedGroupIds) {
+    const allowedGroupIdSet = new Set(request.allowedGroupIds);
+    const targetGroupIds = request.groupIds
+      ? request.groupIds.filter((id) => allowedGroupIdSet.has(id))
+      : request.allowedGroupIds;
+    if (targetGroupIds.length === 0) {
+      return { data: [], meta: { totalCount: 0 } };
+    }
+    members = await groupMembersService.listByGroups(targetGroupIds);
+    totalCount = members.length;
+  } else if (request.groupIds) {
+    if (request.groupIds.length === 0) {
+      return { data: [], meta: { totalCount: 0 } };
+    }
+    const [memberships, allRequestedMembers] = await Promise.all([
+      groupMembersService.listByUser(currentUserId),
+      groupMembersService.listByGroups(request.groupIds),
+    ]);
+    const allowedGroupIdSet = new Set(
+      memberships
+        .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+        .map((m) => m.group_id),
+    );
+    members = allRequestedMembers.filter((m) =>
+      allowedGroupIdSet.has(m.group_id),
+    );
+    totalCount = members.length;
   } else {
     const memberships = await groupMembersService.listByUser(currentUserId);
-    const allowedGroupIds = memberships
+    const targetGroupIds = memberships
       .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
       .map((m) => m.group_id);
-    const targetGroupIds = request.groupIds
-      ? request.groupIds.filter((id) => allowedGroupIds.includes(id))
-      : allowedGroupIds;
     if (targetGroupIds.length === 0) {
       return { data: [], meta: { totalCount: 0 } };
     }
@@ -201,19 +223,15 @@ async function remove(
     rawInput,
   );
 
-  let currentUserId = "";
-  await assertActiveGroupMember(
-    async () => {
-      currentUserId = await authSession.getUserId();
-      return currentUserId;
-    },
+  const currentUserId = await authSession.getUserId();
+  const membership = await assertActiveGroupMember(
+    async () => currentUserId,
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
 
   if (request.userId !== currentUserId) {
     await assertActiveGroupAdmin(
-      () =>
-        groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
+      async () => membership,
       GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
     );
   }

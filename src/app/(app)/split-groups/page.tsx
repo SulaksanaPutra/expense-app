@@ -5,11 +5,16 @@ import { groupCycleSummariesController } from "@/controllers/group-cycle-summari
 import { groupDebtsController } from "@/controllers/group-debts.controller";
 import { groupMembersController } from "@/controllers/group-members.controller";
 import { groupSettingsController } from "@/controllers/group-settings.controller";
-import { groupsController } from "@/controllers/groups.controller";
-import { remindersController } from "@/controllers/reminders.controller";
-import { shellController } from "@/controllers/shell.controller";
 import { handleSsrError } from "@/lib/errors/ssr";
-import { loadOrEmptyList, loadOrFallback } from "@/lib/api/ssr-helpers";
+import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
+import {
+  getCachedGroupBalancesList,
+  getCachedGroupCycleSummariesList,
+  getCachedGroupDebtsList,
+  getCachedGroupsList,
+  getCachedRemindersList,
+  getCachedShellContext,
+} from "@/lib/server/cached-loaders";
 import { GROUP_STATUS } from "@/types";
 import { parseCycleParam } from "@/utils/url-state";
 import { SplitGroupsClient } from "./components/split-groups-client";
@@ -25,10 +30,20 @@ interface SplitGroupsPageProps {
 async function loadSplitGroupsSsrData(
   cycleSlug: string,
 ): Promise<SplitGroupsClientProps["initialData"]> {
-  const [shellRes, groupsRes, remindersRes] = await Promise.all([
-    shellController.getContext({}),
-    loadOrEmptyList(() => groupsController.list({ pageSize: 100 })),
-    loadOrEmptyList(() => remindersController.list({})),
+  const [
+    shellRes,
+    groupsRes,
+    remindersRes,
+    activeBalancesRes,
+    activeDebtsRes,
+    activeSummariesRes,
+  ] = await Promise.all([
+    getCachedShellContext(),
+    getCachedGroupsList(100),
+    getCachedRemindersList(),
+    getCachedGroupBalancesList(),
+    getCachedGroupDebtsList(),
+    getCachedGroupCycleSummariesList(cycleSlug),
   ]);
 
   const user = shellRes.data.user;
@@ -36,49 +51,57 @@ async function loadSplitGroupsSsrData(
     redirect("/login?next=%2Fsplit-groups");
   }
 
-  const activeGroupIds = groupsRes.data
-    .filter((g) => g.status !== GROUP_STATUS.ARCHIVED)
+  const allGroupIds = groupsRes.data.map((g) => g.id);
+  const archivedGroupIds = groupsRes.data
+    .filter((g) => g.status === GROUP_STATUS.ARCHIVED)
     .map((g) => g.id);
 
   const [
-    activeMembersRes,
-    activeBalancesRes,
-    activeDebtsRes,
-    activeSummariesRes,
-    activeSettingsRes,
+    allMembersRes,
+    allSettingsRes,
+    archivedBalancesResults,
+    archivedDebtsResults,
+    archivedSummariesResults,
   ] = await Promise.all([
-    activeGroupIds.length > 0
+    allGroupIds.length > 0
       ? loadOrEmptyList(() =>
           groupMembersController.list({
-            groupIds: activeGroupIds,
+            groupIds: allGroupIds,
+            currentUserId: user.id,
           }),
         )
       : Promise.resolve({ data: [] }),
-    activeGroupIds.length > 0
-      ? loadOrEmptyList(() => groupBalancesController.list())
-      : Promise.resolve({ data: [] }),
-    activeGroupIds.length > 0
-      ? loadOrEmptyList(() => groupDebtsController.list())
-      : Promise.resolve({ data: [] }),
-    activeGroupIds.length > 0
-      ? loadOrEmptyList(() =>
-          groupCycleSummariesController.list({ cycleSlug }),
-        )
-      : Promise.resolve({ data: [] }),
-    activeGroupIds.length > 0
+    allGroupIds.length > 0
       ? loadOrEmptyList(() =>
           groupSettingsController.list({
-            groupIds: activeGroupIds,
+            groupIds: allGroupIds,
           }),
         )
       : Promise.resolve({ data: [] }),
+    Promise.all(
+      archivedGroupIds.map((groupId) =>
+        loadOrEmptyList(() => groupBalancesController.list({ groupId })),
+      ),
+    ),
+    Promise.all(
+      archivedGroupIds.map((groupId) =>
+        loadOrEmptyList(() => groupDebtsController.list({ groupId })),
+      ),
+    ),
+    Promise.all(
+      archivedGroupIds.map((groupId) =>
+        loadOrEmptyList(() =>
+          groupCycleSummariesController.list({ groupId, cycleSlug }),
+        ),
+      ),
+    ),
   ]);
 
   const membersByGroup = new Map<
     string,
-    Array<(typeof activeMembersRes.data)[number]>
+    Array<(typeof allMembersRes.data)[number]>
   >();
-  for (const m of activeMembersRes.data) {
+  for (const m of allMembersRes.data) {
     const list = membersByGroup.get(m.groupId);
     if (list) list.push(m);
     else membersByGroup.set(m.groupId, [m]);
@@ -92,6 +115,13 @@ async function loadSplitGroupsSsrData(
     if (list) list.push(b);
     else balancesByGroup.set(b.groupId, [b]);
   }
+  for (const res of archivedBalancesResults) {
+    for (const b of res.data) {
+      const list = balancesByGroup.get(b.groupId);
+      if (list) list.push(b);
+      else balancesByGroup.set(b.groupId, [b]);
+    }
+  }
   const debtsByGroup = new Map<
     string,
     Array<(typeof activeDebtsRes.data)[number]>
@@ -100,6 +130,13 @@ async function loadSplitGroupsSsrData(
     const list = debtsByGroup.get(d.groupId);
     if (list) list.push(d);
     else debtsByGroup.set(d.groupId, [d]);
+  }
+  for (const res of archivedDebtsResults) {
+    for (const d of res.data) {
+      const list = debtsByGroup.get(d.groupId);
+      if (list) list.push(d);
+      else debtsByGroup.set(d.groupId, [d]);
+    }
   }
   const summariesByGroup = new Map<
     string,
@@ -110,56 +147,26 @@ async function loadSplitGroupsSsrData(
     if (list) list.push(s);
     else summariesByGroup.set(s.groupId, [s]);
   }
+  for (const res of archivedSummariesResults) {
+    for (const s of res.data) {
+      const list = summariesByGroup.get(s.groupId);
+      if (list) list.push(s);
+      else summariesByGroup.set(s.groupId, [s]);
+    }
+  }
   const settingsByGroup = new Map(
-    activeSettingsRes.data.map((s) => [s.groupId, s]),
+    allSettingsRes.data.map((s) => [s.groupId, s]),
   );
 
-  const hydratedGroups = await Promise.all(
-    groupsRes.data.map(async (group) => {
-      if (group.status !== GROUP_STATUS.ARCHIVED) {
-        return composeSplitGroupViewModel({
-          group,
-          members: membersByGroup.get(group.id) ?? [],
-          balances: balancesByGroup.get(group.id) ?? [],
-          debts: debtsByGroup.get(group.id) ?? [],
-          cycleSummaries: summariesByGroup.get(group.id) ?? [],
-          settings: settingsByGroup.get(group.id) ?? null,
-          currentUserId: user.id,
-        });
-      }
-
-      const [membersRes, balancesRes, debtsRes, summariesRes, settingsRes] =
-        await Promise.all([
-          loadOrEmptyList(() =>
-            groupMembersController.list({ groupId: group.id }),
-          ),
-          loadOrEmptyList(() =>
-            groupBalancesController.list({ groupId: group.id }),
-          ),
-          loadOrEmptyList(() =>
-            groupDebtsController.list({ groupId: group.id }),
-          ),
-          loadOrEmptyList(() =>
-            groupCycleSummariesController.list({
-              groupId: group.id,
-              cycleSlug,
-            }),
-          ),
-          loadOrFallback(
-            () => groupSettingsController.get({ groupId: group.id }),
-            null,
-          ),
-        ]);
-
-      return composeSplitGroupViewModel({
-        group,
-        members: membersRes.data,
-        balances: balancesRes.data,
-        debts: debtsRes.data,
-        cycleSummaries: summariesRes.data,
-        settings: settingsRes?.data ?? null,
-        currentUserId: user.id,
-      });
+  const hydratedGroups = groupsRes.data.map((group) =>
+    composeSplitGroupViewModel({
+      group,
+      members: membersByGroup.get(group.id) ?? [],
+      balances: balancesByGroup.get(group.id) ?? [],
+      debts: debtsByGroup.get(group.id) ?? [],
+      cycleSummaries: summariesByGroup.get(group.id) ?? [],
+      settings: settingsByGroup.get(group.id) ?? null,
+      currentUserId: user.id,
     }),
   );
 

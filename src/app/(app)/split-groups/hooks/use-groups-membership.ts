@@ -3,11 +3,13 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { useOptionalGroupState } from "@/components/shared/group-state-provider";
 import type {
   CloseBillingCycleRequest,
   CloseBillingCycleResource,
 } from "@/dto/billing-cycles";
+import { invalidateGroupDomain } from "@/lib/query/group-keys";
 import { parseJsonSafe } from "@/utils/http";
 import { formatCycleLabel } from "@/utils/url-state";
 
@@ -97,7 +99,8 @@ export function useGroupsMembership({
     description: string;
   }) => void;
 }) {
-  const router = useRouter();
+  const queryClient = useQueryClient();
+  const groupState = useOptionalGroupState();
   const [membershipLoading, setMembershipLoading] = React.useState(false);
   const lockRef = React.useRef(false);
 
@@ -139,13 +142,18 @@ export function useGroupsMembership({
       setDepartedGroupIds((prev) =>
         prev.includes(departedId) ? prev : [...prev, departedId],
       );
+      groupState?.removeGroupFromCache(departedId);
       setLeaveTargetGroup(null);
       pushToast({
         tone: "success",
         title: "Left split group",
         description: `You have departed ${departedName}.`,
       });
-      router.refresh();
+      void invalidateGroupDomain(queryClient, {
+        groupId: departedId,
+        userId: currentUserId,
+        scope: "all",
+      });
     } catch (err) {
       pushToast({
         tone: "error",
@@ -161,9 +169,10 @@ export function useGroupsMembership({
     }
   }, [
     currentUserId,
+    groupState,
     leaveTargetGroup,
     pushToast,
-    router,
+    queryClient,
     setDepartedGroupIds,
     setLeaveTargetGroup,
   ]);
@@ -226,7 +235,11 @@ export function useGroupsMembership({
           ? `${member.user.fullName} is excluded from future splits and can still settle remaining balances.`
           : `${member.user.fullName} has been removed from ${group.name}.`,
       });
-      router.refresh();
+      void invalidateGroupDomain(queryClient, {
+        groupId: group.id,
+        userId: currentUserId,
+        scope: "all",
+      });
     } catch (err) {
       pushToast({
         tone: "error",
@@ -242,9 +255,10 @@ export function useGroupsMembership({
     }
   }, [
     allGroups,
+    currentUserId,
     pushToast,
+    queryClient,
     removeTarget,
-    router,
     setGroupOverrides,
     setRemoveTarget,
   ]);
@@ -291,8 +305,14 @@ export function useGroupsMembership({
         title: "Billing cycle closed & locked",
         description: `${label} for ${closeCycleTargetGroup.name} is now CLOSED (${lockedCount} ${lockedCount === 1 ? "expense" : "expenses"} locked).`,
       });
+      const closedGroupId = closeCycleTargetGroup.id;
       setCloseCycleTargetGroup(null);
-      router.refresh();
+      void invalidateGroupDomain(queryClient, {
+        groupId: closedGroupId,
+        cycle,
+        userId: currentUserId,
+        scope: "metrics",
+      });
     } catch (err) {
       pushToast({
         tone: "error",
@@ -308,9 +328,10 @@ export function useGroupsMembership({
     }
   }, [
     closeCycleTargetGroup,
+    currentUserId,
     cycle,
     pushToast,
-    router,
+    queryClient,
     setCloseCycleTargetGroup,
     setGroupOverrides,
   ]);

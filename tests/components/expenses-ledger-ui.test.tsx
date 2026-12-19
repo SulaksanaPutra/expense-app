@@ -1302,6 +1302,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
             initialExpenses={makeExpenses(2)}
             initialSettlements={[]}
             initialBillingCycles={[]}
+            initialDataUpdatedAt={0}
           />
         </AppShell>,
       );

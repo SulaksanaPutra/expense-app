@@ -66,6 +66,7 @@ export interface ExpensesClientProps {
   initialFxRates?: Readonly<Record<string, number>>;
   initialSummary?: ReturnType<typeof computeExpensesKpiSummary>;
   initialPagination?: NonNullable<ListExpensesResponse["meta"]>["pagination"];
+  initialDataUpdatedAt?: number;
   loadError?: string | null;
 }
 
@@ -84,6 +85,7 @@ export function ExpensesClient({
   initialFxRates,
   initialSummary,
   initialPagination,
+  initialDataUpdatedAt: initialDataUpdatedAtProp,
   loadError = null,
 }: ExpensesClientProps) {
   const isDesktop = useIsDesktop();
@@ -111,6 +113,10 @@ export function ExpensesClient({
   const effectiveUserBaseCurrency =
     shellUser?.displayCurrency ?? shellUser?.baseCurrency ?? userBaseCurrency;
 
+  const [initialDataUpdatedAt] = React.useState(
+    () => initialDataUpdatedAtProp ?? Date.now(),
+  );
+
   const ledger = useExpensesLedgerState({
     currentUserId,
     initialGroups,
@@ -126,6 +132,7 @@ export function ExpensesClient({
     initialFxRates,
     initialSummary,
     initialPagination,
+    initialDataUpdatedAt,
     personalShareCapCents,
     activeGroupId,
     cycle,
@@ -146,6 +153,7 @@ export function ExpensesClient({
     cycle,
     initialGroups: ledger.mergedGroups,
     shellGroups,
+    archivedGroupIds,
     debts: ledger.debts,
     billingCycles: ledger.billingCycles,
     selectedCategory,

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import type {
   AiBuilderChatDataResource,
   AiBuilderChatRequest,
@@ -57,6 +58,7 @@ export function useAiReportBuilder(params: {
   } = params;
 
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const resolvedInitialSpec = React.useMemo(() => {
     if (mode === "edit" && initialTemplate) {
@@ -292,6 +294,7 @@ export function useAiReportBuilder(params: {
         groupIds: resolvedGroupIds,
         cycle,
       });
+      await queryClient.invalidateQueries({ queryKey: ["report-templates"] });
       onSaved?.(saved.data);
       onClose();
       if (mode === "edit") router.refresh();
@@ -306,7 +309,7 @@ export function useAiReportBuilder(params: {
     }
   }, [
     activeGroupId, cycle, description, groupIds, groups, initialTemplate, mode,
-    navHrefForReport, onClose, onSaved, router, saving, spec, title,
+    navHrefForReport, onClose, onSaved, queryClient, router, saving, spec, title,
   ]);
 
   const isLivePreview = Boolean(preview && !preview.meta?.isMock);

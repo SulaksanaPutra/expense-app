@@ -2,11 +2,13 @@
 
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import type { ToastItemProps } from "@/components/ui/toast";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementResource } from "@/dto/settlements";
+import { invalidateGroupDomain } from "@/lib/query/group-keys";
 import { downloadExpensesReport } from "@/utils/export";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
@@ -78,6 +80,7 @@ export function useDashboardActions({
   >;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [toasts, setToasts] = React.useState<ToastItemProps[]>([]);
   const [deletingExpense, setDeletingExpense] =
     React.useState<ExpenseResource | null>(null);
@@ -91,6 +94,22 @@ export function useDashboardActions({
     spinStore.subscribe,
     spinStore.getSnapshot,
     spinStore.getServerSnapshot,
+  );
+
+  const invalidateMutationScope = React.useCallback(
+    (groupId?: string) => {
+      const targetGroupId =
+        groupId ??
+        (activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
+          ? activeGroupId
+          : undefined);
+      void invalidateGroupDomain(queryClient, {
+        groupId: targetGroupId,
+        cycle,
+        scope: "metrics",
+      });
+    },
+    [activeGroupId, cycle, queryClient],
   );
 
   const groupNameById = React.useMemo(() => {
@@ -188,10 +207,10 @@ export function useDashboardActions({
         title: "Expense updated",
         description: `${updated.description} (${formatMinorUnits(updated.amountCents, updated.currency)}) saved.`,
       });
+      invalidateMutationScope(updated.groupId);
       refreshSummary();
-      router.refresh();
     },
-    [pushToast, refreshSummary, router, setEditedExpenses],
+    [invalidateMutationScope, pushToast, refreshSummary, setEditedExpenses],
   );
 
   const handleAdjustmentCreated = React.useCallback(
@@ -206,15 +225,15 @@ export function useDashboardActions({
         title: "Offsetting adjustment logged",
         description: `${created.description} (${formatMinorUnits(created.amountCents, created.currency)}) added to ${groupName}.`,
       });
+      invalidateMutationScope(created.groupId);
       refreshSummary();
-      router.refresh();
     },
     [
       activeGroup,
       groupNameById,
+      invalidateMutationScope,
       pushToast,
       refreshSummary,
-      router,
       setAddedExpenses,
     ],
   );
@@ -236,10 +255,10 @@ export function useDashboardActions({
             ? `Sent ${amt} via ${rail} for recipient confirmation.`
             : `Logged ${amt} via ${rail}.`,
       });
+      invalidateMutationScope(settlement.groupId);
       refreshSummary();
-      router.refresh();
     },
-    [pushToast, refreshSummary, router, setAddedSettlements],
+    [invalidateMutationScope, pushToast, refreshSummary, setAddedSettlements],
   );
 
   const handleConfirmSoftDelete = React.useCallback(async () => {
@@ -275,13 +294,13 @@ export function useDashboardActions({
       );
       setDeletingExpense(null);
       setIsDeletingExpense(false);
+      invalidateMutationScope(deletedTarget.groupId);
       refreshSummary();
       pushToast({
         tone: "success",
         title: "Expense deleted",
         description: `${deletedTarget.description} removed from active balances and ledger.`,
       });
-      router.refresh();
     } catch (err) {
       setDeleteExpenseError(
         err instanceof Error && err.message
@@ -292,10 +311,10 @@ export function useDashboardActions({
     }
   }, [
     deletingExpense,
+    invalidateMutationScope,
     isDeletingExpense,
     pushToast,
     refreshSummary,
-    router,
     setDeletedExpenseIds,
   ]);
 

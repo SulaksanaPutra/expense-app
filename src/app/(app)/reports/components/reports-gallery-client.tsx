@@ -332,6 +332,7 @@ export function ReportsGalleryClient({
           initialSpec={builderState.spec}
           initialName={builderState.name}
           onClose={() => setBuilderState((prev) => ({ ...prev, open: false }))}
+          onSaved={gallery.refresh}
         />
       )}
     </div>

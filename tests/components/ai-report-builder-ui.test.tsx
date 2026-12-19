@@ -2,11 +2,11 @@
 import {
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithQuery as render } from "../helpers/query-wrapper";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
 import type { AiBuilderChatResponse } from "@/dto/ai-reports";

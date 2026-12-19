@@ -320,9 +320,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
       newRow: { group_id: "grp-apt-4b" },
     });
 
-    await waitFor(() => {
-      expect(refreshMock).toHaveBeenCalled();
-    });
+    expect(refreshMock).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/notifications",
       expect.objectContaining({ cache: "no-store" }),

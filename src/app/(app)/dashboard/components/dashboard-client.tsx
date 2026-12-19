@@ -12,6 +12,8 @@ import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/da
 import { DashboardModals } from "@/app/(app)/dashboard/components/dashboard-modals";
 import { DashboardPeerBalancesCard } from "@/app/(app)/dashboard/components/dashboard-peer-balances-card";
 import { DashboardRecentTransactionsCard } from "@/app/(app)/dashboard/components/dashboard-recent-transactions-card";
+import { useOptionalGroupState } from "@/components/shared/group-state-provider";
+import { resolveScopedGroups } from "@/components/shared/hooks/use-group-queries";
 import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
 import { useActiveGroup } from "@/components/shell/active-group-context";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
@@ -23,7 +25,7 @@ import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
-import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
+import { formatCycleLabel } from "@/utils/url-state";
 import { useDashboardActions } from "../hooks/use-dashboard-actions";
 import {
   resolveLedgerGroups,
@@ -123,17 +125,28 @@ export function DashboardClient({
   const [adjustingExpense, setAdjustingExpense] =
     React.useState<ExpenseResource | null>(null);
 
+  const groupState = useOptionalGroupState();
+  const effectiveArchivedGroupIds =
+    groupState?.archivedGroupIds ?? archivedGroupIds;
+
   const effectiveGroups = React.useMemo(
-    () => resolveLedgerGroups(initialGroups, shellGroups, archivedGroupIds),
-    [archivedGroupIds, initialGroups, shellGroups],
+    () =>
+      resolveLedgerGroups(
+        initialGroups,
+        shellGroups,
+        effectiveArchivedGroupIds,
+      ),
+    [effectiveArchivedGroupIds, initialGroups, shellGroups],
   );
 
   const scopedGroupsForFetch = React.useMemo(
     () =>
-      activeGroupId === ALL_GROUPS_VALUE
-        ? effectiveGroups
-        : effectiveGroups.filter((g) => g.id === activeGroupId),
-    [activeGroupId, effectiveGroups],
+      resolveScopedGroups(
+        effectiveGroups,
+        activeGroupId,
+        effectiveArchivedGroupIds,
+      ),
+    [activeGroupId, effectiveArchivedGroupIds, effectiveGroups],
   );
 
   const effectiveDisplayCurrency = (

@@ -6,22 +6,33 @@ import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 import { useDashboardFxRates } from "@/components/shared/hooks/use-fx-rates";
-import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
+import { useGroupMetricsQuery } from "@/components/shared/hooks/use-group-queries";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
-import type { ExpenseResource } from "@/dto/expenses";
+import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
-import type { ReminderCooldownResource } from "@/dto/reminders";
-import type { SettlementResource } from "@/dto/settlements";
+import type {
+  ListRemindersResponse,
+  ReminderCooldownResource,
+} from "@/dto/reminders";
+import type {
+  ListSettlementsResponse,
+  SettlementResource,
+} from "@/dto/settlements";
+import {
+  invalidateGroupDomain,
+  normalizeGroupScopeKey,
+} from "@/lib/query/group-keys";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { fetchDashboardFlatSnapshot } from "../utils/dashboard-api";
 
-type DashboardFlatSnapshot = Awaited<
-  ReturnType<typeof fetchDashboardFlatSnapshot>
->;
-
-const getNullSnapshot = () => null;
+interface DashboardActivitySnapshot {
+  expenses: ExpenseResource[];
+  totalExpenseCount: number;
+  settlements: SettlementResource[];
+  reminderCooldowns: ReminderCooldownResource[];
+}
 
 export { useIsDesktop } from "@/components/shell/hooks/use-is-desktop";
 export {
@@ -85,15 +96,16 @@ export function useDashboardLedgerState(params: {
     effectiveDisplayCurrency,
   } = params;
 
-  const scopedGroupIdsKey = React.useMemo(
-    () =>
-      scopedGroups
-        .map((g) => g.id)
-        .sort()
-        .join(","),
+  const scopedGroupIds = React.useMemo(
+    () => scopedGroups.map((g) => g.id),
     [scopedGroups],
   );
-  const scopeKey = `${activeGroupId}|${cycle}|${scopedGroupIdsKey}`;
+  const scopedGroupIdsKey = React.useMemo(
+    () => normalizeGroupScopeKey(scopedGroupIds),
+    [scopedGroupIds],
+  );
+  const hasScopedGroups = scopedGroupIds.length > 0;
+  const scopeKey = `${activeGroupId}|${cycle}|${hasScopedGroups ? scopedGroupIdsKey : ""}`;
   const [initialScopeKey] = React.useState(() => scopeKey);
   const [initialDataUpdatedAt] = React.useState(() => Date.now());
 
@@ -107,25 +119,33 @@ export function useDashboardLedgerState(params: {
     [],
   );
 
-  const initialExpenseIds = React.useMemo(
-    () => new Set(initialExpenses.map((e) => e.id)),
-    [initialExpenses],
-  );
-
-  const hasScopedGroups = scopedGroupIdsKey.length > 0;
   const hasFetch = typeof fetch === "function";
   const isInitialScope = scopeKey === initialScopeKey;
   const queryClient = useQueryClient();
 
   const queryKey = React.useMemo(
     () =>
-      ["dashboard-ledger", activeGroupId, cycle, scopedGroupIdsKey] as const,
-    [activeGroupId, cycle, scopedGroupIdsKey],
+      [
+        "dashboard-ledger",
+        activeGroupId,
+        cycle,
+        hasScopedGroups ? scopedGroupIdsKey : "",
+      ] as const,
+    [activeGroupId, cycle, hasScopedGroups, scopedGroupIdsKey],
   );
 
   const refreshSummary = React.useCallback(() => {
+    const targetGroupId =
+      activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
+        ? activeGroupId
+        : undefined;
     void queryClient.invalidateQueries({ queryKey });
-  }, [queryClient, queryKey]);
+    void invalidateGroupDomain(queryClient, {
+      groupId: targetGroupId,
+      cycle,
+      scope: "metrics",
+    });
+  }, [activeGroupId, cycle, queryClient, queryKey]);
 
   const liveFxRates = useDashboardFxRates(
     activeGroupId,
@@ -140,30 +160,46 @@ export function useDashboardLedgerState(params: {
     return { ...(initialFxRates ?? {}), ...(liveFxRates ?? {}) };
   }, [initialFxRates, liveFxRates]);
 
-  const initialSnapshotData = React.useMemo<DashboardFlatSnapshot | undefined>(
+  const initialMetricsData = React.useMemo(
+    () => ({
+      balances: initialBalances,
+      debts: initialDebts,
+      cycleSummaries: initialCycleSummaries,
+      prevCycleSummaries: initialPrevCycleSummaries,
+      billingCycles: initialBillingCycles,
+    }),
+    [
+      initialBalances,
+      initialBillingCycles,
+      initialCycleSummaries,
+      initialDebts,
+      initialPrevCycleSummaries,
+    ],
+  );
+
+  const metricsQuery = useGroupMetricsQuery({
+    groupIds: scopedGroupIds,
+    cycle,
+    initialData: isInitialScope ? initialMetricsData : undefined,
+    enabled: hasScopedGroups && hasFetch,
+  });
+
+  const initialSnapshotData = React.useMemo<
+    DashboardActivitySnapshot | undefined
+  >(
     () =>
       isInitialScope && hasScopedGroups
         ? {
             expenses: initialExpenses,
             totalExpenseCount:
               initialTotalExpenseCount ?? initialExpenses.length,
-            balances: initialBalances,
-            debts: initialDebts,
-            cycleSummaries: initialCycleSummaries,
-            prevCycleSummaries: initialPrevCycleSummaries,
             settlements: initialSettlements,
-            billingCycles: initialBillingCycles,
             reminderCooldowns: initialReminderCooldowns,
           }
         : undefined,
     [
       hasScopedGroups,
-      initialBalances,
-      initialBillingCycles,
-      initialCycleSummaries,
-      initialDebts,
       initialExpenses,
-      initialPrevCycleSummaries,
       initialReminderCooldowns,
       initialSettlements,
       initialTotalExpenseCount,
@@ -171,7 +207,7 @@ export function useDashboardLedgerState(params: {
     ],
   );
 
-  const ledgerQuery = useQuery<DashboardFlatSnapshot>({
+  const ledgerQuery = useQuery<DashboardActivitySnapshot>({
     queryKey,
     enabled: hasScopedGroups && hasFetch,
     staleTime: 30_000,
@@ -179,26 +215,68 @@ export function useDashboardLedgerState(params: {
     initialDataUpdatedAt: initialSnapshotData
       ? initialDataUpdatedAt
       : undefined,
-    queryFn: ({ signal }) => {
-      const groupIds = scopedGroupIdsKey ? scopedGroupIdsKey.split(",") : [];
-      return fetchDashboardFlatSnapshot({
-        groupIds,
-        activeGroupId,
-        cycle,
-        fallbackExpenses: initialExpenses,
-        fallbackReminderCooldowns: initialReminderCooldowns,
-        signal,
+    queryFn: async ({ signal }) => {
+      const isSingleGroup = Boolean(
+        activeGroupId && activeGroupId !== ALL_GROUPS_VALUE,
+      );
+      const singleGroupId =
+        scopedGroupIds.length === 1 ? scopedGroupIds[0] : null;
+      const encSingleId = singleGroupId
+        ? encodeURIComponent(singleGroupId)
+        : null;
+
+      const expensesQs = new URLSearchParams({
+        cycleSlug: cycle,
+        page: "1",
+        pageSize: "50",
       });
+      if (isSingleGroup) expensesQs.set("groupId", activeGroupId);
+
+      const remindersUrl = isSingleGroup
+        ? `/api/reminders?groupId=${encodeURIComponent(activeGroupId)}`
+        : "/api/reminders";
+
+      const settlementsUrl = encSingleId
+        ? `/api/settlements?groupId=${encSingleId}&page=1&pageSize=50`
+        : "/api/settlements?page=1&pageSize=100";
+
+      const [expensesRes, remindersRes, settlementsRes] = await Promise.all([
+        fetchJsonOrEmptyList<ListExpensesResponse>(
+          `/api/expenses?${expensesQs.toString()}`,
+          signal,
+        ),
+        fetchJsonOrEmptyList<ListRemindersResponse>(remindersUrl, signal),
+        fetchJsonOrEmptyList<ListSettlementsResponse>(settlementsUrl, signal),
+      ]);
+
+      const nextExpenses = Array.isArray(expensesRes.data)
+        ? expensesRes.data
+        : initialExpenses;
+      const nextReminders = Array.isArray(remindersRes.data)
+        ? remindersRes.data
+        : initialReminderCooldowns;
+
+      return {
+        expenses: nextExpenses,
+        totalExpenseCount: expensesRes.meta?.totalCount ?? nextExpenses.length,
+        settlements: settlementsRes.data,
+        reminderCooldowns: nextReminders,
+      };
     },
   });
 
   const activeSnapshot = hasScopedGroups ? (ledgerQuery.data ?? null) : null;
+  const activeMetrics = hasScopedGroups ? (metricsQuery.data ?? null) : null;
   const canUseInitialProps =
-    hasScopedGroups && activeSnapshot === null && isInitialScope;
+    hasScopedGroups &&
+    activeSnapshot === null &&
+    activeMetrics === null &&
+    isInitialScope;
+  const firstError = ledgerQuery.error ?? metricsQuery.error;
   const syncError =
-    hasScopedGroups && ledgerQuery.error
-      ? ledgerQuery.error instanceof Error
-        ? ledgerQuery.error.message
+    hasScopedGroups && firstError
+      ? firstError instanceof Error
+        ? firstError.message
         : "Unable to refresh dashboard data."
       : null;
 
@@ -247,38 +325,33 @@ export function useDashboardLedgerState(params: {
     () =>
       !hasScopedGroups
         ? []
-        : (activeSnapshot?.balances ??
+        : (activeMetrics?.balances ??
           (canUseInitialProps ? initialBalances : [])),
-    [activeSnapshot, canUseInitialProps, hasScopedGroups, initialBalances],
+    [activeMetrics, canUseInitialProps, hasScopedGroups, initialBalances],
   );
   const serverDebts = React.useMemo(
     () =>
       !hasScopedGroups
         ? []
-        : (activeSnapshot?.debts ?? (canUseInitialProps ? initialDebts : [])),
-    [activeSnapshot, canUseInitialProps, hasScopedGroups, initialDebts],
+        : (activeMetrics?.debts ?? (canUseInitialProps ? initialDebts : [])),
+    [activeMetrics, canUseInitialProps, hasScopedGroups, initialDebts],
   );
   const serverCycleSummaries = React.useMemo(
     () =>
       !hasScopedGroups
         ? []
-        : (activeSnapshot?.cycleSummaries ??
+        : (activeMetrics?.cycleSummaries ??
           (canUseInitialProps ? initialCycleSummaries : [])),
-    [
-      activeSnapshot,
-      canUseInitialProps,
-      hasScopedGroups,
-      initialCycleSummaries,
-    ],
+    [activeMetrics, canUseInitialProps, hasScopedGroups, initialCycleSummaries],
   );
   const serverPrevCycleSummaries = React.useMemo(
     () =>
       !hasScopedGroups
         ? []
-        : (activeSnapshot?.prevCycleSummaries ??
+        : (activeMetrics?.prevCycleSummaries ??
           (canUseInitialProps ? initialPrevCycleSummaries : [])),
     [
-      activeSnapshot,
+      activeMetrics,
       canUseInitialProps,
       hasScopedGroups,
       initialPrevCycleSummaries,
@@ -296,9 +369,9 @@ export function useDashboardLedgerState(params: {
     () =>
       !hasScopedGroups
         ? []
-        : (activeSnapshot?.billingCycles ??
+        : (activeMetrics?.billingCycles ??
           (canUseInitialProps ? initialBillingCycles : [])),
-    [activeSnapshot, canUseInitialProps, hasScopedGroups, initialBillingCycles],
+    [activeMetrics, canUseInitialProps, hasScopedGroups, initialBillingCycles],
   );
   const serverReminderCooldowns = React.useMemo(
     () =>
@@ -355,118 +428,9 @@ export function useDashboardLedgerState(params: {
   const isLoading =
     hasScopedGroups &&
     hasFetch &&
-    ledgerQuery.isPending &&
+    (ledgerQuery.isPending || metricsQuery.isPending) &&
     !canUseInitialProps &&
     syncError === null;
-
-  const subscribeExpenseCreated = React.useCallback(
-    (onStoreChange: () => void) => {
-      if (typeof window === "undefined") return () => {};
-      const handleCreated = (event: Event) => {
-        const created = (event as CustomEvent<ExpenseResource>).detail;
-        if (!created || !created.id) return;
-        setAddedExpenses((prev) =>
-          prev.some((item) => item.id === created.id)
-            ? prev
-            : [created, ...prev],
-        );
-        refreshSummary();
-        onStoreChange();
-      };
-      window.addEventListener("ledgersplit:expense-created", handleCreated);
-      return () =>
-        window.removeEventListener(
-          "ledgersplit:expense-created",
-          handleCreated,
-        );
-    },
-    [refreshSummary],
-  );
-
-  const subscribeRealtimeLedgerChange = React.useCallback(
-    (onStoreChange: () => void) => {
-      if (typeof window === "undefined") return () => {};
-      const handleRealtimeChange = (event: Event) => {
-        const detail = (
-          event as CustomEvent<{
-            table?: string;
-            eventType?: string;
-            newRow?: Record<string, unknown> | null;
-            oldRow?: Record<string, unknown> | null;
-          }>
-        ).detail;
-        if (!detail) return;
-        if (detail.table === "expenses") {
-          const expId =
-            (typeof detail.newRow?.id === "string" && detail.newRow.id) ||
-            (typeof detail.oldRow?.id === "string" && detail.oldRow.id) ||
-            null;
-          if (expId) {
-            const isSoftDeleted =
-              detail.eventType === "DELETE" ||
-              (detail.newRow?.deleted_at !== undefined &&
-                detail.newRow?.deleted_at !== null);
-            if (isSoftDeleted) {
-              setDeletedExpenseIds((prev) =>
-                prev.includes(expId) ? prev : [...prev, expId],
-              );
-              setAddedExpenses((prev) =>
-                prev.filter((item) => item.id !== expId),
-              );
-              setEditedExpenses((prev) => {
-                if (!(expId in prev)) return prev;
-                const next = { ...prev };
-                delete next[expId];
-                return next;
-              });
-            } else if (detail.eventType === "UPDATE") {
-              setEditedExpenses((prev) => {
-                if (!(expId in prev)) return prev;
-                const next = { ...prev };
-                delete next[expId];
-                return next;
-              });
-              if (initialExpenseIds.has(expId)) {
-                setAddedExpenses((prev) =>
-                  prev.filter((item) => item.id !== expId),
-                );
-              }
-            }
-          }
-          refreshSummary();
-          onStoreChange();
-        } else if (
-          detail.table === "settlements" ||
-          detail.table === "billing_cycles"
-        ) {
-          refreshSummary();
-          onStoreChange();
-        }
-      };
-
-      window.addEventListener(
-        REALTIME_LEDGER_CHANGE_EVENT,
-        handleRealtimeChange,
-      );
-      return () =>
-        window.removeEventListener(
-          REALTIME_LEDGER_CHANGE_EVENT,
-          handleRealtimeChange,
-        );
-    },
-    [initialExpenseIds, refreshSummary],
-  );
-
-  React.useSyncExternalStore(
-    subscribeExpenseCreated,
-    getNullSnapshot,
-    getNullSnapshot,
-  );
-  React.useSyncExternalStore(
-    subscribeRealtimeLedgerChange,
-    getNullSnapshot,
-    getNullSnapshot,
-  );
 
   return {
     ledgerExpenses,

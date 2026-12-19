@@ -2,9 +2,15 @@
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { GroupResource } from "@/dto/groups";
+import { useOptionalGroupState } from "@/components/shared/group-state-provider";
+import {
+  GROUP_QUERY_GC_TIME_MS,
+  GROUP_QUERY_STALE_TIME_MS,
+} from "@/components/shared/hooks/use-group-queries";
+import type { ListGroupsResponse } from "@/dto/groups";
 import type { ReportTemplateResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
+import { groupKeys } from "@/lib/query/group-keys";
 import { downloadDynamicReportCsv } from "@/utils/export";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import {
@@ -28,12 +34,14 @@ export function useReportViewerState(params: {
   initialSearch?: string;
   activeGroupId: string;
   groups?: ReadonlyArray<{ id: string; name: string; baseCurrency?: string | null }>;
+  userId?: string;
   cycle: string;
   onExportCsv?: (args: { template: ReportTemplateResource; queryString: string }) => Promise<void> | void;
   onRefresh?: () => Promise<void> | void;
 }) {
-  const { template, initialExecution, initialSearch, activeGroupId, groups, cycle, onExportCsv, onRefresh } = params;
+  const { template, initialExecution, initialSearch, activeGroupId, groups, userId = "anonymous", cycle, onExportCsv, onRefresh } = params;
   const queryClient = useQueryClient();
+  const groupState = useOptionalGroupState();
 
   const defaultCategories = template.spec.filterCategories;
   const defaultPaidById = template.spec.filterPaidByIds[0] ?? "";
@@ -324,40 +332,52 @@ export function useReportViewerState(params: {
     }
   }
 
+  const cachedGroupList = groupState?.groups;
+
   const hasMissingGroup = React.useMemo(() => {
     const rowsList = execution?.data.rows ?? [];
     if (rowsList.length === 0) return false;
     const coveredGroupIds = new Set<string>([
       ...(groups ?? []).map((g) => g.id),
+      ...(cachedGroupList ?? []).map((g) => g.id),
       ...(execution?.data.entities ?? [])
         .filter((e) => e.entityType === "GROUP")
         .map((e) => e.id),
     ]);
     return rowsList.some((row) => Boolean(row.groupId) && !coveredGroupIds.has(row.groupId!));
-  }, [execution?.data.entities, execution?.data.rows, groups]);
+  }, [cachedGroupList, execution?.data.entities, execution?.data.rows, groups]);
 
   const groupsHydrationQuery = useQuery({
-    queryKey: ["groups", "report-viewer-hydrate"],
+    queryKey: groupKeys.list(userId),
     enabled: hasMissingGroup,
-    staleTime: 5 * 60 * 1000,
+    staleTime: GROUP_QUERY_STALE_TIME_MS,
+    gcTime: GROUP_QUERY_GC_TIME_MS,
     queryFn: async ({ signal }) => {
-      const res = await fetchJsonOrEmptyList<{ data: GroupResource[] }>("/api/groups", {
+      const res = await fetchJsonOrEmptyList<ListGroupsResponse>("/api/groups", {
         method: "GET",
         signal,
       });
-      if (!Array.isArray(res?.data)) return [];
-      return res.data.map((g) => ({
-        id: g.id,
-        name: g.name,
-        baseCurrency: g.baseCurrency,
-      }));
+      return Array.isArray(res?.data) ? res.data : [];
     },
   });
 
-  const knownGroups = React.useMemo(
-    () => [...(groups ?? []), ...(groupsHydrationQuery.data ?? [])],
-    [groups, groupsHydrationQuery.data],
-  );
+  const knownGroups = React.useMemo(() => {
+    const byId = new Map<string, { id: string; name: string; baseCurrency?: string | null }>();
+    for (const g of groups ?? []) {
+      byId.set(g.id, { id: g.id, name: g.name, baseCurrency: g.baseCurrency });
+    }
+    for (const g of cachedGroupList ?? []) {
+      if (!byId.has(g.id)) {
+        byId.set(g.id, { id: g.id, name: g.name, baseCurrency: g.baseCurrency });
+      }
+    }
+    for (const g of groupsHydrationQuery.data ?? []) {
+      if (!byId.has(g.id)) {
+        byId.set(g.id, { id: g.id, name: g.name, baseCurrency: g.baseCurrency });
+      }
+    }
+    return Array.from(byId.values());
+  }, [cachedGroupList, groups, groupsHydrationQuery.data]);
 
   const filterUrl = React.useMemo(() => {
     if (typeof window === "undefined") return null;

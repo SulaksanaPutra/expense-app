@@ -4,8 +4,13 @@ import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
-import { useGroupsData } from "./use-groups-data";
+import { useQueryClient } from "@tanstack/react-query";
+import { useOptionalGroupState } from "@/components/shared/group-state-provider";
+import {
+  useGroupsData,
+  type SplitGroupViewItem,
+  type SplitGroupsServerData,
+} from "./use-groups-data";
 
 export function useGroupsState({
   initialData,
@@ -37,83 +42,14 @@ export function useGroupsState({
   currentUserId?: string;
   inspectedArchivedId: string | null;
 }) {
-  const [createdGroups, setCreatedGroups] = React.useState<
-    (ReturnType<typeof composeSplitGroupViewModel> & {
-      isCurrentCycleClosed?: boolean;
-      auditLogs?: GroupAuditLogResource[];
-    })[]
-  >([]);
-  const [departedGroupIds, setDepartedGroupIds] = React.useState<string[]>([]);
-  const [groupOverrides, setGroupOverrides] = React.useState<
-    Record<
-      string,
-      Partial<
-        ReturnType<typeof composeSplitGroupViewModel> & {
-          isCurrentCycleClosed?: boolean;
-          auditLogs?: GroupAuditLogResource[];
-        }
-      >
-    >
-  >({});
+  const queryClient = useQueryClient();
+  const groupState = useOptionalGroupState();
 
-  const { serverData, refreshError, reload } = useGroupsData({
+  const { serverData, refreshError, reload, queryKey } = useGroupsData({
     cycle,
     initialCycleSlug: initialData.cycleSlug,
     currentUserId,
   });
-
-  const subscribeRealtime = React.useCallback(
-    (onStoreChange: () => void) => {
-      if (typeof window === "undefined") return () => {};
-      const handleRealtimeChange = (event: Event) => {
-        const detail = (
-          event as CustomEvent<{
-            table?: string;
-            eventType?: string;
-            newRow?: Record<string, unknown> | null;
-            oldRow?: Record<string, unknown> | null;
-          }>
-        ).detail;
-        if (!detail) return;
-        if (detail.table === "groups" || detail.table === "group_members") {
-          const groupId =
-            (typeof detail.newRow?.group_id === "string" &&
-              detail.newRow.group_id) ||
-            (typeof detail.newRow?.id === "string" && detail.newRow.id) ||
-            (typeof detail.oldRow?.group_id === "string" &&
-              detail.oldRow.group_id) ||
-            (typeof detail.oldRow?.id === "string" && detail.oldRow.id) ||
-            null;
-          if (groupId) {
-            setGroupOverrides((prev) => {
-              if (!(groupId in prev)) return prev;
-              const next = { ...prev };
-              delete next[groupId];
-              return next;
-            });
-          }
-          reload();
-          onStoreChange();
-        }
-      };
-      window.addEventListener(
-        REALTIME_LEDGER_CHANGE_EVENT,
-        handleRealtimeChange,
-      );
-      return () =>
-        window.removeEventListener(
-          REALTIME_LEDGER_CHANGE_EVENT,
-          handleRealtimeChange,
-        );
-    },
-    [reload],
-  );
-
-  React.useSyncExternalStore(
-    subscribeRealtime,
-    () => 0,
-    () => 0,
-  );
 
   const effectiveActiveSource =
     serverData && serverData.cycleSlug === cycle
@@ -128,23 +64,162 @@ export function useGroupsState({
       ? serverData.reminderCooldowns
       : initialData.reminderCooldowns;
 
-  const allGroups = React.useMemo(() => {
-    const departedSet = new Set(departedGroupIds);
-    const baseCombined = [...effectiveActiveSource, ...effectiveArchivedSource];
-    const incomingIds = new Set(baseCombined.map((g) => g.id));
-    const pendingLocal = createdGroups.filter((g) => !incomingIds.has(g.id));
-    return [...baseCombined, ...pendingLocal]
-      .filter((g) => !departedSet.has(g.id))
-      .map((group) => {
-        const override = groupOverrides[group.id];
-        return override ? { ...group, ...override } : group;
+  const getBaseCacheData = React.useCallback(
+    (prev: SplitGroupsServerData | undefined): SplitGroupsServerData => {
+      if (prev && prev.cycleSlug === cycle) {
+        return prev;
+      }
+      return {
+        cycleSlug: cycle,
+        activeGroups: effectiveActiveSource,
+        archivedGroups: effectiveArchivedSource,
+        reminderCooldowns: effectiveCooldownsSource,
+      };
+    },
+    [
+      cycle,
+      effectiveActiveSource,
+      effectiveArchivedSource,
+      effectiveCooldownsSource,
+    ],
+  );
+
+  const partitionGroups = React.useCallback(
+    (
+      groups: SplitGroupViewItem[],
+      base: SplitGroupsServerData,
+    ): SplitGroupsServerData => ({
+      ...base,
+      cycleSlug: cycle,
+      activeGroups: groups.filter((g) => g.status !== "ARCHIVED"),
+      archivedGroups: groups.filter((g) => g.status === "ARCHIVED"),
+    }),
+    [cycle],
+  );
+
+  const setCreatedGroups = React.useCallback<
+    React.Dispatch<React.SetStateAction<SplitGroupViewItem[]>>
+  >(
+    (updater) => {
+      queryClient.setQueryData<SplitGroupsServerData>(queryKey, (prev) => {
+        const base = getBaseCacheData(prev);
+        const existing = [...base.activeGroups, ...base.archivedGroups];
+        const nextPending =
+          typeof updater === "function" ? updater([]) : updater;
+        const incomingIds = new Set(existing.map((g) => g.id));
+        const toAdd = nextPending.filter((g) => !incomingIds.has(g.id));
+        if (toAdd.length === 0) return base;
+        return partitionGroups([...existing, ...toAdd], base);
       });
+    },
+    [getBaseCacheData, partitionGroups, queryClient, queryKey],
+  );
+
+  const setDepartedGroupIds = React.useCallback<
+    React.Dispatch<React.SetStateAction<string[]>>
+  >(
+    (updater) => {
+      const nextIds = typeof updater === "function" ? updater([]) : updater;
+      if (nextIds.length === 0) return;
+      const departedSet = new Set(nextIds);
+      queryClient.setQueryData<SplitGroupsServerData>(queryKey, (prev) => {
+        const base = getBaseCacheData(prev);
+        const remaining = [...base.activeGroups, ...base.archivedGroups].filter(
+          (g) => !departedSet.has(g.id),
+        );
+        return partitionGroups(remaining, base);
+      });
+      if (groupState) {
+        for (const id of nextIds) {
+          groupState.removeGroupFromCache(id);
+        }
+      }
+    },
+    [getBaseCacheData, groupState, partitionGroups, queryClient, queryKey],
+  );
+
+  const setGroupOverrides = React.useCallback<
+    React.Dispatch<
+      React.SetStateAction<Record<string, Partial<SplitGroupViewItem>>>
+    >
+  >(
+    (updater) => {
+      queryClient.setQueryData<SplitGroupsServerData>(queryKey, (prev) => {
+        const base = getBaseCacheData(prev);
+        const overrides = typeof updater === "function" ? updater({}) : updater;
+        const overrideIds = Object.keys(overrides);
+        if (overrideIds.length === 0) return base;
+
+        const merged = [...base.activeGroups, ...base.archivedGroups].map(
+          (group) => {
+            const patch = overrides[group.id];
+            return patch ? { ...group, ...patch } : group;
+          },
+        );
+        return partitionGroups(merged, base);
+      });
+    },
+    [getBaseCacheData, partitionGroups, queryClient, queryKey],
+  );
+
+  const subscribeViewCache = React.useCallback(
+    (onStoreChange: () => void) =>
+      queryClient.getQueryCache().subscribe((event) => {
+        if (event.type !== "updated" && event.type !== "removed") return;
+        const eventKey = event.query.queryKey;
+        if (
+          eventKey.length === queryKey.length &&
+          eventKey.every(
+            (segment: unknown, index: number) => segment === queryKey[index],
+          )
+        ) {
+          onStoreChange();
+        }
+      }),
+    [queryClient, queryKey],
+  );
+  const getViewCacheSnapshot = React.useCallback(
+    () => queryClient.getQueryData<SplitGroupsServerData>(queryKey),
+    [queryClient, queryKey],
+  );
+  const cachedViewData = React.useSyncExternalStore(
+    subscribeViewCache,
+    getViewCacheSnapshot,
+    () => undefined,
+  );
+  const hasCachedViewData = Boolean(
+    cachedViewData && cachedViewData.cycleSlug === cycle,
+  );
+  const resolvedActiveSource = hasCachedViewData
+    ? cachedViewData!.activeGroups
+    : effectiveActiveSource;
+  const resolvedArchivedSource = hasCachedViewData
+    ? cachedViewData!.archivedGroups
+    : effectiveArchivedSource;
+
+  const allGroups = React.useMemo(() => {
+    const combined = [...resolvedActiveSource, ...resolvedArchivedSource];
+    if (!groupState || hasCachedViewData) return combined;
+
+    const globalById = new Map(groupState.groups.map((g) => [g.id, g]));
+    return combined.map((group) => {
+      const globalGroup = globalById.get(group.id);
+      if (!globalGroup) return group;
+      return {
+        ...group,
+        name: globalGroup.name ?? group.name,
+        status: globalGroup.status ?? group.status,
+        groupType: globalGroup.groupType ?? group.groupType,
+        category: globalGroup.category ?? group.category,
+        baseCurrency: globalGroup.baseCurrency ?? group.baseCurrency,
+        splitMode: globalGroup.splitMode ?? group.splitMode,
+      };
+    });
   }, [
-    createdGroups,
-    departedGroupIds,
-    effectiveActiveSource,
-    effectiveArchivedSource,
-    groupOverrides,
+    groupState,
+    hasCachedViewData,
+    resolvedActiveSource,
+    resolvedArchivedSource,
   ]);
 
   const activeGroups = React.useMemo(

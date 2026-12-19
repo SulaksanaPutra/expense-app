@@ -201,11 +201,28 @@ export function useGroupsRatiosForm({
         return;
       }
 
+      const modeLabel =
+        payload.data.splitMode === "EQUAL"
+          ? "Equal Split"
+          : payload.data.splitMode === "SHARES"
+            ? "Weighted Shares"
+            : "Custom Ratios";
       onSaved({
         groupId: payload.data.id,
         groupStatus: payload.data.status,
         splitMode: payload.data.splitMode,
         memberShares,
+        auditEntry: {
+          id: `audit-ratios-${Date.now()}`,
+          groupId: payload.data.id,
+          category: "RATIOS",
+          eventType: "RATIOS_UPDATED",
+          actorId: null,
+          actor: null,
+          summary: `Updated split ratios (${modeLabel}) and cleared review flag`,
+          details: ["Existing expense split records remain unchanged."],
+          createdAt: new Date().toISOString(),
+        },
       });
       onClose();
     } catch (err) {

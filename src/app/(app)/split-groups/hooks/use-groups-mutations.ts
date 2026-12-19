@@ -3,10 +3,12 @@ import type { composeShellState } from "@/components/shell/utils/shell-bootstrap
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { useOptionalGroupState } from "@/components/shared/group-state-provider";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { GroupResource } from "@/dto/groups";
 import type { SettlementResource } from "@/dto/settlements";
+import { invalidateGroupDomain } from "@/lib/query/group-keys";
 import { formatMinorUnits } from "@/utils/money";
 import { buildOptimisticGroupViewModel } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 
@@ -69,7 +71,8 @@ export function useGroupsMutations({
     description: string;
   }) => void;
 }) {
-  const router = useRouter();
+  const queryClient = useQueryClient();
+  const groupState = useOptionalGroupState();
 
   const handleRatiosSaved = React.useCallback(
     (result: {
@@ -108,6 +111,11 @@ export function useGroupsMutations({
         };
       });
 
+      groupState?.mergeGroupPatch(result.groupId, {
+        status: result.groupStatus,
+        splitMode: result.splitMode,
+      });
+
       pushToast({
         tone: "success",
         title: "Split ratios updated",
@@ -116,9 +124,20 @@ export function useGroupsMutations({
             ? "Equal split allocation saved for all active members."
             : "Custom split ratios saved and group status restored to active.",
       });
-      router.refresh();
+      void invalidateGroupDomain(queryClient, {
+        groupId: result.groupId,
+        userId: currentUserId,
+        scope: "all",
+      });
     },
-    [activeGroups, pushToast, router, setGroupOverrides],
+    [
+      activeGroups,
+      currentUserId,
+      groupState,
+      pushToast,
+      queryClient,
+      setGroupOverrides,
+    ],
   );
 
   const handleRulesSaved = React.useCallback(
@@ -152,15 +171,36 @@ export function useGroupsMutations({
         },
       }));
 
+      groupState?.mergeGroupPatch(updatedGroup.id, {
+        status: updatedGroup.status,
+        baseCurrency: updatedGroup.baseCurrency,
+        splitMode: updatedGroup.splitMode,
+        billingCycleAnchorDay: updatedGroup.billingCycleAnchorDay,
+        cycleResetDay: updatedGroup.cycleResetDay,
+        allowAnyMemberAddExpense: updatedGroup.allowAnyMemberAddExpense,
+        requireReceiptOver100: updatedGroup.requireReceiptOver100,
+      });
+
       upsertGroup(shellGroup);
       pushToast({
         tone: "success",
         title: "Split rules saved",
         description: `Updated split rules and policies for ${updatedGroup.name}.`,
       });
-      router.refresh();
+      void invalidateGroupDomain(queryClient, {
+        groupId: updatedGroup.id,
+        userId: currentUserId,
+        scope: "all",
+      });
     },
-    [pushToast, router, setGroupOverrides, upsertGroup],
+    [
+      currentUserId,
+      groupState,
+      pushToast,
+      queryClient,
+      setGroupOverrides,
+      upsertGroup,
+    ],
   );
 
   const handleGroupCreated = React.useCallback(
@@ -195,12 +235,16 @@ export function useGroupsMutations({
         title: "Split group created",
         description: `${group.name} is now your active group.`,
       });
-      router.refresh();
+      void invalidateGroupDomain(queryClient, {
+        groupId: group.id,
+        userId: currentUserId,
+        scope: "all",
+      });
     },
     [
       currentUserId,
       pushToast,
-      router,
+      queryClient,
       setCreatedGroups,
       setInspectedArchivedId,
       setViewTab,
@@ -246,6 +290,14 @@ export function useGroupsMutations({
         };
       });
 
+      groupState?.mergeGroupPatch(group.id, {
+        name: group.name,
+        category: group.category,
+        groupType: group.groupType,
+        baseCurrency: group.baseCurrency,
+        splitMode: group.splitMode,
+      });
+
       upsertGroup(shellGroup);
       pushToast({
         tone: "success",
@@ -255,9 +307,21 @@ export function useGroupsMutations({
             ? `Saved changes to ${group.name} and invited ${invitedEmails.length} ${invitedEmails.length === 1 ? "member" : "members"}.`
             : `Saved changes to ${group.name}.`,
       });
-      router.refresh();
+      void invalidateGroupDomain(queryClient, {
+        groupId: group.id,
+        userId: currentUserId,
+        scope: "all",
+      });
     },
-    [allGroups, pushToast, router, setGroupOverrides, upsertGroup],
+    [
+      allGroups,
+      currentUserId,
+      groupState,
+      pushToast,
+      queryClient,
+      setGroupOverrides,
+      upsertGroup,
+    ],
   );
 
   const handleSettlementRecorded = React.useCallback(
@@ -268,7 +332,11 @@ export function useGroupsMutations({
           title: "Payment marked as paid",
           description: `Logged ${formatMinorUnits(settlement.amountCents, settlement.currency)} payment pending recipient confirmation.`,
         });
-        router.refresh();
+        void invalidateGroupDomain(queryClient, {
+          groupId: settlement.groupId,
+          userId: currentUserId,
+          scope: "metrics",
+        });
         return;
       }
 
@@ -323,9 +391,13 @@ export function useGroupsMutations({
         title: "Settlement recorded",
         description: `Logged ${formatMinorUnits(settlement.amountCents, settlement.currency)} settlement.`,
       });
-      router.refresh();
+      void invalidateGroupDomain(queryClient, {
+        groupId: settlement.groupId,
+        userId: currentUserId,
+        scope: "metrics",
+      });
     },
-    [allGroups, pushToast, router, setGroupOverrides],
+    [allGroups, currentUserId, pushToast, queryClient, setGroupOverrides],
   );
 
   return {

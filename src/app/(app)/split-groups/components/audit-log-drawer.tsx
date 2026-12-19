@@ -55,10 +55,18 @@ function mergeAuditEntries(
   secondary: GroupAuditLogResource[],
 ): GroupAuditLogResource[] {
   const byId = new Map<string, GroupAuditLogResource>();
+  const serverKeys = new Set<string>();
   for (const item of secondary) {
     byId.set(item.id, item);
+    serverKeys.add(`${item.groupId}|${item.category}|${item.summary}`);
   }
   for (const item of primary) {
+    if (
+      item.id.startsWith("audit-ratios-") &&
+      serverKeys.has(`${item.groupId}|${item.category}|${item.summary}`)
+    ) {
+      continue;
+    }
     byId.set(item.id, item);
   }
   return Array.from(byId.values()).sort((a, b) =>

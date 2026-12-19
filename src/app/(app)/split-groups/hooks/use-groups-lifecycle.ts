@@ -4,8 +4,10 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { useOptionalGroupState } from "@/components/shared/group-state-provider";
 import type { ArchiveGroupResource, GroupResource } from "@/dto/groups";
+import { invalidateGroupDomain } from "@/lib/query/group-keys";
 import { toShellGroupSummary } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 import { parseJsonSafe } from "@/utils/http";
 
@@ -85,7 +87,8 @@ export function useGroupsLifecycle({
     description: string;
   }) => void;
 }) {
-  const router = useRouter();
+  const queryClient = useQueryClient();
+  const groupState = useOptionalGroupState();
   const [lifecycleLoading, setLifecycleLoading] = React.useState(false);
   const [restoringGroupId, setRestoringGroupId] = React.useState<string | null>(
     null,
@@ -130,6 +133,10 @@ export function useGroupsLifecycle({
           archivedAt,
         },
       }));
+      groupState?.mergeGroupPatch(archivedId, {
+        status: "ARCHIVED",
+        archivedAt,
+      });
       upsertGroup({
         ...toShellGroupSummary(archiveTargetGroup),
         status: "ARCHIVED",
@@ -143,7 +150,10 @@ export function useGroupsLifecycle({
         title: "Group archived",
         description: `${archivedName} is now read-only under Archived.`,
       });
-      router.refresh();
+      void invalidateGroupDomain(queryClient, {
+        groupId: archivedId,
+        scope: "all",
+      });
     } catch (err) {
       pushToast({
         tone: "error",
@@ -159,9 +169,10 @@ export function useGroupsLifecycle({
     }
   }, [
     archiveTargetGroup,
+    groupState,
     inspectedArchivedId,
     pushToast,
-    router,
+    queryClient,
     setArchiveTargetGroup,
     setGroupOverrides,
     setInspectedArchivedId,
@@ -206,6 +217,10 @@ export function useGroupsLifecycle({
             archivedAt: null,
           },
         }));
+        groupState?.mergeGroupPatch(group.id, {
+          status: nextStatus,
+          archivedAt: null,
+        });
         upsertGroup(
           { ...toShellGroupSummary(group), status: nextStatus },
           { activate: true },
@@ -217,7 +232,10 @@ export function useGroupsLifecycle({
           title: "Group restored",
           description: `${group.name} is active again.`,
         });
-        router.refresh();
+        void invalidateGroupDomain(queryClient, {
+          groupId: group.id,
+          scope: "all",
+        });
       } catch (err) {
         pushToast({
           tone: "error",
@@ -233,8 +251,9 @@ export function useGroupsLifecycle({
       }
     },
     [
+      groupState,
       pushToast,
-      router,
+      queryClient,
       setGroupOverrides,
       setInspectedArchivedId,
       setViewTab,
@@ -268,10 +287,7 @@ export function useGroupsLifecycle({
       setDepartedGroupIds((prev) =>
         prev.includes(deletedId) ? prev : [...prev, deletedId],
       );
-      upsertGroup({
-        ...toShellGroupSummary(deleteTargetGroup),
-        status: "ARCHIVED",
-      });
+      groupState?.removeGroupFromCache(deletedId);
       if (inspectedArchivedId === deletedId) {
         setInspectedArchivedId(null);
       }
@@ -281,7 +297,10 @@ export function useGroupsLifecycle({
         title: "Group deleted",
         description: `${deletedName} has been permanently deleted.`,
       });
-      router.refresh();
+      void invalidateGroupDomain(queryClient, {
+        groupId: deletedId,
+        scope: "all",
+      });
     } catch (err) {
       pushToast({
         tone: "error",
@@ -297,13 +316,13 @@ export function useGroupsLifecycle({
     }
   }, [
     deleteTargetGroup,
+    groupState,
     inspectedArchivedId,
     pushToast,
-    router,
+    queryClient,
     setDeleteTargetGroup,
     setDepartedGroupIds,
     setInspectedArchivedId,
-    upsertGroup,
   ]);
 
   return {

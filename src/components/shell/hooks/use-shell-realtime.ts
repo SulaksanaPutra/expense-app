@@ -1,11 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "../utils/notifications";
 import { normalizeRealtimeNotificationPayload } from "../utils/shell-storage";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { NotificationResource } from "@/dto/notifications";
 import type { SettlementResource } from "@/dto/settlements";
+import { groupKeys, invalidateGroupDomain } from "@/lib/query/group-keys";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
@@ -57,6 +59,7 @@ export function useShellRealtime({
     >,
   ) => void;
 }): void {
+  const queryClient = useQueryClient();
   const needsCatchupRef = React.useRef(false);
   const pendingRefreshRef = React.useRef(false);
   const prevActiveGroupIdRef = React.useRef(activeGroupId);
@@ -316,8 +319,17 @@ export function useShellRealtime({
         );
 
         if (options?.forceCatchup || cursorChanged || ledgerChanged) {
+          if (options?.forceCatchup) {
+            void queryClient.invalidateQueries({ queryKey: groupKeys.all });
+            scheduleRefresh();
+          } else {
+            void invalidateGroupDomain(queryClient, {
+              groupId: scopedGroupId ?? undefined,
+              userId,
+              scope: ledgerChanged ? "metrics" : "all",
+            });
+          }
           dispatchLedgerChange(scopedGroupId);
-          scheduleRefresh();
         }
       } catch (err) {
         if (!isAbortError(err)) {
@@ -356,9 +368,11 @@ export function useShellRealtime({
 
     const wasOffline = needsCatchupRef.current;
     needsCatchupRef.current = false;
-    void syncLiveEvents({ forceCatchup: wasOffline });
     if (wasOffline) {
+      void syncLiveEvents({ forceCatchup: true });
       void syncNotificationsFromApi();
+    } else {
+      void syncLiveEvents();
     }
 
     pollTimer = window.setInterval(() => {
@@ -392,7 +406,7 @@ export function useShellRealtime({
         );
       }
     };
-  }, [activeGroupId, isOnline, userId]);
+  }, [activeGroupId, isOnline, queryClient, userId]);
 
   React.useSyncExternalStore(
     subscribeRealtime,

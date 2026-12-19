@@ -3,31 +3,17 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import type {
-  BillingCycleResource,
-  ListBillingCyclesResponse,
-} from "@/dto/billing-cycles";
-import type {
   ExpenseResource,
   ListExpensesRequest,
   ListExpensesResponse,
 } from "@/dto/expenses";
-import type {
-  GroupBalanceResource,
-  ListGroupBalancesResponse,
-} from "@/dto/group-balances";
-import type {
-  GroupCycleSummaryResource,
-  ListGroupCycleSummariesResponse,
-} from "@/dto/group-cycle-summaries";
-import type {
-  GroupDebtResource,
-  ListGroupDebtsResponse,
-} from "@/dto/group-debts";
+import {
+  GROUP_QUERY_STALE_TIME_MS,
+  useGroupMetricsQuery,
+  type GroupMetricsData,
+} from "@/components/shared/hooks/use-group-queries";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { stepCycleSlugSafe } from "@/app/(app)/expenses/utils/expenses-rollup";
-
-const EXPENSES_QUERY_STALE_TIME_MS = 30_000;
 
 export function useExpensesListFetch(params: {
   activeGroupId: string;
@@ -39,7 +25,12 @@ export function useExpensesListFetch(params: {
   sortBy: NonNullable<ListExpensesRequest["sortBy"]>;
   currentPage: number;
   pageSize: number;
-  refreshTick: number;
+  refreshTick?: number;
+  initialData?: {
+    expenses: ExpenseResource[];
+    pagination?: NonNullable<ListExpensesResponse["meta"]>["pagination"];
+  };
+  initialDataUpdatedAt?: number;
 }) {
   const {
     activeGroupId,
@@ -51,7 +42,8 @@ export function useExpensesListFetch(params: {
     sortBy,
     currentPage,
     pageSize,
-    refreshTick,
+    initialData,
+    initialDataUpdatedAt,
   } = params;
 
   const trimmedSearch = searchQuery.trim();
@@ -59,6 +51,37 @@ export function useExpensesListFetch(params: {
   const scopeKey = `${groupCycleKey}|${selectedCategory}|${ownershipFilter}|${statusFilter}|${trimmedSearch}|${sortBy}|${currentPage}|${pageSize}`;
   const [initialGroupCycleKey] = React.useState(() => groupCycleKey);
   const [initialScopeKey] = React.useState(() => scopeKey);
+  const isInitialScope = scopeKey === initialScopeKey;
+  const resolvedInitialDataUpdatedAt = initialDataUpdatedAt ?? 0;
+
+  const seededInitialData = React.useMemo(() => {
+    if (!initialData || !isInitialScope) return undefined;
+    const fallbackTotal = initialData.expenses.length;
+    const fallbackTotalPages = Math.max(
+      1,
+      Math.ceil(fallbackTotal / pageSize),
+    );
+    return {
+      expenses: initialData.expenses,
+      pagination: initialData.pagination ?? {
+        page: currentPage,
+        pageSize,
+        totalItems: fallbackTotal,
+        totalPages: fallbackTotalPages,
+        hasNextPage: currentPage < fallbackTotalPages,
+        hasPreviousPage: currentPage > 1 && fallbackTotal > 0,
+      },
+      scopeKey,
+      groupCycleKey,
+    };
+  }, [
+    currentPage,
+    groupCycleKey,
+    initialData,
+    isInitialScope,
+    pageSize,
+    scopeKey,
+  ]);
 
   const query = useQuery<{
     expenses: ExpenseResource[];
@@ -78,11 +101,14 @@ export function useExpensesListFetch(params: {
       sortBy,
       currentPage,
       pageSize,
-      refreshTick,
     ],
-    staleTime: EXPENSES_QUERY_STALE_TIME_MS,
+    staleTime: GROUP_QUERY_STALE_TIME_MS,
     retry: false,
     placeholderData: (previousData) => previousData,
+    initialData: seededInitialData,
+    initialDataUpdatedAt: seededInitialData
+      ? resolvedInitialDataUpdatedAt
+      : undefined,
     queryFn: async ({ signal }) => {
       const qs = new URLSearchParams({
         cycleSlug: cycle,
@@ -162,78 +188,29 @@ export function useExpensesListFetch(params: {
 export function useExpensesGroupMetricsFetch(params: {
   scopedGroupIdsKey: string;
   cycle: string;
-  refreshTick: number;
+  initialData?: Partial<Omit<GroupMetricsData, "scopeKey" | "cycle">>;
+  refreshTick?: number;
 }) {
-  const { scopedGroupIdsKey, cycle, refreshTick } = params;
+  const { scopedGroupIdsKey, cycle, initialData } = params;
 
+  const groupIds = React.useMemo(
+    () => scopedGroupIdsKey.split(",").filter(Boolean),
+    [scopedGroupIdsKey],
+  );
   const scopeKey = `${scopedGroupIdsKey}|${cycle}`;
   const [initialScopeKey] = React.useState(() => scopeKey);
-  const hasScopedGroups = scopedGroupIdsKey.length > 0;
+  const hasScopedGroups = groupIds.length > 0;
 
-  const query = useQuery<{
-    balances: GroupBalanceResource[];
-    debts: GroupDebtResource[];
-    cycleSummaries: GroupCycleSummaryResource[];
-    prevCycleSummaries: GroupCycleSummaryResource[];
-    billingCycles: BillingCycleResource[];
-    scopeKey: string;
-  }>({
-    queryKey: [
-      "expenses",
-      "groupMetrics",
-      scopedGroupIdsKey,
-      cycle,
-      refreshTick,
-    ],
+  const query = useGroupMetricsQuery({
+    groupIds,
+    cycle,
+    initialData,
     enabled: hasScopedGroups,
-    staleTime: EXPENSES_QUERY_STALE_TIME_MS,
-    retry: false,
-    placeholderData: (previousData) => previousData,
-    queryFn: async ({ signal }) => {
-      const groupIds = scopedGroupIdsKey.split(",").filter(Boolean);
-      const prevCycle = stepCycleSlugSafe(cycle, -1);
-      const singleGroupId = groupIds.length === 1 ? groupIds[0] : null;
-      const encId = singleGroupId ? encodeURIComponent(singleGroupId) : null;
-      const [bal, dbt, sum, prevSum, bcs] = await Promise.all([
-        fetchJsonOrEmptyList<ListGroupBalancesResponse>(
-          encId
-            ? `/api/groups/${encId}/balances`
-            : "/api/group-balances/active",
-          signal,
-        ),
-        fetchJsonOrEmptyList<ListGroupDebtsResponse>(
-          encId ? `/api/groups/${encId}/debts` : "/api/group-debts",
-          signal,
-        ),
-        fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
-          encId
-            ? `/api/groups/${encId}/cycle-summaries?cycleSlug=${encodeURIComponent(cycle)}`
-            : `/api/group-cycle-summaries?cycleSlug=${encodeURIComponent(cycle)}`,
-          signal,
-        ),
-        fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
-          encId
-            ? `/api/groups/${encId}/cycle-summaries?cycleSlug=${encodeURIComponent(prevCycle)}`
-            : `/api/group-cycle-summaries?cycleSlug=${encodeURIComponent(prevCycle)}`,
-          signal,
-        ),
-        fetchJsonOrEmptyList<ListBillingCyclesResponse>(
-          encId ? `/api/billing-cycles?groupId=${encId}` : "/api/billing-cycles",
-          signal,
-        ),
-      ]);
-      return {
-        balances: bal.data,
-        debts: dbt.data,
-        cycleSummaries: sum.data,
-        prevCycleSummaries: prevSum.data,
-        billingCycles: bcs.data,
-        scopeKey,
-      };
-    },
   });
 
-  const fetchedScopeKey = query.data?.scopeKey ?? null;
+  const fetchedScopeKey = query.data
+    ? `${query.data.scopeKey}|${query.data.cycle}`
+    : null;
   const isScopeCurrent = hasScopedGroups && fetchedScopeKey === scopeKey;
   const canUseInitial =
     hasScopedGroups && fetchedScopeKey === null && scopeKey === initialScopeKey;

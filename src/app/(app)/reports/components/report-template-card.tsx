@@ -284,6 +284,7 @@ export function ReportTemplateCard({
           <span
             data-testid={`report-last-run-${template.id}`}
             className="truncate text-xs tabular-nums text-outline"
+            suppressHydrationWarning
           >
             {isRunning ? "Running report..." : lastRunText}
           </span>

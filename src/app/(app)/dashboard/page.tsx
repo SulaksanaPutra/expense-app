@@ -1,17 +1,19 @@
 import { redirect } from "next/navigation";
-import { billingCyclesController } from "@/controllers/billing-cycles.controller";
 import { expensesController } from "@/controllers/expenses.controller";
 import { fxController } from "@/controllers/fx.controller";
-import { groupBalancesController } from "@/controllers/group-balances.controller";
-import { groupCycleSummariesController } from "@/controllers/group-cycle-summaries.controller";
-import { groupDebtsController } from "@/controllers/group-debts.controller";
 import { groupMembersController } from "@/controllers/group-members.controller";
-import { groupsController } from "@/controllers/groups.controller";
-import { remindersController } from "@/controllers/reminders.controller";
-import { settlementsController } from "@/controllers/settlements.controller";
-import { shellController } from "@/controllers/shell.controller";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
+import {
+  getCachedBillingCyclesList,
+  getCachedGroupBalancesList,
+  getCachedGroupCycleSummariesList,
+  getCachedGroupDebtsList,
+  getCachedGroupsList,
+  getCachedRemindersList,
+  getCachedSettlementsList,
+  getCachedShellContext,
+} from "@/lib/server/cached-loaders";
 import { GROUP_STATUS } from "@/types";
 import {
   getCurrentCycleSlug,
@@ -32,9 +34,20 @@ async function loadDashboardSsrData(options?: {
   const selectedGroupId =
     options?.groupId && options.groupId !== "all" ? options.groupId : undefined;
 
-  const [shellRes, groupsRes, expensesRes, remindersRes] = await Promise.all([
-    shellController.getContext({}),
-    loadOrEmptyList(() => groupsController.list({ pageSize: 100 })),
+  const [
+    shellRes,
+    groupsRes,
+    expensesRes,
+    remindersRes,
+    balancesRes,
+    debtsRes,
+    summariesRes,
+    prevSummariesRes,
+    settlementsRes,
+    billingCyclesRes,
+  ] = await Promise.all([
+    getCachedShellContext(),
+    getCachedGroupsList(100),
     loadOrEmptyList(() =>
       expensesController.list({
         ...(selectedGroupId ? { groupId: selectedGroupId } : {}),
@@ -43,11 +56,13 @@ async function loadDashboardSsrData(options?: {
         pageSize: 50,
       }),
     ),
-    loadOrEmptyList(() =>
-      remindersController.list(
-        selectedGroupId ? { groupId: selectedGroupId } : {},
-      ),
-    ),
+    getCachedRemindersList(selectedGroupId),
+    getCachedGroupBalancesList(),
+    getCachedGroupDebtsList(),
+    getCachedGroupCycleSummariesList(currentCycleSlug),
+    getCachedGroupCycleSummariesList(prevCycleSlug),
+    getCachedSettlementsList(1, 200),
+    getCachedBillingCyclesList(),
   ]);
 
   const user = shellRes.data.user;
@@ -76,48 +91,12 @@ async function loadDashboardSsrData(options?: {
   );
 
   const activeGroupIds = activeGroups.map((g) => g.id);
-  const [
-    balancesRes,
-    debtsRes,
-    summariesRes,
-    prevSummariesRes,
-    settlementsRes,
-    billingCyclesRes,
-    membersRes,
-    fxResults,
-  ] = await Promise.all([
-    activeGroupIds.length > 0
-      ? loadOrEmptyList(() => groupBalancesController.list())
-      : Promise.resolve({ data: [] }),
-    activeGroupIds.length > 0
-      ? loadOrEmptyList(() => groupDebtsController.list())
-      : Promise.resolve({ data: [] }),
-    activeGroupIds.length > 0
-      ? loadOrEmptyList(() =>
-          groupCycleSummariesController.list({
-            cycleSlug: currentCycleSlug,
-          }),
-        )
-      : Promise.resolve({ data: [] }),
-    activeGroupIds.length > 0
-      ? loadOrEmptyList(() =>
-          groupCycleSummariesController.list({
-            cycleSlug: prevCycleSlug,
-          }),
-        )
-      : Promise.resolve({ data: [] }),
-    activeGroupIds.length > 0
-      ? loadOrEmptyList(() =>
-          settlementsController.list({ page: 1, pageSize: 200 }),
-        )
-      : Promise.resolve({ data: [] }),
-    activeGroupIds.length > 0
-      ? loadOrEmptyList(() => billingCyclesController.list({}))
-      : Promise.resolve({ data: [] }),
+  const [membersRes, fxResults] = await Promise.all([
     activeGroupIds.length > 0
       ? loadOrEmptyList(() =>
           groupMembersController.list({
             groupIds: activeGroupIds,
+            currentUserId: user.id,
           }),
         )
       : Promise.resolve({ data: [] }),

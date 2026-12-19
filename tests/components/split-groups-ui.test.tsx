@@ -96,7 +96,7 @@ const originalFetch = globalThis.fetch;
 
 function stubFetch(...responses: Response[]) {
   let idx = 0;
-  const fn = vi.fn<typeof fetch>(async (input) => {
+  const fn = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input);
     if (
       url.startsWith("/api/notifications") ||
@@ -108,7 +108,12 @@ function stubFetch(...responses: Response[]) {
         headers: { "Content-Type": "application/json" },
       });
     }
-    if (url.startsWith("/api/dashboard?") || url.startsWith("/api/groups?")) {
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (
+      url.startsWith("/api/dashboard?") ||
+      url.startsWith("/api/groups?") ||
+      (url === "/api/groups" && method === "GET")
+    ) {
       return new Response(JSON.stringify({ error: "ignored" }), {
         status: 404,
         headers: { "Content-Type": "application/json" },
@@ -815,8 +820,24 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       screen.getByText("Database connection timed out."),
     ).toBeInTheDocument();
 
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ data: [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+      );
+
     await user.click(screen.getByRole("button", { name: "Retry" }));
-    expect(refreshMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/groups",
+        expect.anything(),
+      );
+    });
+    expect(refreshMock).not.toHaveBeenCalled();
   });
 
   it("reloads groups cleanly in useGroupsData when reminders, debts, cycle summaries, and settings return 404", async () => {

@@ -1,56 +1,37 @@
 import * as React from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { composeShellState } from "@/components/shell/utils/shell-bootstrap";
-import { groupsController } from "@/controllers/groups.controller";
-import { notificationsController } from "@/controllers/notifications.controller";
-import { shellController } from "@/controllers/shell.controller";
-import { userSettingsController } from "@/controllers/user-settings.controller";
-import type { UserSettingResource } from "@/dto/user-settings";
-import { RecordNotFoundError, UnauthenticatedError } from "@/lib/errors";
+import { UnauthenticatedError } from "@/lib/errors";
 import { handleSsrError } from "@/lib/errors/ssr";
+import {
+  getCachedGroupsList,
+  getCachedNotificationsList,
+  getCachedShellContext,
+  getCachedUserSettings,
+} from "@/lib/server/cached-loaders";
 
-async function resolveOptionalList<T>(
-  loader: () => Promise<{ data: T[] }>,
-): Promise<T[]> {
+async function resolveOptionalGroupsList() {
   try {
-    const result = await loader();
-    return result.data;
+    return (await getCachedGroupsList(100)).data;
   } catch (err) {
-    if (
-      err instanceof RecordNotFoundError ||
-      err instanceof UnauthenticatedError
-    ) {
+    if (err instanceof UnauthenticatedError) {
       return [];
     }
     throw err;
   }
 }
 
-const getCachedShellContext = React.cache(
-  async function getCachedShellContext(): Promise<
+const getCachedLayoutShellState = React.cache(
+  async function getCachedLayoutShellState(): Promise<
     ReturnType<typeof composeShellState>
   > {
     try {
       const [shellRes, groups, userSettings, notifications] = await Promise.all(
         [
-          shellController.getContext({}),
-          resolveOptionalList(() => groupsController.list({ pageSize: 100 })),
-          (async (): Promise<UserSettingResource | null> => {
-            try {
-              return (await userSettingsController.get()).data;
-            } catch (err) {
-              if (
-                err instanceof RecordNotFoundError ||
-                err instanceof UnauthenticatedError
-              ) {
-                return null;
-              }
-              throw err;
-            }
-          })(),
-          resolveOptionalList(() =>
-            notificationsController.list({ limit: 25 }),
-          ),
+          getCachedShellContext(),
+          resolveOptionalGroupsList(),
+          getCachedUserSettings(),
+          getCachedNotificationsList(25),
         ],
       );
 
@@ -71,7 +52,7 @@ export default async function AuthenticatedAppLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { user, groups, notifications } = await getCachedShellContext();
+  const { user, groups, notifications } = await getCachedLayoutShellState();
 
   return (
     <React.Suspense

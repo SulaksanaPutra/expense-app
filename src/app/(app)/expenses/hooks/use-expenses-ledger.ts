@@ -4,6 +4,7 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { ListExpensesRequest } from "@/dto/expenses";
@@ -12,7 +13,13 @@ import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { useDashboardFxRates } from "@/components/shared/hooks/use-fx-rates";
+import { resolveScopedGroups } from "@/components/shared/hooks/use-group-queries";
+import {
+  invalidateGroupDomain,
+  normalizeGroupScopeKey,
+} from "@/lib/query/group-keys";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
+import { mergeExpensesGroups } from "@/app/(app)/expenses/utils/expenses-group-scope";
 import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import {
   useExpensesGroupMetricsFetch,
@@ -105,6 +112,7 @@ export function useExpensesLedgerState(params: {
   initialFxRates?: Readonly<Record<string, number>>;
   initialSummary?: ReturnType<typeof computeExpensesKpiSummary>;
   initialPagination?: NonNullable<ListExpensesResponse["meta"]>["pagination"];
+  initialDataUpdatedAt?: number;
   personalShareCapCents?: number | null;
   activeGroupId: string;
   cycle: string;
@@ -132,6 +140,7 @@ export function useExpensesLedgerState(params: {
     initialFxRates,
     initialSummary,
     initialPagination,
+    initialDataUpdatedAt,
     personalShareCapCents = null,
     activeGroupId,
     cycle,
@@ -192,106 +201,45 @@ export function useExpensesLedgerState(params: {
     [initialExpenses],
   );
 
-  const [refreshTick, setRefreshTick] = React.useState(0);
+  const queryClient = useQueryClient();
   const refreshLedger = React.useCallback(() => {
-    setRefreshTick((t) => t + 1);
-  }, []);
+    void queryClient.invalidateQueries({ queryKey: ["expenses", "list"] });
+    void invalidateGroupDomain(queryClient, {
+      groupId:
+        activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
+          ? activeGroupId
+          : undefined,
+      cycle,
+      scope: "metrics",
+    });
+  }, [activeGroupId, cycle, queryClient]);
 
-  const mergedGroups = React.useMemo<
-    {
-      id: string;
-      name: string;
-      slug: string;
-      status: GroupResource["status"];
-      baseCurrency: string;
-      splitMode: GroupResource["splitMode"];
-      operationalBudgetCents: number | null;
-      billingCycleAnchorDay: number;
-      cycleResetDay?: number;
-      autoSettleOnReset?: boolean;
-      currentUserRole?: GroupResource["currentUserRole"];
-      currentUserStatus?: GroupMemberResource["status"] | null;
-      members: Array<{
-        userId: string;
-        fullName: string;
-        avatarUrl?: string | null;
-        status: GroupMemberResource["status"];
-      }>;
-    }[]
-  >(() => {
-    const archivedIdSet = new Set(archivedGroupIds ?? []);
-    const shellById = new Map((shellGroups ?? []).map((sg) => [sg.id, sg]));
-    const byId = new Map<
-      string,
-      {
-        id: string;
-        name: string;
-        slug: string;
-        status: GroupResource["status"];
-        baseCurrency: string;
-        splitMode: GroupResource["splitMode"];
-        operationalBudgetCents: number | null;
-        billingCycleAnchorDay: number;
-        cycleResetDay?: number;
-        autoSettleOnReset?: boolean;
-        currentUserRole?: GroupResource["currentUserRole"];
-        currentUserStatus?: GroupMemberResource["status"] | null;
-        members: Array<{
-          userId: string;
-          fullName: string;
-          avatarUrl?: string | null;
-          status: GroupMemberResource["status"];
-        }>;
-      }
-    >();
-    for (const g of initialGroups) {
-      const sg = shellById.get(g.id);
-      byId.set(g.id, {
-        ...g,
-        name: sg?.name ?? g.name,
-        slug: sg?.slug ?? g.slug,
-        status: sg?.status ?? g.status,
-        baseCurrency: sg?.baseCurrency ?? g.baseCurrency,
-        splitMode: sg?.splitMode ?? g.splitMode,
-        currentUserRole: sg?.currentUserRole ?? g.currentUserRole,
-        currentUserStatus: sg?.currentUserStatus ?? g.currentUserStatus,
-      });
-    }
-    for (const sg of shellGroups ?? []) {
-      if (!byId.has(sg.id)) {
-        byId.set(sg.id, {
-          id: sg.id,
-          name: sg.name,
-          slug: sg.slug ?? sg.id,
-          status: sg.status,
-          baseCurrency: sg.baseCurrency,
-          splitMode: sg.splitMode ?? "EQUAL",
-          operationalBudgetCents: null,
-          billingCycleAnchorDay: 1,
-          cycleResetDay: 1,
-          autoSettleOnReset: true,
-          currentUserRole: sg.currentUserRole ?? null,
-          currentUserStatus: sg.currentUserStatus ?? null,
-          members: (sg.members ?? []).map((m) => ({
-            userId: m.id,
-            fullName: m.fullName,
-            avatarUrl: m.avatarUrl ?? null,
-            status: "ACTIVE",
-          })),
-        });
-      }
-    }
-    return Array.from(byId.values()).filter(
-      (g) => g.status !== "ARCHIVED" && !archivedIdSet.has(g.id),
-    );
-  }, [archivedGroupIds, initialGroups, shellGroups]);
+  const mergedGroups = React.useMemo(
+    () => mergeExpensesGroups(initialGroups, shellGroups, archivedGroupIds),
+    [archivedGroupIds, initialGroups, shellGroups],
+  );
 
   const scopedGroups = React.useMemo(
+    () => resolveScopedGroups(mergedGroups, activeGroupId, archivedGroupIds),
+    [activeGroupId, archivedGroupIds, mergedGroups],
+  );
+
+  const matchesDefaultSsrFilters =
+    selectedCategory === "all" &&
+    ownershipFilter === "all" &&
+    statusFilter === "all" &&
+    searchQuery.trim() === "" &&
+    sortBy === "date-desc" &&
+    currentPage === 1;
+  const initialExpensesListData = React.useMemo(
     () =>
-      !activeGroupId || activeGroupId === ALL_GROUPS_VALUE
-        ? mergedGroups
-        : mergedGroups.filter((g) => g.id === activeGroupId),
-    [activeGroupId, mergedGroups],
+      matchesDefaultSsrFilters
+        ? {
+            expenses: initialExpenses,
+            pagination: initialPagination,
+          }
+        : undefined,
+    [initialExpenses, initialPagination, matchesDefaultSsrFilters],
   );
 
   const {
@@ -310,17 +258,46 @@ export function useExpensesLedgerState(params: {
     sortBy,
     currentPage,
     pageSize,
-    refreshTick,
+    initialData: initialExpensesListData,
+    initialDataUpdatedAt,
   });
 
   const scopedGroupIdsKey = React.useMemo(
     () =>
-      scopedGroups
-        .map((g) => g.id)
-        .sort()
-        .join(","),
+      scopedGroups.length > 0
+        ? normalizeGroupScopeKey(scopedGroups.map((g) => g.id))
+        : "",
     [scopedGroups],
   );
+
+  const hasInitialMetrics =
+    initialBalances.length > 0 ||
+    initialDebts.length > 0 ||
+    initialCycleSummaries.length > 0 ||
+    initialPrevCycleSummaries.length > 0 ||
+    initialBillingCycles.length > 0;
+
+  const initialMetricsData = React.useMemo(
+    () =>
+      hasInitialMetrics
+        ? {
+            balances: initialBalances,
+            debts: initialDebts,
+            cycleSummaries: initialCycleSummaries,
+            prevCycleSummaries: initialPrevCycleSummaries,
+            billingCycles: initialBillingCycles,
+          }
+        : undefined,
+    [
+      hasInitialMetrics,
+      initialBalances,
+      initialBillingCycles,
+      initialCycleSummaries,
+      initialDebts,
+      initialPrevCycleSummaries,
+    ],
+  );
+
   const {
     serverBalances,
     serverDebts,
@@ -332,7 +309,7 @@ export function useExpensesLedgerState(params: {
   } = useExpensesGroupMetricsFetch({
     scopedGroupIdsKey,
     cycle,
-    refreshTick,
+    initialData: initialMetricsData,
   });
 
   const triggerExpenseHighlight = React.useCallback(
@@ -416,6 +393,7 @@ export function useExpensesLedgerState(params: {
     activeGroupId,
     effectiveUserBaseCurrency,
     scopedGroups,
+    initialFxRates,
   );
 
   const mergedFxRates = React.useMemo<

@@ -3,40 +3,97 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { GroupDebtResource } from "@/dto/group-debts";
+import { resolveScopedGroups } from "@/components/shared/hooks/use-group-queries";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { isBillingCycleClosedForWindow } from "@/app/(app)/expenses/utils/expenses-helpers";
 
-export function buildModalGroups(
-  initialGroups: {
-    id: string;
-    name: string;
-    slug: string;
-    status: GroupResource["status"];
-    baseCurrency: string;
-    splitMode: GroupResource["splitMode"];
-    operationalBudgetCents: number | null;
-    billingCycleAnchorDay: number;
-    cycleResetDay?: number;
-    autoSettleOnReset?: boolean;
-    currentUserRole?: GroupResource["currentUserRole"];
-    currentUserStatus?: GroupMemberResource["status"] | null;
-    members: Array<{
-      userId: string;
-      fullName: string;
-      avatarUrl?: string | null;
-      status: GroupMemberResource["status"];
-    }>;
-  }[],
-  shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & {
+export interface ExpensesLedgerGroupItem {
+  id: string;
+  name: string;
+  slug: string;
+  status: GroupResource["status"];
+  baseCurrency: string;
+  splitMode: GroupResource["splitMode"];
+  operationalBudgetCents: number | null;
+  billingCycleAnchorDay: number;
+  cycleResetDay?: number;
+  autoSettleOnReset?: boolean;
+  currentUserRole?: GroupResource["currentUserRole"];
+  currentUserStatus?: GroupMemberResource["status"] | null;
+  members: Array<{
+    userId: string;
+    fullName: string;
+    avatarUrl?: string | null;
+    status: GroupMemberResource["status"];
+  }>;
+}
+
+export type ExpensesShellGroupItem =
+  ReturnType<typeof composeShellState>["groups"][number] & {
     members?: Array<{
       id: string;
       fullName: string;
       avatarUrl?: string | null;
     }>;
-  })[],
-): (ReturnType<typeof composeShellState>["groups"][number] & {
-  members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }>;
-})[] {
+  };
+
+export function mergeExpensesGroups(
+  initialGroups: readonly ExpensesLedgerGroupItem[],
+  shellGroups: readonly ExpensesShellGroupItem[] = [],
+  archivedGroupIds: readonly string[] = [],
+): ExpensesLedgerGroupItem[] {
+  const archivedIdSet = new Set(archivedGroupIds);
+  const shellById = new Map(shellGroups.map((sg) => [sg.id, sg]));
+  const byId = new Map<string, ExpensesLedgerGroupItem>();
+
+  for (const g of initialGroups) {
+    const sg = shellById.get(g.id);
+    byId.set(g.id, {
+      ...g,
+      name: sg?.name ?? g.name,
+      slug: sg?.slug ?? g.slug,
+      status: sg?.status ?? g.status,
+      baseCurrency: sg?.baseCurrency ?? g.baseCurrency,
+      splitMode: sg?.splitMode ?? g.splitMode,
+      currentUserRole: sg?.currentUserRole ?? g.currentUserRole,
+      currentUserStatus: sg?.currentUserStatus ?? g.currentUserStatus,
+    });
+  }
+
+  for (const sg of shellGroups) {
+    if (!byId.has(sg.id)) {
+      byId.set(sg.id, {
+        id: sg.id,
+        name: sg.name,
+        slug: sg.slug ?? sg.id,
+        status: sg.status,
+        baseCurrency: sg.baseCurrency,
+        splitMode: sg.splitMode ?? "EQUAL",
+        operationalBudgetCents: null,
+        billingCycleAnchorDay: 1,
+        cycleResetDay: 1,
+        autoSettleOnReset: true,
+        currentUserRole: sg.currentUserRole ?? null,
+        currentUserStatus: sg.currentUserStatus ?? null,
+        members: (sg.members ?? []).map((m) => ({
+          userId: m.id,
+          fullName: m.fullName,
+          avatarUrl: m.avatarUrl ?? null,
+          status: "ACTIVE",
+        })),
+      });
+    }
+  }
+
+  return Array.from(byId.values()).filter(
+    (g) => g.status !== "ARCHIVED" && !archivedIdSet.has(g.id),
+  );
+}
+
+export function buildModalGroups(
+  initialGroups: ExpensesLedgerGroupItem[],
+  shellGroups: ExpensesShellGroupItem[],
+): ExpensesShellGroupItem[] {
   const shellById = new Map(shellGroups.map((g) => [g.id, g]));
   return initialGroups.map((g) => {
     const existing = shellById.get(g.id);
@@ -62,33 +119,9 @@ export function buildModalGroups(
 }
 
 export function deriveExpensesGroupScope(params: {
-  initialGroups: {
-    id: string;
-    name: string;
-    slug: string;
-    status: GroupResource["status"];
-    baseCurrency: string;
-    splitMode: GroupResource["splitMode"];
-    operationalBudgetCents: number | null;
-    billingCycleAnchorDay: number;
-    cycleResetDay?: number;
-    autoSettleOnReset?: boolean;
-    currentUserRole?: GroupResource["currentUserRole"];
-    currentUserStatus?: GroupMemberResource["status"] | null;
-    members: Array<{
-      userId: string;
-      fullName: string;
-      avatarUrl?: string | null;
-      status: GroupMemberResource["status"];
-    }>;
-  }[];
-  shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & {
-    members?: Array<{
-      id: string;
-      fullName: string;
-      avatarUrl?: string | null;
-    }>;
-  })[];
+  initialGroups: ExpensesLedgerGroupItem[];
+  shellGroups: ExpensesShellGroupItem[];
+  archivedGroupIds?: readonly string[];
   activeGroupId: string;
   currentUserId: string;
   cycle: string;
@@ -98,6 +131,7 @@ export function deriveExpensesGroupScope(params: {
   const {
     initialGroups,
     shellGroups,
+    archivedGroupIds = [],
     activeGroupId,
     currentUserId,
     cycle,
@@ -105,16 +139,16 @@ export function deriveExpensesGroupScope(params: {
     billingCycles,
   } = params;
 
-  const shellById = new Map(shellGroups.map((sg) => [sg.id, sg]));
-  const effectiveGroups = initialGroups.map((g) => {
-    const sg = shellById.get(g.id);
-    return sg ? { ...g, splitMode: sg.splitMode ?? g.splitMode } : g;
-  });
-
-  const scopedGroups =
-    activeGroupId === ALL_GROUPS_VALUE
-      ? effectiveGroups
-      : effectiveGroups.filter((g) => g.id === activeGroupId);
+  const effectiveGroups = mergeExpensesGroups(
+    initialGroups,
+    shellGroups,
+    archivedGroupIds,
+  );
+  const scopedGroups = resolveScopedGroups(
+    effectiveGroups,
+    activeGroupId,
+    archivedGroupIds,
+  );
 
   const adminGroupIds = scopedGroups
     .filter((group) => {

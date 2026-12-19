@@ -12,6 +12,7 @@ import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
+import { resolveScopedGroups } from "@/components/shared/hooks/use-group-queries";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 const RECENT_TX_PAGE_SIZE = 5;
@@ -65,7 +66,6 @@ export function resolveLedgerGroups(
     status: GroupMemberResource["status"];
   }>;
 }[] {
-  const archivedIdSet = new Set(archivedGroupIds ?? []);
   const shellById = new Map(shellGroups.map((sg) => [sg.id, sg]));
   const mergedById = new Map<
     string,
@@ -128,8 +128,10 @@ export function resolveLedgerGroups(
     }
   }
 
-  return Array.from(mergedById.values()).filter(
-    (g) => g.status !== "ARCHIVED" && !archivedIdSet.has(g.id),
+  return resolveScopedGroups(
+    Array.from(mergedById.values()),
+    ALL_GROUPS_VALUE,
+    archivedGroupIds,
   );
 }
 
@@ -187,10 +189,7 @@ export function useDashboardDerivedState(params: {
   } = params;
 
   const scopedGroups = React.useMemo(
-    () =>
-      activeGroupId === ALL_GROUPS_VALUE
-        ? effectiveGroups
-        : effectiveGroups.filter((g) => g.id === activeGroupId),
+    () => resolveScopedGroups(effectiveGroups, activeGroupId),
     [activeGroupId, effectiveGroups],
   );
 

@@ -436,7 +436,6 @@ describe("groupMembersController mutation coverage", () => {
     getUserIdMock.mockResolvedValue(ADMIN_ID);
     mockClientWith([
       { data: ADMIN_MEMBER, error: null },
-      { data: ADMIN_MEMBER, error: null },
       { data: REGULAR_MEMBER, error: null },
     ]);
     const adminRes = await groupMembersController.remove({

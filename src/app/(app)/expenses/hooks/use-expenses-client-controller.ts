@@ -5,6 +5,7 @@ import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import type { ShellUserResource } from "@/dto/shell";
 import type { ToastItemProps } from "@/components/ui/toast";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
@@ -13,6 +14,7 @@ import type { ExpenseResource } from "@/dto/expenses";
 import type { ListExpensesRequest } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
+import { invalidateGroupDomain } from "@/lib/query/group-keys";
 import { formatMinorUnits } from "@/utils/money";
 import { formatCycleLabel } from "@/utils/url-state";
 import {
@@ -65,6 +67,7 @@ export function useExpensesClientController(params: {
       avatarUrl?: string | null;
     }>;
   })[];
+  archivedGroupIds?: readonly string[];
   debts: GroupDebtResource[];
   billingCycles: BillingCycleResource[];
   selectedCategory: string;
@@ -91,6 +94,7 @@ export function useExpensesClientController(params: {
     cycle,
     initialGroups,
     shellGroups,
+    archivedGroupIds,
     debts,
     billingCycles,
     selectedCategory,
@@ -105,6 +109,7 @@ export function useExpensesClientController(params: {
   } = params;
 
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [toasts, setToasts] = React.useState<ToastItemProps[]>([]);
   const toastCounter = React.useRef(0);
   const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
@@ -151,6 +156,7 @@ export function useExpensesClientController(params: {
       deriveExpensesGroupScope({
         initialGroups,
         shellGroups,
+        archivedGroupIds,
         activeGroupId,
         currentUserId,
         cycle,
@@ -159,6 +165,7 @@ export function useExpensesClientController(params: {
       }),
     [
       activeGroupId,
+      archivedGroupIds,
       billingCycles,
       currentUserId,
       cycle,
@@ -186,11 +193,18 @@ export function useExpensesClientController(params: {
             ? `${updated.description} (${formatMinorUnits(updated.amountCents, updated.currency)}) saved. Recorded revision and notified ${notifCount} ${notifCount === 1 ? "member" : "members"}.`
             : `${updated.description} (${formatMinorUnits(updated.amountCents, updated.currency)}) saved with revision history.`,
       });
+      void invalidateGroupDomain(queryClient, {
+        groupId: updated.groupId,
+        cycle,
+        scope: "metrics",
+      });
       refreshLedger();
       router.refresh();
     },
     [
+      cycle,
       pushToast,
+      queryClient,
       refreshLedger,
       router,
       setEditedExpenses,
@@ -207,10 +221,24 @@ export function useExpensesClientController(params: {
         title: "Offsetting adjustment logged",
         description: `${adjustment.reason} (${sign}${formatMinorUnits(Math.abs(adjustment.deltaCents), adjustment.currency)}) recorded.`,
       });
+      void invalidateGroupDomain(queryClient, {
+        groupId:
+          activeGroupId && activeGroupId !== "all" ? activeGroupId : undefined,
+        cycle,
+        scope: "metrics",
+      });
       refreshLedger();
       router.refresh();
     },
-    [pushToast, refreshLedger, router, triggerExpenseHighlight],
+    [
+      activeGroupId,
+      cycle,
+      pushToast,
+      queryClient,
+      refreshLedger,
+      router,
+      triggerExpenseHighlight,
+    ],
   );
 
   const handleConfirmSoftDelete = React.useCallback(async () => {
@@ -232,6 +260,11 @@ export function useExpensesClientController(params: {
     );
     setDeletingExpense(null);
     setIsDeletingExpense(false);
+    void invalidateGroupDomain(queryClient, {
+      groupId: deletedTarget.groupId,
+      cycle,
+      scope: "metrics",
+    });
     refreshLedger();
     pushToast({
       tone: "success",
@@ -240,9 +273,11 @@ export function useExpensesClientController(params: {
     });
     router.refresh();
   }, [
+    cycle,
     deletingExpense,
     isDeletingExpense,
     pushToast,
+    queryClient,
     refreshLedger,
     router,
     setDeletedExpenseIds,
@@ -262,6 +297,11 @@ export function useExpensesClientController(params: {
       return;
     }
     setAddedBillingCycles((prev) => [...prev, result.billingCycle]);
+    void invalidateGroupDomain(queryClient, {
+      groupId: groupScope.activeLedgerGroup.id,
+      cycle,
+      scope: "metrics",
+    });
     refreshLedger();
     pushToast({
       tone: "success",
@@ -276,6 +316,7 @@ export function useExpensesClientController(params: {
     cycle,
     groupScope.activeLedgerGroup,
     pushToast,
+    queryClient,
     refreshLedger,
     router,
     setAddedBillingCycles,
@@ -349,10 +390,15 @@ export function useExpensesClientController(params: {
             : "Settlement recorded",
         description: `Logged ${formatMinorUnits(created.amountCents, created.currency)} via ${railLabel}.`,
       });
+      void invalidateGroupDomain(queryClient, {
+        groupId: created.groupId,
+        cycle,
+        scope: "metrics",
+      });
       refreshLedger();
       router.refresh();
     },
-    [pushToast, refreshLedger, router, setAddedSettlements],
+    [cycle, pushToast, queryClient, refreshLedger, router, setAddedSettlements],
   );
 
   return {
