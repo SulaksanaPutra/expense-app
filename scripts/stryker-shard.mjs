@@ -47,6 +47,10 @@ function toPosix(filePath) {
   return filePath.replace(/\\/g, "/").replace(/^\.\//, "");
 }
 
+function escapeGlobBrackets(filePath) {
+  return filePath.replace(/\[/g, "\\[").replace(/\]/g, "\\]");
+}
+
 function parseArgs(argv) {
   const args = { _: [] };
   for (const token of argv) {
@@ -193,7 +197,7 @@ function cmdRun(args) {
     "run",
     STRYKER_CONFIG,
     "--mutate",
-    shard.files.join(","),
+    shard.files.map(escapeGlobBrackets).join(","),
     "--incremental",
     "--incrementalFile",
     outFile,
@@ -214,7 +218,10 @@ function cmdRun(args) {
   }
 
   const npxBin = process.platform === "win32" ? "npx.cmd" : "npx";
-  const result = spawnSync(npxBin, strykerArgs, { stdio: "inherit" });
+  const result = spawnSync(npxBin, strykerArgs, {
+    stdio: "inherit",
+    env: { ...process.env, API_TEST_USE_REAL_DB: "false" },
+  });
   if (result.status !== 0) {
     process.exit(result.status ?? 1);
   }
