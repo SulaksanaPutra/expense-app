@@ -49,4 +49,8 @@ test-results/
 .eslintcache
 .stryker-tmp/
 
+# python bytecode caches
+__pycache__/
+*.py[cod]
+
 .hook
