@@ -64,8 +64,8 @@ export function SplitGroupSpotlightHeader({
             options={spotlightTabOptions}
             value={spotlightTab}
             onChange={onSpotlightTabChange}
-            className="h-8 shrink-0 whitespace-nowrap"
-            tabClassName="px-3 text-xs"
+            size="sm"
+            className="shrink-0 whitespace-nowrap"
           />
         </div>
         <Button

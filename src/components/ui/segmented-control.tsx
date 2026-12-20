@@ -18,6 +18,7 @@ export interface SegmentedControlProps<T extends string = string> {
   value: T;
   onChange: (value: T) => void;
   variant?: "pill-tabs" | "split-method";
+  size?: "sm" | "md";
   role?: "tablist" | "radiogroup";
   ariaLabel?: string;
   fullWidth?: boolean;
@@ -33,6 +34,7 @@ export function SegmentedControl<T extends string = string>({
   value,
   onChange,
   variant = "split-method",
+  size = "md",
   role = "tablist",
   ariaLabel = "Options",
   fullWidth = false,
@@ -156,7 +158,8 @@ export function SegmentedControl<T extends string = string>({
       role={role}
       aria-label={ariaLabel}
       className={cn(
-        "relative inline-flex h-10 max-w-full flex-nowrap items-center gap-1",
+        "relative inline-flex max-w-full flex-nowrap items-center gap-1",
+        size === "sm" ? "h-8" : "h-10",
         fullWidth
           ? "w-full overflow-hidden"
           : "overflow-x-auto overflow-y-hidden scrollbar-none",
@@ -211,7 +214,9 @@ export function SegmentedControl<T extends string = string>({
                 : "transition-colors duration-150 motion-reduce:transition-none",
               fullWidth
                 ? "min-w-0 flex-auto truncate px-2 text-label-sm sm:px-3 sm:text-body-sm"
-                : "shrink-0 px-4 text-body-sm",
+                : size === "sm"
+                  ? "shrink-0 px-3 text-xs"
+                  : "shrink-0 px-4 text-body-sm",
               "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
               isSelected ? activeTabStyle : inactiveTabStyle,
               option.disabled
