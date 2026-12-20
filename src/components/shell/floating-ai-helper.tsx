@@ -1,11 +1,11 @@
 "use client";
 
-import { fetchResponse } from "@/utils/http";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Send, Sparkles } from "lucide-react";
+import { ArrowRight, RefreshCw, Send, Sparkles } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   FLOATING_PANEL_ANCHOR_CLASS,
@@ -14,19 +14,39 @@ import {
 import { Input } from "@/components/ui/input";
 import type {
   HelperChatResource,
-  HelperChatResponse,
   HelperChatTurnRequest,
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
-import type { ApiErrorResponse } from "@/dto/common";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { ActionPreviewCard } from "./action-preview-card";
 import { useActiveGroup } from "./active-group-context";
-import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
 import { usePageSnapshot } from "./page-snapshot-context";
+import {
+  HELPER_CLIENT_MESSAGES,
+  HELPER_FALLBACK_REASON,
+  HELPER_RESPONSE_SOURCE,
+  resetHelperLiveCooldown,
+  sendHelperChatMessage,
+  type HelperFallbackReason,
+  type HelperResponseSource,
+} from "./utils/ai-helper-client";
+import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
 
 const MAX_HISTORY_TURNS = 10;
 const MAX_SNAPSHOT_ENTITIES = 50;
+
+function getFallbackNotice(reason: HelperFallbackReason): string {
+  switch (reason) {
+    case HELPER_FALLBACK_REASON.OFFLINE:
+      return HELPER_CLIENT_MESSAGES.INTERNAL_OFFLINE_NOTICE;
+    case HELPER_FALLBACK_REASON.TIMEOUT:
+      return HELPER_CLIENT_MESSAGES.INTERNAL_TIMEOUT_NOTICE;
+    case HELPER_FALLBACK_REASON.NETWORK_ERROR:
+      return HELPER_CLIENT_MESSAGES.INTERNAL_NETWORK_NOTICE;
+    case HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE:
+      return HELPER_CLIENT_MESSAGES.INTERNAL_UNAVAILABLE_NOTICE;
+  }
+}
 
 export function FloatingAiHelper() {
   const router = useRouter();
@@ -42,17 +62,25 @@ export function FloatingAiHelper() {
   const [messages, setMessages] = React.useState<
     Array<
       | { id: string; role: "user"; content: string }
-      | { id: string; role: "assistant"; resource: HelperChatResource }
+      | {
+          id: string;
+          role: "assistant";
+          resource: HelperChatResource;
+          responseSource: HelperResponseSource;
+        }
     >
   >([]);
   const [draft, setDraft] = React.useState("");
   const [isSending, setIsSending] = React.useState(false);
+  const [fallbackReason, setFallbackReason] =
+    React.useState<HelperFallbackReason | null>(null);
   const [errorBanner, setErrorBanner] = React.useState<{
     tone: "warning" | "error";
     title: string;
     description: string;
   } | null>(null);
   const requestSequenceRef = React.useRef(0);
+  const lastUserPromptRef = React.useRef<string>("");
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   if (trackedContextKey !== contextKey) {
@@ -63,11 +91,28 @@ export function FloatingAiHelper() {
     setIsSending(false);
   }
 
+  React.useEffect(() => {
+    const handleOnline = () => {
+      resetHelperLiveCooldown();
+      setFallbackReason(null);
+    };
+    const handleOffline = () => {
+      setFallbackReason(HELPER_FALLBACK_REASON.OFFLINE);
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
   const contextSyncRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       void contextKey;
       if (!node) return;
       requestSequenceRef.current += 1;
+      lastUserPromptRef.current = "";
     },
     [contextKey],
   );
@@ -146,10 +191,11 @@ export function FloatingAiHelper() {
     setErrorBanner(null);
     setDraft("");
     setIsSending(false);
+    lastUserPromptRef.current = "";
   }, []);
 
   const sendMessage = React.useCallback(
-    async (rawText: string) => {
+    async (rawText: string, options?: { forceLive?: boolean }) => {
       const trimmed = rawText.trim();
       if (!trimmed || isSending || !effectiveSnapshot) return;
 
@@ -162,6 +208,7 @@ export function FloatingAiHelper() {
         )
         .slice(-MAX_HISTORY_TURNS);
 
+      lastUserPromptRef.current = trimmed;
       setMessages((prev) => [
         ...prev,
         { id: `user-${reqSeq}`, role: "user", content: trimmed },
@@ -171,83 +218,36 @@ export function FloatingAiHelper() {
       setIsSending(true);
 
       try {
-        const response = await fetchResponse("/api/ai-helper/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const result = await sendHelperChatMessage({
+          request: {
             message: trimmed,
             pageSnapshot: effectiveSnapshot,
             history,
-          }),
+          },
+          forceLive: options?.forceLive,
         });
 
         if (reqSeq !== requestSequenceRef.current) return;
 
-        let rawPayload:
-          (Partial<HelperChatResponse> & Partial<ApiErrorResponse>) | null =
-          null;
-        try {
-          rawPayload = (await response.json()) as Partial<HelperChatResponse> &
-            Partial<ApiErrorResponse>;
-        } catch (parseError) {
-          console.warn("[FloatingAiHelper] Non-JSON response:", parseError);
-          rawPayload = null;
-        }
-
-        const errorCode =
-          typeof rawPayload?.code === "string" ? rawPayload.code : undefined;
-        const errorMessage =
-          typeof rawPayload?.error === "string" ? rawPayload.error : undefined;
-
-        if (response.status === 429 || errorCode === "RATE_LIMIT_EXCEEDED") {
+        if (!result.ok) {
           setErrorBanner({
-            tone: "warning",
-            title: "Helper rate limit reached",
-            description:
-              errorMessage ||
-              "You have sent too many helper requests. Please wait a moment and try again.",
-          });
-          return;
-        }
-        if (response.status === 503 || errorCode === "AI_SERVICE_UNAVAILABLE") {
-          setErrorBanner({
-            tone: "warning",
-            title: "Helper temporarily unavailable",
-            description:
-              errorMessage ||
-              "The AI helper is currently unavailable. You can keep using this page normally.",
-          });
-          return;
-        }
-        if (!response.ok || !rawPayload?.data) {
-          setErrorBanner({
-            tone: "error",
-            title: "Unable to get a response",
-            description:
-              errorMessage ||
-              "Something went wrong while contacting LedgerSplit Helper.",
+            tone: result.tone,
+            title: result.title,
+            description: result.description,
           });
           return;
         }
 
-        const assistantResource = rawPayload.data;
+        setFallbackReason(result.fallbackReason);
         setMessages((prev) => [
           ...prev,
           {
             id: `assistant-${reqSeq}`,
             role: "assistant",
-            resource: assistantResource,
+            resource: result.data,
+            responseSource: result.responseSource,
           },
         ]);
-      } catch (fetchError) {
-        console.warn("[FloatingAiHelper] Chat request failed:", fetchError);
-        if (reqSeq !== requestSequenceRef.current) return;
-        setErrorBanner({
-          tone: "error",
-          title: "Connection error",
-          description:
-            "Could not reach LedgerSplit Helper. Check your connection and try again.",
-        });
       } finally {
         if (reqSeq === requestSequenceRef.current) {
           setIsSending(false);
@@ -257,7 +257,21 @@ export function FloatingAiHelper() {
     [effectiveSnapshot, isSending, messages],
   );
 
+  const handleRetryLive = React.useCallback(() => {
+    resetHelperLiveCooldown();
+    const prompt = lastUserPromptRef.current.trim();
+    if (!prompt) {
+      setFallbackReason(null);
+      return;
+    }
+    void sendMessage(prompt, { forceLive: true });
+  }, [sendMessage]);
+
   if (!pageConfig) return null;
+
+  const isOfflineMode =
+    fallbackReason === HELPER_FALLBACK_REASON.OFFLINE ||
+    fallbackReason === HELPER_FALLBACK_REASON.NETWORK_ERROR;
 
   const composerFooter = (
     <div className="flex flex-col gap-2.5">
@@ -339,6 +353,44 @@ export function FloatingAiHelper() {
           data-testid="floating-ai-helper-thread"
           className="flex flex-col gap-3 p-4"
         >
+          {fallbackReason ? (
+            <div
+              data-testid="floating-ai-helper-mode-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant"
+            >
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <Badge
+                  size="sm"
+                  tone={isOfflineMode ? "warning" : "info"}
+                  dot
+                  data-testid="floating-ai-helper-mode-pill"
+                >
+                  {isOfflineMode
+                    ? HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL
+                    : HELPER_CLIENT_MESSAGES.INTERNAL_MODE_ACTIVE_LABEL}
+                </Badge>
+                <span className="min-w-0 leading-snug">
+                  {getFallbackNotice(fallbackReason)}
+                </span>
+              </div>
+              <Button
+                id="floating-ai-helper-retry-live"
+                data-testid="floating-ai-helper-retry-live"
+                aria-label={HELPER_CLIENT_MESSAGES.RETRY_LIVE_LABEL}
+                variant="secondary"
+                size="sm"
+                disabled={isSending}
+                leftIcon={
+                  <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                }
+                onClick={handleRetryLive}
+                className="shrink-0"
+              >
+                {HELPER_CLIENT_MESSAGES.RETRY_LIVE_LABEL}
+              </Button>
+            </div>
+          ) : null}
+
           {messages.length === 0 ? (
             <div
               data-testid="floating-ai-helper-welcome"
@@ -366,9 +418,20 @@ export function FloatingAiHelper() {
                 data-testid="floating-ai-helper-assistant-msg"
                 className="flex flex-col gap-1.5"
               >
-                <span className="text-xs font-semibold text-on-surface-variant">
-                  LedgerSplit Helper
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    LedgerSplit Helper
+                  </span>
+                  {entry.responseSource === HELPER_RESPONSE_SOURCE.INTERNAL ? (
+                    <Badge
+                      size="sm"
+                      tone="neutral"
+                      data-testid="floating-ai-helper-internal-badge"
+                    >
+                      {HELPER_CLIENT_MESSAGES.INTERNAL_MODE_BADGE}
+                    </Badge>
+                  ) : null}
+                </div>
                 <div className="space-y-3 rounded-2xl border border-hairline bg-canvas p-3.5 text-sm text-on-surface">
                   <p className="leading-relaxed">{entry.resource.message}</p>
 

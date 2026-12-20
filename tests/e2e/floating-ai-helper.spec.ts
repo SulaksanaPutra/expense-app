@@ -365,4 +365,85 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
       }
     }
   });
+
+  test("6. falls back to internal helper on network failure, renders deterministic ActionPreviewCard, writes zero storage, and recovers on Retry live AI", async ({
+    page,
+    errorGuard,
+  }) => {
+    await authenticateE2EUser(page, "seeded");
+    await suppressDemoOnboarding(page, userId);
+
+    errorGuard.allowUrl(/\/api\/ai-helper\/chat/);
+    errorGuard.allowStatus(503);
+    errorGuard.allowConsole(/net::ERR_FAILED|Failed to load resource/i);
+
+    let liveAvailable = false;
+    await page.route("**/api/ai-helper/chat", async (route) => {
+      if (!liveAvailable) {
+        await route.abort("failed");
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: {
+            kind: "EXPLANATION",
+            message: "Live AI connection restored successfully.",
+            capabilities: [],
+            followUpChips: [],
+            actionProposal: null,
+            actionPreviewFields: [],
+            redirectProposal: null,
+          },
+        }),
+      });
+    });
+
+    await page.goto(`/expenses?group=${seededGroupId}&cycle=2026-11`, {
+      waitUntil: "networkidle",
+    });
+    await page.getByTestId("floating-ai-helper-launcher").click();
+    await page
+      .getByTestId("floating-ai-helper-input")
+      .fill('Add expense "Dinner" $45');
+    await page.getByTestId("floating-ai-helper-send").click();
+
+    await expect(
+      page.getByTestId("floating-ai-helper-mode-banner"),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("floating-ai-helper-mode-pill"),
+    ).toHaveText("Offline mode");
+    await expect(
+      page.getByTestId("floating-ai-helper-internal-badge"),
+    ).toHaveText("Internal");
+
+    const previewCard = page.getByTestId("action-preview-card").last();
+    await expect(previewCard).toBeVisible();
+    await expect(previewCard).toContainText("Dinner");
+    await expect(previewCard).toContainText("Dining & Social");
+    await expect(previewCard).toContainText("45.00");
+
+    const helperStorageKeys = await page.evaluate(() => {
+      const localKeys = Object.keys(window.localStorage).filter((k) =>
+        /helper/i.test(k),
+      );
+      const sessionKeys = Object.keys(window.sessionStorage).filter((k) =>
+        /helper/i.test(k),
+      );
+      return [...localKeys, ...sessionKeys];
+    });
+    expect(helperStorageKeys).toEqual([]);
+
+    liveAvailable = true;
+    await page.getByTestId("floating-ai-helper-retry-live").click();
+
+    await expect(
+      page.getByText("Live AI connection restored successfully."),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("floating-ai-helper-mode-banner"),
+    ).toHaveCount(0);
+  });
 });
