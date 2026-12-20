@@ -454,6 +454,49 @@ describe("FloatingAiHelper", () => {
     expect(screen.getByTestId("floating-ai-helper-quick-chip-0")).toBeVisible();
   });
 
+  it("renders captured screenshot cleanly without duplicate Explain this text and supports hovering/clicking individual table rows", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(inspectorUtils, "captureElementPreview").mockResolvedValue(
+      "data:image/png;base64,ROWTEST",
+    );
+
+    renderHelper({
+      pageContent: (
+        <div data-tour="expenses-table">
+          <table>
+            <tbody>
+              <tr data-testid="expense-row-item">
+                <td>Whole Foods Market</td>
+                <td>$64.20</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      ),
+    });
+
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+
+    const rowEl = screen.getByTestId("expense-row-item");
+    fireEvent.mouseMove(rowEl);
+    expect(screen.getByTestId("ai-helper-inspect-label")).toHaveTextContent("Expense Row");
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await user.click(rowEl);
+
+    const preview = await screen.findByTestId("floating-ai-helper-inspect-preview");
+    const img = preview.querySelector("img");
+    expect(img).toHaveAttribute("src", "data:image/png;base64,ROWTEST");
+    expect(img).toHaveAttribute("alt", "Expense Row");
+    expect(preview).toHaveTextContent("Expense Row");
+    expect(screen.queryByText("Explain this")).not.toBeInTheDocument();
+    expect(screen.queryByText("Explain Expense Row")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/^This row shows a logged expense in Apt 4B Roommates/i),
+    ).toBeInTheDocument();
+  });
+
   it("resolves hovered and clicked targets via elementsFromPoint, times out stalled previews, and ignores triggering chip click", async () => {
     const user = userEvent.setup();
     vi.spyOn(inspectorUtils, "captureElementPreview").mockImplementation(
@@ -499,7 +542,7 @@ describe("FloatingAiHelper", () => {
         expect(screen.queryByTestId("ai-helper-inspect-banner")).not.toBeInTheDocument();
         expect(screen.getByTestId("floating-ai-helper-panel")).toBeInTheDocument();
       },
-      { timeout: 1000 },
+      { timeout: 1500 },
     );
     expect(
       screen.getByTestId("floating-ai-helper-inspect-preview-chip"),

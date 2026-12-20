@@ -9,7 +9,7 @@ import {
 } from "./utils/ai-helper-inspector";
 
 const SPOTLIGHT_PADDING = 8;
-const PREVIEW_CAPTURE_TIMEOUT_MS = 250;
+const PREVIEW_CAPTURE_TIMEOUT_MS = 800;
 
 export interface AiHelperInspectOverlayProps {
   active: boolean;
@@ -184,6 +184,7 @@ export function AiHelperInspectOverlay({
         />
       ) : (
         <div
+          key={`${highlight.label}-${highlight.top}-${highlight.left}-${highlight.width}-${highlight.height}`}
           aria-hidden="true"
           data-testid="ai-helper-inspect-cutout"
           className="tour-spotlight-transition tour-spotlight-scrim pointer-events-none fixed rounded-panel border-2 border-primary-focus"

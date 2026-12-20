@@ -494,20 +494,26 @@ export function FloatingAiHelper() {
               entry.role === "user" ? (
                 <div key={entry.id} data-testid="floating-ai-helper-user-msg" className="flex flex-col items-end gap-1">
                   <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-on-primary">
-                    {entry.previewLabel ? (
-                      entry.previewImageDataUrl ? (
-                        <div data-testid="floating-ai-helper-inspect-preview" className="mb-1.5 flex flex-col gap-1">
-                          <img src={entry.previewImageDataUrl} alt={`Selected area: ${entry.previewLabel}`} className="max-h-32 w-auto rounded-lg border border-hairline bg-canvas object-contain" />
-                          <span className="text-label-sm text-on-primary-container">Explain this</span>
-                        </div>
-                      ) : (
-                        <div data-testid="floating-ai-helper-inspect-preview-chip" className="mb-1.5 rounded-lg border border-on-primary/25 bg-on-primary/15 px-2.5 py-1.5 text-xs text-on-primary">
-                          <p className="font-semibold leading-tight">{entry.previewLabel}</p>
-                          {entry.previewSnippet ? <p className="mt-0.5 truncate text-label-sm text-on-primary-container">{entry.previewSnippet}</p> : null}
-                        </div>
-                      )
-                    ) : null}
-                    <span>{entry.content}</span>
+                    {entry.previewLabel && entry.previewImageDataUrl ? (
+                      <div data-testid="floating-ai-helper-inspect-preview" className="flex flex-col gap-1.5">
+                        <img
+                          src={entry.previewImageDataUrl}
+                          alt={entry.previewLabel || "Selected section"}
+                          className="max-h-40 w-full rounded-xl bg-canvas object-contain"
+                        />
+                        <span className="text-label-sm text-on-primary-container">{entry.previewLabel}</span>
+                      </div>
+                    ) : (
+                      <>
+                        {entry.previewLabel ? (
+                          <div data-testid="floating-ai-helper-inspect-preview-chip" className="mb-1.5 rounded-lg border border-on-primary/25 bg-on-primary/15 px-2.5 py-1.5 text-xs text-on-primary">
+                            <p className="font-semibold leading-tight">{entry.previewLabel}</p>
+                            {entry.previewSnippet ? <p className="mt-0.5 truncate text-label-sm text-on-primary-container">{entry.previewSnippet}</p> : null}
+                          </div>
+                        ) : null}
+                        <span>{entry.content}</span>
+                      </>
+                    )}
                   </div>
                   <Button id={`floating-ai-helper-revert-${entry.id}`} data-testid="floating-ai-helper-revert-msg" aria-label="Revert to this message" variant="ghost" size="sm" onClick={() => handleRevertMessage(entry.id)} className="h-6 w-6 rounded-full p-0 text-outline hover:text-on-surface">
                     <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
