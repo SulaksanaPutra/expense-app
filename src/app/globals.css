@@ -575,6 +575,21 @@
   animation: motion-drawer-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes motion-drawer-out {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+.motion-drawer-out {
+  animation: motion-drawer-out 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @keyframes motion-backdrop-in {
   0% {
     opacity: 0;
@@ -586,6 +601,19 @@
 
 .motion-backdrop-in {
   animation: motion-backdrop-in 180ms ease-out both;
+}
+
+@keyframes motion-backdrop-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.motion-backdrop-out {
+  animation: motion-backdrop-out 160ms ease-in forwards;
 }
 
 @keyframes motion-month-swap {
@@ -681,7 +709,9 @@
   .motion-input-shake,
   .motion-row-highlight,
   .motion-drawer-in,
+  .motion-drawer-out,
   .motion-backdrop-in,
+  .motion-backdrop-out,
   .motion-month-swap,
   .motion-toast-in,
   .motion-toast-out,

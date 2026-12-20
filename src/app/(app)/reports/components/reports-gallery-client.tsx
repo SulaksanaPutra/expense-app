@@ -229,7 +229,7 @@ export function ReportsGalleryClient({
           aria-busy={gallery.isLoading}
           data-testid="reports-templates-grid"
           data-tour="reports-templates-grid"
-          className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4"
+          className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >
           {gallery.templates.map((template) => (
             <ReportTemplateCard

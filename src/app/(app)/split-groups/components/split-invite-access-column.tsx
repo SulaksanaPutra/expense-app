@@ -73,9 +73,6 @@ export function SplitInviteAccessColumn({
         <h3 className="text-sm font-semibold text-on-surface">
           Invite &amp; Member Access
         </h3>
-        <p className="mt-0.5 text-xs text-outline">
-          Manage invites, shareable links, and member permissions.
-        </p>
       </div>
 
       <SplitGroupEmailInvitesSection
@@ -144,11 +141,11 @@ export function SplitInviteAccessColumn({
                   <Button
                     id={`${idPrefix}-remove-member-${member.userId}`}
                     type="button"
-                    variant="ghost"
+                    variant="danger-ghost"
                     size="sm"
                     aria-label={`Remove ${member.user.fullName}`}
                     onClick={() => onRemoveMember(group, member)}
-                    className="h-7 px-2 text-xs text-danger hover:bg-red-50"
+                    className="h-7 px-2 text-xs"
                   >
                     Remove
                   </Button>
@@ -167,9 +164,6 @@ export function SplitInviteAccessColumn({
             <div className="min-w-0">
               <div className="text-body-sm font-semibold text-on-surface">
                 Archive or Leave Group
-              </div>
-              <div className="text-label-sm text-outline">
-                Archive to read-only or leave this split entity
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">

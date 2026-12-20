@@ -32,7 +32,6 @@ export interface AccountDangerZoneProps {
 export function AccountDangerZone({
   balances,
   embedded = false,
-  groupCount,
 }: AccountDangerZoneProps) {
   const router = useRouter();
   const [refreshedState, setRefreshedState] = React.useState<{
@@ -74,8 +73,6 @@ export function AccountDangerZone({
     [liveBalances],
   );
   const canDelete = unsettledGroups.length === 0;
-
-  const resolvedGroupCount = groupCount ?? liveBalances.length;
 
   const blockedReason = React.useMemo(() => {
     if (canDelete) return undefined;
@@ -215,17 +212,7 @@ export function AccountDangerZone({
               Delete Account
             </div>
             <p className="mt-0.5 text-label-sm leading-snug text-outline">
-              Permanently delete your account and ledger history. Requires a
-              zero net balance across{" "}
-              {resolvedGroupCount > 0 ? (
-                <>
-                  all <span className="tabular-nums">{resolvedGroupCount}</span>{" "}
-                  {resolvedGroupCount === 1 ? "group" : "groups"}
-                </>
-              ) : (
-                "all groups"
-              )}
-              .
+              Permanently delete your account and ledger history.
             </p>
           </div>
           <Button
@@ -245,7 +232,7 @@ export function AccountDangerZone({
             id="account-danger-zone-embedded-unsettled-banner"
             tone="warning"
             title="Unpaid balances prevent account deletion"
-            description={`You currently have unsettled balances in ${unsettledGroups.length} ${unsettledGroups.length === 1 ? "group" : "groups"}. Clear all balances before deleting your account.`}
+            description={`Settle balances in ${unsettledGroups.length} ${unsettledGroups.length === 1 ? "group" : "groups"} before deleting.`}
           />
         )}
 
@@ -287,7 +274,7 @@ export function AccountDangerZone({
               id="account-danger-zone-unsettled-banner"
               tone="warning"
               title="Unpaid balances prevent account deletion"
-              description={`You currently have unsettled balances in ${unsettledGroups.length} ${unsettledGroups.length === 1 ? "group" : "groups"}. Clear all balances before deleting your account.`}
+              description={`Settle balances in ${unsettledGroups.length} ${unsettledGroups.length === 1 ? "group" : "groups"} before deleting.`}
             />
           </div>
         )}

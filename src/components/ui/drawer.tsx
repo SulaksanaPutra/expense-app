@@ -50,6 +50,23 @@ function unlockBodyScroll() {
 
 const emptySubscribe = () => () => {};
 
+function shouldAnimateDrawerExit(): boolean {
+  if (typeof window === "undefined") return false;
+  if (
+    typeof Element === "undefined" ||
+    typeof Element.prototype.getAnimations !== "function"
+  ) {
+    return false;
+  }
+  if (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function Drawer({
   open,
   onClose,
@@ -82,6 +99,17 @@ export function Drawer({
     () => true,
     () => false,
   );
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  const [isClosing, setIsClosing] = React.useState(false);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      if (isClosing) setIsClosing(false);
+    } else if (shouldAnimateDrawerExit()) {
+      setIsClosing(true);
+    }
+  }
 
   const syncPropsRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -177,7 +205,21 @@ export function Drawer({
     [],
   );
 
-  if (!open) return null;
+  const closingFallbackRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      syncPropsRef(node);
+      if (!node || !isClosing) return;
+      const timer = window.setTimeout(() => {
+        setIsClosing(false);
+      }, 240);
+      return () => {
+        window.clearTimeout(timer);
+      };
+    },
+    [syncPropsRef, isClosing],
+  );
+
+  if (!open && !isClosing) return null;
 
   const handleBackdropPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     pointerDownTargetRef.current = e.target;
@@ -197,8 +239,11 @@ export function Drawer({
 
   const drawerContent = (
     <div
-      ref={syncPropsRef}
-      className="fixed inset-0 z-50 flex justify-end overflow-hidden"
+      ref={closingFallbackRef}
+      className={cn(
+        "fixed inset-0 z-50 flex justify-end overflow-hidden",
+        isClosing && "pointer-events-none",
+      )}
     >
       <div
         ref={backdropRef}
@@ -208,7 +253,10 @@ export function Drawer({
         onPointerDown={handleBackdropPointerDown}
         onClick={handleBackdropClick}
         aria-hidden="true"
-        className="motion-backdrop-in motion-reduce:transition-none motion-reduce:animate-none fixed inset-0 bg-on-surface/45 backdrop-blur-xs"
+        className={cn(
+          isClosing ? "motion-backdrop-out" : "motion-backdrop-in",
+          "motion-reduce:transition-none motion-reduce:animate-none fixed inset-0 bg-on-surface/45 backdrop-blur-xs",
+        )}
       />
       <div
         ref={panelRefCallback}
@@ -222,8 +270,14 @@ export function Drawer({
           ariaDescribedBy ?? (description ? descriptionId : undefined)
         }
         tabIndex={-1}
+        onAnimationEnd={(e) => {
+          if (isClosing && e.target === e.currentTarget) {
+            setIsClosing(false);
+          }
+        }}
         className={cn(
-          "motion-drawer-in motion-reduce:transition-none motion-reduce:animate-none relative z-10 flex h-dvh w-full max-w-full flex-col overflow-hidden border-l border-hairline bg-canvas text-on-surface shadow-xl focus:outline-none lg:max-w-140",
+          isClosing ? "motion-drawer-out" : "motion-drawer-in",
+          "motion-reduce:transition-none motion-reduce:animate-none relative z-10 flex h-dvh w-full max-w-full flex-col overflow-hidden border-l border-hairline bg-canvas text-on-surface shadow-xl focus:outline-none lg:max-w-140",
           className,
         )}
       >

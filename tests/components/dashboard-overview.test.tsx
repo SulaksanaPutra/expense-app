@@ -642,7 +642,7 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     expect(totalCard).toHaveTextContent("3 expenses");
     expect(totalCard).toHaveTextContent("Your share");
     expect(totalCard).toHaveTextContent("$70.00");
-    expect(totalCard).toHaveTextContent("BUDGET UTILIZATION: 4.8%");
+    expect(totalCard).toHaveTextContent("Budget utilization: 4.8%");
 
     const catCard = screen.getByTestId("category-breakdown-card");
     expect(catCard).toHaveTextContent(

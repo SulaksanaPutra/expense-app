@@ -136,7 +136,11 @@ function CreateGroupModalInner({
       open={open}
       onClose={state.handleClose}
       title={modalTitle}
-      description="Configure group name, category, default split method, and members."
+      description={
+        isEdit
+          ? "Update group name and category."
+          : "Configure group name, category, default split method, and members."
+      }
       size="md"
       closeOnBackdropClick={!state.isSubmitting}
       closeOnEscape={!state.isSubmitting}
@@ -225,6 +229,8 @@ function CreateGroupModalInner({
           />
         </div>
 
+        {!isEdit && (
+          <>
         <div data-modal-tour="rules" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <span className="inline-flex items-center gap-1.5">
@@ -293,6 +299,8 @@ function CreateGroupModalInner({
             )
           }
         />
+          </>
+        )}
       </form>
     </Dialog>
   );

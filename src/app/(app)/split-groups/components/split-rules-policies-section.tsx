@@ -92,7 +92,6 @@ export function SplitRulesPoliciesSection({
           <Switch
             id={`${idPrefix}-policy-add-expense`}
             label="Allow any member to add expenses"
-            description="Members can log receipts directly without prior sign-off"
             checked={allowAnyMemberAddExpense}
             onCheckedChange={onAllowAnyMemberAddExpenseChange}
             disabled={!canEdit}
@@ -106,7 +105,6 @@ export function SplitRulesPoliciesSection({
           <Switch
             id={`${idPrefix}-policy-receipt-100`}
             label={`Require receipt for expenses over ${getCurrencySymbol(currency)}100`}
-            description="Enforce image or PDF receipt attachment before splitting"
             checked={requireReceiptOver100}
             onCheckedChange={onRequireReceiptOver100Change}
             disabled={!canEdit}
@@ -120,7 +118,6 @@ export function SplitRulesPoliciesSection({
           <Switch
             id={`${idPrefix}-policy-cycle-reminders`}
             label="Send reminders when cycle closes"
-            description="Automated notification 48 hours prior to monthly cut-off"
             checked={sendCycleCloseReminders}
             onCheckedChange={onSendCycleCloseRemindersChange}
             disabled={!canEdit}

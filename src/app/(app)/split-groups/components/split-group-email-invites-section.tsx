@@ -117,7 +117,7 @@ export function SplitGroupEmailInvitesSection({
           </span>
         </div>
         <p className="pl-1 text-label-sm text-outline tabular-nums">
-          Expires in 14 days · Single passkey registration
+          Expires in 14 days
           {!canEdit && " · Member view · Copy only"}
         </p>
       </div>

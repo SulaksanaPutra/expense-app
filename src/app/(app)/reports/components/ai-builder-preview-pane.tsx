@@ -134,8 +134,8 @@ export function AiBuilderPreviewPane({
             checked={isLiveData}
             onCheckedChange={() => onToggleLiveData()}
             label={isLiveData ? "Live Data" : "Use Live Data"}
-            tone="primary"
-            size="sm"
+            tone="success"
+            size="md"
             disabled={previewLoading}
           />
         </div>

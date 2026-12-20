@@ -22,8 +22,6 @@ export interface DashboardHeaderSectionProps {
 export function DashboardHeaderSection({
   loadError,
   isPeriodClosed,
-  activeGroupName,
-  cycleLabel,
   isRefreshing,
   isSpinning,
   onRetry,
@@ -70,22 +68,9 @@ export function DashboardHeaderSection({
               </Badge>
             )}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <Badge
-              tone="info"
-              size="sm"
-              data-testid="dashboard-active-group-badge"
-            >
-              {activeGroupName ?? "All active groups"}
-            </Badge>
-            <Badge
-              tone="neutral"
-              size="sm"
-              data-testid="dashboard-active-cycle-badge"
-            >
-              {cycleLabel}
-            </Badge>
-          </div>
+          <p className="mt-0.5 text-sm text-outline">
+            Balances, spending trends, and recent activity across your ledger.
+          </p>
         </div>
 
         <div className="hidden shrink-0 items-center gap-2.5 lg:flex">

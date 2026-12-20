@@ -20,7 +20,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dropdown } from "@/components/ui/select";
 import type { DropdownItemProps } from "@/components/ui/select";
-import { InfoNote } from "@/components/ui/info-note";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import { cn } from "@/utils/cn";
 import { PROVIDER_LABELS } from "@/app/(app)/settings/utils/constants";
@@ -112,14 +111,9 @@ export function SettlementHandlesCard({
       </div>
 
       <p className="text-xs leading-relaxed text-outline">
-        Shown to peers on Settle Up links. LedgerSplit never stores card numbers
-        or processes payouts.
+        Visible only to group members on Settle Up links. LedgerSplit never
+        stores card numbers or processes payouts.
       </p>
-
-      <InfoNote tone="info" className="mb-3">
-        Your payment handles are visible only to members of your shared groups
-        so they can settle up faster.
-      </InfoNote>
 
       {handles.length === 0 ? (
         <Card

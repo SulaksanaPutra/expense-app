@@ -271,8 +271,8 @@ export function DashboardKpiRow({
         </div>
 
         <div className="hidden border-t border-divider-soft pt-2 lg:block">
-          <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48 tabular-nums">
-            BUDGET UTILIZATION:{" "}
+          <span className="text-label-sm font-semibold text-ink-muted-48 tabular-nums">
+            Budget utilization:{" "}
             {kpi.budgetUtilizationPercent !== null
               ? `${kpi.budgetUtilizationPercent.toFixed(1)}%`
               : "N/A"}

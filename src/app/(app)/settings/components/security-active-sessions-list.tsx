@@ -82,8 +82,7 @@ export function ActiveSessionsList({
             Other Active Devices
           </div>
           <p className="text-label-sm text-ink-muted-48">
-            Signing out terminates all other active sessions across your other
-            browsers and devices at once.
+            End sessions on all other browsers and devices.
           </p>
         </div>
         <Button

@@ -12,7 +12,6 @@ import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import type { SelectOptionProps } from "@/components/ui/select";
-import { InfoNote } from "@/components/ui/info-note";
 import { cn } from "@/utils/cn";
 import { SplitRulesPoliciesSection } from "@/app/(app)/split-groups/components/split-rules-policies-section";
 
@@ -121,15 +120,7 @@ export function SplitRulesFormColumn({
               />
             </Button>
           </div>
-          <p className="mt-0.5 text-xs text-outline">
-            Applied automatically to new expenses logged in this group.
-          </p>
         </div>
-
-        <InfoNote tone="info" className="mb-4">
-          Changes to default split rules apply to future expenses only and will
-          not retroactively alter past balances.
-        </InfoNote>
 
         {validationError && (
           <AlertBanner
