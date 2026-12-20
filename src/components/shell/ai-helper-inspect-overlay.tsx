@@ -9,6 +9,7 @@ import {
 } from "./utils/ai-helper-inspector";
 
 const SPOTLIGHT_PADDING = 8;
+const PREVIEW_CAPTURE_TIMEOUT_MS = 250;
 
 export interface AiHelperInspectOverlayProps {
   active: boolean;
@@ -25,6 +26,51 @@ interface SpotlightHighlight {
   placeBelow: boolean;
 }
 
+function isOverlayOrHelperElement(el: Element): boolean {
+  return Boolean(
+    el.closest("[data-ai-inspect-overlay]") ||
+      el.closest("[data-ai-inspect-wrapper]") ||
+      el.closest("[data-ai-helper-root]"),
+  );
+}
+
+export function resolveInspectTargetFromEvent(
+  event: MouseEvent,
+): InspectedTargetInfo | null {
+  if (typeof document !== "undefined" && typeof document.elementsFromPoint === "function") {
+    const x = event.clientX;
+    const y = event.clientY;
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      const stack = document.elementsFromPoint(x, y);
+      for (const candidate of stack) {
+        if (isOverlayOrHelperElement(candidate)) continue;
+        const resolved = resolveInspectTarget(candidate);
+        if (resolved) return resolved;
+      }
+    }
+  }
+
+  const fallbackTarget = event.target instanceof Element ? event.target : null;
+  if (!fallbackTarget || isOverlayOrHelperElement(fallbackTarget)) {
+    return null;
+  }
+  return resolveInspectTarget(fallbackTarget);
+}
+
+function capturePreviewWithTimeout(el: HTMLElement): Promise<string | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (value: string | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = window.setTimeout(() => done(null), PREVIEW_CAPTURE_TIMEOUT_MS);
+    captureElementPreview(el).then(done, () => done(null));
+  });
+}
+
 export function AiHelperInspectOverlay({
   active,
   onSelect,
@@ -38,13 +84,19 @@ export function AiHelperInspectOverlay({
       return;
     }
 
+    let cancelled = false;
+    let clickListenerAttached = false;
+    const previousCursor = document.body.style.cursor;
+    document.body.style.cursor = "crosshair";
+
     const handleMouseMove = (event: MouseEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const resolved = resolveInspectTarget(target);
+      const resolved = resolveInspectTargetFromEvent(event);
       if (!resolved) {
+        document.body.style.cursor = "crosshair";
         setHighlight(null);
         return;
       }
+      document.body.style.cursor = "pointer";
       const r = resolved.targetEl.getBoundingClientRect();
       const top = Math.max(4, Math.round(r.top - SPOTLIGHT_PADDING));
       const left = Math.max(4, Math.round(r.left - SPOTLIGHT_PADDING));
@@ -65,20 +117,24 @@ export function AiHelperInspectOverlay({
       if (target?.closest("#ai-helper-inspect-cancel")) {
         return;
       }
+      if (target?.closest("[data-ai-helper-root]")) {
+        return;
+      }
       if (target?.closest("[data-ai-inspect-overlay]")) {
         event.preventDefault();
         event.stopPropagation();
         return;
       }
 
+      const resolved = resolveInspectTargetFromEvent(event);
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
 
-      const resolved = resolveInspectTarget(target);
       if (!resolved) return;
 
-      void captureElementPreview(resolved.targetEl).then((previewDataUrl) => {
+      void capturePreviewWithTimeout(resolved.targetEl).then((previewDataUrl) => {
+        if (cancelled) return;
         onSelect({ ...resolved, previewImageDataUrl: previewDataUrl }, previewDataUrl);
       });
     };
@@ -92,20 +148,34 @@ export function AiHelperInspectOverlay({
     };
 
     document.addEventListener("mousemove", handleMouseMove, true);
-    document.addEventListener("click", handleClick, true);
     document.addEventListener("keydown", handleKeyDown, true);
 
+    const clickAttachTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      clickListenerAttached = true;
+      document.addEventListener("click", handleClick, true);
+    }, 0);
+
     return () => {
+      cancelled = true;
+      window.clearTimeout(clickAttachTimer);
+      document.body.style.cursor = previousCursor;
       document.removeEventListener("mousemove", handleMouseMove, true);
-      document.removeEventListener("click", handleClick, true);
       document.removeEventListener("keydown", handleKeyDown, true);
+      if (clickListenerAttached) {
+        document.removeEventListener("click", handleClick, true);
+      }
     };
   }, [active, onCancel, onSelect]);
 
   if (!active) return null;
 
   return (
-    <div className="fixed inset-0 tour-layer-backdrop">
+    <div
+      data-ai-inspect-wrapper="true"
+      data-testid="ai-helper-inspect-wrapper"
+      className="pointer-events-none fixed inset-0 tour-layer-backdrop"
+    >
       {!highlight ? (
         <div
           aria-hidden="true"

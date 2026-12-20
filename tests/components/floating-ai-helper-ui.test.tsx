@@ -43,6 +43,7 @@ import {
   usePublishPageSnapshot,
 } from "@/components/shell/page-snapshot-context";
 import { resetHelperLiveCooldown } from "@/components/shell/utils/ai-helper-client";
+import * as inspectorUtils from "@/components/shell/utils/ai-helper-inspector";
 import type {
   HelperChatResponse,
   HelperPageSnapshotRequest,
@@ -172,6 +173,8 @@ describe("FloatingAiHelper", () => {
     globalThis.fetch = originalFetch;
     resetHelperLiveCooldown();
     restoreNavigatorOnLine();
+    document.body.style.cursor = "";
+    delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
     vi.restoreAllMocks();
   });
 
@@ -385,7 +388,6 @@ describe("FloatingAiHelper", () => {
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     expect(screen.queryByTestId("action-preview-card-confirm")).not.toBeInTheDocument();
 
-    // Cancel -> quick chips reappear immediately
     await user.click(screen.getByTestId("floating-ai-helper-cancel-action"));
     await waitFor(() => {
       expect(screen.queryByTestId("ai-helper-controller-confirmation")).not.toBeInTheDocument();
@@ -393,7 +395,6 @@ describe("FloatingAiHelper", () => {
     expect(screen.getByTestId("ai-helper-controller-chat")).toBeInTheDocument();
     expect(screen.getByTestId("floating-ai-helper-quick-chip-0")).toBeVisible();
 
-    // Run again and Confirm -> quick chips reappear immediately
     await runGuidedExpenseFlow("Ramen Shop", "28.00");
     await user.click(screen.getByTestId("floating-ai-helper-confirm-action"));
     await waitFor(() => {
@@ -417,8 +418,11 @@ describe("FloatingAiHelper", () => {
     await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
 
     expect(screen.queryByTestId("floating-ai-helper-panel")).not.toBeInTheDocument();
+    const wrapper = screen.getByTestId("ai-helper-inspect-wrapper");
+    expect(wrapper).toHaveClass("pointer-events-none");
     const banner = screen.getByTestId("ai-helper-inspect-banner");
     expect(banner).toBeInTheDocument();
+    expect(banner).toHaveClass("pointer-events-auto");
     expect(banner.textContent).not.toContain("•");
     expect(banner.textContent).not.toContain("·");
 
@@ -436,6 +440,7 @@ describe("FloatingAiHelper", () => {
 
     await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
     expect(screen.getByTestId("ai-helper-inspect-banner")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     await user.click(kpiEl);
     expect(screen.queryByTestId("ai-helper-inspect-banner")).not.toBeInTheDocument();
@@ -447,6 +452,59 @@ describe("FloatingAiHelper", () => {
       screen.getByText(/^This card shows whether Apt 4B Roommates owes you money/i),
     ).toBeInTheDocument();
     expect(screen.getByTestId("floating-ai-helper-quick-chip-0")).toBeVisible();
+  });
+
+  it("resolves hovered and clicked targets via elementsFromPoint, times out stalled previews, and ignores triggering chip click", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(inspectorUtils, "captureElementPreview").mockImplementation(
+      () => new Promise(() => {}),
+    );
+
+    renderHelper({
+      pageContent: (
+        <section data-testid="kpi-total-spent">
+          $1,240.00
+        </section>
+      ),
+    });
+
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+
+    // Triggering click must not immediately self-cancel Inspect Mode
+    const wrapper = screen.getByTestId("ai-helper-inspect-wrapper");
+    const banner = screen.getByTestId("ai-helper-inspect-banner");
+    expect(wrapper).toHaveClass("pointer-events-none");
+    expect(banner).toHaveClass("pointer-events-auto");
+    expect(document.body.style.cursor).toBe("crosshair");
+
+    const kpiEl = screen.getByTestId("kpi-total-spent");
+    Object.defineProperty(document, "elementsFromPoint", {
+      configurable: true,
+      value: vi.fn(() => [banner, wrapper, kpiEl, document.body]),
+    });
+
+    // Even when event.target is the wrapper, elementsFromPoint resolves kpiEl
+    fireEvent.mouseMove(wrapper, { clientX: 120, clientY: 220 });
+    expect(screen.getByTestId("ai-helper-inspect-label")).toHaveTextContent(
+      "Total Spent",
+    );
+    expect(document.body.style.cursor).toBe("pointer");
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fireEvent.click(wrapper, { clientX: 120, clientY: 220 });
+
+    await waitFor(
+      () => {
+        expect(screen.queryByTestId("ai-helper-inspect-banner")).not.toBeInTheDocument();
+        expect(screen.getByTestId("floating-ai-helper-panel")).toBeInTheDocument();
+      },
+      { timeout: 1000 },
+    );
+    expect(
+      screen.getByTestId("floating-ai-helper-inspect-preview-chip"),
+    ).toHaveTextContent("Total Spent");
+    expect(document.body.style.cursor).toBe("");
   });
 
   it("renders RedirectProposal link without auto-navigating", async () => {
