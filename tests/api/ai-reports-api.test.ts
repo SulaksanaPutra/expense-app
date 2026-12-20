@@ -7,7 +7,6 @@ import {
   EXPENSE_CATEGORY,
   REPORT_DATASET,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -55,7 +54,6 @@ const BASE_SPEC: ReportTemplate["spec_json"] = {
     field: REPORT_SORT_FIELD.SUM_AMOUNT,
     direction: REPORT_SORT_DIRECTION.DESC,
   },
-  kpis: [REPORT_KPI_KEY.TOTAL_SPEND],
 };
 
 function postJson(path: string, body: unknown): Promise<Response> {
@@ -95,7 +93,6 @@ describe("AI Reports API stacked rate limits & Hono routing (/api/ai/reports/*)"
         previewColumns: [],
         previewRows: [],
         previewFilters: [],
-        previewSummary: [],
         previewEntities: [],
       },
       meta: {
@@ -154,7 +151,6 @@ describe("AI Reports API stacked rate limits & Hono routing (/api/ai/reports/*)"
         columns: [],
         rows: [],
         filters: [],
-        summary: [],
         entities: [],
       },
       meta: {

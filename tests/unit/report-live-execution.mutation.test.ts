@@ -14,8 +14,6 @@ import {
   REPORT_ENTITY_FALLBACK,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
-  REPORT_KPI_LABEL,
   REPORT_LOCK_AGGREGATE_STATE,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
@@ -44,11 +42,6 @@ function makeSpec(overrides: Partial<ReportSpec> = {}): ReportSpec {
       field: REPORT_SORT_FIELD.EXPENSE_DATE,
       direction: REPORT_SORT_DIRECTION.DESC,
     },
-    kpis: [
-      REPORT_KPI_KEY.TOTAL_SPEND,
-      REPORT_KPI_KEY.TOP_SPENDER,
-      REPORT_KPI_KEY.LOCK_COVERAGE,
-    ],
     ...overrides,
   };
 }
@@ -98,7 +91,6 @@ function makeDeps(
       totalCount: 0,
       truncated: false,
       lastSyncedAt: "2026-04-10T00:00:00Z",
-      summary: [],
     })),
     ...overrides,
   };
@@ -301,30 +293,6 @@ describe("executeLiveReportQuery (mutation)", () => {
       totalCount: 1,
       truncated: false,
       lastSyncedAt: "2026-04-10T01:00:00Z",
-      summary: [
-        {
-          kpiKey: REPORT_KPI_KEY.LOCK_COVERAGE,
-          currency: null,
-          amountCents: null,
-          count: 3,
-          lockedCount: null,
-          totalCount: 6,
-          percentage: 50,
-          entityId: null,
-          otherCurrencyCount: null,
-        },
-        {
-          kpiKey: REPORT_KPI_KEY.TOP_SPENDER,
-          currency: "USD",
-          amountCents: 1200,
-          count: 1,
-          lockedCount: 99,
-          totalCount: 99,
-          percentage: null,
-          entityId: USER_1,
-          otherCurrencyCount: 0,
-        },
-      ],
     }));
 
     const deps = makeDeps({
@@ -386,25 +354,6 @@ describe("executeLiveReportQuery (mutation)", () => {
       avgAmountCents: 1200,
       maxExpenseDate: "2026-04-05",
     });
-    expect(res.data.summary).toEqual([
-      {
-        kpiKey: REPORT_KPI_KEY.LOCK_COVERAGE,
-        label: REPORT_KPI_LABEL.LOCK_COVERAGE,
-        count: 3,
-        totalCount: 6,
-        percentage: 50,
-      },
-      {
-        kpiKey: REPORT_KPI_KEY.TOP_SPENDER,
-        label: REPORT_KPI_LABEL.TOP_SPENDER,
-        currency: "USD",
-        amountCents: 1200,
-        count: 1,
-        entityId: USER_1,
-        entityType: REPORT_ENTITY_TYPE.USER,
-        otherCurrencyCount: 0,
-      },
-    ]);
     expect(res.data.entities).toEqual([
       {
         entityType: REPORT_ENTITY_TYPE.GROUP,
@@ -450,7 +399,6 @@ describe("executeLiveReportQuery (mutation)", () => {
         totalCount: REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS + 50,
         truncated: true,
         lastSyncedAt: null,
-        summary: [],
       })),
     });
 
@@ -494,7 +442,7 @@ describe("executeLiveReportQuery (mutation)", () => {
     });
   });
 
-  it("handles ungrouped synthetic rowKey, ungrouped truncation, LOCK_COVERAGE lockedCount, and sorted entities without paidByIds filter", async () => {
+  it("handles ungrouped synthetic rowKey, ungrouped truncation, and sorted entities without paidByIds filter", async () => {
     const deps = makeDeps({
       listGroupsByIds: vi.fn(async () => [
         {
@@ -523,19 +471,6 @@ describe("executeLiveReportQuery (mutation)", () => {
         totalCount: REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS + 50,
         truncated: true,
         lastSyncedAt: null,
-        summary: [
-          {
-            kpiKey: REPORT_KPI_KEY.LOCK_COVERAGE,
-            currency: null,
-            amountCents: null,
-            count: 5,
-            lockedCount: 2,
-            totalCount: 5,
-            percentage: 40,
-            entityId: null,
-            otherCurrencyCount: null,
-          },
-        ],
       })),
     });
 
@@ -554,15 +489,6 @@ describe("executeLiveReportQuery (mutation)", () => {
     expect(res.meta?.pagination?.pageSize).toBe(
       REPORT_TEMPLATE_LIMITS.MAX_EXPORT_ROWS,
     );
-    expect(res.data.summary).toEqual([
-      {
-        kpiKey: REPORT_KPI_KEY.LOCK_COVERAGE,
-        label: REPORT_KPI_LABEL.LOCK_COVERAGE,
-        count: 2,
-        totalCount: 5,
-        percentage: 40,
-      },
-    ]);
     expect(res.data.entities.map((e) => `${e.entityType}:${e.id}`)).toEqual([
       `${REPORT_ENTITY_TYPE.GROUP}:${GROUP_1}`,
       `${REPORT_ENTITY_TYPE.GROUP}:${GROUP_2}`,
@@ -583,7 +509,6 @@ describe("executeLiveReportQuery (mutation)", () => {
         totalCount: REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS + 10,
         truncated: false,
         lastSyncedAt: null,
-        summary: [],
       })),
     });
     const noGroupRes = await executeLiveReportQuery(

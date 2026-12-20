@@ -3,7 +3,6 @@ import type {
   AiChatMode,
   AiChatRole,
   ReportGroupBy,
-  ReportKpiKey,
   ReportMetric,
   ReportSortDirection,
   ReportSortField,
@@ -30,7 +29,6 @@ export interface RunExpenseReportQueryRequest {
   metrics?: ReportMetric[];
   sortField?: ReportSortField;
   sortDirection?: ReportSortDirection;
-  kpis?: ReportKpiKey[];
   page?: number;
   pageSize?: number;
   exportAll?: boolean;
@@ -41,17 +39,6 @@ export interface RunExpenseReportQueryOutput {
   totalCount: number;
   truncated: boolean;
   lastSyncedAt: string | null;
-  summary: Array<{
-    kpiKey: ReportKpiKey;
-    currency: string | null;
-    amountCents: number | null;
-    count: number | null;
-    lockedCount: number | null;
-    totalCount: number | null;
-    percentage: number | null;
-    entityId: string | null;
-    otherCurrencyCount: number | null;
-  }>;
 }
 
 export interface InviteTokenResource {

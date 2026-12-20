@@ -29,7 +29,6 @@ export function createDefaultReportSpec(): ReportSpecRequest {
     metrics: ["SUM_AMOUNT", "COUNT"],
     filters: {},
     sort: { field: "SUM_AMOUNT", direction: "DESC" },
-    kpis: ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"],
   };
 }
 
@@ -57,7 +56,6 @@ export function toReportSpecRequest(
       search: spec.filterSearch ?? undefined,
     },
     sort: { field: spec.sortField, direction: spec.sortDirection },
-    kpis: [...spec.kpis],
   };
 }
 
@@ -92,7 +90,6 @@ export function toPreviewExecution(
       columns: payload.data.previewColumns,
       rows: payload.data.previewRows,
       filters: payload.data.previewFilters,
-      summary: payload.data.previewSummary,
       entities: payload.data.previewEntities,
     },
     meta: {

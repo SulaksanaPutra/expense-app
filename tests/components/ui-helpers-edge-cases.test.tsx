@@ -650,7 +650,6 @@ describe("ai-report-builder-helpers edge cases", () => {
         filterSearch: null,
         sortField: "SUM_AMOUNT",
         sortDirection: "DESC",
-        kpis: ["TOTAL_SPEND"],
       };
 
       const normalizedEmpty = toReportSpecRequest(resource);
@@ -719,7 +718,6 @@ describe("ai-report-builder-helpers edge cases", () => {
         previewColumns: [],
         previewRows: [{ rowKey: "r1", sumAmountCents: 1200 }],
         previewFilters: [],
-        previewSummary: [],
         previewEntities: [],
       };
 

@@ -16,7 +16,6 @@ import {
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -103,7 +102,6 @@ function makeSpec(
       field: REPORT_SORT_FIELD.SUM_AMOUNT,
       direction: REPORT_SORT_DIRECTION.DESC,
     },
-    kpis: [REPORT_KPI_KEY.TOTAL_SPEND],
     ...overrides,
   };
 }
@@ -167,7 +165,6 @@ describe("aiReportsController mutation coverage", () => {
         totalExpenseCount: 0,
       },
       lastSyncedAt: TS,
-      summary: [],
     });
   });
 
@@ -208,13 +205,6 @@ describe("aiReportsController mutation coverage", () => {
         currentSpec: {
           ...baseSpec,
           metrics: [REPORT_METRIC.COUNT, REPORT_METRIC.COUNT],
-        },
-      },
-      {
-        messages: [{ role: AI_CHAT_ROLE.USER, content: "hi" }],
-        currentSpec: {
-          ...baseSpec,
-          kpis: [REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.TOTAL_SPEND],
         },
       },
       {
@@ -450,12 +440,6 @@ describe("aiReportsController mutation coverage", () => {
           ...emptySpec,
           groupBy: [REPORT_GROUP_BY.CATEGORY],
           metrics: [REPORT_METRIC.COUNT, REPORT_METRIC.COUNT],
-        },
-      },
-      {
-        spec: {
-          ...emptySpec,
-          kpis: [REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.TOTAL_SPEND],
         },
       },
       {

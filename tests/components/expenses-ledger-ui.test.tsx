@@ -1048,10 +1048,11 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
         "Utilities",
       );
       await waitFor(() => {
-        expect(screen.getByTestId("expenses-filtered-count")).toHaveTextContent(
-          "Showing 2 of 8 expenses",
-        );
+        expect(screen.getByTestId("expenses-filter-reset")).toBeEnabled();
       });
+      expect(
+        screen.queryByTestId("expenses-active-filters"),
+      ).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Ownership" }));
       await user.click(screen.getByRole("option", { name: "Paid by Me" }));
@@ -1065,19 +1066,12 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       expect(rapidParams.get("status")).toBe("pending");
       expect(replaceMock).not.toHaveBeenCalled();
 
-      await user.click(
-        within(screen.getByTestId("expenses-active-filters")).getByRole(
-          "button",
-          { name: "Clear all filters" },
-        ),
-      );
+      await user.click(screen.getByTestId("expenses-filter-reset"));
       const clearedParams = new URLSearchParams(window.location.search);
       expect(clearedParams.has("cat")).toBe(false);
       expect(clearedParams.has("ownership")).toBe(false);
       expect(clearedParams.has("status")).toBe(false);
-      expect(
-        screen.queryByTestId("expenses-active-filters"),
-      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("expenses-filter-reset")).toBeDisabled();
 
       window.history.replaceState(
         null,
@@ -1087,9 +1081,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       fireEvent(window, new PopStateEvent("popstate"));
 
       await waitFor(() => {
-        expect(screen.getByTestId("expenses-filtered-count")).toHaveTextContent(
-          "Showing 2 of 8 expenses",
-        );
+        expect(screen.getByTestId("expenses-filter-reset")).toBeEnabled();
       });
       const table = screen.getByRole("table", { name: "Expenses Ledger" });
       expect(within(table).getByText("Utilities Entry #2")).toBeInTheDocument();

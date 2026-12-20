@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessDeniedError, DatabaseOperationError } from "@/lib/errors";
 import {
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -28,7 +27,7 @@ describe("transactionsService.runExpenseReportQuery", () => {
     rpcMock.mockReset();
   });
 
-  it("forwards filters, grouping, sorting, KPIs, and export flag to run_expense_report_query and maps the response", async () => {
+  it("forwards filters, grouping, sorting, and export flag to run_expense_report_query and maps the response", async () => {
     rpcMock.mockResolvedValueOnce({
       rows: [
         {
@@ -44,30 +43,6 @@ describe("transactionsService.runExpenseReportQuery", () => {
       total_count: 1,
       truncated: false,
       last_synced_at: "2026-11-18T12:05:00Z",
-      summary: [
-        {
-          kpi_key: "TOTAL_SPEND",
-          currency: "USD",
-          amount_cents: 10000,
-          count: 2,
-          locked_count: null,
-          total_count: null,
-          percentage: null,
-          entity_id: null,
-          other_currency_count: 0,
-        },
-        {
-          kpi_key: "LOCK_COVERAGE",
-          currency: null,
-          amount_cents: null,
-          count: 1,
-          locked_count: 1,
-          total_count: 2,
-          percentage: 50,
-          entity_id: null,
-          other_currency_count: null,
-        },
-      ],
     });
 
     const result = await transactionsService.runExpenseReportQuery({
@@ -82,7 +57,6 @@ describe("transactionsService.runExpenseReportQuery", () => {
       metrics: [REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT],
       sortField: REPORT_SORT_FIELD.SUM_AMOUNT,
       sortDirection: REPORT_SORT_DIRECTION.DESC,
-      kpis: [REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.LOCK_COVERAGE],
       page: 2,
       pageSize: 50,
       exportAll: true,
@@ -102,7 +76,6 @@ describe("transactionsService.runExpenseReportQuery", () => {
         p_metrics: ["SUM_AMOUNT", "COUNT"],
         p_sort_field: "SUM_AMOUNT",
         p_sort_direction: "DESC",
-        p_kpis: ["TOTAL_SPEND", "LOCK_COVERAGE"],
         p_page: 2,
         p_page_size: 50,
         p_export: true,
@@ -124,30 +97,6 @@ describe("transactionsService.runExpenseReportQuery", () => {
       totalCount: 1,
       truncated: false,
       lastSyncedAt: "2026-11-18T12:05:00Z",
-      summary: [
-        {
-          kpiKey: "TOTAL_SPEND",
-          currency: "USD",
-          amountCents: 10000,
-          count: 2,
-          lockedCount: null,
-          totalCount: null,
-          percentage: null,
-          entityId: null,
-          otherCurrencyCount: 0,
-        },
-        {
-          kpiKey: "LOCK_COVERAGE",
-          currency: null,
-          amountCents: null,
-          count: 1,
-          lockedCount: 1,
-          totalCount: 2,
-          percentage: 50,
-          entityId: null,
-          otherCurrencyCount: null,
-        },
-      ],
     });
   });
 
@@ -157,7 +106,6 @@ describe("transactionsService.runExpenseReportQuery", () => {
       total_count: 0,
       truncated: false,
       last_synced_at: null,
-      summary: [],
     });
 
     await transactionsService.runExpenseReportQuery({
@@ -180,7 +128,6 @@ describe("transactionsService.runExpenseReportQuery", () => {
         p_metrics: ["SUM_AMOUNT", "COUNT"],
         p_sort_field: "expense_date",
         p_sort_direction: "DESC",
-        p_kpis: ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"],
         p_page: 1,
         p_page_size: 100,
         p_export: false,

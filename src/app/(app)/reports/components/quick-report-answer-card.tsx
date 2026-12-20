@@ -17,7 +17,6 @@ import type { AiQuickChatDataResource } from "@/dto/ai-reports";
 import type { ReportSpecResource } from "@/dto/report-templates";
 import { cn } from "@/utils/cn";
 import { downloadDynamicReportCsv } from "@/utils/export";
-import { formatMinorUnits } from "@/utils/money";
 import {
   getReportColumnAlignClass,
   indexReportEntities,
@@ -101,12 +100,6 @@ export function QuickReportAnswerCard({
     );
   }
 
-  const totalKpis = data.summary.filter(
-    (kpi) =>
-      kpi.kpiKey === "TOTAL_SPEND" &&
-      typeof kpi.amountCents === "number" &&
-      Boolean(kpi.currency),
-  );
   const totalRowCount =
     typeof meta?.totalCount === "number" ? meta.totalCount : data.rows.length;
   const isTruncated =
@@ -123,18 +116,8 @@ export function QuickReportAnswerCard({
         <p className="text-body-sm leading-relaxed text-on-surface">
           {data.assistantMessage}
         </p>
-        {(totalKpis.length > 0 || isTruncated) && (
+        {isTruncated && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {totalKpis.map((kpi, idx) => (
-              <Badge
-                key={`${kpi.kpiKey}-${kpi.currency ?? idx}`}
-                tone="info"
-                size="sm"
-                className="tabular-nums"
-              >
-                {formatMinorUnits(kpi.amountCents ?? 0, kpi.currency ?? "USD")}
-              </Badge>
-            ))}
             {isTruncated && (
               <Badge
                 tone="warning"

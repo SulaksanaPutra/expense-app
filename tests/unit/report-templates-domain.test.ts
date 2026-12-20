@@ -14,7 +14,6 @@ import {
   REPORT_DATASET,
   REPORT_FILTER_CONTROL,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_LOCK_AGGREGATE_STATE,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
@@ -133,11 +132,6 @@ describe("report templates domain contracts and error mapping", () => {
         "split_method",
         "is_locked",
       ]);
-      expect(Object.values(REPORT_KPI_KEY)).toEqual([
-        "TOTAL_SPEND",
-        "TOP_SPENDER",
-        "LOCK_COVERAGE",
-      ]);
       expect(Object.values(REPORT_SORT_DIRECTION)).toEqual(["ASC", "DESC"]);
       expect(Object.values(REPORT_SORT_FIELD)).toContain("expense_date");
       expect(Object.values(REPORT_SORT_FIELD)).toContain("amount_cents");
@@ -161,7 +155,6 @@ describe("report templates domain contracts and error mapping", () => {
           field: REPORT_SORT_FIELD.SUM_AMOUNT,
           direction: REPORT_SORT_DIRECTION.DESC,
         },
-        kpis: [REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.LOCK_COVERAGE],
       };
 
       const response: ApiResponse<{ spec: ReportTemplate["spec_json"] }> = {

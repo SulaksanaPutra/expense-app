@@ -19,6 +19,7 @@ export interface DialogProps {
   closeOnBackdropClick?: boolean;
   closeOnEscape?: boolean;
   showCloseButton?: boolean;
+  bare?: boolean;
   id?: string;
   className?: string;
   bodyClassName?: string;
@@ -69,6 +70,7 @@ export function Dialog({
   closeOnBackdropClick = true,
   closeOnEscape = true,
   showCloseButton = true,
+  bare = false,
   id,
   className,
   bodyClassName,
@@ -213,12 +215,15 @@ export function Dialog({
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
     if (!closeOnBackdropClick) return;
+    const isBackdropEl = (target: EventTarget | null): boolean =>
+      target === dialogRef.current ||
+      (target instanceof HTMLElement && target.dataset.dialogBackdrop === "true");
     const startedOnBackdrop =
       pointerDownTargetRef.current === null ||
-      pointerDownTargetRef.current === dialogRef.current;
+      isBackdropEl(pointerDownTargetRef.current);
     pointerDownTargetRef.current = null;
 
-    if (e.target === dialogRef.current && startedOnBackdrop) {
+    if (isBackdropEl(e.target) && startedOnBackdrop) {
       onClose();
     }
   };
@@ -235,8 +240,8 @@ export function Dialog({
       id={id}
       data-testid={dataTestId}
       aria-modal="true"
-      aria-label={ariaLabel}
-      aria-labelledby={titleId}
+      aria-label={ariaLabel ?? (bare ? title : undefined)}
+      aria-labelledby={bare ? undefined : titleId}
       aria-describedby={
         ariaDescribedBy ?? (description ? descriptionId : undefined)
       }
@@ -253,7 +258,9 @@ export function Dialog({
         SIZE_CLASSES[size],
       )}
     >
-      {rendered && (
+      {rendered && bare ? (
+        children
+      ) : rendered ? (
         <div
           className={cn(
             "flex dialog-panel-max-h w-full flex-col overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface shadow-xl",
@@ -310,7 +317,7 @@ export function Dialog({
             </div>
           )}
         </div>
-      )}
+      ) : null}
       {rendered && overlay}
     </dialog>
   );

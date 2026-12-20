@@ -138,6 +138,8 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       expect(Object.keys(PAGE_TOURS).sort()).toEqual([
         "dashboard",
         "expenses",
+        "report-viewer",
+        "reports",
         "settings",
         "split-groups",
         "split-rules",
@@ -168,6 +170,16 @@ describe("Contextual Onboarding & Product Tour Module", () => {
         "Currency & Cycle Reset",
         "Invite Links & Member Access",
       ]);
+      expect(PAGE_TOURS.reports.map((s) => s.target)).toEqual([
+        '[data-tour="reports-actions"]',
+        '[data-tour="reports-toolbar"]',
+        '[data-tour="reports-templates-grid"]',
+      ]);
+      expect(PAGE_TOURS["report-viewer"].map((s) => s.target)).toEqual([
+        '[data-tour="report-viewer-actions"]',
+        '[data-tour="report-viewer-filters"]',
+        '[data-tour="report-viewer-table"]',
+      ]);
       expect(PAGE_TOURS.settings.map((s) => s.target)).toEqual([
         '[data-tour="settings-currency-cap"]',
         '[data-tour="settings-handles"]',
@@ -193,6 +205,8 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       expect(getRouteTourScope("/dashboard")).toBe("dashboard");
       expect(getRouteTourScope("/expenses")).toBe("expenses");
       expect(getRouteTourScope("/split-groups")).toBe("split-groups");
+      expect(getRouteTourScope("/reports")).toBe("reports");
+      expect(getRouteTourScope("/reports/tpl-1")).toBe("report-viewer");
       expect(getRouteTourScope("/settings")).toBe("settings");
       expect(getRouteTourScope("/login")).toBeNull();
       expect(getRouteTourScope("/join/abc-123")).toBeNull();

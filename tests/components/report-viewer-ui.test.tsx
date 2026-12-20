@@ -42,7 +42,6 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { ReportKpiStrip } from "@/app/(app)/reports/components/report-kpi-strip";
 import { ReportViewerClient } from "@/app/(app)/reports/components/report-viewer-client";
 
 const TEMPLATE_ID = "11111111-1111-4111-8111-111111111111";
@@ -67,7 +66,6 @@ const SAMPLE_TEMPLATE: ReportTemplateResource = {
     filterSearch: null,
     sortField: "SUM_AMOUNT",
     sortDirection: "DESC",
-    kpis: ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"],
   },
   isPinned: true,
   lastRunAt: "2026-11-26T12:00:00.000Z",
@@ -175,38 +173,6 @@ const SAMPLE_EXECUTION: ReportExecutionResponse = {
       },
     ],
     filters: [],
-    summary: [
-      {
-        kpiKey: "TOTAL_SPEND",
-        label: "Total Food Spend",
-        currency: "USD",
-        amountCents: 149240,
-        count: 20,
-      },
-      {
-        kpiKey: "TOTAL_SPEND",
-        label: "Total Food Spend",
-        currency: "EUR",
-        amountCents: 29850,
-        count: 4,
-      },
-      {
-        kpiKey: "TOP_SPENDER",
-        label: "Top Spender",
-        currency: "USD",
-        amountCents: 64280,
-        count: 14,
-        entityId: "user-budi",
-        entityType: "USER",
-        otherCurrencyCount: 1,
-      },
-      {
-        kpiKey: "LOCK_COVERAGE",
-        label: "Cycle Lock Coverage",
-        percentage: 75,
-        count: 18,
-      },
-    ],
     entities: [
       {
         entityType: "USER",
@@ -318,7 +284,7 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     vi.clearAllMocks();
   });
 
-  it("hydrates SSR execution with breadcrumb scope preservation, lastSyncedAt, polite live status, and native multi-currency KPIs", () => {
+  it("hydrates SSR execution with breadcrumb scope preservation, lastSyncedAt, and polite live status", () => {
     render(
       <ReportViewerClient
         template={SAMPLE_TEMPLATE}
@@ -336,32 +302,6 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     expect(screen.getByTestId("report-viewer-last-synced")).toHaveTextContent(
       /Last synced Nov 26/i,
     );
-
-    const totalCard = screen.getByTestId("report-kpi-total-spend");
-    expect(totalCard).toHaveTextContent("$1,492.40");
-    expect(
-      screen.getByTestId("report-kpi-secondary-currency-EUR"),
-    ).toHaveTextContent("+ €298.50 EUR");
-
-    const topSpenderCard = screen.getByTestId("report-kpi-top-spender");
-    expect(topSpenderCard).toHaveTextContent("Budi Santoso");
-    expect(topSpenderCard).toHaveTextContent("$642.80");
-    expect(screen.getByTestId("report-kpi-other-currencies")).toHaveTextContent(
-      "+ 1 other currency",
-    );
-
-    const lockCard = screen.getByTestId("report-kpi-lock-coverage");
-    expect(lockCard).toHaveTextContent("75%");
-    expect(screen.getByTestId("report-kpi-lock-badge")).toHaveTextContent(
-      "18 of 24 locked",
-    );
-  });
-
-  it("renders zero KPI cards when summary is empty", () => {
-    const { container } = render(
-      <ReportKpiStrip summary={[]} entities={[]} totalCount={0} />,
-    );
-    expect(container.firstChild).toBeNull();
   });
 
   it("renders all 6 column types, 3-state lock badges, hydrated avatars, and unified safe fallbacks", () => {
@@ -739,35 +679,6 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
 
     await user.click(screen.getByTestId("report-viewer-edit-ai-btn"));
     expect(onEditWithAi).toHaveBeenCalledWith(SAMPLE_TEMPLATE);
-  });
-
-  it("uses LOCK_COVERAGE primary.totalCount denominator for grouped reports instead of bucket count", () => {
-    const groupedSummary = [
-      {
-        kpiKey: "LOCK_COVERAGE" as const,
-        label: "Cycle Lock Coverage",
-        percentage: 60,
-        count: 30,
-        totalCount: 50,
-      },
-    ];
-
-    render(
-      <ReportKpiStrip
-        summary={
-          groupedSummary as unknown as ReportExecutionResponse["data"]["summary"]
-        }
-        entities={[]}
-        totalCount={3}
-      />,
-    );
-
-    const lockCard = screen.getByTestId("report-kpi-lock-coverage");
-    expect(lockCard).toHaveTextContent("60%");
-    expect(screen.getByTestId("report-kpi-lock-badge")).toHaveTextContent(
-      "30 of 50 locked",
-    );
-    expect(lockCard).toHaveTextContent("20 open entries pending cycle close");
   });
 
   it("shows canonical expense categories and emits explicit clear query param when clearing saved default categories", async () => {

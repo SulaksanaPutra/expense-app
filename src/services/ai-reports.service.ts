@@ -23,7 +23,6 @@ import {
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -33,7 +32,6 @@ import {
   type AiChatStatus,
   type ReportEntityType,
   type ReportGroupBy,
-  type ReportKpiKey,
   type ReportMetric,
   type ReportSortDirection,
   type ReportSortField,
@@ -49,7 +47,6 @@ const JSON_FENCE_REGEX = /^```(?:json)?\s*([\s\S]*?)\s*```$/i;
 const VALID_TIME_WINDOWS: readonly string[] = Object.values(REPORT_TIME_WINDOW);
 const VALID_GROUP_BYS: readonly string[] = Object.values(REPORT_GROUP_BY);
 const VALID_METRICS: readonly string[] = Object.values(REPORT_METRIC);
-const VALID_KPIS: readonly string[] = Object.values(REPORT_KPI_KEY);
 const VALID_SORT_DIRECTIONS: readonly string[] = Object.values(
   REPORT_SORT_DIRECTION,
 );
@@ -165,8 +162,6 @@ async function interpretReportPrompt(
         allowedMetrics: dataset.allowedMetrics,
         allowedSortFields: dataset.allowedSortFields,
         sortDirections: Object.values(REPORT_SORT_DIRECTION),
-        supportedKpis: dataset.supportedKpis,
-        maxKpis: REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS,
         splitMethods: Object.values(SPLIT_METHOD),
         filters: dataset.filters.map((f) => ({
           key: f.key,
@@ -512,10 +507,6 @@ async function interpretReportPrompt(
                   ? (rawSort.direction as ReportSortDirection)
                   : REPORT_SORT_DIRECTION.DESC,
             },
-            kpis: filterStringArray(rawSpec.kpis, VALID_KPIS).slice(
-              0,
-              REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS,
-            ) as ReportKpiKey[],
           };
         }
       }

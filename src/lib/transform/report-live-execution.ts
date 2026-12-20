@@ -21,13 +21,10 @@ import {
   REPORT_ENTITY_FALLBACK,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
-  REPORT_KPI_LABEL,
   REPORT_TEMPLATE_LIMITS,
   type GroupMember,
   type GroupStatus,
   type ReportGroupBy,
-  type ReportKpiKey,
   type ReportLockAggregateState,
   type ReportMetric,
   type ReportSortDirection,
@@ -60,7 +57,6 @@ export interface LiveReportQueryDeps {
     metrics?: ReportMetric[];
     sortField?: ReportSortField;
     sortDirection?: ReportSortDirection;
-    kpis?: ReportKpiKey[];
     page?: number;
     pageSize?: number;
     exportAll?: boolean;
@@ -69,17 +65,6 @@ export interface LiveReportQueryDeps {
     totalCount: number;
     truncated: boolean;
     lastSyncedAt: string | null;
-    summary: Array<{
-      kpiKey: ReportKpiKey;
-      currency: string | null;
-      amountCents: number | null;
-      count: number | null;
-      lockedCount: number | null;
-      totalCount: number | null;
-      percentage: number | null;
-      entityId: string | null;
-      otherCurrencyCount: number | null;
-    }>;
   }>;
 }
 
@@ -210,7 +195,6 @@ export async function executeLiveReportQuery(
         columns,
         rows: [],
         filters,
-        summary: [],
         entities: emptyEntities,
       },
       meta: {
@@ -246,7 +230,6 @@ export async function executeLiveReportQuery(
     metrics: spec.metrics,
     sortField: spec.sort.field,
     sortDirection: spec.sort.direction,
-    kpis: spec.kpis,
     page,
     pageSize,
     exportAll: options.exportAll,
@@ -391,34 +374,6 @@ export async function executeLiveReportQuery(
     },
   );
 
-  const summary: ReportExecutionDataResource["summary"] = rpcResult.summary.map(
-    (item) => {
-      const count =
-        item.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE
-          ? (item.lockedCount ?? item.count)
-          : item.count;
-      const rawItem = item as typeof item & { total_count?: number | null };
-      const totalCount = item.totalCount ?? rawItem.total_count ?? null;
-      return {
-        kpiKey: item.kpiKey,
-        label: REPORT_KPI_LABEL[item.kpiKey],
-        ...(item.currency !== null ? { currency: item.currency } : {}),
-        ...(item.amountCents !== null ? { amountCents: item.amountCents } : {}),
-        ...(count !== null ? { count } : {}),
-        ...(item.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE &&
-        typeof totalCount === "number"
-          ? { totalCount }
-          : {}),
-        ...(item.percentage !== null ? { percentage: item.percentage } : {}),
-        ...(item.entityId !== null
-          ? { entityId: item.entityId, entityType: REPORT_ENTITY_TYPE.USER }
-          : {}),
-        ...(item.otherCurrencyCount !== null
-          ? { otherCurrencyCount: item.otherCurrencyCount }
-          : {}),
-      };
-    },
-  );
 
   const uniqueGroupIds = Array.from(
     new Set(
@@ -428,9 +383,6 @@ export async function executeLiveReportQuery(
   const uniqueUserIds = Array.from(
     new Set([
       ...rows.map((r) => r.paidById).filter((id): id is string => Boolean(id)),
-      ...summary
-        .map((s) => s.entityId)
-        .filter((id): id is string => Boolean(id)),
       ...(spec.filters.paidByIds ?? []).filter((id): id is string =>
         Boolean(id),
       ),
@@ -491,7 +443,7 @@ export async function executeLiveReportQuery(
       : rpcResult.totalCount;
 
   return {
-    data: { dataset: spec.dataset, columns, rows, filters, summary, entities },
+    data: { dataset: spec.dataset, columns, rows, filters, entities },
     meta: {
       isMock: false,
       truncated: rpcResult.truncated,

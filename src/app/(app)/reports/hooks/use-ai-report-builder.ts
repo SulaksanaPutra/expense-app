@@ -14,7 +14,6 @@ import type {
   ReportTemplateResource,
 } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
-import { downloadDynamicReportCsv } from "@/utils/export";
 import {
   BuilderApiError,
   buildSamplePreviewExecution,
@@ -109,7 +108,6 @@ export function useAiReportBuilder(params: {
   const chatControllerRef = React.useRef<AbortController | null>(null);
   const previewSeqRef = React.useRef(0);
   const savingRef = React.useRef(false);
-  const exportingRef = React.useRef(false);
 
   const subscribeAbortCleanup = React.useCallback(() => {
     return () => {
@@ -244,35 +242,19 @@ export function useAiReportBuilder(params: {
     [activeGroupId, cycle, groups, spec],
   );
 
-  const handleExportCsv = React.useCallback(async () => {
-    if (!preview || preview.meta?.isMock || exportingRef.current) return;
-    exportingRef.current = true;
-    setPreviewError(null);
-    try {
-      const fullPayload = await postLivePreview({
-        spec,
-        activeGroupId,
-        anchorCycleSlug: cycle,
-        page: 1,
-        exportAll: true,
-        groups,
-      });
-      if (fullPayload.meta?.isMock) return;
-      downloadDynamicReportCsv({
-        templateName: title || "report",
-        cycleSlug: cycle,
-        columns: fullPayload.data.columns,
-        rows: fullPayload.data.rows,
-        entities: fullPayload.data.entities,
-      });
-    } catch (err: unknown) {
-      setPreviewError(
-        err instanceof Error ? err.message : "Failed to export CSV.",
-      );
-    } finally {
-      exportingRef.current = false;
+  const handleToggleLiveData = React.useCallback(async () => {
+    const currentlyLive = Boolean(preview && !preview.meta?.isMock);
+    if (currentlyLive) {
+      activeControllerRef.current?.abort();
+      previewSeqRef.current += 1;
+      setPreviewLoading(false);
+      setPreviewError(null);
+      setPage(1);
+      setPreview(buildSamplePreviewExecution(spec, cycle));
+      return;
     }
-  }, [activeGroupId, cycle, groups, preview, spec, title]);
+    await handleTestLiveData(1);
+  }, [cycle, handleTestLiveData, preview, spec]);
 
   const handleSave = React.useCallback(async () => {
     if (saving || savingRef.current) return;
@@ -364,7 +346,7 @@ export function useAiReportBuilder(params: {
     title, setTitle, spec, messages, chatInput, setChatInput, chatLoading,
     aiError, setAiError, preview, previewLoading, previewError, setPreviewError,
     saving, saveError, setSaveError, mobilePane, setMobilePane, page, setPage,
-    handleSendMessage, handleTestLiveData, handleExportCsv, handleSave,
+    handleSendMessage, handleTestLiveData, handleToggleLiveData, handleSave,
     updateFilters, handleSortChange, handleResetFilters,
   };
 }

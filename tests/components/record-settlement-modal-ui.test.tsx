@@ -719,12 +719,12 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         within(adminDialog).getByRole("button", { name: /Mark as Settled/i }),
       );
 
-      // Expense becomes LOCKED by watermark after creditor/admin records settlement
+      // Expense becomes Locked by watermark after creditor/admin records settlement
       await waitFor(() => {
         expect(
           within(
             screen.getByRole("table", { name: "Expenses Ledger" }),
-          ).getByText("LOCKED"),
+          ).getByText("Locked"),
         ).toBeInTheDocument();
       });
     },

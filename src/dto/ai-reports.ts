@@ -5,7 +5,6 @@ import type {
   ReportDataset,
   ReportEntityType,
   ReportGroupBy,
-  ReportKpiKey,
   ReportMetric,
   ReportSortDirection,
   ReportSortField,
@@ -93,7 +92,6 @@ export interface AiBuilderChatDataResource {
     filterSearch: string | null;
     sortField: ReportSortField;
     sortDirection: ReportSortDirection;
-    kpis: ReportKpiKey[];
   } | null;
   resolvedEntities: Array<{
     entityType: ReportEntityType;
@@ -108,7 +106,6 @@ export interface AiBuilderChatDataResource {
   previewColumns: ReportExecutionDataResource["columns"];
   previewRows: ReportExecutionDataResource["rows"];
   previewFilters: ReportExecutionDataResource["filters"];
-  previewSummary: ReportExecutionDataResource["summary"];
   previewEntities: ReportExecutionDataResource["entities"];
 }
 
@@ -130,7 +127,6 @@ export interface AiQuickChatDataResource {
     filterSearch: string | null;
     sortField: ReportSortField;
     sortDirection: ReportSortDirection;
-    kpis: ReportKpiKey[];
   } | null;
   scopeOverride: { groupId?: string; cycleSlug?: string } | null;
   resolvedEntities: Array<{
@@ -146,7 +142,6 @@ export interface AiQuickChatDataResource {
   columns: ReportExecutionDataResource["columns"];
   rows: ReportExecutionDataResource["rows"];
   filters: ReportExecutionDataResource["filters"];
-  summary: ReportExecutionDataResource["summary"];
   entities: ReportExecutionDataResource["entities"];
 }
 

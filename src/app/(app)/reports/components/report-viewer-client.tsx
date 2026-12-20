@@ -6,7 +6,6 @@ import { useActiveGroup } from "@/components/shell/active-group-context";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
 import { ReportDataTable } from "@/app/(app)/reports/components/report-data-table";
 import { ReportFilterBar } from "@/app/(app)/reports/components/report-filter-bar";
-import { ReportKpiStrip } from "@/app/(app)/reports/components/report-kpi-strip";
 import {
   formatGroupingSummary,
   formatSyncedTimestamp,
@@ -55,7 +54,6 @@ export function ReportViewerClient({
 
   const columns = state.execution?.data.columns ?? [];
   const rows = state.execution?.data.rows ?? [];
-  const summary = state.execution?.data.summary ?? [];
   const entities = state.entities;
   const isMock = state.execution?.meta?.isMock ?? false;
   const totalCount =
@@ -126,7 +124,7 @@ export function ReportViewerClient({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
+          <div data-tour="report-viewer-actions" className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
             <Button
               id="report-viewer-edit-ai-btn"
               data-testid="report-viewer-edit-ai-btn"
@@ -211,12 +209,7 @@ export function ReportViewerClient({
         />
       )}
 
-      <ReportKpiStrip
-        summary={summary}
-        entities={entities}
-        totalCount={totalCount}
-      />
-
+      <div data-tour="report-viewer-filters">
       <ReportFilterBar
         categories={state.categories}
         availableCategories={state.availableCategories}
@@ -234,7 +227,9 @@ export function ReportViewerClient({
         onSearchChange={state.setSearchQuery}
         onReset={state.handleReset}
       />
+      </div>
 
+      <div data-tour="report-viewer-table">
       <ReportDataTable
         columns={columns}
         rows={rows}
@@ -250,6 +245,7 @@ export function ReportViewerClient({
         loading={state.loading}
         onResetFilters={state.hasActiveOverrides ? state.handleReset : undefined}
       />
+      </div>
 
       {editModalOpen && (
         <AiReportBuilderModal

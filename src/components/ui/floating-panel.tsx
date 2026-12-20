@@ -100,25 +100,25 @@ export function FloatingPanel({
             <Button
               id={id ? `${id}-minimize-btn` : undefined}
               data-testid={`${resolvedTestId}-minimize-btn`}
-              variant="ghost"
+              variant="icon-circle"
               size="sm"
               onClick={onMinimize}
               aria-label="Minimize panel"
-              className="h-8 w-8 px-0"
+              className="h-8 w-8 border-transparent bg-transparent text-on-surface-variant hover:text-on-surface"
             >
-              <Minus className="h-4 w-4" aria-hidden="true" />
+              <Minus className="h-4 w-4 shrink-0" aria-hidden="true" />
             </Button>
           ) : null}
           <Button
             id={id ? `${id}-close-btn` : undefined}
             data-testid={`${resolvedTestId}-close-btn`}
-            variant="ghost"
+            variant="icon-circle"
             size="sm"
             onClick={onClose}
             aria-label="Close panel"
-            className="h-8 w-8 px-0"
+            className="h-8 w-8 border-transparent bg-transparent text-on-surface-variant hover:text-on-surface"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-4 w-4 shrink-0" aria-hidden="true" />
           </Button>
         </div>
       </header>

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 import { getFocusableElements } from "@/utils/focus";
 
@@ -226,27 +227,27 @@ export function Drawer({
           className,
         )}
       >
-        <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-4 border-b border-divider-soft bg-canvas px-4 py-3.5 sm:px-6 sm:py-4">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-3 border-b border-hairline bg-canvas px-4 py-3.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             {headerIcon && (
               <span
-                className="inline-flex shrink-0 items-center"
+                className="inline-flex shrink-0 items-center justify-center"
                 aria-hidden="true"
               >
                 {headerIcon}
               </span>
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h2
                 id={titleId}
-                className="truncate font-display text-headline-md font-semibold leading-snug tracking-tight text-on-surface"
+                className="truncate text-headline-sm text-ink"
               >
                 {title}
               </h2>
               {description && (
                 <p
                   id={descriptionId}
-                  className="mt-0.5 truncate text-label-md font-normal text-outline"
+                  className="truncate text-body-sm text-ink-muted-48"
                 >
                   {description}
                 </p>
@@ -257,15 +258,16 @@ export function Drawer({
             <div className="flex shrink-0 items-center gap-1.5">
               {headerActions}
               {showCloseButton && (
-                <button
+                <Button
                   id={`${titleId}-close`}
-                  type="button"
+                  variant="icon-circle"
+                  size="sm"
                   onClick={onClose}
                   aria-label="Close drawer"
-                  className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 motion-reduce:transition-none"
+                  className="h-8 w-8 border-transparent bg-transparent text-on-surface-variant hover:text-on-surface"
                 >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
+                  <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </Button>
               )}
             </div>
           )}
@@ -281,7 +283,7 @@ export function Drawer({
         </div>
 
         {footer && (
-          <footer className="sticky bottom-0 z-10 shrink-0 border-t border-divider-soft bg-canvas px-4 py-3.5 sm:px-6 sm:py-4">
+          <footer className="sticky bottom-0 z-10 shrink-0 border-t border-hairline bg-canvas px-4 py-3">
             {footer}
           </footer>
         )}

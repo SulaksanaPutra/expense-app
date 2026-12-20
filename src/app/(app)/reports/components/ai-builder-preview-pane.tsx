@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, Play } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import type { ReportSpecRequest } from "@/dto/report-templates";
@@ -10,17 +10,25 @@ import { cn } from "@/utils/cn";
 import { DEFAULT_REPORT_CATEGORIES } from "@/app/(app)/reports/utils/report-viewer-helpers";
 import { ReportDataTable } from "@/app/(app)/reports/components/report-data-table";
 import { ReportFilterBar } from "@/app/(app)/reports/components/report-filter-bar";
-import { ReportKpiStrip } from "@/app/(app)/reports/components/report-kpi-strip";
 
 export interface AiBuilderPreviewPaneProps {
+  dialogTitle: string;
   spec: ReportSpecRequest;
   preview: ReportExecutionResponse | null;
+  isLiveData: boolean;
   previewLoading: boolean;
   previewError: string | null;
+  saving: boolean;
+  saveError: string | null;
+  confirmingDiscard: boolean;
   page: number;
   visibleOnMobile: boolean;
-  onTestLiveData: (targetPage?: number) => void;
-  onExportCsv: () => void;
+  onToggleLiveData: () => void;
+  onCancel: () => void;
+  onSave: () => void;
+  onKeepEditing: () => void;
+  onDiscardDraft: () => void;
+  onDismissSaveError: () => void;
   onDismissPreviewError: () => void;
   onUpdateFilters: (patch: Partial<ReportSpecRequest["filters"]>) => void;
   onResetFilters: () => void;
@@ -29,27 +37,34 @@ export interface AiBuilderPreviewPaneProps {
 }
 
 export function AiBuilderPreviewPane({
+  dialogTitle,
   spec,
   preview,
+  isLiveData,
   previewLoading,
   previewError,
+  saving,
+  saveError,
+  confirmingDiscard,
   page,
   visibleOnMobile,
-  onTestLiveData,
-  onExportCsv,
+  onToggleLiveData,
+  onCancel,
+  onSave,
+  onKeepEditing,
+  onDiscardDraft,
+  onDismissSaveError,
   onDismissPreviewError,
   onUpdateFilters,
   onResetFilters,
   onSortChange,
   onPageChange,
 }: AiBuilderPreviewPaneProps) {
-  const isMock = !preview || Boolean(preview.meta?.isMock);
   const columns = preview?.data.columns ?? [];
   const rows = React.useMemo(
     () => preview?.data.rows ?? [],
     [preview?.data.rows],
   );
-  const summary = preview?.data.summary ?? [];
   const entities = React.useMemo(
     () => preview?.data.entities ?? [],
     [preview?.data.entities],
@@ -97,42 +112,108 @@ export function AiBuilderPreviewPane({
       aria-label="Report preview"
       data-testid="ai-builder-preview-pane"
       className={cn(
-        "min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-canvas p-4 sm:p-5 lg:block lg:w-3/5 lg:flex-none",
-        visibleOnMobile ? "block" : "hidden",
+        "dialog-split-preview-pane min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface shadow-xl lg:flex",
+        visibleOnMobile ? "flex" : "hidden",
       )}
     >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-outline">
-            Report Preview
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-divider-soft bg-canvas px-4 py-3.5 sm:px-6 sm:py-4">
+        <h2 className="font-display text-headline-md font-semibold leading-snug tracking-tight text-on-surface">
+          {dialogTitle}
+        </h2>
+        <button
+          id="ai-builder-test-live-btn"
+          data-testid="ai-builder-test-live-btn"
+          type="button"
+          role="switch"
+          aria-checked={isLiveData}
+          aria-label={
+            isLiveData
+              ? "Live Data enabled, click to switch to Sample Data"
+              : "Use Live Data"
+          }
+          disabled={previewLoading}
+          onClick={onToggleLiveData}
+          className={cn(
+            "inline-flex items-center gap-2.5 rounded-pill border px-3.5 py-1.5 text-sm font-medium motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+            isLiveData
+              ? "border-primary/30 bg-primary/10 text-primary"
+              : "border-hairline bg-canvas text-on-surface hover:bg-surface-pearl",
+            previewLoading ? "cursor-wait opacity-70" : "cursor-pointer",
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors",
+              isLiveData ? "bg-primary" : "bg-surface-container-high",
+            )}
+          >
+            <span
+              className={cn(
+                "inline-block h-4 w-4 rounded-full bg-canvas shadow-xs transition-transform",
+                isLiveData ? "translate-x-4" : "translate-x-0",
+              )}
+            />
           </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              id="ai-builder-test-live-btn"
-              data-testid="ai-builder-test-live-btn"
-              type="button"
-              variant="secondary"
-              size="sm"
-              leftIcon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
-              loading={previewLoading}
-              onClick={() => onTestLiveData(1)}
-            >
-              Test with Live Data
-            </Button>
-            <Button
-              id="ai-builder-export-csv-btn"
-              data-testid="ai-builder-export-csv-btn"
-              type="button"
-              variant="secondary"
-              size="sm"
-              leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
-              disabled={isMock || previewLoading}
-              onClick={onExportCsv}
-            >
-              Export CSV
-            </Button>
-          </div>
-        </div>
+          {previewLoading ? (
+            <Loader2
+              className="h-3.5 w-3.5 shrink-0 animate-spin"
+              aria-hidden="true"
+            />
+          ) : null}
+          <span>{isLiveData ? "Live Data" : "Use Live Data"}</span>
+        </button>
+      </header>
+
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-5">
+        {confirmingDiscard && (
+          <AlertBanner
+            id="ai-builder-discard-guard"
+            data-testid="ai-builder-discard-guard"
+            tone="warning"
+            title="Discard unsaved AI draft?"
+            aria-label="Discard unsaved AI draft?"
+            description="Closing now will lose your current AI conversation and unsaved report draft."
+            action={
+              <div className="flex items-center gap-2">
+                <Button
+                  id="ai-builder-keep-editing-btn"
+                  data-testid="ai-builder-keep-editing-btn"
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label="Keep Editing"
+                  onClick={onKeepEditing}
+                >
+                  Keep Editing
+                </Button>
+                <Button
+                  id="ai-builder-discard-draft-btn"
+                  data-testid="ai-builder-discard-draft-btn"
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  aria-label="Discard Draft"
+                  onClick={onDiscardDraft}
+                >
+                  Discard Draft
+                </Button>
+              </div>
+            }
+          />
+        )}
+
+        {saveError && (
+          <AlertBanner
+            id="ai-builder-save-error"
+            data-testid="ai-builder-save-error"
+            tone="error"
+            title="Unable to save template"
+            aria-label="Unable to save template"
+            description={saveError}
+            onDismiss={onDismissSaveError}
+          />
+        )}
 
         {previewError && (
           <AlertBanner
@@ -174,7 +255,11 @@ export function AiBuilderPreviewPane({
           onSplitMethodChange={(next) =>
             onUpdateFilters({
               splitMethods: next
-                ? [next as NonNullable<ReportSpecRequest["filters"]["splitMethods"]>[number]]
+                ? [
+                    next as NonNullable<
+                      ReportSpecRequest["filters"]["splitMethods"]
+                    >[number],
+                  ]
                 : undefined,
             })
           }
@@ -183,12 +268,6 @@ export function AiBuilderPreviewPane({
             onUpdateFilters({ search: next || undefined })
           }
           onReset={onResetFilters}
-        />
-
-        <ReportKpiStrip
-          summary={summary}
-          entities={entities}
-          totalCount={totalCount}
         />
 
         <ReportDataTable
@@ -205,9 +284,36 @@ export function AiBuilderPreviewPane({
           onPageChange={onPageChange}
           loading={previewLoading}
           emptyTitle="No preview rows yet"
-          emptyDescription="Send a prompt on the left or click Test with Live Data to inspect matching expenses."
+          emptyDescription="Send a prompt on the right or toggle Live Data to inspect matching expenses."
         />
       </div>
+
+      <footer className="flex shrink-0 items-center justify-end gap-2.5 border-t border-divider-soft bg-canvas px-4 py-3 sm:px-6 sm:py-4">
+        <Button
+          id="ai-builder-cancel-btn"
+          data-testid="ai-builder-cancel-btn"
+          type="button"
+          variant="secondary"
+          size="md"
+          aria-label="Cancel"
+          disabled={saving}
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        <Button
+          id="ai-builder-save-btn"
+          data-testid="ai-builder-save-btn"
+          type="button"
+          variant="primary"
+          size="md"
+          aria-label="Save & Build Report"
+          loading={saving}
+          onClick={onSave}
+        >
+          Save &amp; Build Report
+        </Button>
+      </footer>
     </section>
   );
 }

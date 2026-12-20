@@ -134,7 +134,6 @@ export function ExpensesDesktopView({
   onOwnershipChange,
   onStatusChange,
   onSortChange,
-  onClearSearch,
   onResetFilters,
   onRetry,
   onOpenAddExpense,
@@ -207,10 +206,10 @@ export function ExpensesDesktopView({
       >
         <ExpensesKpiRow
           kpi={kpi}
-          filteredCount={totalFilteredItems}
           cycleShortLabel={cycleShortLabel}
           prevCycleShort={prevCycleShort}
           hasSettleableDebts={settleableDebts.length > 0}
+          filteredCount={totalFilteredItems}
           onSettleNow={onSettleNow}
         />
       </div>
@@ -218,7 +217,6 @@ export function ExpensesDesktopView({
       <div className="motion-page-reveal motion-stagger-1 flex flex-col gap-6">
         <ExpensesFilterBar
           transactionCount={kpi.transactionCount}
-          filteredCount={totalFilteredItems}
           cycleScopedExpenses={expenses}
           selectedCategory={selectedCategory}
           ownershipFilter={ownershipFilter}
@@ -229,7 +227,6 @@ export function ExpensesDesktopView({
           onOwnershipChange={onOwnershipChange}
           onStatusChange={onStatusChange}
           onSortChange={onSortChange}
-          onClearSearch={onClearSearch}
           onResetFilters={onResetFilters}
         />
 

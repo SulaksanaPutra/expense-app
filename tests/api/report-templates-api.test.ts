@@ -27,7 +27,6 @@ const BASE_SPEC: ReportTemplate["spec_json"] = {
     field: "SUM_AMOUNT",
     direction: "DESC",
   },
-  kpis: ["TOTAL_SPEND", "TOP_SPENDER"],
 };
 
 interface InMemoryDb {
@@ -488,7 +487,6 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
         filterSearch: "market",
         sortField: "SUM_AMOUNT",
         sortDirection: "DESC",
-        kpis: ["TOTAL_SPEND", "TOP_SPENDER"],
       },
       isPinned: true,
       lastRunAt: "2026-12-10T10:00:00.000Z",
@@ -599,20 +597,6 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
           ...BASE_SPEC,
           groupBy: ["category"],
           metrics: [],
-        },
-      },
-      {
-        label: "kpis.length > 3",
-        spec: {
-          ...BASE_SPEC,
-          kpis: ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE", "TOTAL_SPEND"],
-        },
-      },
-      {
-        label: "duplicate kpis",
-        spec: {
-          ...BASE_SPEC,
-          kpis: ["TOTAL_SPEND", "TOTAL_SPEND"],
         },
       },
       {

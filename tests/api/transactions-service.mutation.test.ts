@@ -10,7 +10,6 @@ import {
   REMINDER_BATCH_FAILURE_REASON,
   REMINDER_CHANNEL,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -903,7 +902,7 @@ describe("transactionsService mutation coverage", () => {
     ]);
   });
 
-  it("runExpenseReportQuery applies defaults, clamps pagination, maps summary, and rejects missing rows", async () => {
+  it("runExpenseReportQuery applies defaults, clamps pagination, and rejects missing rows", async () => {
     const cDefault = mockUserRpc([
       {
         data: {
@@ -911,30 +910,6 @@ describe("transactionsService mutation coverage", () => {
           total_count: 1,
           truncated: false,
           last_synced_at: TS,
-          summary: [
-            {
-              kpi_key: REPORT_KPI_KEY.TOTAL_SPEND,
-              currency: "USD",
-              amount_cents: 4000,
-              count: 1,
-              locked_count: 0,
-              total_count: 1,
-              percentage: 0,
-              entity_id: USER_1,
-              other_currency_count: 0,
-            },
-            {
-              kpi_key: REPORT_KPI_KEY.TOP_SPENDER,
-              currency: null,
-              amount_cents: null,
-              count: null,
-              locked_count: null,
-              total_count: null,
-              percentage: null,
-              entity_id: null,
-              other_currency_count: null,
-            },
-          ],
         },
         error: null,
       },
@@ -946,30 +921,6 @@ describe("transactionsService mutation coverage", () => {
       totalCount: 1,
       truncated: false,
       lastSyncedAt: TS,
-      summary: [
-        {
-          kpiKey: REPORT_KPI_KEY.TOTAL_SPEND,
-          currency: "USD",
-          amountCents: 4000,
-          count: 1,
-          lockedCount: 0,
-          totalCount: 1,
-          percentage: 0,
-          entityId: USER_1,
-          otherCurrencyCount: 0,
-        },
-        {
-          kpiKey: REPORT_KPI_KEY.TOP_SPENDER,
-          currency: null,
-          amountCents: null,
-          count: null,
-          lockedCount: null,
-          totalCount: null,
-          percentage: null,
-          entityId: null,
-          otherCurrencyCount: null,
-        },
-      ],
     });
     expect(cDefault).toEqual([
       {
@@ -986,11 +937,6 @@ describe("transactionsService mutation coverage", () => {
           p_metrics: [REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT],
           p_sort_field: REPORT_SORT_FIELD.EXPENSE_DATE,
           p_sort_direction: REPORT_SORT_DIRECTION.DESC,
-          p_kpis: [
-            REPORT_KPI_KEY.TOTAL_SPEND,
-            REPORT_KPI_KEY.TOP_SPENDER,
-            REPORT_KPI_KEY.LOCK_COVERAGE,
-          ],
           p_page: 1,
           p_page_size: 25,
           p_export: false,
@@ -1022,7 +968,6 @@ describe("transactionsService mutation coverage", () => {
       totalCount: 0,
       truncated: true,
       lastSyncedAt: null,
-      summary: [],
     });
     expect(cGrouped[0]?.args).toMatchObject({
       p_group_by: [REPORT_GROUP_BY.CATEGORY],

@@ -79,7 +79,6 @@ const MOCK_TEMPLATE: ReportTemplateResource = {
     filterSearch: null,
     sortField: "SUM_AMOUNT",
     sortDirection: "DESC",
-    kpis: ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"],
   },
 };
 
@@ -124,14 +123,6 @@ const MOCK_AI_CHAT_RESPONSE: AiBuilderChatResponse = {
       },
     ],
     previewFilters: [],
-    previewSummary: [
-      {
-        kpiKey: "TOTAL_SPEND",
-        label: "Total Spend",
-        currency: "USD",
-        amountCents: 12500,
-      },
-    ],
     previewEntities: [
       {
         entityType: "USER",
@@ -164,14 +155,6 @@ const MOCK_LIVE_PREVIEW_RESPONSE: ReportExecutionResponse = {
       },
     ],
     filters: [],
-    summary: [
-      {
-        kpiKey: "TOTAL_SPEND",
-        label: "Total Spend",
-        currency: "USD",
-        amountCents: 42000,
-      },
-    ],
     entities: [
       {
         entityType: "USER",
@@ -213,7 +196,7 @@ describe("AiReportBuilderModal", () => {
     vi.unstubAllGlobals();
   });
 
-  it("supports create mode chat, interpreted spec pills, Sample Data Preview disabling CSV, and Test with Live Data enabling CSV", async () => {
+  it("supports dual floating panels, create mode chat, interpreted spec pills, and Sample <-> Live Data switch toggle", async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock
       .mockResolvedValueOnce(
@@ -223,24 +206,25 @@ describe("AiReportBuilderModal", () => {
         new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
           status: 200,
         }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
-          status: 200,
-        }),
       );
 
     render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
 
+    const previewPane = screen.getByTestId("ai-builder-preview-pane");
+    const chatPane = screen.getByTestId("ai-builder-chat-pane");
+    expect(previewPane.className).toContain("rounded-card");
+    expect(chatPane.className).toContain("rounded-card");
+
     expect(screen.getByText("New Report Template")).toBeTruthy();
-    expect(screen.getByTestId("ai-builder-sample-badge").textContent).toContain(
-      "Sample Data Preview",
-    );
+    expect(screen.queryByText(/REPORT PREVIEW/i)).toBeNull();
+    expect(screen.queryByTestId("ai-builder-export-csv-btn")).toBeNull();
+    expect(screen.queryByTestId("report-kpi-total-spend")).toBeNull();
     expect(screen.queryByText("No preview rows yet")).toBeNull();
-    expect(
-      (screen.getByTestId("ai-builder-export-csv-btn") as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+
+    const liveSwitch = screen.getByTestId("ai-builder-test-live-btn");
+    expect(liveSwitch.getAttribute("role")).toBe("switch");
+    expect(liveSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(liveSwitch.textContent).toContain("Use Live Data");
 
     expect(screen.queryByLabelText(/^Group$/i)).toBeNull();
     expect(screen.queryByLabelText(/^Cycle$/i)).toBeNull();
@@ -261,19 +245,14 @@ describe("AiReportBuilderModal", () => {
     expect(
       (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
     ).toBe("Alice Food Breakdown");
-    expect(
-      (screen.getByTestId("ai-builder-export-csv-btn") as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
 
-    fireEvent.click(screen.getByTestId("ai-builder-test-live-btn"));
+    // Toggle Sample -> Live Data
+    fireEvent.click(liveSwitch);
 
     await waitFor(() => {
-      expect(screen.getByTestId("ai-builder-live-badge").textContent).toContain(
-        "Live Data",
-      );
+      expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
+      expect(liveSwitch.textContent).toContain("Live Data");
     });
-    expect(screen.getByTestId("ai-builder-last-synced")).toBeTruthy();
 
     const previewCallBody = JSON.parse(
       String(fetchMock.mock.calls[1]?.[1]?.body ?? "{}"),
@@ -281,31 +260,30 @@ describe("AiReportBuilderModal", () => {
     expect(previewCallBody.groupId).toBe("grp-1");
     expect(previewCallBody.cycleSlug).toBe("2026-08");
 
-    const exportBtn = screen.getByTestId(
-      "ai-builder-export-csv-btn",
-    ) as HTMLButtonElement;
-    expect(exportBtn.disabled).toBe(false);
-    fireEvent.click(exportBtn);
+    // Toggle Live Data -> Sample Data
+    fireEvent.click(liveSwitch);
+
     await waitFor(() => {
-      expect(downloadCsvMock).toHaveBeenCalledTimes(1);
+      expect(liveSwitch.getAttribute("aria-checked")).toBe("false");
+      expect(liveSwitch.textContent).toContain("Use Live Data");
     });
-    const exportCallBody = JSON.parse(
-      String(fetchMock.mock.calls[2]?.[1]?.body ?? "{}"),
-    );
-    expect(exportCallBody.export).toBe(true);
   });
 
-  it("toggles mobile AI Chat and Preview panes via SegmentedControl", () => {
+  it("toggles mobile Preview and AI Chat panes via SegmentedControl", () => {
     render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
 
     const chatPane = screen.getByTestId("ai-builder-chat-pane");
     const previewPane = screen.getByTestId("ai-builder-preview-pane");
-    expect(chatPane.className).toContain("flex");
-    expect(previewPane.className).toContain("hidden");
+    const previewTab = screen.getByRole("tab", { name: "Preview" });
+    const chatTab = screen.getByRole("tab", { name: "AI Chat" });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
+    fireEvent.click(previewTab);
     expect(previewPane.className).toContain("flex");
     expect(chatPane.className).toContain("hidden");
+
+    fireEvent.click(chatTab);
+    expect(chatPane.className).toContain("flex");
+    expect(previewPane.className).toContain("hidden");
   });
 
   it("supports edit mode PATCH save, initial live run, and scope-preserving navigation", async () => {
@@ -338,9 +316,9 @@ describe("AiReportBuilderModal", () => {
     expect(
       (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
     ).toBe("Food Spend by Member");
-    expect(screen.getByTestId("ai-builder-sample-badge").textContent).toContain(
-      "Sample Data Preview",
-    );
+    expect(
+      screen.getByTestId("ai-builder-test-live-btn").getAttribute("aria-checked"),
+    ).toBe("false");
     expect(screen.queryByText("No preview rows yet")).toBeNull();
 
     fireEvent.click(screen.getByTestId("ai-builder-save-btn"));
@@ -384,7 +362,6 @@ describe("AiReportBuilderModal", () => {
       metrics: ["SUM_AMOUNT"],
       filters: {},
       sort: { field: "SUM_AMOUNT", direction: "DESC" },
-      kpis: ["TOTAL_SPEND"],
     };
 
     render(
@@ -411,7 +388,7 @@ describe("AiReportBuilderModal", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("handles 503 degraded AI gracefully while keeping manual title edit, Test with Live Data, and Save usable", async () => {
+  it("handles 503 degraded AI gracefully while keeping manual title edit, Live Data switch, and Save usable", async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock
       .mockResolvedValueOnce(
@@ -450,12 +427,12 @@ describe("AiReportBuilderModal", () => {
     fireEvent.change(screen.getByTestId("ai-builder-title-input"), {
       target: { value: "Manual Dining Report" },
     });
-    fireEvent.click(screen.getByTestId("ai-builder-test-live-btn"));
+    const liveSwitch = screen.getByTestId("ai-builder-test-live-btn");
+    fireEvent.click(liveSwitch);
 
     await waitFor(() => {
-      expect(screen.getByTestId("ai-builder-live-badge").textContent).toContain(
-        "Live Data",
-      );
+      expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
+      expect(liveSwitch.textContent).toContain("Live Data");
     });
 
     fireEvent.click(screen.getByTestId("ai-builder-save-btn"));

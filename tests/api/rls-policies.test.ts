@@ -712,7 +712,6 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
         metrics: ["SUM_AMOUNT", "COUNT"],
         filters: {},
         sort: { field: "SUM_AMOUNT", direction: "DESC" },
-        kpis: ["TOTAL_SPEND"],
       };
       let templateId: string | undefined;
 
@@ -1099,40 +1098,12 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
             p_group_ids: [groupId, eurGroupId],
             p_cycle_slugs: [reportCycle],
             p_group_by: [],
-            p_kpis: ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"],
           },
         });
         expect(res.ok).toBe(true);
         expect(res.data?.total_count).toBe(4);
         expect(res.data?.rows).toHaveLength(4);
         expect(Boolean(res.data?.last_synced_at)).toBe(true);
-
-        const summary = res.data?.summary ?? [];
-        const totalUsd = summary.find(
-          (k) => k.kpi_key === "TOTAL_SPEND" && k.currency === "USD",
-        );
-        const totalEur = summary.find(
-          (k) => k.kpi_key === "TOTAL_SPEND" && k.currency === "EUR",
-        );
-        const topUsd = summary.find(
-          (k) => k.kpi_key === "TOP_SPENDER" && k.currency === "USD",
-        );
-        const topEur = summary.find(
-          (k) => k.kpi_key === "TOP_SPENDER" && k.currency === "EUR",
-        );
-        const lockKpi = summary.find((k) => k.kpi_key === "LOCK_COVERAGE");
-
-        expect(totalUsd?.amount_cents).toBe(15000);
-        expect(totalUsd?.count).toBe(3);
-        expect(totalEur?.amount_cents).toBe(8000);
-        expect(totalEur?.count).toBe(1);
-        expect(topUsd?.entity_id).toBe(admin.id);
-        expect(topUsd?.amount_cents).toBe(11000);
-        expect(topEur?.entity_id).toBe(member.id);
-        expect(topEur?.amount_cents).toBe(8000);
-        expect(lockKpi?.locked_count).toBe(2);
-        expect(lockKpi?.total_count).toBe(4);
-        expect(Number(lockKpi?.percentage)).toBe(50);
       });
 
       it("partitions USD/EUR separately and computes ALL_LOCKED/PARTIAL/OPEN in 1-dim groupBy", async () => {

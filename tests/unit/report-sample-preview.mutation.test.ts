@@ -6,8 +6,6 @@ import {
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
-  REPORT_KPI_LABEL,
   REPORT_LOCK_AGGREGATE_STATE,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
@@ -39,11 +37,6 @@ function makeSpec(overrides: Partial<ReportSpec> = {}): ReportSpec {
       field: REPORT_SORT_FIELD.EXPENSE_DATE,
       direction: REPORT_SORT_DIRECTION.DESC,
     },
-    kpis: [
-      REPORT_KPI_KEY.TOTAL_SPEND,
-      REPORT_KPI_KEY.TOP_SPENDER,
-      REPORT_KPI_KEY.LOCK_COVERAGE,
-    ],
     ...overrides,
   };
 }
@@ -123,15 +116,6 @@ describe("generateSampleReportPreview (mutation)", () => {
         label: "Sample Member",
         secondaryLabel: null,
         avatarUrl: null,
-      },
-    ]);
-    expect(noMatches.summary).toEqual([
-      {
-        kpiKey: REPORT_KPI_KEY.LOCK_COVERAGE,
-        label: REPORT_KPI_LABEL.LOCK_COVERAGE,
-        count: 0,
-        totalCount: 0,
-        percentage: 0,
       },
     ]);
   });
@@ -217,22 +201,10 @@ describe("generateSampleReportPreview (mutation)", () => {
     const byCategory = generateSampleReportPreview(
       makeSpec({
         groupBy: [REPORT_GROUP_BY.CATEGORY],
-        kpis: [REPORT_KPI_KEY.TOP_SPENDER],
       }),
       "2026-04",
     );
-    expect(
-      byCategory.entities.some(
-        (e) =>
-          e.entityType === REPORT_ENTITY_TYPE.USER &&
-          e.id === SAMPLE_USER_ALEX_ID,
-      ),
-    ).toBe(true);
-    expect(
-      byCategory.entities.every(
-        (e) => e.entityType === REPORT_ENTITY_TYPE.USER,
-      ),
-    ).toBe(true);
+    expect(byCategory.entities).toEqual([]);
     const groceries = byCategory.rows.find(
       (r) => r.category === EXPENSE_CATEGORY.GROCERIES,
     );
@@ -502,69 +474,8 @@ describe("generateSampleReportPreview (mutation)", () => {
     ]);
   });
 
-  it("computes TOTAL_SPEND, TOP_SPENDER with otherCurrencyCount, LOCK_COVERAGE, caps KPIs, and returns sample entities", () => {
-    const cappedKpis = generateSampleReportPreview(
-      makeSpec({
-        kpis: [
-          REPORT_KPI_KEY.LOCK_COVERAGE,
-          REPORT_KPI_KEY.LOCK_COVERAGE,
-          REPORT_KPI_KEY.LOCK_COVERAGE,
-          REPORT_KPI_KEY.LOCK_COVERAGE,
-          REPORT_KPI_KEY.TOTAL_SPEND,
-        ],
-      }),
-      "2026-04",
-    );
-    expect(
-      cappedKpis.summary.some((s) => s.kpiKey === REPORT_KPI_KEY.TOTAL_SPEND),
-    ).toBe(false);
-
+  it("returns sample entities for the preview", () => {
     const res = generateSampleReportPreview(makeSpec(), "2026-04");
-    const totalEur = res.summary.find(
-      (s) => s.kpiKey === REPORT_KPI_KEY.TOTAL_SPEND && s.currency === "EUR",
-    );
-    const totalUsd = res.summary.find(
-      (s) => s.kpiKey === REPORT_KPI_KEY.TOTAL_SPEND && s.currency === "USD",
-    );
-    expect(totalEur).toEqual({
-      kpiKey: REPORT_KPI_KEY.TOTAL_SPEND,
-      label: REPORT_KPI_LABEL.TOTAL_SPEND,
-      currency: "EUR",
-      amountCents: 12600 + 17250,
-      count: 2,
-    });
-    expect(totalUsd).toEqual({
-      kpiKey: REPORT_KPI_KEY.TOTAL_SPEND,
-      label: REPORT_KPI_LABEL.TOTAL_SPEND,
-      currency: "USD",
-      amountCents: 14850 + 21500 + 9420 + 7840,
-      count: 4,
-    });
-
-    const topUsd = res.summary.find(
-      (s) => s.kpiKey === REPORT_KPI_KEY.TOP_SPENDER && s.currency === "USD",
-    );
-    expect(topUsd).toEqual({
-      kpiKey: REPORT_KPI_KEY.TOP_SPENDER,
-      label: REPORT_KPI_LABEL.TOP_SPENDER,
-      currency: "USD",
-      amountCents: 14850 + 7840,
-      count: 2,
-      entityId: SAMPLE_USER_ALEX_ID,
-      entityType: REPORT_ENTITY_TYPE.USER,
-      otherCurrencyCount: 1,
-    });
-
-    const lockCov = res.summary.find(
-      (s) => s.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE,
-    );
-    expect(lockCov).toEqual({
-      kpiKey: REPORT_KPI_KEY.LOCK_COVERAGE,
-      label: REPORT_KPI_LABEL.LOCK_COVERAGE,
-      count: 3,
-      totalCount: 6,
-      percentage: 50,
-    });
 
     expect(res.entities).toEqual([
       {

@@ -120,7 +120,6 @@ function buildDeterministicQuickChatPayload(cycleSlug: string) {
         filterSearch: null,
         sortField: "SUM_AMOUNT",
         sortDirection: "DESC",
-        kpis: ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"],
       },
       scopeOverride: null,
       resolvedEntities: [
@@ -168,22 +167,6 @@ function buildDeterministicQuickChatPayload(cycleSlug: string) {
         },
       ],
       filters: [],
-      summary: [
-        {
-          kpiKey: "TOTAL_SPEND",
-          label: "Total Spend",
-          currency: "USD",
-          amountCents: 18500,
-          count: 2,
-        },
-        {
-          kpiKey: "TOTAL_SPEND",
-          label: "Total Spend",
-          currency: "EUR",
-          amountCents: 9500,
-          count: 1,
-        },
-      ],
       entities: [
         {
           entityType: "USER",
@@ -225,7 +208,6 @@ function buildDeterministicBuilderPayload(cycleSlug: string) {
         filterSearch: null,
         sortField: "SUM_AMOUNT",
         sortDirection: "DESC",
-        kpis: ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"],
       },
       resolvedEntities: [
         { entityType: "USER", id: e2eUserId, label: E2E_FULL_NAME },
@@ -265,15 +247,6 @@ function buildDeterministicBuilderPayload(cycleSlug: string) {
         },
       ],
       previewFilters: [],
-      previewSummary: [
-        {
-          kpiKey: "TOTAL_SPEND",
-          label: "Total Spend",
-          currency: "USD",
-          amountCents: 24000,
-          count: 3,
-        },
-      ],
       previewEntities: [
         {
           entityType: "USER",

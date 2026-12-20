@@ -21,23 +21,6 @@ const REPORT_SORT_COLUMN_MAP: Record<string, string> = {
   CURRENCY: "currency",
 };
 
-function makeSummaryItem(
-  overrides: Record<string, string | number | null | undefined> & {
-    kpi_key: string;
-  },
-): Record<string, string | number | null> {
-  return {
-    currency: null,
-    amount_cents: null,
-    count: null,
-    locked_count: null,
-    total_count: null,
-    percentage: null,
-    entity_id: null,
-    other_currency_count: null,
-    ...overrides,
-  };
-}
 
 export async function handleMockRpc(
   fnName: string,
@@ -384,9 +367,6 @@ export async function handleMockRpc(
             ? "SUM_AMOUNT"
             : "EXPENSE_DATE";
       const sortDirection = args.p_sort_direction === "ASC" ? "ASC" : "DESC";
-      const kpis = Array.isArray(args.p_kpis)
-        ? (args.p_kpis as string[])
-        : ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"];
       const page =
         typeof args.p_page === "number" && Number.isFinite(args.p_page)
           ? Math.max(1, Math.trunc(args.p_page))
@@ -429,84 +409,6 @@ export async function handleMockRpc(
           return false;
         return true;
       });
-
-      const spendByCurrency = new Map<
-        string,
-        { amountCents: number; count: number }
-      >();
-      for (const e of filtered) {
-        const currency = String(e.currency ?? "USD");
-        const prev = spendByCurrency.get(currency) ?? {
-          amountCents: 0,
-          count: 0,
-        };
-        prev.amountCents += Number(e.amount_cents ?? 0);
-        prev.count += 1;
-        spendByCurrency.set(currency, prev);
-      }
-      const orderedCurrencies = Array.from(spendByCurrency.entries()).sort(
-        (a, b) =>
-          b[1].amountCents - a[1].amountCents || a[0].localeCompare(b[0]),
-      );
-      const summary: Array<ReturnType<typeof makeSummaryItem>> = [];
-      for (const kpi of kpis) {
-        if (kpi === "TOTAL_SPEND") {
-          for (const [currency, totals] of orderedCurrencies) {
-            summary.push(
-              makeSummaryItem({
-                kpi_key: "TOTAL_SPEND",
-                currency,
-                amount_cents: totals.amountCents,
-                count: totals.count,
-              }),
-            );
-          }
-        } else if (kpi === "TOP_SPENDER") {
-          const otherCurrencyCount = Math.max(0, orderedCurrencies.length - 1);
-          for (const [currency] of orderedCurrencies) {
-            const byPayer = new Map<
-              string,
-              { amountCents: number; count: number }
-            >();
-            for (const e of filtered) {
-              if (String(e.currency ?? "USD") !== currency) continue;
-              const payerId = String(e.paid_by ?? "");
-              const prev = byPayer.get(payerId) ?? { amountCents: 0, count: 0 };
-              prev.amountCents += Number(e.amount_cents ?? 0);
-              prev.count += 1;
-              byPayer.set(payerId, prev);
-            }
-            const top = Array.from(byPayer.entries()).sort(
-              (a, b) =>
-                b[1].amountCents - a[1].amountCents || a[0].localeCompare(b[0]),
-            )[0];
-            if (top)
-              summary.push(
-                makeSummaryItem({
-                  kpi_key: "TOP_SPENDER",
-                  currency,
-                  amount_cents: top[1].amountCents,
-                  count: top[1].count,
-                  entity_id: top[0],
-                  other_currency_count: otherCurrencyCount,
-                }),
-              );
-          }
-        } else if (kpi === "LOCK_COVERAGE" && filtered.length > 0) {
-          const lockedCount = filtered.filter((e) =>
-            Boolean(e.is_locked),
-          ).length;
-          summary.push(
-            makeSummaryItem({
-              kpi_key: "LOCK_COVERAGE",
-              count: lockedCount,
-              locked_count: lockedCount,
-              total_count: filtered.length,
-              percentage: Math.round((lockedCount / filtered.length) * 100),
-            }),
-          );
-        }
-      }
 
       let allRows: Array<Record<string, string | number | boolean | null>>;
       if (groupBy.length > 0) {
@@ -629,7 +531,6 @@ export async function handleMockRpc(
           total_count: allRows.length,
           truncated: false,
           last_synced_at: lastSyncedAt,
-          summary,
         },
         error: null,
       };

@@ -30,7 +30,6 @@ import {
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -271,16 +270,6 @@ async function createChatTurn(
               REPORT_SORT_DIRECTION.DESC,
             ]),
           }),
-          kpis: z
-            .array(
-              z.enum([
-                REPORT_KPI_KEY.TOTAL_SPEND,
-                REPORT_KPI_KEY.TOP_SPENDER,
-                REPORT_KPI_KEY.LOCK_COVERAGE,
-              ]),
-            )
-            .max(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS)
-            .refine((items) => new Set(items).size === items.length),
         })
         .refine((spec) => spec.groupBy.length === 0 || spec.metrics.length >= 1)
         .nullable()
@@ -349,7 +338,6 @@ async function createChatTurn(
         previewColumns: preview.columns,
         previewRows: preview.rows,
         previewFilters: preview.filters,
-        previewSummary: preview.summary,
         previewEntities: preview.entities,
       },
       meta: {
@@ -374,7 +362,6 @@ async function createChatTurn(
       previewColumns: [],
       previewRows: [],
       previewFilters: [],
-      previewSummary: [],
       previewEntities: [],
     },
     meta: {
@@ -479,16 +466,6 @@ async function createLivePreview(
               REPORT_SORT_DIRECTION.DESC,
             ]),
           }),
-          kpis: z
-            .array(
-              z.enum([
-                REPORT_KPI_KEY.TOTAL_SPEND,
-                REPORT_KPI_KEY.TOP_SPENDER,
-                REPORT_KPI_KEY.LOCK_COVERAGE,
-              ]),
-            )
-            .max(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS)
-            .refine((items) => new Set(items).size === items.length),
         })
         .refine(
           (spec) => spec.groupBy.length === 0 || spec.metrics.length >= 1,
@@ -663,7 +640,6 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
         columns: execution.data.columns,
         rows: execution.data.rows,
         filters: execution.data.filters,
-        summary: execution.data.summary,
         entities: execution.data.entities,
       },
       meta: {
@@ -691,7 +667,6 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
       columns: [],
       rows: [],
       filters: [],
-      summary: [],
       entities: [],
     },
     meta: {

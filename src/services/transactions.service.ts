@@ -40,7 +40,6 @@ import { authSession } from "@/lib/auth/session";
 import { mapProcessReportOutboxBatchResult } from "@/lib/transform/report-outbox";
 import {
   GROUP_STATUS,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -55,7 +54,6 @@ import {
   type GroupType,
   type ReminderBatchFailureReason,
   type ReminderLog,
-  type ReportKpiKey,
   type ReportOutboxEvent,
   type Settlement,
   type SettlementHandle,
@@ -512,11 +510,6 @@ async function runExpenseReportQuery(
       ],
       p_sort_field: request.sortField ?? defaultSortField,
       p_sort_direction: request.sortDirection ?? REPORT_SORT_DIRECTION.DESC,
-      p_kpis: request.kpis ?? [
-        REPORT_KPI_KEY.TOTAL_SPEND,
-        REPORT_KPI_KEY.TOP_SPENDER,
-        REPORT_KPI_KEY.LOCK_COVERAGE,
-      ],
       p_page: page,
       p_page_size: pageSize,
       p_export: request.exportAll ?? false,
@@ -526,17 +519,6 @@ async function runExpenseReportQuery(
     total_count?: number;
     truncated?: boolean;
     last_synced_at?: string | null;
-    summary?: Array<{
-      kpi_key: ReportKpiKey;
-      currency: string | null;
-      amount_cents: number | null;
-      count: number | null;
-      locked_count: number | null;
-      total_count: number | null;
-      percentage: number | null;
-      entity_id: string | null;
-      other_currency_count: number | null;
-    }>;
   } | null;
 
   if (!data || !Array.isArray(data.rows)) {
@@ -551,20 +533,6 @@ async function runExpenseReportQuery(
     truncated: Boolean(data.truncated),
     lastSyncedAt:
       typeof data.last_synced_at === "string" ? data.last_synced_at : null,
-    summary: (Array.isArray(data.summary) ? data.summary : []).map((item) => ({
-      kpiKey: item.kpi_key,
-      currency: item.currency ?? null,
-      amountCents: item.amount_cents == null ? null : Number(item.amount_cents),
-      count: item.count == null ? null : Number(item.count),
-      lockedCount: item.locked_count == null ? null : Number(item.locked_count),
-      totalCount: item.total_count == null ? null : Number(item.total_count),
-      percentage: item.percentage == null ? null : Number(item.percentage),
-      entityId: item.entity_id ?? null,
-      otherCurrencyCount:
-        item.other_currency_count == null
-          ? null
-          : Number(item.other_currency_count),
-    })),
   };
 }
 

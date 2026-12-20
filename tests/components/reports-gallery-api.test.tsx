@@ -40,7 +40,6 @@ function makeTemplate(
       filterSearch: null,
       sortField: "SUM_AMOUNT",
       sortDirection: "DESC",
-      kpis: ["TOTAL_SPEND"],
     },
     isPinned: false,
     lastRunAt: "2026-12-14T12:00:00.000Z",

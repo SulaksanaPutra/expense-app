@@ -89,20 +89,6 @@ export const REPORT_GROUP_BY = {
 export type ReportGroupBy =
   (typeof REPORT_GROUP_BY)[keyof typeof REPORT_GROUP_BY];
 
-export const REPORT_KPI_KEY = {
-  TOTAL_SPEND: "TOTAL_SPEND",
-  TOP_SPENDER: "TOP_SPENDER",
-  LOCK_COVERAGE: "LOCK_COVERAGE",
-} as const;
-
-export type ReportKpiKey = (typeof REPORT_KPI_KEY)[keyof typeof REPORT_KPI_KEY];
-
-export const REPORT_KPI_LABEL = {
-  [REPORT_KPI_KEY.TOTAL_SPEND]: "Total Spend",
-  [REPORT_KPI_KEY.TOP_SPENDER]: "Top Spender",
-  [REPORT_KPI_KEY.LOCK_COVERAGE]: "Lock Coverage",
-} as const;
-
 export const REPORT_SORT_FIELD = {
   EXPENSE_DATE: "expense_date",
   AMOUNT_CENTS: "amount_cents",
@@ -265,7 +251,6 @@ export const AI_REPORT_LIMITS = {
 export const REPORT_TEMPLATE_LIMITS = {
   MAX_TEMPLATES_PER_USER: 50,
   MAX_GROUP_BY_DIMENSIONS: 3,
-  MAX_KPI_CARDS: 3,
   MAX_PAGE_SIZE: 100,
   DEFAULT_RUN_PAGE_SIZE: 25,
   MAX_GROUPED_BUCKETS: 500,
@@ -299,7 +284,6 @@ export interface ReportTemplate {
       field: ReportSortField;
       direction: ReportSortDirection;
     };
-    kpis: ReportKpiKey[];
   };
   is_pinned: boolean;
   last_run_at: string | null;

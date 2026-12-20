@@ -19,7 +19,6 @@ import {
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -94,7 +93,6 @@ function makeBaseSpec(
       field: REPORT_SORT_FIELD.SUM_AMOUNT,
       direction: REPORT_SORT_DIRECTION.DESC,
     },
-    kpis: [REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.TOP_SPENDER],
     ...overrides,
   };
 }
@@ -401,7 +399,6 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
       totalCount: 1,
       truncated: false,
       lastSyncedAt: "2026-12-10T00:00:00.000Z",
-      summary: [],
     });
     serviceMocks.listUsersByIds.mockResolvedValue([]);
 
@@ -458,7 +455,6 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
       totalCount: 1,
       truncated: false,
       lastSyncedAt: "2026-12-10T00:00:00.000Z",
-      summary: [],
     });
     serviceMocks.listUsersByIds.mockResolvedValueOnce([]);
 
@@ -513,7 +509,6 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
       totalCount: 0,
       truncated: false,
       lastSyncedAt: "2026-12-10T00:00:00.000Z",
-      summary: [],
     });
     serviceMocks.listUsersByIds.mockResolvedValueOnce([]);
 
@@ -578,7 +573,6 @@ describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () =
       totalCount: 15,
       truncated: true,
       lastSyncedAt: "2026-12-10T01:00:00.000Z",
-      summary: [],
     });
     serviceMocks.listUsersByIds.mockResolvedValueOnce([]);
 

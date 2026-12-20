@@ -242,7 +242,7 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 - `description`: string (nullable, short human-readable summary)
 - `dataset`: `'EXPENSE_REPORTS'` (canonical dataset registry discriminator; extensible as new read-safe datasets are registered)
 - `schema_version`: integer (default `1`; governs `spec_json` compatibility and evolution)
-- `spec_json`: JSONB (strictly typed `ReportSpec` containing `groupBy` array of `0..3` allowlisted dimensions, `metrics`, `filters` with immutable UUIDs, `timeWindow`: `'SINGLE_CYCLE' | 'TRAILING_3_CYCLES' | 'TRAILING_6_CYCLES' | 'YEAR_TO_DATE'`, `sort`, and `kpiKeys`; never exposed as raw `Record<string, unknown>` in `*Resource` DTOs)
+- `spec_json`: JSONB (strictly typed `ReportSpec` containing `groupBy` array of `0..3` allowlisted dimensions, `metrics`, `filters` with immutable UUIDs, `timeWindow`: `'SINGLE_CYCLE' | 'TRAILING_3_CYCLES' | 'TRAILING_6_CYCLES' | 'YEAR_TO_DATE'`, and `sort`; never exposed as raw `Record<string, unknown>` in `*Resource` DTOs)
 - `is_pinned`: boolean (default `false`; surfaces template in the `Pinned` filter on `/reports`)
 - `last_run_at`: timestamp (nullable; updated only on explicit live run via `POST /api/report-templates/:id/run` or initial `Save & Build Report`, never on read-only `GET`/SSR/pagination)
 - `last_run_row_count`: integer (nullable; total row/bucket count from the latest explicit live execution)

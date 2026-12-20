@@ -181,7 +181,7 @@ describe("FloatingAiHelper", () => {
       screen.getByRole("dialog", { name: "LedgerSplit Helper" }),
     ).toBeInTheDocument();
     expect(screen.getByText("LedgerSplit Helper")).toBeInTheDocument();
-    expect(screen.getByText("On: Split Groups")).toBeInTheDocument();
+    expect(screen.queryByText("On: Split Groups")).not.toBeInTheDocument();
     expect(screen.getByText("Page guide & quick actions")).toBeInTheDocument();
     expect(
       screen.getByTestId("floating-ai-helper-quick-chip-0"),
@@ -435,7 +435,10 @@ describe("FloatingAiHelper", () => {
     expect(
       screen.queryByText("Initial ephemeral reply."),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("On: Expenses")).toBeInTheDocument();
+    expect(screen.queryByText("On: Expenses")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/prepare quick actions on Expenses/i),
+    ).toBeInTheDocument();
     expect(localSetSpy).not.toHaveBeenCalled();
   });
 });

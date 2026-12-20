@@ -6,7 +6,6 @@ import * as React from "react";
 import {
   CheckCircle2,
   Eye,
-  Lock,
   Pencil,
   RefreshCw,
   Trash2,
@@ -225,8 +224,7 @@ export function ExpensesTableRow({
       <TableCell className="whitespace-nowrap px-2 py-3 text-center">
         {exp.isLocked ? (
           <Badge tone="neutral" size="sm">
-            <Lock className="h-3 w-3" aria-hidden="true" />
-            LOCKED
+            Locked
           </Badge>
         ) : isSettled ? (
           <Badge tone="success" size="sm">

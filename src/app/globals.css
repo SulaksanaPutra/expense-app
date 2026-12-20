@@ -871,6 +871,18 @@ button[role="switch"]:not(:disabled):active .motion-switch-thumb-checked {
   }
 }
 
+@media (min-width: 1024px) {
+  .dialog-split-preview-pane {
+    flex: 7 1 0%;
+    min-width: 0;
+  }
+
+  .dialog-split-chat-pane {
+    flex: 3 1 0%;
+    min-width: 21.5rem;
+  }
+}
+
 .tour-layer-backdrop {
   z-index: 60;
 }

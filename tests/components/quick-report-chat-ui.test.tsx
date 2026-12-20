@@ -41,7 +41,6 @@ function makeReadyData(
       filterSearch: null,
       sortField: "SUM_AMOUNT",
       sortDirection: "DESC",
-      kpis: ["TOTAL_SPEND"],
     },
     scopeOverride: {
       groupId: "33333333-3333-4333-8333-333333333333",
@@ -107,14 +106,6 @@ function makeReadyData(
       },
     ],
     filters: [],
-    summary: [
-      {
-        kpiKey: "TOTAL_SPEND",
-        label: "Total Spend",
-        currency: "USD",
-        amountCents: 31240,
-      },
-    ],
     entities: [
       {
         entityType: "GROUP",
@@ -161,6 +152,19 @@ describe("QuickReportChatDrawer (#246)", () => {
     );
 
     expect(screen.getByTestId("quick-report-chat-drawer")).toBeTruthy();
+
+    const emptyState = screen.getByTestId("quick-chat-empty-state");
+    expect(emptyState.textContent).toContain(
+      "Ask about your spending across categories, payers, groups, or cycles.",
+    );
+    expect(emptyState.textContent).not.toContain("Instant expense answers");
+    expect(emptyState.className).toContain("rounded-2xl");
+
+    const sendBtn = screen.getByTestId("quick-chat-send-btn");
+    expect(sendBtn.getAttribute("aria-label")).toBe("Send question");
+    expect(sendBtn.textContent?.trim()).toBe("");
+    expect(sendBtn.className).toContain("rounded-full");
+
     const chipsContainer = screen.getByTestId("quick-chat-suggestion-chips");
     expect(chipsContainer.textContent).toContain(
       "Top food spend by member this month",

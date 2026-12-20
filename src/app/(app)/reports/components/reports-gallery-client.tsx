@@ -160,7 +160,7 @@ export function ReportsGalleryClient({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div data-tour="reports-actions" className="flex flex-wrap items-center gap-3">
           <Button id="reports-quick-chat-btn" data-testid="reports-quick-chat-btn" type="button" variant="secondary" size="md" leftIcon={<MessageSquareText className="h-4 w-4" aria-hidden="true" />} onClick={handleOpenQuickChat}>
             Quick Chat
           </Button>
@@ -181,7 +181,7 @@ export function ReportsGalleryClient({
         />
       )}
 
-      <Card variant="section" padding="sm">
+      <Card variant="section" padding="sm" data-tour="reports-toolbar">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
             <SearchInput
@@ -228,7 +228,8 @@ export function ReportsGalleryClient({
           aria-label="Saved report templates"
           aria-busy={gallery.isLoading}
           data-testid="reports-templates-grid"
-          className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 xl:grid-cols-3"
+          data-tour="reports-templates-grid"
+          className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4"
         >
           {gallery.templates.map((template) => (
             <ReportTemplateCard
@@ -246,7 +247,7 @@ export function ReportsGalleryClient({
           ))}
         </section>
       ) : hasActiveFilters ? (
-        <Card variant="section" padding="lg" data-testid="reports-empty-search-state" className="flex flex-col items-center justify-center gap-3 text-center">
+        <Card variant="section" padding="lg" data-testid="reports-empty-search-state" data-tour="reports-templates-grid" className="flex flex-col items-center justify-center gap-3 text-center">
           <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-container-low text-outline">
             <FileBarChart2 className="h-5 w-5" aria-hidden="true" />
           </div>
@@ -259,7 +260,7 @@ export function ReportsGalleryClient({
           </Button>
         </Card>
       ) : (
-        <Card variant="section" padding="lg" data-testid="reports-empty-state" className="flex flex-col items-center justify-center gap-4 text-center">
+        <Card variant="section" padding="lg" data-testid="reports-empty-state" data-tour="reports-templates-grid" className="flex flex-col items-center justify-center gap-4 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
             <FileBarChart2 className="h-6 w-6" aria-hidden="true" />
           </div>

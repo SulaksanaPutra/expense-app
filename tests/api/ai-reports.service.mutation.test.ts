@@ -13,7 +13,6 @@ import {
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -316,12 +315,6 @@ describe("aiReportsService mutation coverage", () => {
               field: REPORT_SORT_FIELD.CATEGORY,
               direction: REPORT_SORT_DIRECTION.ASC,
             },
-            kpis: [
-              REPORT_KPI_KEY.TOTAL_SPEND,
-              REPORT_KPI_KEY.TOP_SPENDER,
-              REPORT_KPI_KEY.LOCK_COVERAGE,
-              "EXTRA",
-            ],
           },
           scopeOverride: {
             groupId: GROUP_1,
@@ -354,7 +347,6 @@ describe("aiReportsService mutation coverage", () => {
           field: REPORT_SORT_FIELD.EXPENSE_DATE,
           direction: REPORT_SORT_DIRECTION.DESC,
         },
-        kpis: [],
       },
       resolveEntities: vi.fn(),
     });
@@ -384,11 +376,6 @@ describe("aiReportsService mutation coverage", () => {
         field: REPORT_SORT_FIELD.CATEGORY,
         direction: REPORT_SORT_DIRECTION.ASC,
       },
-      kpis: [
-        REPORT_KPI_KEY.TOTAL_SPEND,
-        REPORT_KPI_KEY.TOP_SPENDER,
-        REPORT_KPI_KEY.LOCK_COVERAGE,
-      ],
     });
     expect(groupedOut.spec?.filters.categories).toHaveLength(
       AI_REPORT_LIMITS.MAX_CATEGORIES,
@@ -417,7 +404,6 @@ describe("aiReportsService mutation coverage", () => {
           metrics: [],
           filters: { isLocked: "not-bool", search: "   " },
           sort: { field: REPORT_SORT_FIELD.SUM_AMOUNT, direction: "SIDEWAYS" },
-          kpis: [],
         },
         scopeOverride: {
           groupId: GROUP_2,
@@ -449,7 +435,6 @@ describe("aiReportsService mutation coverage", () => {
         field: REPORT_SORT_FIELD.EXPENSE_DATE,
         direction: REPORT_SORT_DIRECTION.DESC,
       },
-      kpis: [],
     });
     expect(ungroupedOut.scopeOverride).toBeNull();
     const sliceCallArg = mockGenerateContent.mock.calls[
@@ -496,7 +481,6 @@ describe("aiReportsService mutation coverage", () => {
             field: REPORT_SORT_FIELD.AMOUNT_CENTS,
             direction: REPORT_SORT_DIRECTION.ASC,
           },
-          kpis: [],
         },
         scopeOverride: {
           groupId: GROUP_1,
@@ -524,7 +508,6 @@ describe("aiReportsService mutation coverage", () => {
           field: REPORT_SORT_FIELD.EXPENSE_DATE,
           direction: REPORT_SORT_DIRECTION.DESC,
         },
-        kpis: [],
       },
       resolveEntities: vi.fn(),
     });
@@ -686,7 +669,6 @@ describe("aiReportsService mutation coverage", () => {
                 field: REPORT_SORT_FIELD.SUM_AMOUNT,
                 direction: REPORT_SORT_DIRECTION.DESC,
               },
-              kpis: [],
             },
             scopeOverride: {
               groupId: `x${GROUP_1}`,
@@ -724,7 +706,6 @@ describe("aiReportsService mutation coverage", () => {
             field: REPORT_SORT_FIELD.EXPENSE_DATE,
             direction: REPORT_SORT_DIRECTION.DESC,
           },
-          kpis: [],
         },
         scopeOverride: {
           groupId: `${GROUP_1}x`,
@@ -752,7 +733,6 @@ describe("aiReportsService mutation coverage", () => {
             field: REPORT_SORT_FIELD.EXPENSE_DATE,
             direction: REPORT_SORT_DIRECTION.DESC,
           },
-          kpis: [],
         },
         scopeOverride: {
           cycleSlug: "2026-07x",
@@ -781,7 +761,6 @@ describe("aiReportsService mutation coverage", () => {
             field: REPORT_SORT_FIELD.EXPENSE_DATE,
             direction: REPORT_SORT_DIRECTION.DESC,
           },
-          kpis: [],
         },
       }),
     });
@@ -798,7 +777,6 @@ describe("aiReportsService mutation coverage", () => {
           field: REPORT_SORT_FIELD.EXPENSE_DATE,
           direction: REPORT_SORT_DIRECTION.DESC,
         },
-        kpis: [],
       },
       resolveEntities: vi.fn(),
     });
@@ -819,7 +797,6 @@ describe("aiReportsService mutation coverage", () => {
             field: REPORT_SORT_FIELD.EXPENSE_DATE,
             direction: REPORT_SORT_DIRECTION.DESC,
           },
-          kpis: [],
         },
         scopeOverride: {
           groupId: GROUP_1,
@@ -951,7 +928,6 @@ describe("aiReportsService mutation coverage", () => {
             field: REPORT_SORT_FIELD.COUNT,
             direction: REPORT_SORT_DIRECTION.ASC,
           },
-          kpis: [],
         },
       }),
     });

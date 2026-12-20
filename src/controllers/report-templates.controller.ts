@@ -18,7 +18,6 @@ import {
   BOOLEAN_STRING,
   REPORT_DATASET,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -190,20 +189,6 @@ async function create(
               field: REPORT_SORT_FIELD.EXPENSE_DATE,
               direction: REPORT_SORT_DIRECTION.DESC,
             }),
-          kpis: z
-            .array(
-              z.enum([
-                REPORT_KPI_KEY.TOTAL_SPEND,
-                REPORT_KPI_KEY.TOP_SPENDER,
-                REPORT_KPI_KEY.LOCK_COVERAGE,
-              ]),
-            )
-            .max(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS)
-            .refine(
-              (items: readonly string[]): boolean =>
-                new Set(items).size === items.length,
-            )
-            .default([]),
         })
         .strict()
         .refine(
@@ -322,20 +307,6 @@ async function update(
                 field: REPORT_SORT_FIELD.EXPENSE_DATE,
                 direction: REPORT_SORT_DIRECTION.DESC,
               }),
-            kpis: z
-              .array(
-                z.enum([
-                  REPORT_KPI_KEY.TOTAL_SPEND,
-                  REPORT_KPI_KEY.TOP_SPENDER,
-                  REPORT_KPI_KEY.LOCK_COVERAGE,
-                ]),
-              )
-              .max(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS)
-              .refine(
-                (items: readonly string[]): boolean =>
-                  new Set(items).size === items.length,
-              )
-              .default([]),
           })
           .strict()
           .refine(

@@ -78,9 +78,9 @@ export function QuickReportChatDrawer({
       aria-label="Quick Report Chat"
       description="Ask a question about your expenses"
       headerIcon={
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Sparkles className="h-4 w-4" aria-hidden="true" />
-        </div>
+        </span>
       }
       headerActions={
         <Button
@@ -98,10 +98,10 @@ export function QuickReportChatDrawer({
       }
       bodyClassName="bg-surface-pearl"
       footer={
-        <div className="flex w-full flex-col gap-3">
+        <div className="flex w-full flex-col gap-2.5">
           <div
             data-testid="quick-chat-suggestion-chips"
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-wrap gap-1.5"
           >
             {QUICK_SUGGESTION_PROMPTS.map((prompt, index) => (
               <Button
@@ -134,20 +134,22 @@ export function QuickReportChatDrawer({
               placeholder="Ask about spending by category, payer, or cycle..."
               aria-label="Ask a question about your expenses"
               disabled={chat.isSubmitting}
-              containerClassName="flex-1"
+              containerClassName="min-w-0 flex-1"
             />
             <Button
               id="quick-chat-send-btn"
               data-testid="quick-chat-send-btn"
               type="submit"
-              variant="primary"
-              size="md"
+              variant="icon-circle"
+              size="lg"
+              aria-label="Send question"
               loading={chat.isSubmitting}
               disabled={chat.isSubmitting || chat.inputValue.trim().length === 0}
-              aria-label="Send question"
-              leftIcon={<Send className="h-4 w-4" aria-hidden="true" />}
+              className="shrink-0 border-transparent bg-primary text-on-primary shadow-xs hover:bg-primary-focus"
             >
-              Send
+              {!chat.isSubmitting ? (
+                <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : null}
             </Button>
           </form>
         </div>
@@ -175,20 +177,10 @@ export function QuickReportChatDrawer({
         {chat.turns.length === 0 ? (
           <div
             data-testid="quick-chat-empty-state"
-            className="flex flex-col items-center justify-center gap-3 rounded-card border border-hairline bg-canvas p-6 text-center"
+            className="rounded-2xl border border-hairline bg-canvas p-3.5 text-sm text-on-surface-variant"
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Sparkles className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <h3 className="text-sm font-semibold text-on-surface">
-                Instant expense answers
-              </h3>
-              <p className="max-w-sm text-xs leading-relaxed text-outline">
-                Ask about your spending across categories, payers, groups, or
-                cycles. Pick a prompt below or type your own question.
-              </p>
-            </div>
+            Ask about your spending across categories, payers, groups, or
+            cycles. Pick a prompt below or type your own question.
           </div>
         ) : (
           chat.turns.map((turn) =>

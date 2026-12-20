@@ -5,7 +5,6 @@ import type {
   ReportEntityType,
   ReportFilterControl,
   ReportFilterKey,
-  ReportKpiKey,
   ReportLockAggregateState,
   ReportTemplate,
   SplitMethod,
@@ -53,18 +52,6 @@ export interface ReportExecutionDataResource {
     control: ReportFilterControl;
     activeValue?: string | null;
     activeBoolean?: boolean | null;
-  }>;
-  summary: Array<{
-    kpiKey: ReportKpiKey;
-    label: string;
-    currency?: string;
-    amountCents?: number;
-    count?: number;
-    totalCount?: number;
-    percentage?: number;
-    entityId?: string;
-    entityType?: ReportEntityType;
-    otherCurrencyCount?: number;
   }>;
   entities: Array<{
     entityType: ReportEntityType;

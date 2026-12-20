@@ -8,7 +8,6 @@ import {
   REPORT_ENTITY_TYPE,
   REPORT_FILTER_CONTROL,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_FIELD,
   type ReportColumnAlign,
@@ -18,7 +17,6 @@ import {
   type ReportFilterControl,
   type ReportFilterKey,
   type ReportGroupBy,
-  type ReportKpiKey,
   type ReportMetric,
   type ReportSortField,
   type ReportTemplate,
@@ -61,7 +59,6 @@ export interface ReportDatasetDefinition {
   allowedMetrics: readonly ReportMetric[];
   allowedSortFields: readonly ReportSortField[];
   filters: readonly ReportDatasetFilterDefinition[];
-  supportedKpis: readonly ReportKpiKey[];
   hydrationKeys: readonly ReportDatasetHydrationKey[];
 }
 
@@ -293,11 +290,6 @@ export const REPORT_DATASET_REGISTRY: ReportDatasetRegistry = {
         label: "Description",
         control: REPORT_FILTER_CONTROL.SEARCH,
       },
-    ],
-    supportedKpis: [
-      REPORT_KPI_KEY.TOTAL_SPEND,
-      REPORT_KPI_KEY.TOP_SPENDER,
-      REPORT_KPI_KEY.LOCK_COVERAGE,
     ],
     hydrationKeys: [
       { columnKey: "groupId", entityType: REPORT_ENTITY_TYPE.GROUP },

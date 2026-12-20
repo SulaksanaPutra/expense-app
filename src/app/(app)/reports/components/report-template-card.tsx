@@ -209,7 +209,7 @@ export function ReportTemplateCard({
       <Card
         variant="section"
         padding="md"
-        className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-primary/40"
+        className="flex h-full flex-col justify-between gap-4 border-outline-variant/60 motion-transition-interactive motion-hover-lift hover:border-outline active:translate-y-0"
       >
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">

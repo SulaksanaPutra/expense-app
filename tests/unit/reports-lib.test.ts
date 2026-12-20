@@ -16,7 +16,6 @@ import {
   REPORT_ENTITY_TYPE,
   REPORT_FILTER_CONTROL,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_LOCK_AGGREGATE_STATE,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
@@ -37,11 +36,6 @@ function makeBaseSpec(overrides: Partial<ReportSpec> = {}): ReportSpec {
       field: REPORT_SORT_FIELD.EXPENSE_DATE,
       direction: REPORT_SORT_DIRECTION.DESC,
     },
-    kpis: [
-      REPORT_KPI_KEY.TOTAL_SPEND,
-      REPORT_KPI_KEY.TOP_SPENDER,
-      REPORT_KPI_KEY.LOCK_COVERAGE,
-    ],
     ...overrides,
   };
 }
@@ -65,11 +59,6 @@ describe("Dataset Registry (EXPENSE_REPORTS)", () => {
       REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
       REPORT_FILTER_CONTROL.BOOLEAN,
       REPORT_FILTER_CONTROL.SEARCH,
-    ]);
-    expect(def.supportedKpis).toEqual([
-      REPORT_KPI_KEY.TOTAL_SPEND,
-      REPORT_KPI_KEY.TOP_SPENDER,
-      REPORT_KPI_KEY.LOCK_COVERAGE,
     ]);
     expect(def.hydrationKeys).toEqual([
       { columnKey: "groupId", entityType: REPORT_ENTITY_TYPE.GROUP },
@@ -210,7 +199,7 @@ describe("Anchor-cycle timeWindow resolver", () => {
 });
 
 describe("Deterministic Sample Data Preview generator", () => {
-  it("produces deterministic flat rows, native per-currency KPIs, and hydrated entities across 0..3 groupBy", () => {
+  it("produces deterministic flat rows and hydrated entities across 0..3 groupBy", () => {
     const itemizedSpec = makeBaseSpec({
       timeWindow: REPORT_TIME_WINDOW.TRAILING_3_CYCLES,
       groupBy: [],
@@ -220,11 +209,6 @@ describe("Deterministic Sample Data Preview generator", () => {
     expect(first).toEqual(second);
     expect(first.rows.length).toBeGreaterThan(0);
     expect(first.entities.length).toBeGreaterThan(0);
-
-    const totalSpendKpis = first.summary.filter(
-      (k) => k.kpiKey === REPORT_KPI_KEY.TOTAL_SPEND,
-    );
-    expect(totalSpendKpis.map((k) => k.currency)).toEqual(["EUR", "USD"]);
 
     const groupedByCategory = generateSampleReportPreview(
       makeBaseSpec({

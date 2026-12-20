@@ -1,5 +1,5 @@
 export const PAGE_TOURS: Record<
-  "dashboard" | "expenses" | "split-groups" | "split-rules" | "settings",
+  "dashboard" | "expenses" | "split-groups" | "split-rules" | "reports" | "report-viewer" | "settings",
   readonly {
     id: string;
     target: string | null;
@@ -200,6 +200,76 @@ export const PAGE_TOURS: Record<
       preferredPlacement: "top",
     },
   ],
+  reports: [
+    {
+      id: "reports-actions",
+      target: '[data-tour="reports-actions"]',
+      eyebrow: "REPORTS · 1 OF 3",
+      title: "Quick Chat & AI Report Builder",
+      description:
+        "Use Quick Chat for instant one-off expense answers, or click Create New to design a reusable AI report template.",
+      icon: "sparkles",
+      tone: "primary",
+      preferredPlacement: "bottom",
+    },
+    {
+      id: "reports-toolbar",
+      target: '[data-tour="reports-toolbar"]',
+      eyebrow: "REPORTS · 2 OF 3",
+      title: "Search, Pin & Sort Templates",
+      description:
+        "Filter between all or pinned templates, search by name, or sort by most recently run.",
+      icon: "filter",
+      tone: "warning",
+      preferredPlacement: "bottom",
+    },
+    {
+      id: "reports-templates-grid",
+      target: '[data-tour="reports-templates-grid"]',
+      eyebrow: "REPORTS · 3 OF 3",
+      title: "Saved Report Templates",
+      description:
+        "Open any saved template to run live numbers, or use the card menu to rename, pin, duplicate, or delete it.",
+      icon: "layers",
+      tone: "success",
+      preferredPlacement: "top",
+    },
+  ],
+  "report-viewer": [
+    {
+      id: "report-viewer-actions",
+      target: '[data-tour="report-viewer-actions"]',
+      eyebrow: "REPORT VIEWER · 1 OF 3",
+      title: "Edit with AI, Export & Refresh",
+      description:
+        "Adjust columns, grouping, or filters with AI, export the current results to CSV, or refresh live data.",
+      icon: "sparkles",
+      tone: "primary",
+      preferredPlacement: "bottom",
+    },
+    {
+      id: "report-viewer-filters",
+      target: '[data-tour="report-viewer-filters"]',
+      eyebrow: "REPORT VIEWER · 2 OF 3",
+      title: "Inline Report Filters",
+      description:
+        "Narrow results by category, payer, split method, lock status, or description without editing the saved template.",
+      icon: "filter",
+      tone: "warning",
+      preferredPlacement: "bottom",
+    },
+    {
+      id: "report-viewer-table",
+      target: '[data-tour="report-viewer-table"]',
+      eyebrow: "REPORT VIEWER · 3 OF 3",
+      title: "Live Results Table",
+      description:
+        "Sort any column and page through live expense totals grouped by currency.",
+      icon: "receipt",
+      tone: "success",
+      preferredPlacement: "top",
+    },
+  ],
 } as const;
 
 export const MODAL_GUIDES: Record<
@@ -273,6 +343,8 @@ export function getRouteTourScope(
   | "expenses"
   | "split-groups"
   | "split-rules"
+  | "reports"
+  | "report-viewer"
   | "settings"
   | null {
   const clean = pathname.split("?")[0]?.replace(/\/+$/, "") || "/";
@@ -288,6 +360,12 @@ export function getRouteTourScope(
   }
   if (clean === "/split-groups" || clean.startsWith("/split-groups/")) {
     return "split-groups";
+  }
+  if (clean === "/reports") {
+    return "reports";
+  }
+  if (clean.startsWith("/reports/")) {
+    return "report-viewer";
   }
   if (clean === "/settings" || clean.startsWith("/settings/")) {
     return "settings";

@@ -2,7 +2,6 @@ import { assertPresentKey, createTransformer } from "@/lib/transform";
 import type {
   ReportDataset,
   ReportGroupBy,
-  ReportKpiKey,
   ReportMetric,
   ReportSortDirection,
   ReportSortField,
@@ -45,7 +44,6 @@ export interface ReportSpecRequest {
   metrics: ReportMetric[];
   filters: ReportSpecFiltersRequest;
   sort: ReportSpecSortRequest;
-  kpis: ReportKpiKey[];
 }
 
 export interface ListReportTemplatesRequest extends PaginationRequest {
@@ -89,7 +87,6 @@ export interface ReportSpecResource {
   filterSearch: string | null;
   sortField: ReportSortField;
   sortDirection: ReportSortDirection;
-  kpis: ReportKpiKey[];
 }
 
 export const ReportSpecResource = createTransformer<
@@ -110,7 +107,6 @@ export const ReportSpecResource = createTransformer<
     src.filters.search === undefined ? null : src.filters.search,
   sortField: (src) => src.sort.field,
   sortDirection: (src) => src.sort.direction,
-  kpis: "kpis",
 });
 
 export interface ReportTemplateResource {

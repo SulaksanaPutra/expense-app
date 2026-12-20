@@ -27,7 +27,6 @@ import {
   REPORT_ENTITY_TYPE,
   REPORT_FILTER_CONTROL,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -450,11 +449,6 @@ describe("Registry mutation coverage", () => {
           sortable: true,
         },
       ]);
-      expect(def.supportedKpis).toEqual([
-        REPORT_KPI_KEY.TOTAL_SPEND,
-        REPORT_KPI_KEY.TOP_SPENDER,
-        REPORT_KPI_KEY.LOCK_COVERAGE,
-      ]);
       expect(def.hydrationKeys).toEqual([
         { columnKey: "groupId", entityType: REPORT_ENTITY_TYPE.GROUP },
         { columnKey: "paidById", entityType: REPORT_ENTITY_TYPE.USER },
@@ -501,7 +495,6 @@ describe("Registry mutation coverage", () => {
         metrics: [],
         sort: { field: REPORT_SORT_FIELD.EXPENSE_DATE, direction: REPORT_SORT_DIRECTION.DESC },
         filters: {},
-        kpis: [],
       };
 
       const itemized = deriveReportColumns(baseSpec);
@@ -582,7 +575,6 @@ describe("Registry mutation coverage", () => {
           paidByIds: [],
           search: "   ",
         },
-        kpis: [],
       });
       expect(empty).toEqual([
         {
@@ -631,7 +623,6 @@ describe("Registry mutation coverage", () => {
           isLocked: true,
           search: " coffee ",
         },
-        kpis: [],
       });
       expect(populated.map((f) => f.activeValue ?? f.activeBoolean)).toEqual([
         "Food, Travel",

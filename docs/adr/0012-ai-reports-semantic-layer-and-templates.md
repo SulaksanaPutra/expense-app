@@ -67,25 +67,24 @@ We introduce **AI Reports** as a **dataset-extensible semantic reporting layer**
    - Inline filters on `/reports/[id]` (`category`, `paid_by`, `split_method`, `is_locked`, `description`) allow ephemeral local/URL overrides without mutating the saved template; `Reset` restores the template's saved defaults.
    - **Quick Chat Ad-Hoc Overrides:** In the ephemeral Quick Report Chat drawer, if the user explicitly names a specific group or month in natural language (e.g., _"Utilities across all groups last month"_), Quick Chat may apply an ad-hoc scope override for that immediate answer; promoting the result via **Save as Template** normalizes the saved spec to the global `Active Group` + anchor `timeWindow` contract.
 
-7. **Native Per-Currency Aggregation, Sorting & Leader KPIs (Zero FX Drift):**
+7. **Native Per-Currency Aggregation & Sorting (Zero FX Drift):**
    - Consistent with Domain Invariant #4, every monetary aggregation in Postgres MUST partition by ISO-4217 `currency` (`GROUP BY ..., currency`). Mixed currencies are NEVER summed into a single integer.
    - Server responses return raw `BIGINT` minor units paired with ISO `currency` codes (no server-side currency formatting and no spot `/api/fx` mutation on historical report totals). Clients format native per-currency totals side-by-side (e.g., `$1,492.40` + `€298.50 EUR`) via `src/utils/money.ts`.
-   - **Multi-Currency Ordering & Leader KPIs:** Monetary sorts order deterministically with `currency ASC, SUM(amount_cents) DESC` (or metric value with `currency ASC` tie-breaker so cross-currency minor units are never falsely equated). Leader KPI cards (such as `TOP_SPENDER`) report native per-currency leader rows (or highlight the primary currency leader with a `"+ N other currencies"` indicator) rather than summing or comparing disparate currencies.
+   - **Multi-Currency Ordering:** Monetary sorts order deterministically with `currency ASC, SUM(amount_cents) DESC` (or metric value with `currency ASC` tie-breaker so cross-currency minor units are never falsely equated).
    - Grouped boolean status fields (such as `is_locked` when aggregating multiple expenses without grouping by `is_locked`) compute a deterministic 3-state wire enum: `ALL_LOCKED`, `PARTIAL`, or `OPEN` via `BOOL_AND(is_locked)` / `BOOL_OR(is_locked)`.
 
 ### 4. Controlled Structured Report Response Contract & UI Execution Modes
 
-8. **Flat Typed `columns + rows + filters + summary + lookups` Contract (ADR-0011 AST Compliant):**
+8. **Flat Typed `columns + rows + filters + lookups` Contract (ADR-0011 AST Compliant):**
    - Rather than returning untyped dynamic JSON, repeating `{ label, type }` on every cell, or exceeding ADR-0011's `max-one-sublevel-resource` nesting cap (`depth <= 2`), all report executions (Sample Preview, Live Saved Report, and Quick Chat inline cards) share one strictly flat typed wire contract defined in `src/dto/reports.ts`:
      - `columns: ReportColumnResource[]` — flat scalar descriptors `{ key, label, type, currencyKey?, align?, sortable }` where `type` is restricted to the canonical 6-value union: `"STRING" | "MONEY" | "NUMBER" | "DATE" | "BOOLEAN" | "BADGE"`.
      - `rows: ReportRowResource[]` — strictly flat scalar objects (whitelisted column values + raw UUID keys such as `groupId`, `paidById`; zero nested sub-objects inside rows and zero raw `Record<string, unknown>`).
      - `filters: ReportFilterResource[]` — flat active interactive controls constrained to the canonical control enum: `"CATEGORY_MULTI_SELECT" | "MEMBER_SELECT" | "SPLIT_METHOD_SELECT" | "BOOLEAN" | "SEARCH"`.
-     - `summary: ReportKpiResource[]` — flat 0–3 deterministic typed KPI entries (one flat row per KPI-currency entry carrying scalar `kpiKey`, `currency`, `amountCents`, `count`, `percentage`, `entityId`, `otherCurrencyCount`) so nesting never exceeds depth 1.
      - `entities: ReportEntityLookupResource[]` (or top-level flat lookup arrays `users` / `groups`) — flat hydrated `{ entityType, id, label, secondaryLabel, avatarUrl }` entries batch-hydrated once per response so the UI renders avatars and group/member names while keeping every `*Resource` strictly within `depth <= 2` and same-domain AST rules.
      - `meta` — lightweight `ApiResponse` metadata (`{ pagination, isMock, lastSyncedAt, truncated, totalCount, limit }`); this ADR amends ADR-0011's `ALLOWED_META_KEYS` to include `isMock`.
    - **Builder Preview vs. Quick Chat Execution & Export CSV Rules:**
-     - **AI Report Builder Modal:** Iterating in chat updates `ReportSpec` and renders deterministic **Sample Data Preview** (`isMock: true`, zero DB queries per chat turn) derived from the spec's `columns`. **`Export CSV` is disabled while `isMock: true`** so mock preview data can never be exported as financial records. Live queries execute only when the user clicks **`Test with Live Data`** or **`Save & Build Report`** (which saves the template and runs page 1 against live `expense_reports`).
-     - **Quick Report Chat Drawer:** Runs a live, read-only, capped preview (`<= 10` rows + summary) immediately and offers **`Save as Template`**, **`Open in AI Builder`**, and client-side **`Export CSV`**.
+     - **AI Report Builder Modal:** Iterating in chat updates `ReportSpec` and renders deterministic **Sample Data Preview** (`isMock: true`, zero DB queries per chat turn) derived from the spec's `columns`. Users toggle between Sample Data and Live Data via the header switch (`role="switch"`), or click **`Save & Build Report`** (which saves the template and runs page 1 against live `expense_reports`).
+     - **Quick Report Chat Drawer:** Runs a live, read-only, capped preview (`<= 10` rows) immediately and offers **`Save as Template`**, **`Open in AI Builder`**, and client-side **`Export CSV`**.
      - **Live Report Export (`<= 10,000` rows):** Clicking **`Export CSV`** on a live saved report (`/reports/[id]`) exports up to `10,000` rows matching the active filters (not just the current UI page) using a dedicated capped read query and client-side serialization in `src/utils/export.ts`.
 
 ### 5. Persistence, Lifecycle, Module Layout & Safety Guardrails
@@ -106,7 +105,7 @@ We introduce **AI Reports** as a **dataset-extensible semantic reporting layer**
       - AI chat endpoints are rate-limited strictly in Hono route middleware (`src/app/api/[[...route]]/route.ts`) backed by `distributed_rate_limits` via stacked hourly (`20`/hr) and daily (`100`/day) buckets.
 
 11. **ADR-0011 Layered Module & Tier 1 AST Alignment:**
-    - `src/types/report-templates.ts`: canonical `ReportTemplate` entity, `ReportSpec`, dataset registry interfaces, and `as const` domain enums (`REPORT_DATASET`, `REPORT_TIME_WINDOW`, `REPORT_COLUMN_TYPE`, `REPORT_FILTER_CONTROL`, `REPORT_LOCK_AGGREGATE_STATE`, `REPORT_METRIC`, `REPORT_GROUP_BY`, `REPORT_KPI_KEY`, `REPORT_SORT_FIELD`, `REPORT_SORT_DIRECTION`).
+    - `src/types/report-templates.ts`: canonical `ReportTemplate` entity, `ReportSpec`, dataset registry interfaces, and `as const` domain enums (`REPORT_DATASET`, `REPORT_TIME_WINDOW`, `REPORT_COLUMN_TYPE`, `REPORT_FILTER_CONTROL`, `REPORT_LOCK_AGGREGATE_STATE`, `REPORT_METRIC`, `REPORT_GROUP_BY`, `REPORT_SORT_FIELD`, `REPORT_SORT_DIRECTION`).
     - `src/lib/reports/`: pure stateless server modules holding the Dataset Registry declarations and deterministic sample-data preview generator (outside `src/services/` per ADR-0011 Rules #4 and #25, avoiding `no-mutant-types` violations).
     - `src/dto/report-templates.ts` & `src/dto/reports.ts`: 5-tier `*Request` / `*Output` / `*Resource` / `*Response` contracts adhering strictly to `depth <= 2` (`max-one-sublevel-resource`) and zero raw `Record<string, unknown>`.
     - `src/services/report-templates.service.ts`: strict single-table service owning `public.report_templates` using standard CRUD verbs (`list`, `get`, `create`, `update`, `delete`).

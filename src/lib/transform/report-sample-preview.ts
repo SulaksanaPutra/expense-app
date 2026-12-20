@@ -3,12 +3,9 @@ import {
   EXPENSE_CATEGORY,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
-  REPORT_KPI_LABEL,
   REPORT_LOCK_AGGREGATE_STATE,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
-  REPORT_TEMPLATE_LIMITS,
   SPLIT_METHOD,
   type SplitMethod,
 } from "@/types";
@@ -400,106 +397,10 @@ export function generateSampleReportPreview(
     );
   });
 
-  const requestedKpis = spec.kpis.slice(
-    0,
-    REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS,
-  );
-  const totalsByCurrency = new Map<
-    string,
-    { amountCents: number; count: number }
-  >();
-  const spenderByCurrency = new Map<
-    string,
-    Map<string, { amountCents: number; count: number }>
-  >();
-  for (const item of expenses) {
-    const curr = totalsByCurrency.get(item.currency) ?? {
-      amountCents: 0,
-      count: 0,
-    };
-    curr.amountCents += item.amountCents;
-    curr.count += 1;
-    totalsByCurrency.set(item.currency, curr);
-
-    const byUser = spenderByCurrency.get(item.currency) ?? new Map();
-    const userCurr = byUser.get(item.paidById) ?? { amountCents: 0, count: 0 };
-    userCurr.amountCents += item.amountCents;
-    userCurr.count += 1;
-    byUser.set(item.paidById, userCurr);
-    spenderByCurrency.set(item.currency, byUser);
-  }
-
-  const sortedCurrencies = [...totalsByCurrency.keys()].sort((a, b) =>
-    a.localeCompare(b),
-  );
-  const summary: ReportExecutionDataResource["summary"] = [];
-  for (const kpiKey of requestedKpis) {
-    if (kpiKey === REPORT_KPI_KEY.TOTAL_SPEND) {
-      for (const currency of sortedCurrencies) {
-        const entry = totalsByCurrency.get(currency);
-        if (!entry) continue;
-        summary[summary.length] = {
-          kpiKey: REPORT_KPI_KEY.TOTAL_SPEND,
-          label: REPORT_KPI_LABEL.TOTAL_SPEND,
-          currency,
-          amountCents: entry.amountCents,
-          count: entry.count,
-        };
-      }
-    } else if (kpiKey === REPORT_KPI_KEY.TOP_SPENDER) {
-      for (const currency of sortedCurrencies) {
-        const byUser = spenderByCurrency.get(currency);
-        if (!byUser) continue;
-        let topUserId: string | undefined;
-        let topAmount = -1;
-        let topCount = 0;
-        for (const [userId, stats] of byUser.entries()) {
-          if (
-            stats.amountCents > topAmount ||
-            (stats.amountCents === topAmount &&
-              topUserId !== undefined &&
-              userId.localeCompare(topUserId) < 0)
-          ) {
-            topUserId = userId;
-            topAmount = stats.amountCents;
-            topCount = stats.count;
-          }
-        }
-        if (topUserId !== undefined) {
-          summary.push({
-            kpiKey: REPORT_KPI_KEY.TOP_SPENDER,
-            label: REPORT_KPI_LABEL.TOP_SPENDER,
-            currency,
-            amountCents: topAmount,
-            count: topCount,
-            entityId: topUserId,
-            entityType: REPORT_ENTITY_TYPE.USER,
-            otherCurrencyCount: Math.max(0, sortedCurrencies.length - 1),
-          });
-        }
-      }
-    } else if (kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE) {
-      const lockedCount = expenses.filter((e) => e.isLocked).length;
-      summary.push({
-        kpiKey: REPORT_KPI_KEY.LOCK_COVERAGE,
-        label: REPORT_KPI_LABEL.LOCK_COVERAGE,
-        count: lockedCount,
-        totalCount: expenses.length,
-        percentage:
-          expenses.length === 0
-            ? 0
-            : Math.round((lockedCount / expenses.length) * 100),
-      });
-    }
-  }
-
   const referencedIds = new Set<string>();
   for (const row of rows) {
     if (row.groupId) referencedIds.add(row.groupId);
     if (row.paidById) referencedIds.add(row.paidById);
-  }
-  for (const kpi of summary) {
-    if (kpi.entityId) referencedIds.add(kpi.entityId);
   }
   for (const paidById of requestedPaidBy) {
     if (paidById) referencedIds.add(paidById);
@@ -521,5 +422,5 @@ export function generateSampleReportPreview(
         },
     );
 
-  return { dataset: spec.dataset, columns, rows, filters, summary, entities };
+  return { dataset: spec.dataset, columns, rows, filters, entities };
 }

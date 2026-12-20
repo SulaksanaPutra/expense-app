@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowUp, Sparkles } from "lucide-react";
+import { ArrowUp, Sparkles, X } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,6 @@ import type { ReportSpecResource } from "@/dto/report-templates";
 import { cn } from "@/utils/cn";
 import {
   formatGroupingSummary,
-  formatSyncedTimestamp,
   formatTimeWindowLabel,
 } from "@/app/(app)/reports/utils/report-viewer-helpers";
 
@@ -23,8 +22,6 @@ const STARTER_PROMPTS = [
 
 export interface AiBuilderChatPaneProps {
   title: string;
-  isMock: boolean;
-  lastSyncedAt?: string | null;
   messages: Array<{
     id: string;
     role: "user" | "assistant";
@@ -37,6 +34,7 @@ export interface AiBuilderChatPaneProps {
   chatLoading: boolean;
   aiError: { title: string; message: string } | null;
   visibleOnMobile: boolean;
+  onClose: () => void;
   onTitleChange: (value: string) => void;
   onChatInputChange: (value: string) => void;
   onSendMessage: (overridePrompt?: string) => void;
@@ -45,13 +43,12 @@ export interface AiBuilderChatPaneProps {
 
 export function AiBuilderChatPane({
   title,
-  isMock,
-  lastSyncedAt,
   messages,
   chatInput,
   chatLoading,
   aiError,
   visibleOnMobile,
+  onClose,
   onTitleChange,
   onChatInputChange,
   onSendMessage,
@@ -62,47 +59,28 @@ export function AiBuilderChatPane({
       aria-label="AI report chat"
       data-testid="ai-builder-chat-pane"
       className={cn(
-        "min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-pearl lg:flex lg:w-2/5 lg:flex-none",
+        "dialog-split-chat-pane min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-hairline bg-surface-pearl text-on-surface shadow-xl lg:flex",
         visibleOnMobile ? "flex" : "hidden",
       )}
     >
-      <div className="shrink-0 space-y-2.5 border-b border-divider-soft bg-canvas px-4 py-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <header className="shrink-0 space-y-2 border-b border-divider-soft bg-canvas px-4 py-3.5">
+        <div className="flex items-center justify-between gap-2">
           <label
             htmlFor="ai-builder-title-input"
             className="text-xs font-semibold text-on-surface"
           >
             Report Title
           </label>
-          <div className="flex flex-wrap items-center gap-1.5" aria-live="polite">
-            {isMock ? (
-              <Badge
-                tone="warning"
-                size="sm"
-                data-testid="ai-builder-sample-badge"
-              >
-                Sample Data Preview
-              </Badge>
-            ) : (
-              <>
-                <Badge
-                  tone="success"
-                  size="sm"
-                  data-testid="ai-builder-live-badge"
-                >
-                  Live Data
-                </Badge>
-                {lastSyncedAt && (
-                  <span
-                    data-testid="ai-builder-last-synced"
-                    className="text-xs text-outline tabular-nums"
-                  >
-                    {formatSyncedTimestamp(lastSyncedAt)}
-                  </span>
-                )}
-              </>
-            )}
-          </div>
+          <button
+            id="ai-builder-close-btn"
+            data-testid="ai-builder-close-btn"
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+          >
+            <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </button>
         </div>
         <Input
           id="ai-builder-title-input"
@@ -113,7 +91,7 @@ export function AiBuilderChatPane({
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
         />
-      </div>
+      </header>
 
       <div
         id="ai-builder-chat-log"
@@ -136,7 +114,7 @@ export function AiBuilderChatPane({
         <div className="space-y-2.5">
           <div className="flex items-center gap-2">
             <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </span>
             <span className="text-xs font-semibold text-ink">
               LedgerSplit AI
@@ -311,13 +289,16 @@ export function AiBuilderChatPane({
           id="ai-builder-chat-send-btn"
           data-testid="ai-builder-chat-send-btn"
           type="submit"
-          variant="primary"
+          variant="icon-circle"
           size="md"
           aria-label="Send message"
           loading={chatLoading}
           disabled={!chatInput.trim() || chatLoading}
+          className="shrink-0 border-transparent bg-primary text-on-primary shadow-xs hover:bg-primary-focus"
         >
-          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+          {!chatLoading ? (
+            <ArrowUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : null}
         </Button>
       </form>
     </section>

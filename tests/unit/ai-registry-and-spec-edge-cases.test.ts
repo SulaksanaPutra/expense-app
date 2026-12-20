@@ -36,7 +36,6 @@ import {
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -67,7 +66,6 @@ function makeBaseReportSpec(overrides?: Partial<ReportSpec>): ReportSpec {
       field: REPORT_SORT_FIELD.EXPENSE_DATE,
       direction: REPORT_SORT_DIRECTION.DESC,
     },
-    kpis: [],
     ...overrides,
   };
 }
@@ -914,12 +912,6 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
             field: REPORT_SORT_FIELD.AVG_AMOUNT,
             direction: "SIDEWAYS",
           },
-          kpis: [
-            REPORT_KPI_KEY.TOTAL_SPEND,
-            REPORT_KPI_KEY.TOP_SPENDER,
-            REPORT_KPI_KEY.LOCK_COVERAGE,
-            "BOGUS_KPI",
-          ],
         },
       }),
       "```",
@@ -965,9 +957,6 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
     expect(result.spec?.filters.isLocked).toBeNull();
     expect(result.spec?.filters.search).toHaveLength(
       AI_REPORT_LIMITS.MAX_SEARCH_LENGTH,
-    );
-    expect(result.spec?.kpis).toHaveLength(
-      REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS,
     );
   });
 

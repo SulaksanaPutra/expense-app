@@ -15,7 +15,6 @@ import {
   REPORT_ENTITY_FALLBACK,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -102,11 +101,6 @@ function makeBaseSpec(
       field: REPORT_SORT_FIELD.EXPENSE_DATE,
       direction: REPORT_SORT_DIRECTION.DESC,
     },
-    kpis: [
-      REPORT_KPI_KEY.TOTAL_SPEND,
-      REPORT_KPI_KEY.TOP_SPENDER,
-      REPORT_KPI_KEY.LOCK_COVERAGE,
-    ],
     ...overrides,
   };
 }
@@ -194,7 +188,7 @@ describe("reportsController.preview (POST /api/reports/preview)", () => {
     expect(mapDomainErrorToHttp(err).status).toBe(400);
   });
 
-  it("returns deterministic mock execution response with meta.isMock === true, LOCK_COVERAGE totalCount, and zero DB calls", async () => {
+  it("returns deterministic mock execution response with meta.isMock === true and zero DB calls", async () => {
     serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
 
     const response = await reportsController.preview({
@@ -210,10 +204,6 @@ describe("reportsController.preview (POST /api/reports/preview)", () => {
     expect(response.meta?.lastSyncedAt).toBeNull();
     expect(response.data.dataset).toBe(REPORT_DATASET.EXPENSE_REPORTS);
     expect(response.data.rows.length).toBeGreaterThan(0);
-    const lockKpi = response.data.summary.find(
-      (s) => s.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE,
-    );
-    expect(lockKpi?.totalCount).toBe(6);
     expect(serviceMocks.getClient).not.toHaveBeenCalled();
     expect(serviceMocks.getAdminClient).not.toHaveBeenCalled();
   });
@@ -319,30 +309,6 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       totalCount: 2,
       truncated: false,
       lastSyncedAt: "2026-02-12T00:00:00.000Z",
-      summary: [
-        {
-          kpiKey: REPORT_KPI_KEY.TOP_SPENDER,
-          currency: "USD",
-          amountCents: 4500,
-          count: 1,
-          lockedCount: null,
-          totalCount: null,
-          percentage: null,
-          entityId: USER_ID,
-          otherCurrencyCount: 0,
-        },
-        {
-          kpiKey: REPORT_KPI_KEY.LOCK_COVERAGE,
-          currency: null,
-          amountCents: null,
-          count: 1,
-          lockedCount: 1,
-          totalCount: 2,
-          percentage: 50,
-          entityId: null,
-          otherCurrencyCount: null,
-        },
-      ],
     });
 
     const response = await reportsController.executeUnsaved({
@@ -391,11 +357,6 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
     expect(response.meta?.isMock).toBe(false);
     expect(response.meta?.totalCount).toBe(2);
     expect(response.meta?.lastSyncedAt).toBe("2026-02-12T00:00:00.000Z");
-    const lockSummary = response.data.summary.find(
-      (s) => s.kpiKey === REPORT_KPI_KEY.LOCK_COVERAGE,
-    );
-    expect(lockSummary?.count).toBe(1);
-    expect(lockSummary?.totalCount).toBe(2);
     expect(
       response.data.entities.some(
         (entity) => entity.entityType === REPORT_ENTITY_TYPE.GROUP,
@@ -446,7 +407,6 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
 
     expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
     expect(emptyResponse.data.rows).toEqual([]);
-    expect(emptyResponse.data.summary).toEqual([]);
     expect(emptyResponse.meta?.totalCount).toBe(0);
     expect(emptyResponse.meta?.isMock).toBe(false);
     expect(emptyResponse.data.entities).toEqual([
@@ -479,7 +439,6 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       totalCount: 1,
       truncated: false,
       lastSyncedAt: "2026-02-12T00:00:00.000Z",
-      summary: [],
     });
 
     const response = await reportsController.executeUnsaved({
@@ -534,7 +493,6 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       totalCount: 1,
       truncated: false,
       lastSyncedAt: "2026-02-12T15:00:00.000Z",
-      summary: [],
     });
 
     const response = await reportsController.executeUnsaved({
@@ -567,7 +525,6 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
 
     expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
     expect(emptyResponse.data.rows).toEqual([]);
-    expect(emptyResponse.data.summary).toEqual([]);
     expect(emptyResponse.data.entities).toEqual([]);
     expect(emptyResponse.meta?.totalCount).toBe(0);
     expect(emptyResponse.meta?.isMock).toBe(false);
@@ -613,7 +570,6 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       totalCount: 0,
       truncated: false,
       lastSyncedAt: "2026-02-12T15:00:00.000Z",
-      summary: [],
     });
 
     const response = await reportsController.executeUnsaved({
@@ -675,7 +631,6 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       totalCount: 750,
       truncated: true,
       lastSyncedAt: "2026-02-12T15:00:00.000Z",
-      summary: [],
     });
 
     const exportResponse = await reportsController.executeUnsaved({

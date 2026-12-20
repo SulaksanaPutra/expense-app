@@ -104,7 +104,7 @@ export function ReportFilterBar({
       variant="section"
       padding="sm"
       data-testid="report-filter-bar"
-      className={cn("flex flex-wrap items-center gap-2.5", className)}
+      className={cn("flex flex-nowrap items-center gap-2 overflow-x-auto", className)}
     >
       <MultiSelect
         id="report-filter-categories"
@@ -120,7 +120,8 @@ export function ReportFilterBar({
             ? `Categories: ${categories.join(", ")}`
             : "Categories: All"
         }
-        className="h-9 text-body-sm"
+        className="h-9 shrink-0 whitespace-nowrap text-body-sm"
+        containerClassName="shrink-0"
       />
 
       <Select
@@ -133,7 +134,8 @@ export function ReportFilterBar({
         onChange={onPaidByChange}
         selectedLabel={selectedPayerLabel}
         disabled={disabled}
-        className="h-9 text-body-sm"
+        className="h-9 shrink-0 whitespace-nowrap text-body-sm"
+        containerClassName="shrink-0"
       />
 
       <Select
@@ -146,7 +148,8 @@ export function ReportFilterBar({
         onChange={onSplitMethodChange}
         selectedLabel={selectedSplitLabel}
         disabled={disabled}
-        className="h-9 text-body-sm"
+        className="h-9 shrink-0 whitespace-nowrap text-body-sm"
+        containerClassName="shrink-0"
       />
 
       <Select
@@ -162,7 +165,8 @@ export function ReportFilterBar({
           else onIsLockedChange(null);
         }}
         disabled={disabled}
-        className="h-9 text-body-sm"
+        className="h-9 shrink-0 whitespace-nowrap text-body-sm"
+        containerClassName="shrink-0"
       />
 
       <SearchInput
@@ -175,7 +179,7 @@ export function ReportFilterBar({
         onChange={(e) => onSearchChange(e.target.value)}
         onClear={() => onSearchChange("")}
         disabled={disabled}
-        containerClassName="min-w-48 flex-1"
+        containerClassName="min-w-36 flex-1 shrink-0"
       />
 
       <Button
@@ -187,6 +191,7 @@ export function ReportFilterBar({
         leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
         disabled={disabled || !hasActiveOverrides}
         onClick={onReset}
+        className="shrink-0 whitespace-nowrap"
       >
         Reset
       </Button>

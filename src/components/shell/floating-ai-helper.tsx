@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Send, Sparkles } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   FLOATING_PANEL_ANCHOR_CLASS,
@@ -304,14 +303,16 @@ export function FloatingAiHelper() {
           id="floating-ai-helper-send"
           data-testid="floating-ai-helper-send"
           type="submit"
-          variant="primary"
-          size="md"
+          variant="icon-circle"
+          size="lg"
           aria-label="Send message"
           loading={isSending}
           disabled={isSending || !draft.trim()}
-          className="h-11 w-11 shrink-0 rounded-full px-0"
+          className="shrink-0 border-transparent bg-primary text-on-primary shadow-xs hover:bg-primary-focus"
         >
-          {!isSending ? <Send className="h-4 w-4" aria-hidden="true" /> : null}
+          {!isSending ? (
+            <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : null}
         </Button>
       </form>
     </div>
@@ -325,11 +326,6 @@ export function FloatingAiHelper() {
         onClose={handleClose}
         title="LedgerSplit Helper"
         subtitle="Page guide & quick actions"
-        headerBadge={
-          <Badge tone="neutral" size="sm">
-            On: {pageConfig.displayName}
-          </Badge>
-        }
         headerIcon={
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
             <Sparkles className="h-4 w-4" aria-hidden="true" />

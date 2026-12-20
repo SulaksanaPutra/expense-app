@@ -74,7 +74,6 @@ function makeTemplate(
       filterSearch: null,
       sortField: "SUM_AMOUNT",
       sortDirection: "DESC",
-      kpis: ["TOTAL_SPEND", "TOP_SPENDER"],
     },
     isPinned: true,
     lastRunAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
@@ -153,7 +152,6 @@ describe("ReportsGalleryClient (#241)", () => {
         filterSearch: null,
         sortField: "expense_date",
         sortDirection: "DESC",
-        kpis: ["TOTAL_SPEND"],
       },
     });
 

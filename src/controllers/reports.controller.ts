@@ -17,7 +17,6 @@ import {
   GROUP_MEMBER_ERROR_CODES,
   REPORT_DATASET,
   REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -106,16 +105,6 @@ async function preview(
               REPORT_SORT_DIRECTION.DESC,
             ]),
           }),
-          kpis: z
-            .array(
-              z.enum([
-                REPORT_KPI_KEY.TOTAL_SPEND,
-                REPORT_KPI_KEY.TOP_SPENDER,
-                REPORT_KPI_KEY.LOCK_COVERAGE,
-              ]),
-            )
-            .max(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS)
-            .refine((items) => new Set(items).size === items.length),
         })
         .refine(
           (spec) => spec.groupBy.length === 0 || spec.metrics.length >= 1,
@@ -235,16 +224,6 @@ async function executeUnsaved(
               REPORT_SORT_DIRECTION.DESC,
             ]),
           }),
-          kpis: z
-            .array(
-              z.enum([
-                REPORT_KPI_KEY.TOTAL_SPEND,
-                REPORT_KPI_KEY.TOP_SPENDER,
-                REPORT_KPI_KEY.LOCK_COVERAGE,
-              ]),
-            )
-            .max(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS)
-            .refine((items) => new Set(items).size === items.length),
         })
         .refine(
           (spec) => spec.groupBy.length === 0 || spec.metrics.length >= 1,

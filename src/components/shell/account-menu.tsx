@@ -292,27 +292,29 @@ export function AccountMenu({
               Export Monthly Ledger
             </Button>
 
-            <Button
-              id="topbar-account-tour-menuitem"
-              type="button"
-              role="menuitem"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                onOpenChange(false);
-                startTour(routeTourScope ?? "dashboard");
-              }}
-              leftIcon={
-                <Sparkles
-                  className="h-4.5 w-4.5 shrink-0 text-outline"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              }
-              className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
-            >
-              Page Guide
-            </Button>
+            {routeTourScope && (
+              <Button
+                id="topbar-account-tour-menuitem"
+                type="button"
+                role="menuitem"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onOpenChange(false);
+                  startTour(routeTourScope);
+                }}
+                leftIcon={
+                  <Sparkles
+                    className="h-4.5 w-4.5 shrink-0 text-outline"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                }
+                className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+              >
+                Page Guide
+              </Button>
+            )}
           </div>
 
           <div className="mx-2 my-1 border-t border-divider-soft" />

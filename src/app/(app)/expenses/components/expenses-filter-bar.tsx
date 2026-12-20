@@ -2,13 +2,12 @@
 import type { ListExpensesRequest } from "@/dto/expenses";
 
 import * as React from "react";
-import { X } from "lucide-react";
+import { RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import type { ExpenseResource } from "@/dto/expenses";
 import { cn } from "@/utils/cn";
-import { ExpensesActiveFilterChips } from "@/app/(app)/expenses/components/expenses-active-filter-chips";
 import { ExpensesCategoryOverflowMenu } from "@/app/(app)/expenses/components/expenses-category-overflow-menu";
 import {
   getExpenseCategoryVisual,
@@ -23,7 +22,6 @@ const MAX_VISIBLE_CATEGORY_PILLS = 4;
 
 export interface ExpensesFilterBarProps {
   transactionCount: number;
-  filteredCount: number;
   cycleScopedExpenses: ExpenseResource[];
   selectedCategory: string;
   ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
@@ -34,13 +32,11 @@ export interface ExpensesFilterBarProps {
   onOwnershipChange: (nextOwnership: string) => void;
   onStatusChange: (nextStatus: string) => void;
   onSortChange: (nextSort: string) => void;
-  onClearSearch: () => void;
   onResetFilters: () => void;
 }
 
 export function ExpensesFilterBar({
   transactionCount,
-  filteredCount,
   cycleScopedExpenses,
   selectedCategory,
   ownershipFilter,
@@ -51,7 +47,6 @@ export function ExpensesFilterBar({
   onOwnershipChange,
   onStatusChange,
   onSortChange,
-  onClearSearch,
   onResetFilters,
 }: ExpensesFilterBarProps) {
   const ownershipLabel =
@@ -117,20 +112,25 @@ export function ExpensesFilterBar({
       (c) => c.value.toLowerCase() === selectedCategory.toLowerCase(),
     );
 
+  const hasActiveFilters =
+    selectedCategory !== "all" ||
+    ownershipFilter !== "all" ||
+    statusFilter !== "all" ||
+    searchQuery.trim().length > 0;
+
   return (
-    <>
-      <Card
-        variant="section"
-        padding="sm"
-        data-tour="expenses-filters"
-        className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-4"
+    <Card
+      variant="section"
+      padding="sm"
+      data-tour="expenses-filters"
+      className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto"
+    >
+      <div
+        id="expenses-category-filter-group"
+        role="group"
+        aria-label="Filter by category"
+        className="flex min-w-0 shrink-0 flex-nowrap items-center gap-1.5"
       >
-        <div
-          id="expenses-category-filter-group"
-          role="group"
-          aria-label="Filter by category"
-          className="flex flex-wrap items-center gap-2 2xl:min-w-0 2xl:flex-nowrap"
-        >
           <Button
             id="expenses-category-filter-all"
             type="button"
@@ -200,13 +200,13 @@ export function ExpensesFilterBar({
         </div>
 
         <div
-          className="hidden h-5 w-px shrink-0 bg-divider-soft 2xl:block"
+          className="h-5 w-px shrink-0 bg-divider-soft"
           aria-hidden="true"
         />
 
         <div
           data-testid="expenses-filter-controls"
-          className="flex flex-wrap items-center gap-2 2xl:shrink-0 2xl:flex-nowrap"
+          className="flex shrink-0 flex-nowrap items-center gap-1.5"
         >
           <Select
             id="expenses-ownership-filter-select"
@@ -224,7 +224,7 @@ export function ExpensesFilterBar({
               </span>
             }
             className="!h-8 whitespace-nowrap !px-3 text-xs motion-transition-interactive motion-press-pill"
-            containerClassName="w-full sm:w-auto"
+            containerClassName="shrink-0"
           />
 
           <Select
@@ -243,7 +243,7 @@ export function ExpensesFilterBar({
               </span>
             }
             className="!h-8 whitespace-nowrap !px-3 text-xs motion-transition-interactive motion-press-pill"
-            containerClassName="w-full sm:w-auto"
+            containerClassName="shrink-0"
           />
 
           <Select
@@ -262,26 +262,23 @@ export function ExpensesFilterBar({
               </span>
             }
             className="!h-8 whitespace-nowrap !px-3 text-xs motion-transition-interactive motion-press-pill"
-            containerClassName="w-full sm:w-auto"
+            containerClassName="shrink-0"
           />
-        </div>
-      </Card>
 
-      <ExpensesActiveFilterChips
-        transactionCount={transactionCount}
-        filteredCount={filteredCount}
-        selectedCategory={selectedCategory}
-        ownershipFilter={ownershipFilter}
-        statusFilter={statusFilter}
-        ownershipLabel={ownershipLabel}
-        statusLabel={statusLabel}
-        searchQuery={searchQuery}
-        onCategoryChange={onCategoryChange}
-        onOwnershipChange={onOwnershipChange}
-        onStatusChange={onStatusChange}
-        onClearSearch={onClearSearch}
-        onResetFilters={onResetFilters}
-      />
-    </>
+          <Button
+            id="expenses-filter-reset"
+            data-testid="expenses-filter-reset"
+            type="button"
+            variant="ghost"
+            size="sm"
+            leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+            disabled={!hasActiveFilters}
+            onClick={onResetFilters}
+            className="h-8 shrink-0 whitespace-nowrap"
+          >
+            Reset
+          </Button>
+        </div>
+    </Card>
   );
 }
