@@ -65,7 +65,7 @@ export const SUPPORTED_CURRENCIES: Array<{
   },
 ];
 
-const DEFAULT_USD_PER_UNIT: Record<string, number> = {
+export const DEFAULT_USD_PER_UNIT: Record<string, number> = {
   USD: 1,
   EUR: 1.085,
   GBP: 1.27,

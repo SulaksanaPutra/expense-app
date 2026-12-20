@@ -5,26 +5,10 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { GetFxRateResponse } from "@/dto/fx";
 import { fetchJsonOrNull } from "@/utils/http";
+import { DEFAULT_USD_PER_UNIT } from "@/utils/money";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 const FX_RATE_STALE_TIME_MS = 5 * 60 * 1000;
-
-const DEFAULT_USD_PER_UNIT: Record<string, number> = {
-  USD: 1,
-  EUR: 1.085,
-  GBP: 1.27,
-  CAD: 0.725,
-  AUD: 0.655,
-  CHF: 1.135,
-  JPY: 0.006667,
-  IDR: 0.000063,
-  SGD: 0.745,
-  THB: 0.029,
-  MYR: 0.225,
-  KRW: 0.00072,
-  INR: 0.0119,
-  MXN: 0.05,
-};
 
 function getFallbackFxRate(from: string, to: string): number {
   const normFrom = from.trim().toUpperCase();
@@ -47,10 +31,14 @@ export function useFxRate({
   const isForeign = fromCurrency !== toCurrency;
   const canFetch = enabled && isForeign && typeof fetch === "function";
 
-  const { data, isLoading } = useQuery<number>({
+  const { data, isLoading } = useQuery<{
+    rate: number;
+    source: "live" | "fallback";
+  }>({
     queryKey: fxKeys.pair(fromCurrency, toCurrency),
     enabled: canFetch,
-    staleTime: FX_RATE_STALE_TIME_MS,
+    staleTime: (query) =>
+      query.state.data?.source === "fallback" ? 0 : FX_RATE_STALE_TIME_MS,
     queryFn: async ({ signal }) => {
       try {
         const payload = await fetchJsonOrNull<Partial<GetFxRateResponse>>(
@@ -58,24 +46,40 @@ export function useFxRate({
           signal,
         );
         const rawRate = payload?.data?.rate;
-        return typeof rawRate === "number" &&
-          Number.isFinite(rawRate) &&
-          rawRate > 0
-          ? rawRate
-          : getFallbackFxRate(fromCurrency, toCurrency);
+        if (typeof rawRate === "number" && Number.isFinite(rawRate) && rawRate > 0) {
+          return {
+            rate: rawRate,
+            source: payload?.data?.isFallback ? "fallback" : "live",
+          };
+        }
+        return {
+          rate: getFallbackFxRate(fromCurrency, toCurrency),
+          source: "fallback",
+        };
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
           throw err;
         }
         console.warn("[useFxRate] Falling back to static FX rate:", err);
-        return getFallbackFxRate(fromCurrency, toCurrency);
+        return {
+          rate: getFallbackFxRate(fromCurrency, toCurrency),
+          source: "fallback",
+        };
       }
     },
   });
 
-  const rate = data ?? getFallbackFxRate(fromCurrency, toCurrency);
+  const rate = data?.rate ?? getFallbackFxRate(fromCurrency, toCurrency);
+  const source: "live" | "fallback" = isForeign
+    ? (data?.source ?? "fallback")
+    : "live";
 
-  return { rate, isLoading: canFetch && isLoading };
+  return {
+    rate,
+    source,
+    isFallback: source === "fallback",
+    isLoading: canFetch && isLoading,
+  };
 }
 
 export function useDashboardFxRates(

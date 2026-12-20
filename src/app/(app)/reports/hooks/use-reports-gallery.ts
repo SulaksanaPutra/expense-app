@@ -156,11 +156,31 @@ export function useReportsGallery({
     },
   });
 
-  const data = templatesQuery.data ?? initialQueryParams;
+  const emptyQueryData = React.useMemo(
+    () => ({
+      templates: [] as ReportTemplateResource[],
+      pagination: {
+        page,
+        pageSize,
+        totalItems: 0,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: page > 1,
+      },
+      totalCount: 0,
+    }),
+    [page, pageSize],
+  );
+
+  const fallbackData = isInitialQuery ? initialQueryParams : emptyQueryData;
+  const data = templatesQuery.data ?? fallbackData;
   const templates = data.templates;
   const pagination = data.pagination;
   const totalCount = data.totalCount;
-  const isLoading = templatesQuery.isFetching;
+  const isFetching = templatesQuery.isFetching;
+  const isLoading =
+    (templatesQuery.isPending && !isInitialQuery) ||
+    (templatesQuery.isFetching && !templatesQuery.data);
 
   const effectiveBanner =
     banner ??
@@ -178,10 +198,10 @@ export function useReportsGallery({
   const updateCurrentCache = React.useCallback(
     (updater: (prev: { templates: ReportTemplateResource[]; pagination: PaginationResponse; totalCount: number }) => { templates: ReportTemplateResource[]; pagination: PaginationResponse; totalCount: number }) => {
       queryClient.setQueryData<{ templates: ReportTemplateResource[]; pagination: PaginationResponse; totalCount: number }>(galleryQueryKey, (prev) =>
-        updater(prev ?? initialQueryParams),
+        updater(prev ?? fallbackData),
       );
     },
-    [galleryQueryKey, initialQueryParams, queryClient],
+    [fallbackData, galleryQueryKey, queryClient],
   );
 
   const setSearchInput = React.useCallback(
@@ -266,17 +286,33 @@ export function useReportsGallery({
           return;
         }
         const updated = result.data ?? { ...template, isPinned: nextPinned };
-        updateCurrentCache((prev) => ({
-          ...prev,
-          templates:
-            tab === "pinned" && !updated.isPinned
-              ? prev.templates.filter((item) => item.id !== template.id)
-              : prev.templates.map((item) => (item.id === template.id ? updated : item)),
-          totalCount:
-            tab === "pinned" && !updated.isPinned
-              ? Math.max(0, prev.totalCount - 1)
-              : prev.totalCount,
-        }));
+        const removedFromPinned = tab === "pinned" && !updated.isPinned;
+        const shouldDecrementPage = removedFromPinned && templates.length === 1 && page > 1;
+        updateCurrentCache((prev) => {
+          const nextTemplates = removedFromPinned
+            ? prev.templates.filter((item) => item.id !== template.id)
+            : prev.templates.map((item) => (item.id === template.id ? updated : item));
+          const nextTotalItems = removedFromPinned
+            ? Math.max(0, prev.totalCount - 1)
+            : prev.totalCount;
+          const nextTotalPages = Math.max(1, Math.ceil(nextTotalItems / prev.pagination.pageSize));
+          return {
+            ...prev,
+            templates: nextTemplates,
+            totalCount: nextTotalItems,
+            pagination: {
+              ...prev.pagination,
+              totalItems: nextTotalItems,
+              totalPages: nextTotalPages,
+              hasNextPage: prev.pagination.page < nextTotalPages,
+              hasPreviousPage: prev.pagination.page > 1,
+            },
+          };
+        });
+        if (shouldDecrementPage) {
+          setPage(page - 1);
+        }
+        await queryClient.invalidateQueries({ queryKey: reportKeys.templatesAll });
       } catch {
         showError("Unable to update pin status", "Network error while saving changes.");
       } finally {
@@ -284,7 +320,7 @@ export function useReportsGallery({
         setMutatingTemplateIds(new Set(mutatingIdsRef.current));
       }
     },
-    [showError, tab, updateCurrentCache],
+    [page, queryClient, showError, tab, templates.length, updateCurrentCache],
   );
 
   const handleDuplicate = React.useCallback(
@@ -411,6 +447,7 @@ export function useReportsGallery({
     page,
     setPage,
     isLoading,
+    isFetching,
     runningTemplateId,
     mutatingTemplateId,
     runningTemplateIds,

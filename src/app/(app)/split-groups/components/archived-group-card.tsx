@@ -233,7 +233,7 @@ export function ArchivedGroupCard({
           type="button"
           variant="secondary"
           size="sm"
-          className="border-hairline bg-surface-pearl hover:bg-surface-canvas"
+          className="border-hairline bg-surface-pearl hover:bg-surface"
           onClick={() => onViewFinalLedger(group)}
         >
           View Ledger

@@ -4,6 +4,7 @@ import type { GroupResource } from "@/dto/groups";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import { resolveScopedGroups } from "@/components/shared/hooks/use-group-queries";
+import { resolveGroupCycleAnchorDay } from "@/utils/cycles";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { isBillingCycleClosedForWindow } from "@/app/(app)/expenses/utils/expenses-helpers";
 
@@ -293,7 +294,7 @@ export function deriveExpensesGroupScope(params: {
       isBillingCycleClosedForWindow(
         g.id,
         cycle,
-        g.billingCycleAnchorDay,
+        resolveGroupCycleAnchorDay(g),
         billingCycles,
       ),
     );

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
 import { cn } from "@/utils/cn";
 
@@ -24,6 +25,9 @@ export function InfoTooltip({
   className,
 }: InfoTooltipProps) {
   const [open, setOpen] = React.useState(false);
+  const [portalTarget, setPortalTarget] = React.useState<HTMLElement | null>(
+    null,
+  );
 
   const tooltipId = React.useId();
   const wrapperRef = React.useRef<HTMLSpanElement>(null);
@@ -47,6 +51,18 @@ export function InfoTooltip({
     setOpen(false);
   }, [clearCloseTimer]);
 
+  const openTooltip = React.useCallback(
+    (reason: "hover" | "focus" | "click") => {
+      clearCloseTimer();
+      openReasonRef.current = reason;
+      if (typeof document !== "undefined") {
+        setPortalTarget(buttonRef.current?.closest("dialog") ?? document.body);
+      }
+      setOpen(true);
+    },
+    [clearCloseTimer],
+  );
+
   const wrapperRefCallback = React.useCallback(
     (node: HTMLSpanElement | null) => {
       wrapperRef.current = node;
@@ -66,10 +82,12 @@ export function InfoTooltip({
 
     const buttonRect = buttonEl.getBoundingClientRect();
     const tooltipRect = tooltipEl.getBoundingClientRect();
+    const tooltipWidth = tooltipEl.offsetWidth || tooltipRect.width;
+    const tooltipHeight = tooltipEl.offsetHeight || tooltipRect.height;
 
     if (
       (buttonRect.width === 0 && buttonRect.height === 0) ||
-      (tooltipRect.width === 0 && tooltipRect.height === 0)
+      (tooltipWidth === 0 && tooltipHeight === 0)
     ) {
       return;
     }
@@ -80,39 +98,39 @@ export function InfoTooltip({
     let preferredSide = side;
     if (
       side === "top" &&
-      buttonRect.top - tooltipRect.height - TRIGGER_GAP < VIEWPORT_PADDING &&
-      viewportHeight - buttonRect.bottom - TRIGGER_GAP >= tooltipRect.height
+      buttonRect.top - tooltipHeight - TRIGGER_GAP < VIEWPORT_PADDING &&
+      viewportHeight - buttonRect.bottom - TRIGGER_GAP >= tooltipHeight
     ) {
       preferredSide = "bottom";
     } else if (
       side === "bottom" &&
-      buttonRect.bottom + tooltipRect.height + TRIGGER_GAP >
+      buttonRect.bottom + tooltipHeight + TRIGGER_GAP >
         viewportHeight - VIEWPORT_PADDING &&
-      buttonRect.top - TRIGGER_GAP >= tooltipRect.height
+      buttonRect.top - TRIGGER_GAP >= tooltipHeight
     ) {
       preferredSide = "top";
     }
 
     const rawTop =
       preferredSide === "top"
-        ? buttonRect.top - tooltipRect.height - TRIGGER_GAP
+        ? buttonRect.top - tooltipHeight - TRIGGER_GAP
         : buttonRect.bottom + TRIGGER_GAP;
     const top = Math.max(
       VIEWPORT_PADDING,
-      Math.min(rawTop, viewportHeight - tooltipRect.height - VIEWPORT_PADDING),
+      Math.min(rawTop, viewportHeight - tooltipHeight - VIEWPORT_PADDING),
     );
 
     let rawLeft: number;
     if (align === "start") {
       rawLeft = buttonRect.left;
     } else if (align === "end") {
-      rawLeft = buttonRect.right - tooltipRect.width;
+      rawLeft = buttonRect.right - tooltipWidth;
     } else {
-      rawLeft = buttonRect.left + buttonRect.width / 2 - tooltipRect.width / 2;
+      rawLeft = buttonRect.left + buttonRect.width / 2 - tooltipWidth / 2;
     }
     const left = Math.max(
       VIEWPORT_PADDING,
-      Math.min(rawLeft, viewportWidth - tooltipRect.width - VIEWPORT_PADDING),
+      Math.min(rawLeft, viewportWidth - tooltipWidth - VIEWPORT_PADDING),
     );
 
     tooltipEl.style.position = "fixed";
@@ -136,13 +154,14 @@ export function InfoTooltip({
       };
 
       const handlePointerDownOutside = (event: MouseEvent | TouchEvent) => {
+        if (!(event.target instanceof Node)) return;
         if (
-          wrapperRef.current &&
-          event.target instanceof Node &&
-          !wrapperRef.current.contains(event.target)
+          wrapperRef.current?.contains(event.target) ||
+          tooltipRef.current?.contains(event.target)
         ) {
-          closeTooltip();
+          return;
         }
+        closeTooltip();
       };
 
       computePosition();
@@ -179,8 +198,7 @@ export function InfoTooltip({
   const handleMouseEnter = () => {
     clearCloseTimer();
     if (!open) {
-      openReasonRef.current = "hover";
-      setOpen(true);
+      openTooltip("hover");
     }
   };
 
@@ -196,8 +214,7 @@ export function InfoTooltip({
   const handleFocus = () => {
     clearCloseTimer();
     if (!open) {
-      openReasonRef.current = "focus";
-      setOpen(true);
+      openTooltip("focus");
     }
   };
 
@@ -205,7 +222,8 @@ export function InfoTooltip({
     const nextFocusTarget = event.relatedTarget;
     if (
       nextFocusTarget instanceof Node &&
-      wrapperRef.current?.contains(nextFocusTarget)
+      (wrapperRef.current?.contains(nextFocusTarget) ||
+        tooltipRef.current?.contains(nextFocusTarget))
     ) {
       return;
     }
@@ -217,8 +235,7 @@ export function InfoTooltip({
     clearCloseTimer();
 
     if (!open) {
-      openReasonRef.current = "click";
-      setOpen(true);
+      openTooltip("click");
       return;
     }
 
@@ -229,15 +246,6 @@ export function InfoTooltip({
 
     openReasonRef.current = "click";
   };
-
-  const fallbackSideClasses =
-    side === "top" ? "bottom-full mb-2" : "top-full mt-2";
-  const fallbackAlignClasses =
-    align === "start"
-      ? "left-0"
-      : align === "end"
-        ? "right-0"
-        : "left-1/2 -translate-x-1/2";
 
   return (
     <span
@@ -261,24 +269,27 @@ export function InfoTooltip({
         <Info className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
       </button>
 
-      {open && (
-        <div
-          ref={tooltipRefCallback}
-          id={tooltipId}
-          role="tooltip"
-          className={cn(
-            "motion-popover-in pointer-events-auto tooltip-layer w-max max-w-60 sm:max-w-64",
-            "rounded-panel border border-hairline bg-canvas px-3 py-2",
-            "text-left text-xs leading-normal font-normal normal-case tracking-normal text-on-surface",
-            "surface-popover-shadow",
-            "absolute",
-            fallbackSideClasses,
-            fallbackAlignClasses,
-          )}
-        >
-          {content}
-        </div>
-      )}
+      {open && portalTarget
+        ? createPortal(
+            <div
+              ref={tooltipRefCallback}
+              id={tooltipId}
+              role="tooltip"
+              onMouseEnter={handleMouseEnter}
+              onMouseLeave={handleMouseLeave}
+              className={cn(
+                "motion-popover-in pointer-events-auto tooltip-layer w-max max-w-60 sm:max-w-64",
+                "rounded-panel border border-hairline bg-canvas px-3 py-2",
+                "text-left text-xs leading-normal font-normal normal-case tracking-normal text-on-surface",
+                "surface-popover-shadow",
+                "fixed top-0 left-0",
+              )}
+            >
+              {content}
+            </div>,
+            portalTarget,
+          )
+        : null}
     </span>
   );
 }

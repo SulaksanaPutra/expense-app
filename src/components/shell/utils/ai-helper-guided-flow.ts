@@ -1,66 +1,34 @@
-import type { HelperChatResource, HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import { HELPER_PAGE_REGISTRY } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
+import {
+  formatHelperMinorUnits,
+  isValidHelperIsoDate,
+  makeHelperExplanation,
+  matchHelperFlowOption,
+} from "@/utils/ai-helper-shared";
+import type {
+  GuidedFlowAction,
+  GuidedFlowOption,
+  GuidedFlowPromptMeta,
+  GuidedFlowSession,
+  GuidedFlowStepResult,
+  GuidedInputKind,
+} from "@/utils/ai-helper-ui-types";
 
-export type GuidedInputKind =
-  | "text"
-  | "number"
-  | "amount"
-  | "date"
-  | "select"
-  | "switch"
-  | "segmented";
-
-export type GuidedFlowAction =
-  | "CREATE_EXPENSE"
-  | "CREATE_EXPENSE_ADJUSTMENT"
-  | "CREATE_GROUP"
-  | "ADD_SETTLEMENT_HANDLE"
-  | "UPDATE_USER_SETTINGS"
-  | "CONFIRM_SETTLEMENT"
-  | "EDIT_EXPENSE"
-  | "EDIT_GROUP"
-  | "EDIT_SETTLEMENT_HANDLE";
-
-export interface GuidedFlowOption {
-  label: string;
-  value: string;
-}
-
-export interface GuidedFlowPromptMeta {
-  action: GuidedFlowAction;
-  flowTitle: string;
-  stepIndex: number;
-  totalSteps: number;
-  fieldLabel: string;
-  inputKind: GuidedInputKind;
-  options?: GuidedFlowOption[];
-  placeholder?: string;
-  min?: number;
-  max?: number;
-  step?: string;
-  switchLabel?: string;
-  defaultValue?: string;
-}
-
-export interface GuidedFlowSession {
-  action: GuidedFlowAction;
-  pageId: string;
-  stepIndex: number;
-  values: Record<string, string>;
-}
-
-export interface GuidedFlowStepResult {
-  reply: HelperChatResource;
-  nextSession: GuidedFlowSession | null;
-  promptMeta: GuidedFlowPromptMeta | null;
-}
+export type {
+  GuidedFlowAction,
+  GuidedFlowOption,
+  GuidedFlowPromptMeta,
+  GuidedFlowSession,
+  GuidedFlowStepResult,
+  GuidedInputKind,
+};
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const POSITIVE_AMOUNT_RE = /^\$?\s*(\d+)(?:\.(\d{1,2}))?$/;
 const SIGNED_AMOUNT_RE = /^([+-])?\s*\$?\s*(\d+)(?:\.(\d{1,2}))?$/;
 const ISO_CURRENCY_RE = /^[A-Za-z]{3}$/;
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
 
 const EXPENSE_CATEGORY_OPTIONS: readonly GuidedFlowOption[] = [
@@ -140,35 +108,6 @@ function todayIso(): string {
   return `${y}-${m}-${d}`;
 }
 
-function isValidIsoDate(raw: string): boolean {
-  if (!ISO_DATE_RE.test(raw)) return false;
-  const [y, m, d] = raw.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
-}
-
-function makeExplanation(
-  message: string,
-  followUpChips: string[] = [],
-): HelperChatResource {
-  return {
-    kind: "EXPLANATION",
-    message,
-    capabilities: [],
-    followUpChips,
-    actionProposal: null,
-    actionPreviewFields: [],
-    redirectProposal: null,
-  };
-}
-
-function formatMinorUnits(amountCents: number, currency: string | null): string {
-  const upper = currency?.toUpperCase() ?? "USD";
-  if (ZERO_DECIMAL_CURRENCIES.has(upper)) return `${upper} ${amountCents}`;
-  const abs = Math.abs(amountCents);
-  return `${amountCents < 0 ? "-" : ""}${upper} ${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
-}
-
 function parseStrictMinorUnits(raw: string, currency: string | null, allowSigned: boolean): number | null {
   const match = raw.trim().replace(/,/g, "").match(allowSigned ? SIGNED_AMOUNT_RE : POSITIVE_AMOUNT_RE);
   if (!match) return null;
@@ -182,21 +121,9 @@ function parseStrictMinorUnits(raw: string, currency: string | null, allowSigned
   return sign * absMinor;
 }
 
-function matchOption(input: string, options: readonly GuidedFlowOption[], allowIndex = false): GuidedFlowOption | null {
-  const normalized = input.trim().toLowerCase();
-  if (!normalized) return null;
-  const direct = options.find((opt) => opt.value.toLowerCase() === normalized || opt.label.toLowerCase() === normalized);
-  if (direct) return direct;
-  if (allowIndex && /^\d+$/.test(normalized)) {
-    const idx = Number(normalized) - 1;
-    if (idx >= 0 && idx < options.length) return options[idx] ?? null;
-  }
-  return null;
-}
-
 function buildExpenseOptions(snapshot: HelperPageSnapshotRequest): GuidedFlowOption[] {
   return (snapshot.expenses ?? []).slice(0, 8).map((exp) => ({
-    label: `${exp.description} (${formatMinorUnits(exp.amountCents, snapshot.currency)})`,
+    label: `${exp.description} (${formatHelperMinorUnits(exp.amountCents, snapshot.currency)})`,
     value: exp.id,
   }));
 }
@@ -206,7 +133,7 @@ function buildPendingSettlementOptions(snapshot: HelperPageSnapshotRequest): Gui
     .filter((s) => s.status === "PENDING_CONFIRMATION")
     .slice(0, 8)
     .map((s) => ({
-      label: `${formatMinorUnits(s.amountCents, snapshot.currency)} (${s.id.slice(0, 8)})`,
+      label: `${formatHelperMinorUnits(s.amountCents, snapshot.currency)} (${s.id.slice(0, 8)})`,
       value: s.id,
     }));
 }
@@ -260,20 +187,20 @@ function stepPrompt(
 function invalidStepReply(session: GuidedFlowSession, snapshot: HelperPageSnapshotRequest, expected: string): GuidedFlowStepResult {
   const { meta } = stepPrompt(session.action, session.stepIndex, snapshot);
   return {
-    reply: makeExplanation(`Please check ${meta.fieldLabel}. ${expected}.`),
+    reply: makeHelperExplanation(`Please check ${meta.fieldLabel}. ${expected}.`),
     nextSession: session,
     promptMeta: meta,
   };
 }
 
 function abortReply(message: string, chips: string[] = []): GuidedFlowStepResult {
-  return { reply: makeExplanation(message, chips), nextSession: null, promptMeta: null };
+  return { reply: makeHelperExplanation(message, chips), nextSession: null, promptMeta: null };
 }
 
 function nextStep(session: GuidedFlowSession, updates: Record<string, string>, snapshot: HelperPageSnapshotRequest): GuidedFlowStepResult {
   const updated: GuidedFlowSession = { ...session, stepIndex: session.stepIndex + 1, values: { ...session.values, ...updates } };
   const { meta, message } = stepPrompt(updated.action, updated.stepIndex, snapshot);
-  return { reply: makeExplanation(message), nextSession: updated, promptMeta: meta };
+  return { reply: makeHelperExplanation(message), nextSession: updated, promptMeta: meta };
 }
 
 function finalizeProposal(
@@ -352,7 +279,7 @@ export function startGuidedFlow(action: GuidedFlowAction, snapshot: HelperPageSn
   }
   const nextSession: GuidedFlowSession = { action, pageId: snapshot.pageId, stepIndex: 0, values: {} };
   const { meta, message } = stepPrompt(action, 0, snapshot);
-  return { reply: makeExplanation(message), nextSession, promptMeta: meta };
+  return { reply: makeHelperExplanation(message), nextSession, promptMeta: meta };
 }
 
 export function advanceGuidedFlow(session: GuidedFlowSession, input: string, snapshot: HelperPageSnapshotRequest): GuidedFlowStepResult {
@@ -366,11 +293,11 @@ export function advanceGuidedFlow(session: GuidedFlowSession, input: string, sna
       return amountCents === null ? invalidStepReply(session, snapshot, "Enter a positive amount like 42.50") : nextStep(session, { amountCents: String(amountCents) }, snapshot);
     }
     if (session.stepIndex === 2) {
-      const matched = matchOption(trimmed, EXPENSE_CATEGORY_OPTIONS);
+      const matched = matchHelperFlowOption(trimmed, EXPENSE_CATEGORY_OPTIONS);
       return !matched ? invalidStepReply(session, snapshot, "Choose one of the listed categories") : nextStep(session, { category: matched.value, categoryLabel: matched.label }, snapshot);
     }
     const chosenDate = trimmed || todayIso();
-    if (!isValidIsoDate(chosenDate)) {
+    if (!isValidHelperIsoDate(chosenDate)) {
       return invalidStepReply(session, snapshot, "Choose a valid calendar date");
     }
     const amountCents = Number(session.values.amountCents);
@@ -381,14 +308,14 @@ export function advanceGuidedFlow(session: GuidedFlowSession, input: string, sna
       { label: "Group", value: snapshot.activeGroupName ?? groupId },
       { label: "Description", value: description },
       { label: "Category", value: session.values.categoryLabel ?? category },
-      { label: "Amount", value: formatMinorUnits(amountCents, snapshot.currency) },
+      { label: "Amount", value: formatHelperMinorUnits(amountCents, snapshot.currency) },
       { label: "Date", value: chosenDate },
     ], "Review this expense proposal and confirm to save it.");
   }
 
   if (session.action === "CREATE_EXPENSE_ADJUSTMENT") {
     if (session.stepIndex === 0) {
-      const matched = matchOption(trimmed, buildExpenseOptions(snapshot), true);
+      const matched = matchHelperFlowOption(trimmed, buildExpenseOptions(snapshot), true);
       return !matched ? invalidStepReply(session, snapshot, "Select one of the listed expenses") : nextStep(session, { expenseId: matched.value }, snapshot);
     }
     if (session.stepIndex === 1) {
@@ -403,7 +330,7 @@ export function advanceGuidedFlow(session: GuidedFlowSession, input: string, sna
     return finalizeProposal(session, snapshot, { groupId, expenseId, reason: trimmed, deltaCents }, [
       { label: "Group", value: snapshot.activeGroupName ?? groupId },
       { label: "Expense", value: expense?.description ?? expenseId },
-      { label: "Adjustment", value: formatMinorUnits(deltaCents, snapshot.currency) },
+      { label: "Adjustment", value: formatHelperMinorUnits(deltaCents, snapshot.currency) },
       { label: "Reason", value: trimmed },
     ], "Review this expense adjustment and confirm to save it.");
   }
@@ -415,11 +342,11 @@ export function advanceGuidedFlow(session: GuidedFlowSession, input: string, sna
       return !ISO_CURRENCY_RE.test(code) ? invalidStepReply(session, snapshot, "Choose a 3-letter currency code such as USD or IDR") : nextStep(session, { baseCurrency: code }, snapshot);
     }
     if (session.stepIndex === 2) {
-      const matched = matchOption(trimmed, GROUP_CATEGORY_OPTIONS);
+      const matched = matchHelperFlowOption(trimmed, GROUP_CATEGORY_OPTIONS);
       return !matched ? invalidStepReply(session, snapshot, "Choose one of the listed categories") : nextStep(session, { category: matched.value }, snapshot);
     }
     if (session.stepIndex === 3) {
-      const matched = matchOption(trimmed, SPLIT_MODE_OPTIONS);
+      const matched = matchHelperFlowOption(trimmed, SPLIT_MODE_OPTIONS);
       return !matched ? invalidStepReply(session, snapshot, "Choose Equal or Custom") : nextStep(session, { splitMode: matched.value }, snapshot);
     }
     const anchor = /^\d{1,2}$/.test(trimmed) ? Number(trimmed) : NaN;
@@ -441,7 +368,7 @@ export function advanceGuidedFlow(session: GuidedFlowSession, input: string, sna
 
   if (session.action === "ADD_SETTLEMENT_HANDLE") {
     if (session.stepIndex === 0) {
-      const matched = matchOption(trimmed, HANDLE_PROVIDER_OPTIONS);
+      const matched = matchHelperFlowOption(trimmed, HANDLE_PROVIDER_OPTIONS);
       return !matched ? invalidStepReply(session, snapshot, "Choose one of the listed providers") : nextStep(session, { provider: matched.value, providerLabel: matched.label }, snapshot);
     }
     if (trimmed.length < 1 || trimmed.length > 120) return invalidStepReply(session, snapshot, "Enter a handle between 1 and 120 characters");
@@ -453,7 +380,7 @@ export function advanceGuidedFlow(session: GuidedFlowSession, input: string, sna
 
   if (session.action === "UPDATE_USER_SETTINGS") {
     if (session.stepIndex === 0) {
-      const matched = matchOption(trimmed, USER_SETTING_OPTIONS);
+      const matched = matchHelperFlowOption(trimmed, USER_SETTING_OPTIONS);
       return !matched ? invalidStepReply(session, snapshot, "Choose one of the listed settings") : nextStep(session, { settingKey: matched.value, settingLabel: matched.label }, snapshot);
     }
     const isTrue = /^(true|yes|on|enable|enabled)$/i.test(trimmed);
@@ -467,14 +394,14 @@ export function advanceGuidedFlow(session: GuidedFlowSession, input: string, sna
     ], "Review your settings update and confirm to apply it.");
   }
 
-  const matched = matchOption(trimmed, buildPendingSettlementOptions(snapshot), true);
+  const matched = matchHelperFlowOption(trimmed, buildPendingSettlementOptions(snapshot), true);
   if (!matched) return invalidStepReply(session, snapshot, "Select one of the listed pending settlements");
   const target = (snapshot.settlements ?? []).find((s) => s.id === matched.value);
   const groupId = target?.groupId ?? snapshot.activeGroupId ?? "";
   return finalizeProposal(session, snapshot, { groupId, settlementId: matched.value }, [
     { label: "Group", value: snapshot.activeGroupName ?? groupId },
     { label: "Settlement ID", value: matched.value },
-    { label: "Amount", value: target ? formatMinorUnits(target.amountCents, snapshot.currency) : "" },
+    { label: "Amount", value: target ? formatHelperMinorUnits(target.amountCents, snapshot.currency) : "" },
     { label: "Current Status", value: target?.status ?? "PENDING_CONFIRMATION" },
   ], "Review this pending settlement and confirm receipt.");
 }

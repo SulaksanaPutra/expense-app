@@ -8,6 +8,17 @@ export function clampAnchorDay(anchorDay: number): number {
   return Math.min(Math.max(Math.trunc(anchorDay), 1), 28);
 }
 
+export function resolveGroupCycleAnchorDay(
+  group:
+    | { cycleResetDay?: number | null; billingCycleAnchorDay?: number | null }
+    | null
+    | undefined,
+): number {
+  return clampAnchorDay(
+    group?.cycleResetDay ?? group?.billingCycleAnchorDay ?? 1,
+  );
+}
+
 export function isValidCycleSlug(
   value: string | null | undefined,
 ): value is string {

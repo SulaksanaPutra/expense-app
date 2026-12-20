@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, useRetainedModalValue } from "@/components/ui/dialog";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import { useActiveGroup } from "@/components/shell/active-group-context";
 import { usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
@@ -103,6 +103,8 @@ export function SplitGroupsClient({
     canFlush: boolean;
     run: () => void;
   } | null>(null);
+  const retainedPendingNavAction = useRetainedModalValue(pendingNavAction);
+  const activePendingNavAction = pendingNavAction ?? retainedPendingNavAction;
   const [flushingBeforeNav, setFlushingBeforeNav] = React.useState(false);
 
   const handleRegisterRulesGuard = React.useCallback(
@@ -390,6 +392,7 @@ export function SplitGroupsClient({
     spotlightTab,
     onSpotlightTabChange: handleSpotlightTabChange,
     currentUserId: currentUser?.id,
+    isLoading: state.isLoading,
     loadError: state.effectiveLoadError,
     onRetry: handleRetry,
     onCreateGroup: openCreateModal,
@@ -436,6 +439,7 @@ export function SplitGroupsClient({
       ref={navInterceptRef}
       id="split-groups-page"
       data-testid="split-groups-page"
+      aria-busy={state.isLoading}
       className="flex flex-col gap-6 pb-12"
     >
       {!isDesktop ? (
@@ -511,6 +515,7 @@ export function SplitGroupsClient({
           if (!flushingBeforeNav) setPendingNavAction(null);
         }}
         title="Unsaved rule changes"
+        aria-label="Unsaved rule changes"
         size="sm"
         closeOnBackdropClick={!flushingBeforeNav}
         closeOnEscape={!flushingBeforeNav}
@@ -531,23 +536,24 @@ export function SplitGroupsClient({
               variant="danger-soft"
               disabled={flushingBeforeNav}
               onClick={() => {
+                if (!pendingNavAction) return;
                 const action = pendingNavAction;
                 rulesGuardRef.current?.discard();
                 setPendingNavAction(null);
-                action?.run();
+                action.run();
               }}
             >
               Discard &amp; Leave
             </Button>
-            {pendingNavAction?.canFlush && (
+            {activePendingNavAction?.canFlush && (
               <Button
                 id="split-rules-unsaved-save"
                 type="button"
                 variant="primary"
                 loading={flushingBeforeNav}
                 onClick={async () => {
+                  if (!pendingNavAction) return;
                   const action = pendingNavAction;
-                  if (!action) return;
                   setFlushingBeforeNav(true);
                   const ok = (await rulesGuardRef.current?.flush()) ?? false;
                   setFlushingBeforeNav(false);
@@ -566,7 +572,7 @@ export function SplitGroupsClient({
         }
       >
         <p className="text-body-sm text-on-surface-variant">
-          {pendingNavAction?.canFlush
+          {activePendingNavAction?.canFlush
             ? "Your split rule changes have not finished auto-saving yet. Save them now before leaving, or discard your changes?"
             : "Your split rule changes could not auto-save yet because some fields need attention. Stay to finish editing, or discard your changes?"}
         </p>

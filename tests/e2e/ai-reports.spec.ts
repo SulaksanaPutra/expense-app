@@ -514,22 +514,42 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
       await mobileTabs.getByRole("tab", { name: "Preview" }).click();
     }
 
-    await expect(page.getByTestId("ai-builder-sample-badge")).toBeVisible();
-    await expect(page.getByTestId("ai-builder-export-csv-btn")).toBeDisabled();
+    const liveDataSwitch = page.getByTestId("ai-builder-test-live-btn");
+    await expect(liveDataSwitch).toHaveAttribute("role", "switch");
+    await expect(liveDataSwitch).toHaveAttribute("aria-checked", "false");
+    await expect(
+      page
+        .getByTestId("ai-builder-preview-pane")
+        .getByText("Use Live Data", { exact: true }),
+    ).toBeVisible();
 
     const livePreviewPromise = page.waitForResponse(
       (res) =>
         res.url().includes("/api/ai/reports/preview") &&
         res.request().method() === "POST",
     );
-    await page.getByTestId("ai-builder-test-live-btn").click();
+    await liveDataSwitch.click();
     const livePreviewRes = await livePreviewPromise;
     expect(livePreviewRes.status()).toBe(200);
 
-    await expect(page.getByTestId("ai-builder-live-badge")).toBeVisible();
-    await expect(page.getByTestId("ai-builder-export-csv-btn")).toBeEnabled();
+    await expect(liveDataSwitch).toHaveAttribute("aria-checked", "true");
+    await expect(
+      page
+        .getByTestId("ai-builder-preview-pane")
+        .getByText("Live Data", { exact: true }),
+    ).toBeVisible();
 
+    if (isMobile) {
+      const mobileTabs = page.getByTestId("ai-builder-mobile-tabs");
+      await mobileTabs.getByRole("tab", { name: "AI Chat" }).click();
+      await expect(page.getByTestId("ai-builder-chat-pane")).toBeVisible();
+    }
     await page.getByTestId("ai-builder-title-input").fill(templateTitle);
+    if (isMobile) {
+      const mobileTabs = page.getByTestId("ai-builder-mobile-tabs");
+      await mobileTabs.getByRole("tab", { name: "Preview" }).click();
+      await expect(page.getByTestId("ai-builder-preview-pane")).toBeVisible();
+    }
     await page.getByTestId("ai-builder-save-btn").click();
 
     await page.waitForURL(/\/reports\/[0-9a-f-]{36}/i);
@@ -539,10 +559,13 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     ).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
-    const totalSpendKpi = page.getByTestId("report-kpi-total-spend");
-    await expect(totalSpendKpi).toBeVisible();
+    const reportTable = page.getByTestId("report-data-table");
+    await expect(reportTable).toBeVisible();
     await expect(
-      page.getByTestId("report-kpi-secondary-currency-EUR"),
+      reportTable.getByRole("cell", { name: "USD" }).first(),
+    ).toBeVisible();
+    await expect(
+      reportTable.getByRole("cell", { name: "EUR" }).first(),
     ).toBeVisible();
 
     const filterBar = page.getByTestId("report-filter-bar");
@@ -550,10 +573,20 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     await expect(filterBar.getByLabel(/filter by group/i)).toHaveCount(0);
     await expect(filterBar.getByLabel(/filter by cycle/i)).toHaveCount(0);
 
-    await page.getByTestId("report-filter-locked").click();
-    await page
-      .getByRole("option", { name: "Locked Only", exact: true })
-      .click();
+    const moreFiltersBtn = page.getByTestId("report-more-filters-btn");
+    if (await moreFiltersBtn.isVisible()) {
+      await moreFiltersBtn.click();
+      await page.getByTestId("report-filter-locked-popover").click();
+      await page
+        .getByRole("option", { name: "Locked Only", exact: true })
+        .click();
+      await page.keyboard.press("Escape");
+    } else {
+      await page.getByTestId("report-filter-locked").click();
+      await page
+        .getByRole("option", { name: "Locked Only", exact: true })
+        .click();
+    }
     await page.getByTestId("report-filter-description").fill("Groceries");
     await expect(page.getByTestId("report-filter-reset")).toBeEnabled();
     await page.getByTestId("report-filter-reset").click();

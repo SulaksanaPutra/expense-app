@@ -23,7 +23,7 @@ import {
   REPORT_SPLIT_METHOD_LABELS,
   REPORT_TIME_WINDOW_LABELS,
 } from "@/app/(app)/reports/utils/report-labels";
-import { ReportIconBadge } from "@/app/(app)/reports/utils/report-icon";
+import { ReportIconBadge } from "@/app/(app)/reports/components/report-icon";
 
 export interface ReportTemplateCardProps {
   template: ReportTemplateResource;

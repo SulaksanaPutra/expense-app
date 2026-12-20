@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, useRetainedModalValue } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -74,6 +74,12 @@ export function ExpensesMobileDialogs({
   onSettleDebtKey,
   onRequestDeleteExpense,
 }: ExpensesMobileDialogsProps) {
+  const retainedActionExpense = useRetainedModalValue(actionExpense);
+  const retainedActionGroupName = useRetainedModalValue(
+    actionExpense !== null ? (actionGroupName ?? "Group") : null,
+  );
+  const retainedActionPermissions = useRetainedModalValue(actionPermissions);
+
   return (
     <>
       <Dialog
@@ -157,10 +163,10 @@ export function ExpensesMobileDialogs({
         open={actionExpense !== null}
         onClose={onCloseActionDialog}
         aria-label="Expense Actions"
-        title={actionExpense?.description ?? "Expense Actions"}
+        title={retainedActionExpense?.description ?? "Expense Actions"}
         description={
-          actionExpense
-            ? `${actionGroupName ?? "Group"} · ${formatMobileDate(actionExpense.expenseDate)} · ${formatMinorUnits(actionExpense.amountCents, actionExpense.currency)}`
+          retainedActionExpense
+            ? `${retainedActionGroupName ?? "Group"} · ${formatMobileDate(retainedActionExpense.expenseDate)} · ${formatMinorUnits(retainedActionExpense.amountCents, retainedActionExpense.currency)}`
             : undefined
         }
         size="sm"
@@ -176,7 +182,7 @@ export function ExpensesMobileDialogs({
           </Button>
         }
       >
-        {actionExpense && actionPermissions && (
+        {retainedActionExpense && retainedActionPermissions && (
           <div className="flex flex-col gap-2">
             <Button
               id="expenses-mobile-action-view-btn"
@@ -188,6 +194,7 @@ export function ExpensesMobileDialogs({
                 <Eye className="h-4 w-4 text-outline" aria-hidden="true" />
               }
               onClick={() => {
+                if (!actionExpense) return;
                 const target = actionExpense;
                 onCloseActionDialog();
                 onInspectExpense(target);
@@ -197,7 +204,7 @@ export function ExpensesMobileDialogs({
               View Split Details
             </Button>
 
-            {actionPermissions.canModify && (
+            {retainedActionPermissions.canModify && (
               <Button
                 id="expenses-mobile-action-edit-btn"
                 type="button"
@@ -208,6 +215,7 @@ export function ExpensesMobileDialogs({
                   <Pencil className="h-4 w-4 text-outline" aria-hidden="true" />
                 }
                 onClick={() => {
+                  if (!actionExpense) return;
                   const target = actionExpense;
                   onCloseActionDialog();
                   onEditExpense(target);
@@ -218,7 +226,7 @@ export function ExpensesMobileDialogs({
               </Button>
             )}
 
-            {actionPermissions.canAdjust && (
+            {retainedActionPermissions.canAdjust && (
               <Button
                 id="expenses-mobile-action-adjust-btn"
                 type="button"
@@ -232,6 +240,7 @@ export function ExpensesMobileDialogs({
                   />
                 }
                 onClick={() => {
+                  if (!actionExpense) return;
                   const target = actionExpense;
                   onCloseActionDialog();
                   onAdjustExpense(target);
@@ -242,7 +251,7 @@ export function ExpensesMobileDialogs({
               </Button>
             )}
 
-            {actionPermissions.preferredDebt && (
+            {retainedActionPermissions.preferredDebt && (
               <Button
                 id="expenses-mobile-action-settle-btn"
                 type="button"
@@ -256,8 +265,9 @@ export function ExpensesMobileDialogs({
                   />
                 }
                 onClick={() => {
+                  if (!actionPermissions?.preferredDebt) return;
                   const debtKey = getSettlementDebtKey(
-                    actionPermissions.preferredDebt!,
+                    actionPermissions.preferredDebt,
                   );
                   onCloseActionDialog();
                   onSettleDebtKey(debtKey);
@@ -268,7 +278,7 @@ export function ExpensesMobileDialogs({
               </Button>
             )}
 
-            {actionPermissions.canModify && (
+            {retainedActionPermissions.canModify && (
               <Button
                 id="expenses-mobile-action-delete-btn"
                 type="button"
@@ -277,6 +287,7 @@ export function ExpensesMobileDialogs({
                 fullWidth
                 leftIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
                 onClick={() => {
+                  if (!actionExpense) return;
                   const target = actionExpense;
                   onCloseActionDialog();
                   onRequestDeleteExpense(target);

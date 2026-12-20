@@ -8,13 +8,9 @@ import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { GuidedFlowPromptMeta } from "./utils/ai-helper-guided-flow";
+import type { ChatControllerMode, GuidedFlowPromptMeta } from "@/utils/ai-helper-ui-types";
 
-export type ChatControllerMode =
-  | "STARTER"
-  | "CHAT"
-  | "GUIDED_FORM"
-  | "CONFIRMATION";
+export type { ChatControllerMode };
 
 export interface AiHelperChatControllerProps {
   mode: ChatControllerMode;

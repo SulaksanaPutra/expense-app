@@ -324,7 +324,9 @@ export function Select({
           variant === "pill-select"
             ? "h-10 rounded-pill px-4"
             : "h-11 rounded-pill px-4",
-          error ? "border-danger" : "border-hairline hover:bg-surface-pearl",
+          error
+            ? "border-danger field-focus-ring-error"
+            : "border-hairline hover:bg-surface-pearl",
           disabled
             ? "bg-surface-container-low opacity-60 cursor-not-allowed"
             : "cursor-pointer",

@@ -4,7 +4,7 @@ import type { composeShellState } from "@/components/shell/utils/shell-bootstrap
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import type { ToastItemProps } from "@/components/ui/toast";
+import { useOptionalToast, type ToastItemProps } from "@/components/ui/toast";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementResource } from "@/dto/settlements";
@@ -123,14 +123,30 @@ export function useDashboardActions({
     return map;
   }, [activeGroup, groups]);
 
-  const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev, { ...toast, id }]);
-  }, []);
+  const toastContext = useOptionalToast();
 
-  const dismissToast = React.useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
+  const pushToast = React.useCallback(
+    (toast: Omit<ToastItemProps, "id">) => {
+      if (toastContext) {
+        toastContext.pushToast(toast);
+        return;
+      }
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [...prev, { ...toast, id }]);
+    },
+    [toastContext],
+  );
+
+  const dismissToast = React.useCallback(
+    (id: string) => {
+      if (toastContext) {
+        toastContext.dismissToast(id);
+        return;
+      }
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    },
+    [toastContext],
+  );
 
   const handleRefresh = React.useCallback(() => {
     spinStore.trigger();

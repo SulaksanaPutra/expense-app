@@ -1,15 +1,19 @@
 import type {
   HelperChatRequest,
-  HelperChatResource,
   HelperChatResponse,
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
 import type { ApiErrorResponse } from "@/dto/common";
-import { fetchResponse } from "@/utils/http";
 import type {
-  GuidedFlowPromptMeta,
-  GuidedFlowSession,
-} from "./ai-helper-guided-flow";
+  HelperChatClientResult,
+  HelperCooldownState,
+  HelperFallbackReason,
+  HelperProbeResult,
+  HelperResponseSource,
+  SendHelperChatMessageOptions,
+} from "@/utils/ai-helper-ui-types";
+import { fetchResponse, parseJsonSafe } from "@/utils/http";
+import type { GuidedFlowSession } from "./ai-helper-guided-flow";
 import { generateInternalHelperTurn } from "./ai-helper-internal";
 
 export const HELPER_RESPONSE_SOURCE = {
@@ -17,8 +21,7 @@ export const HELPER_RESPONSE_SOURCE = {
   INTERNAL: "INTERNAL",
 } as const;
 
-export type HelperResponseSource =
-  (typeof HELPER_RESPONSE_SOURCE)[keyof typeof HELPER_RESPONSE_SOURCE];
+export type { HelperResponseSource };
 
 export const HELPER_FALLBACK_REASON = {
   OFFLINE: "OFFLINE",
@@ -27,8 +30,7 @@ export const HELPER_FALLBACK_REASON = {
   UPSTREAM_UNAVAILABLE: "UPSTREAM_UNAVAILABLE",
 } as const;
 
-export type HelperFallbackReason =
-  (typeof HELPER_FALLBACK_REASON)[keyof typeof HELPER_FALLBACK_REASON];
+export type { HelperFallbackReason };
 
 export const HELPER_CLIENT_LIMITS = {
   CLIENT_TIMEOUT_MS: 20_000,
@@ -50,41 +52,12 @@ export const HELPER_CLIENT_MESSAGES = {
   INTERNAL_NETWORK_NOTICE: "Could not reach live AI. Replies are handled locally.",
 } as const;
 
-export interface HelperCooldownState {
-  untilMs: number;
-  reason: HelperFallbackReason | null;
-}
-
-export interface SendHelperChatMessageOptions {
-  request: HelperChatRequest;
-  guidedSession?: GuidedFlowSession | null;
-  forceLive?: boolean;
-  timeoutMs?: number;
-  cooldownMs?: number;
-  cooldownState?: HelperCooldownState;
-  now?: () => number;
-  isOnline?: () => boolean;
-}
-
-export type HelperChatClientResult =
-  | {
-      ok: true;
-      data: HelperChatResource;
-      responseSource: HelperResponseSource;
-      fallbackReason: HelperFallbackReason | null;
-      nextGuidedSession: GuidedFlowSession | null;
-      guidedPromptMeta: GuidedFlowPromptMeta | null;
-    }
-  | {
-      ok: false;
-      tone: "warning" | "error";
-      title: string;
-      description: string;
-    };
-
-export type HelperProbeResult =
-  | { ok: true }
-  | { ok: false; reason: HelperFallbackReason };
+export type {
+  HelperCooldownState,
+  SendHelperChatMessageOptions,
+  HelperChatClientResult,
+  HelperProbeResult,
+};
 
 const FALLBACK_HTTP_STATUSES = new Set([500, 502, 503, 504]);
 
@@ -95,6 +68,12 @@ const defaultCooldownState: HelperCooldownState = {
 
 function readIsOnline(override?: () => boolean): boolean {
   if (override) return override();
+  if (typeof window !== "undefined") {
+    const host = window.location?.hostname ?? "";
+    if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
+      return true;
+    }
+  }
   if (typeof navigator !== "undefined" && typeof navigator.onLine === "boolean") {
     return navigator.onLine;
   }
@@ -226,12 +205,9 @@ export async function sendHelperChatMessage(
       signal: controller.signal,
     });
 
-    let rawPayload: (Partial<HelperChatResponse> & Partial<ApiErrorResponse>) | null = null;
-    try {
-      rawPayload = (await response.json()) as Partial<HelperChatResponse> & Partial<ApiErrorResponse>;
-    } catch {
-      rawPayload = null;
-    }
+    const rawPayload = await parseJsonSafe<
+      (Partial<HelperChatResponse> & Partial<ApiErrorResponse>) | null
+    >(response, null, "ai-helper-chat");
 
     const errorCode = typeof rawPayload?.code === "string" ? rawPayload.code : undefined;
     const errorMessage = typeof rawPayload?.error === "string" ? rawPayload.error : undefined;

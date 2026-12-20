@@ -50,7 +50,7 @@ export function useGroupsReminders({
     return map;
   }, [cooldownOverrides, initialReminderCooldowns]);
 
-  const { data: nowTickMs } = useQuery<number>({
+  const { data: nowTickMs, isLoading } = useQuery<number>({
     queryKey: groupKeys.remindersClock(),
     queryFn: () => Date.now(),
     initialData: initialNowMs,
@@ -218,6 +218,7 @@ export function useGroupsReminders({
   );
 
   return {
+    isLoading,
     sendingReminderKeys,
     getActiveCooldown,
     handleSendMemberReminder,

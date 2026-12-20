@@ -19,7 +19,7 @@ import type {
   ListGroupDebtsResponse,
 } from "@/dto/group-debts";
 import type { ListGroupsResponse } from "@/dto/groups";
-import type { GroupStateContextValue } from "@/components/shared/group-state-provider";
+import type { GroupStateContextValue } from "@/components/shared/group-state-context";
 import { groupKeys, normalizeGroupScopeKey } from "@/utils/query-keys";
 import { ALL_GROUPS_VALUE, stepCycleSlug } from "@/utils/cycles";
 import { fetchJsonOrEmptyList } from "@/utils/http";

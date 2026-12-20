@@ -818,7 +818,7 @@ describe("Toast and AlertBanner", () => {
       </ToastProvider>,
     );
 
-    const region = screen.getByRole("region", { name: "Notifications" });
+    const region = screen.getByRole("region", { name: "Toast notifications" });
     expect(region).toHaveAttribute("aria-live", "polite");
 
     await user.click(screen.getByRole("button", { name: "Trigger Toast" }));

@@ -18,10 +18,10 @@ export function ToastContainer({
   return (
     <div
       role="region"
-      aria-label="Notifications"
+      aria-label="Toast notifications"
       aria-live="polite"
       className={cn(
-        "pointer-events-none fixed bottom-5 left-1/2 z-50 flex w-full max-w-sm -translate-x-1/2 flex-col items-center gap-2.5 px-4 sm:px-0",
+        "pointer-events-none fixed bottom-5 left-1/2 z-50 flex w-full max-w-sm -translate-x-1/2 flex-col items-center gap-2.5 px-4 sm:px-0 md:top-20 md:right-6 md:bottom-auto md:left-auto md:translate-x-0 md:items-end lg:right-8",
         className,
       )}
     >
@@ -59,6 +59,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </ToastContext.Provider>
   );
+}
+
+export function useOptionalToast() {
+  return React.useContext(ToastContext);
 }
 
 export function useToast() {

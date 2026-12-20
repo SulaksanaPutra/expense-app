@@ -113,7 +113,7 @@ test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overl
 
     const target = page
       .locator(
-        '[data-testid="kpi-net-settlement-balance"], [data-tour="dashboard-kpis"], [data-testid="desktop-sidebar"]',
+        '[data-testid="kpi-net-settlement-balance"]:visible, [data-tour="dashboard-kpis"]:visible, [data-testid="desktop-sidebar"]:visible',
       )
       .first();
     await target.hover();

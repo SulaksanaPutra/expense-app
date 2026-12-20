@@ -132,6 +132,8 @@ export function ReportsGalleryClient({
 
   const hasActiveFilters =
     gallery.debouncedSearch.length > 0 || gallery.tab === "pinned";
+  const isEmptyPinnedTab =
+    gallery.tab === "pinned" && gallery.debouncedSearch.length === 0;
   const maxTemplates = REPORT_TEMPLATE_LIMITS.MAX_TEMPLATES_PER_USER;
   const showQuotaBadge = gallery.totalCount >= QUOTA_BADGE_THRESHOLD;
   const isAtQuotaLimit = gallery.totalCount >= maxTemplates;
@@ -223,10 +225,38 @@ export function ReportsGalleryClient({
         </div>
       </Card>
 
-      {gallery.templates.length > 0 ? (
+      {gallery.isLoading ? (
+        <div
+          id="reports-gallery-loading"
+          data-testid="reports-gallery-loading"
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          aria-label="Loading report templates"
+          className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <span className="sr-only">Loading report templates...</span>
+          {[0, 1, 2].map((index) => (
+            <Card
+              key={index}
+              variant="section"
+              padding="md"
+              className="flex animate-pulse flex-col gap-3"
+            >
+              <div className="h-5 w-2/3 rounded bg-surface-container-low" />
+              <div className="h-4 w-full rounded bg-surface-container-low" />
+              <div className="mt-2 flex gap-2">
+                <div className="h-5 w-20 rounded-full bg-surface-container-low" />
+                <div className="h-5 w-24 rounded-full bg-surface-container-low" />
+              </div>
+              <div className="mt-4 h-8 w-full rounded bg-surface-container-low" />
+            </Card>
+          ))}
+        </div>
+      ) : gallery.templates.length > 0 ? (
         <section
           aria-label="Saved report templates"
-          aria-busy={gallery.isLoading}
+          aria-busy={gallery.isLoading || gallery.isFetching}
           data-testid="reports-templates-grid"
           data-tour="reports-templates-grid"
           className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
@@ -252,11 +282,26 @@ export function ReportsGalleryClient({
             <FileBarChart2 className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="flex flex-col gap-1">
-            <h2 className="text-base font-semibold text-on-surface">No matching templates</h2>
-            <p className="max-w-md text-sm text-outline">No saved report templates match your current search or filter.</p>
+            <h2 className="text-base font-semibold text-on-surface">
+              {isEmptyPinnedTab ? "No pinned templates yet" : "No matching templates"}
+            </h2>
+            <p className="max-w-md text-sm text-outline">
+              {isEmptyPinnedTab
+                ? "Pin your most-used report templates to keep them handy here."
+                : "No saved report templates match your current search or filter."}
+            </p>
           </div>
-          <Button id="reports-reset-filters-btn" data-testid="reports-reset-filters-btn" type="button" variant="secondary" size="sm" leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />} onClick={gallery.handleResetFilters}>
-            Reset filters
+          <Button
+            id="reports-reset-filters-btn"
+            data-testid="reports-reset-filters-btn"
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-label={isEmptyPinnedTab ? "View all templates" : "Reset filters"}
+            leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+            onClick={gallery.handleResetFilters}
+          >
+            {isEmptyPinnedTab ? "View all templates" : "Reset filters"}
           </Button>
         </Card>
       ) : (

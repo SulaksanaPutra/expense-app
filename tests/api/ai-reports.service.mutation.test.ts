@@ -13,6 +13,8 @@ import {
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
+  REPORT_ICON,
+  REPORT_ICON_COLOR,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -376,6 +378,8 @@ describe("aiReportsService mutation coverage", () => {
         field: REPORT_SORT_FIELD.CATEGORY,
         direction: REPORT_SORT_DIRECTION.ASC,
       },
+      icon: REPORT_ICON.BAR_CHART,
+      iconColor: REPORT_ICON_COLOR.BLUE,
     });
     expect(groupedOut.spec?.filters.categories).toHaveLength(
       AI_REPORT_LIMITS.MAX_CATEGORIES,
@@ -435,6 +439,8 @@ describe("aiReportsService mutation coverage", () => {
         field: REPORT_SORT_FIELD.EXPENSE_DATE,
         direction: REPORT_SORT_DIRECTION.DESC,
       },
+      icon: REPORT_ICON.BAR_CHART,
+      iconColor: REPORT_ICON_COLOR.BLUE,
     });
     expect(ungroupedOut.scopeOverride).toBeNull();
     const sliceCallArg = mockGenerateContent.mock.calls[

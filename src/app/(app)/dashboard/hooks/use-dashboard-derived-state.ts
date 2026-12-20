@@ -13,6 +13,7 @@ import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { resolveScopedGroups } from "@/components/shared/hooks/use-group-queries";
+import { resolveGroupCycleAnchorDay } from "@/utils/cycles";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 const RECENT_TX_PAGE_SIZE = 5;
@@ -331,7 +332,7 @@ export function useDashboardDerivedState(params: {
         isBillingCycleClosedForWindow(
           g.id,
           cycle,
-          g.billingCycleAnchorDay,
+          resolveGroupCycleAnchorDay(g),
           serverBillingCycles,
         ),
       ),
@@ -339,7 +340,10 @@ export function useDashboardDerivedState(params: {
   );
 
   const anchorByGroupId = React.useMemo(
-    () => new Map(effectiveGroups.map((g) => [g.id, g.billingCycleAnchorDay])),
+    () =>
+      new Map(
+        effectiveGroups.map((g) => [g.id, resolveGroupCycleAnchorDay(g)]),
+      ),
     [effectiveGroups],
   );
 

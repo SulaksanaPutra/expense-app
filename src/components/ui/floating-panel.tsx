@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Minus, X } from "lucide-react";
+import { Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CloseButton } from "@/components/ui/close-button";
 import { cn } from "@/utils/cn";
 
 export const FLOATING_PANEL_ANCHOR_CLASS =
@@ -104,22 +105,17 @@ export function FloatingPanel({
               size="sm"
               onClick={onMinimize}
               aria-label="Minimize panel"
-              className="h-8 w-8 border-transparent bg-transparent text-on-surface-variant hover:text-on-surface"
+              className="h-9 w-9 border-transparent bg-transparent text-on-surface-variant hover:text-on-surface"
             >
               <Minus className="h-4 w-4 shrink-0" aria-hidden="true" />
             </Button>
           ) : null}
-          <Button
-            id={id ? `${id}-close-btn` : undefined}
+          <CloseButton
+            id={id ? `${id}-close-btn` : `${resolvedTestId}-close-btn`}
             data-testid={`${resolvedTestId}-close-btn`}
-            variant="icon-circle"
-            size="sm"
             onClick={onClose}
-            aria-label="Close panel"
-            className="h-8 w-8 border-transparent bg-transparent text-on-surface-variant hover:text-on-surface"
-          >
-            <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-          </Button>
+            ariaLabel="Close panel"
+          />
         </div>
       </header>
 

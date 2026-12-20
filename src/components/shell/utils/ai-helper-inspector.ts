@@ -17,31 +17,20 @@ import {
   getGroupName,
 } from "./ai-helper-inspector-details";
 
+import type {
+  InspectTargetEntry,
+  InspectTargetKind,
+  InspectedExplanation,
+  InspectedTargetInfo,
+} from "@/utils/ai-helper-ui-types";
+
 export { formatCycleLabel };
-
-export type InspectTargetKind =
-  | "menu" | "filter" | "form" | "card" | "table" | "row" | "button" | "tab" | "section" | "badge" | "list";
-
-export interface InspectedTargetInfo {
-  targetEl: HTMLElement;
-  registryId?: string;
-  label: string;
-  kind: InspectTargetKind;
-  testId?: string;
-  textSnippet?: string;
-  sectionTitle?: string;
-  previewImageDataUrl?: string | null;
-}
-
-export interface InspectedExplanation { title: string; body: string; }
-
-export interface InspectTargetEntry {
-  id: string;
-  selector: string;
-  label: string;
-  kind: InspectTargetKind;
-  explain: (snapshot: HelperPageSnapshotRequest, el: HTMLElement) => string;
-}
+export type {
+  InspectTargetEntry,
+  InspectTargetKind,
+  InspectedExplanation,
+  InspectedTargetInfo,
+};
 
 function lockSentence(snapshot: HelperPageSnapshotRequest, cycleLabel: string): string {
   return snapshot.isCycleLocked ? `Because ${cycleLabel} is locked, changes require an adjustment instead of direct edits.` : "";
@@ -51,10 +40,6 @@ function joinSentences(first: string, second?: string): string {
   return second && second.trim() ? `${first} ${second.trim()}` : first;
 }
 
-/**
- * Explicit hardcoded registry of inspectable UI targets across LedgerSplit.
- * More specific child selectors are intentionally ordered BEFORE parent wrappers.
- */
 export const INSPECT_TARGET_REGISTRY: readonly InspectTargetEntry[] = [
   { id: "sidebar-nav-dashboard", selector: "#sidebar-nav-dashboard-link", label: "Dashboard Navigation", kind: "menu", explain: (s) => `This menu link opens the Dashboard overview for ${getGroupName(s)} in ${formatCycleLabel(s.cycleSlug)}. Use it to check headline balances and recent spending trends.` },
   { id: "sidebar-nav-expenses", selector: "#sidebar-nav-expenses-link", label: "Expenses Navigation", kind: "menu", explain: (s) => `This menu link opens the full Expenses ledger for ${getGroupName(s)} in ${formatCycleLabel(s.cycleSlug)}. Use it to search, filter, review, and export shared bills.` },
@@ -127,16 +112,18 @@ const REGISTRY_BY_ID = new Map<string, InspectTargetEntry>(INSPECT_TARGET_REGIST
 
 export async function captureElementPreview(el: HTMLElement): Promise<string | null> {
   if (typeof window === "undefined") return null;
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return null;
+  const computed = typeof window.getComputedStyle === "function" ? window.getComputedStyle(el) : null;
+  const rawBg = computed?.backgroundColor?.trim() || "";
+  const backgroundColor = !rawBg || rawBg === "transparent" || rawBg === "rgba(0, 0, 0, 0)" ? "#ffffff" : rawBg;
+  let capturedUrl: string | null = null;
   try {
-    const rect = el.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return null;
-    const computed = typeof window.getComputedStyle === "function" ? window.getComputedStyle(el) : null;
-    const rawBg = computed?.backgroundColor?.trim() || "";
-    const backgroundColor = !rawBg || rawBg === "transparent" || rawBg === "rgba(0, 0, 0, 0)" ? "#ffffff" : rawBg;
-    return await toPng(el, { pixelRatio: 2, cacheBust: true, backgroundColor, skipFonts: true, fontEmbedCSS: "" });
-  } catch {
-    return null;
+    capturedUrl = await toPng(el, { pixelRatio: 2, cacheBust: true, backgroundColor, skipFonts: true, fontEmbedCSS: "" });
+  } catch (err) {
+    console.warn("Failed to capture inspect preview", err);
   }
+  return capturedUrl;
 }
 
 function cleanSnippet(el: HTMLElement): string | undefined {

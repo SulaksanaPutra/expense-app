@@ -216,11 +216,14 @@ export function useExpensesLedgerState(params: {
     });
   }, [activeGroupId, cycle, queryClient]);
 
-  React.useEffect(() => {
-    return subscribeHelperMutatedEvent(() => {
-      refreshLedger();
-    });
-  }, [refreshLedger]);
+  const subscribeHelperMutation = React.useCallback(
+    () =>
+      subscribeHelperMutatedEvent(() => {
+        refreshLedger();
+      }),
+    [refreshLedger],
+  );
+  React.useSyncExternalStore(subscribeHelperMutation, () => 0, () => 0);
 
   const mergedGroups = React.useMemo(
     () => mergeExpensesGroups(initialGroups, shellGroups, archivedGroupIds),

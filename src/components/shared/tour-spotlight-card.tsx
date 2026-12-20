@@ -19,9 +19,9 @@ import {
   TrendingUp,
   Users,
   Wallet,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CloseButton } from "@/components/ui/close-button";
 import { cn } from "@/utils/cn";
 import type { PAGE_TOURS } from "@/components/shared/utils/tour-steps";
 
@@ -239,17 +239,11 @@ export function TourSpotlightCard({
             >
               {formattedEyebrow}
             </span>
-            <Button
+            <CloseButton
               id="tour-spotlight-close-btn"
-              type="button"
-              variant="icon-circle"
-              size="sm"
               onClick={onClose}
-              aria-label="Close product tour"
-              className="h-9 w-9 min-h-9 min-w-9 shrink-0 border-transparent bg-surface text-outline hover:bg-surface-container-high hover:text-on-surface"
-            >
-              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            </Button>
+              ariaLabel="Close product tour"
+            />
           </div>
 
           <div className="mt-3 flex items-start gap-3.5">

@@ -487,6 +487,8 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
         filterSearch: "market",
         sortField: "SUM_AMOUNT",
         sortDirection: "DESC",
+        icon: "BAR_CHART",
+        iconColor: "BLUE",
       },
       isPinned: true,
       lastRunAt: "2026-12-10T10:00:00.000Z",

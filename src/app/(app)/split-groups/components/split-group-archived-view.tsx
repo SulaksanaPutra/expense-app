@@ -74,7 +74,7 @@ export function SplitGroupArchivedView({
         tone="info"
         description="Archived groups are read-only. Restore any group to resume adding expenses or editing split rules."
       />
-      {archivedGroups.length === 0 ? (
+      {!isLoading && archivedGroups.length === 0 ? (
         <Card
           variant="section"
           padding="lg"
@@ -90,22 +90,24 @@ export function SplitGroupArchivedView({
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 tabular-nums">
-            {archivedGroups.map((archived) => (
-              <ArchivedGroupCard
-                key={archived.id}
-                group={archived}
-                isRestoring={restoringGroupId === archived.id}
-                disableRestore={
-                  restoringGroupId !== null && restoringGroupId !== archived.id
-                }
-                onViewFinalLedger={onViewFinalLedger}
-                onOpenAuditLog={onOpenAuditLog}
-                onRestoreGroup={onRestoreGroup}
-                onDeleteGroup={onDeleteGroup}
-              />
-            ))}
-          </div>
+          {!isLoading && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 tabular-nums">
+              {archivedGroups.map((archived) => (
+                <ArchivedGroupCard
+                  key={archived.id}
+                  group={archived}
+                  isRestoring={restoringGroupId === archived.id}
+                  disableRestore={
+                    restoringGroupId !== null && restoringGroupId !== archived.id
+                  }
+                  onViewFinalLedger={onViewFinalLedger}
+                  onOpenAuditLog={onOpenAuditLog}
+                  onRestoreGroup={onRestoreGroup}
+                  onDeleteGroup={onDeleteGroup}
+                />
+              ))}
+            </div>
+          )}
 
           <Card
             variant="section"
@@ -122,10 +124,12 @@ export function SplitGroupArchivedView({
                   Historical ledger closures and reconciled group totals.
                 </p>
               </div>
-              <span className="text-xs font-medium text-outline">
-                {archivedGroups.length}{" "}
-                {archivedGroups.length === 1 ? "record" : "records"}
-              </span>
+              {!isLoading && (
+                <span className="text-xs font-medium text-outline">
+                  {archivedGroups.length}{" "}
+                  {archivedGroups.length === 1 ? "record" : "records"}
+                </span>
+              )}
             </div>
 
             <Table>

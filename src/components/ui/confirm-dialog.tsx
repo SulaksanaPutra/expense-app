@@ -42,6 +42,38 @@ export function ConfirmDialog({
   const isDanger = variant === "danger";
   const isConfirmDisabled = disabled || Boolean(blockedReason);
 
+  const [confirmError, setConfirmError] = React.useState<string | null>(null);
+  const [prevOpen, setPrevOpen] = React.useState(open);
+
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (!open && confirmError !== null) {
+      setConfirmError(null);
+    }
+  }
+
+  const handleConfirm = () => {
+    setConfirmError(null);
+    try {
+      const result = onConfirm();
+      if (result && typeof result.then === "function") {
+        void result.catch((err: unknown) => {
+          setConfirmError(
+            err instanceof Error
+              ? err.message
+              : "Something went wrong. Please try again.",
+          );
+        });
+      }
+    } catch (err: unknown) {
+      setConfirmError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again.",
+      );
+    }
+  };
+
   return (
     <Dialog
       id={dialogId}
@@ -71,7 +103,7 @@ export function ConfirmDialog({
             type="button"
             variant={isDanger ? "danger" : "primary"}
             aria-label={confirmLabel}
-            onClick={() => void onConfirm()}
+            onClick={handleConfirm}
             loading={loading}
             disabled={isConfirmDisabled}
           >
@@ -81,17 +113,36 @@ export function ConfirmDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        {description && (
-          <p id={descId} className="text-sm leading-relaxed text-ink-muted-80">
-            {description}
-          </p>
-        )}
+        {description &&
+          (typeof description === "string" ? (
+            <p
+              id={descId}
+              className="text-sm leading-relaxed text-ink-muted-80"
+            >
+              {description}
+            </p>
+          ) : (
+            <div
+              id={descId}
+              className="text-sm leading-relaxed text-ink-muted-80"
+            >
+              {description}
+            </div>
+          ))}
         {blockedReason && (
           <AlertBanner
             id={`${dialogId}-blocked-banner`}
             tone="warning"
             title="Action Blocked"
             description={blockedReason}
+          />
+        )}
+        {confirmError && (
+          <AlertBanner
+            id={`${dialogId}-error-banner`}
+            tone="error"
+            title="Action Failed"
+            description={confirmError}
           />
         )}
         {children}

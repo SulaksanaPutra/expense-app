@@ -15,6 +15,7 @@ import { MobileGroupDetail } from "@/app/(app)/split-groups/components/mobile-gr
 import { MobileGroupList } from "@/app/(app)/split-groups/components/mobile-group-list";
 
 export interface MobileSplitGroupsViewProps {
+  isLoading?: boolean;
   viewTab: "active" | "archived";
   viewOptions: Array<SegmentedOptionProps<"active" | "archived">>;
   onViewTabChange: (tab: "active" | "archived") => void;
@@ -151,6 +152,7 @@ export interface MobileSplitGroupsViewProps {
 }
 
 export function MobileSplitGroupsView({
+  isLoading = false,
   viewTab,
   viewOptions,
   onViewTabChange,
@@ -234,6 +236,7 @@ export function MobileSplitGroupsView({
     dismissedGroupId !== null && dismissedGroupId === selectedGroup?.id;
 
   const showDetailCard =
+    !isLoading &&
     Boolean(selectedGroup) &&
     ((viewTab === "active" && !isDetailDismissed) ||
       (viewTab === "archived" && inspectedArchivedId !== null));
@@ -297,7 +300,37 @@ export function MobileSplitGroupsView({
         />
       )}
 
-      {viewTab === "active" && (
+      {isLoading && (
+        <div
+          data-testid="mobile-split-groups-skeleton"
+          role="status"
+          aria-busy="true"
+          aria-label="Loading split groups"
+          className="flex flex-col gap-2.5 rounded-card border border-hairline bg-surface-container-lowest p-3"
+        >
+          {[0, 1, 2].map((row) => (
+            <div
+              key={row}
+              className="flex min-h-20 items-center justify-between gap-3 rounded-panel border border-divider-soft bg-surface-pearl p-3.5"
+            >
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex items-center gap-2">
+                  <div className="h-4 w-32 max-w-full animate-pulse rounded-full bg-hairline" />
+                  <div className="h-4 w-14 shrink-0 animate-pulse rounded-full bg-surface-container-low" />
+                </div>
+                <div className="h-3 w-40 max-w-full animate-pulse rounded-full bg-hairline/70" />
+              </div>
+              <div className="shrink-0 space-y-1.5 text-right">
+                <div className="ml-auto h-4 w-16 animate-pulse rounded-full bg-hairline" />
+                <div className="ml-auto h-3 w-12 animate-pulse rounded-full bg-hairline/70" />
+              </div>
+            </div>
+          ))}
+          <span className="sr-only">Loading split groups...</span>
+        </div>
+      )}
+
+      {!isLoading && viewTab === "active" && (
         <MobileGroupList
           activeGroups={activeGroups}
           selectedGroupId={selectedGroup?.id ?? null}
@@ -315,7 +348,7 @@ export function MobileSplitGroupsView({
         />
       )}
 
-      {viewTab === "archived" && (
+      {!isLoading && viewTab === "archived" && (
         <MobileArchivedList
           archivedGroups={archivedGroups}
           restoringGroupId={restoringGroupId}

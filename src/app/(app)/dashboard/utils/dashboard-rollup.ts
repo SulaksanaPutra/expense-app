@@ -3,7 +3,7 @@ import type { GroupResource } from "@/dto/groups";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
-import { parseCycleParam } from "@/utils/cycles";
+import { parseCycleParam, resolveGroupCycleAnchorDay } from "@/utils/cycles";
 import { convertMinorUnitsToCurrency, safeInt } from "@/utils/money";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { getNextSettlementDate } from "@/app/(app)/dashboard/utils/dashboard-cycles";
@@ -122,15 +122,12 @@ export function computeDashboardKpiSummary(params: {
 
   const convert = (cents: number, fromCurrency: string): number => {
     if (!Number.isFinite(cents)) return 0;
-    if (isAllGroups) {
-      return convertMinorUnitsToCurrency(
-        cents,
-        fromCurrency,
-        targetCurrency,
-        fxRatesToTarget,
-      );
-    }
-    return Math.trunc(cents) || 0;
+    return convertMinorUnitsToCurrency(
+      cents,
+      fromCurrency,
+      targetCurrency,
+      fxRatesToTarget,
+    );
   };
 
   let totalGroupExpensesCents = 0;
@@ -261,9 +258,7 @@ export function computeDashboardKpiSummary(params: {
 
   const anchorDay = isAllGroups
     ? 1
-    : (scopedGroups[0]?.cycleResetDay ??
-      scopedGroups[0]?.billingCycleAnchorDay ??
-      1);
+    : resolveGroupCycleAnchorDay(scopedGroups[0]);
   const next = getNextSettlementDate(cycleSlug, anchorDay);
 
   const categoryTotals = Array.from(categoryMap.values()).sort(

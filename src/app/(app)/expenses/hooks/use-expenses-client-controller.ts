@@ -7,7 +7,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ShellUserResource } from "@/dto/shell";
-import type { ToastItemProps } from "@/components/ui/toast";
+import { useOptionalToast, type ToastItemProps } from "@/components/ui/toast";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseResource } from "@/dto/expenses";
@@ -110,18 +110,33 @@ export function useExpensesClientController(params: {
 
   const router = useRouter();
   const queryClient = useQueryClient();
+  const toastContext = useOptionalToast();
   const [toasts, setToasts] = React.useState<ToastItemProps[]>([]);
   const toastCounter = React.useRef(0);
-  const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
-    toastCounter.current += 1;
-    setToasts((prev) => [
-      ...prev,
-      { ...toast, id: `exp-toast-${toastCounter.current}` },
-    ]);
-  }, []);
-  const dismissToast = React.useCallback((id: string) => {
-    setToasts((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const pushToast = React.useCallback(
+    (toast: Omit<ToastItemProps, "id">) => {
+      if (toastContext) {
+        toastContext.pushToast(toast);
+        return;
+      }
+      toastCounter.current += 1;
+      setToasts((prev) => [
+        ...prev,
+        { ...toast, id: `exp-toast-${toastCounter.current}` },
+      ]);
+    },
+    [toastContext],
+  );
+  const dismissToast = React.useCallback(
+    (id: string) => {
+      if (toastContext) {
+        toastContext.dismissToast(id);
+        return;
+      }
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    },
+    [toastContext],
+  );
 
   const [settleModalOpen, setSettleModalOpen] = React.useState(false);
   const [settleInitialDebtKey, setSettleInitialDebtKey] = React.useState<

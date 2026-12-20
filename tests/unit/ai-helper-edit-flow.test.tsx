@@ -183,9 +183,9 @@ describe("advanceEditFlow", () => {
     expect(done.promptMeta).toBeNull();
     expect(done.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
     expect(done.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.UPDATE_EXPENSE);
+    expect(done.reply.actionProposal?.targetEndpoint).toBe(`/api/expenses/${EXP_2}`);
     expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
       groupId: GROUP_ID_1,
-      expenseId: EXP_2,
       amountCents: 7225,
     });
   });
@@ -215,8 +215,8 @@ describe("advanceEditFlow", () => {
     expect(done.nextSession).toBeNull();
     expect(done.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
     expect(done.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.UPDATE_GROUP);
+    expect(done.reply.actionProposal?.targetEndpoint).toBe(`/api/groups/${GROUP_ID_2}`);
     expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
-      groupId: GROUP_ID_2,
       cycleResetDay: 15,
     });
   });

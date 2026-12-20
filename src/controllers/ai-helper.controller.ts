@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   HelperChatResource,
   type HelperActionProposalResource,
+  type HelperRedirectProposalResource,
   type HelperChatResponse,
   type HelperEntityLookupOutput,
   type HelperEntityLookupRequest,
@@ -469,15 +470,17 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
       };
     }
     if (guardCheck.reason === HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
+      const validatedRedirect: HelperRedirectProposalResource =
+        guardCheck.redirectProposal;
       return {
         data: HelperChatResource.from({
           kind: HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL,
-          message: guardCheck.redirectProposal.reason,
+          message: validatedRedirect.reason,
           capabilities: [...pageEntry.capabilities],
           followUpChips: [...pageEntry.quickChips],
           actionProposal: null,
           actionPreviewFields: [],
-          redirectProposal: guardCheck.redirectProposal,
+          redirectProposal: validatedRedirect,
         }),
       };
     }

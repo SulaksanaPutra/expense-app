@@ -7,7 +7,7 @@ import { Paperclip, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, useRetainedModalValue } from "@/components/ui/dialog";
 import type { ExpenseResource } from "@/dto/expenses";
 import { useExpenseInspectMeta } from "@/app/(app)/expenses/hooks/use-expense-inspect-meta";
 import { formatMinorUnits } from "@/utils/money";
@@ -55,19 +55,25 @@ export function ExpenseInspectModal({
   onRequestDeleteExpense,
   onAdjustExpense,
 }: ExpenseInspectModalProps) {
+  const retainedExpense = useRetainedModalValue(inspectExpense);
+  const retainedIsSettled = useRetainedModalValue(
+    inspectExpense !== null ? isSettled : null,
+  );
+  const activeIsSettled = retainedIsSettled ?? false;
+
   const { isLoadingMeta, revisions, adjustments, metaError } =
     useExpenseInspectMeta(
-      inspectExpense?.id ?? null,
-      inspectExpense?.groupId ?? null,
+      retainedExpense?.id ?? null,
+      retainedExpense?.groupId ?? null,
     );
 
-  const inspectGroup = inspectExpense
-    ? (initialGroups.find((g) => g.id === inspectExpense.groupId) ?? null)
+  const inspectGroup = retainedExpense
+    ? (initialGroups.find((g) => g.id === retainedExpense.groupId) ?? null)
     : null;
 
-  const permissions = inspectExpense
+  const permissions = retainedExpense
     ? getExpensePermissions({
-        expense: inspectExpense,
+        expense: retainedExpense,
         group: inspectGroup,
         currentUserId,
       })
@@ -79,16 +85,16 @@ export function ExpenseInspectModal({
       open={inspectExpense !== null}
       onClose={onCloseInspect}
       aria-label="Expense Details"
-      title={inspectExpense?.description ?? "Expense Details"}
+      title={retainedExpense?.description ?? "Expense Details"}
       description={
-        inspectExpense
-          ? `${inspectGroup?.name ?? "Group"} · ${formatShortDate(inspectExpense.expenseDate)}`
+        retainedExpense
+          ? `${inspectGroup?.name ?? "Group"} · ${formatShortDate(retainedExpense.expenseDate)}`
           : undefined
       }
       size="md"
       footer={
         <div className="flex flex-wrap items-center gap-2">
-          {permissions.canEdit && inspectExpense && (
+          {permissions.canEdit && retainedExpense && (
             <>
               {onEditExpense && (
                 <Button
@@ -100,6 +106,7 @@ export function ExpenseInspectModal({
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   }
                   onClick={() => {
+                    if (!inspectExpense) return;
                     const target = inspectExpense;
                     onCloseInspect();
                     onEditExpense(target);
@@ -118,6 +125,7 @@ export function ExpenseInspectModal({
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   }
                   onClick={() => {
+                    if (!inspectExpense) return;
                     const target = inspectExpense;
                     onCloseInspect();
                     onRequestDeleteExpense(target);
@@ -128,7 +136,7 @@ export function ExpenseInspectModal({
               )}
             </>
           )}
-          {permissions.canLogAdjustment && inspectExpense && (
+          {permissions.canLogAdjustment && retainedExpense && (
             <Button
               id="expenses-inspect-log-adjustment-btn"
               type="button"
@@ -138,6 +146,7 @@ export function ExpenseInspectModal({
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               }
               onClick={() => {
+                if (!inspectExpense) return;
                 const target = inspectExpense;
                 onCloseInspect();
                 onAdjustExpense(target);
@@ -158,9 +167,9 @@ export function ExpenseInspectModal({
         </div>
       }
     >
-      {inspectExpense && (
+      {retainedExpense && (
         <div className="flex flex-col gap-4">
-          {inspectExpense.isLocked && (
+          {retainedExpense.isLocked && (
             <AlertBanner
               tone="warning"
               title="Immutable Locked Expense"
@@ -175,8 +184,8 @@ export function ExpenseInspectModal({
               </span>
               <span className="font-semibold tabular-nums text-ink">
                 {formatMinorUnits(
-                  inspectExpense.amountCents,
-                  inspectExpense.currency,
+                  retainedExpense.amountCents,
+                  retainedExpense.currency,
                 )}
               </span>
             </div>
@@ -185,9 +194,9 @@ export function ExpenseInspectModal({
                 Paid By
               </span>
               <span className="font-semibold text-ink">
-                {inspectExpense.paidBy === currentUserId
-                  ? `You (${inspectExpense.payer.fullName})`
-                  : inspectExpense.payer.fullName}
+                {retainedExpense.paidBy === currentUserId
+                  ? `You (${retainedExpense.payer.fullName})`
+                  : retainedExpense.payer.fullName}
               </span>
             </div>
             <div>
@@ -195,7 +204,7 @@ export function ExpenseInspectModal({
                 Category
               </span>
               <span className="font-medium text-ink">
-                {inspectExpense.category}
+                {retainedExpense.category}
               </span>
             </div>
             <div>
@@ -204,28 +213,28 @@ export function ExpenseInspectModal({
               </span>
               <Badge
                 tone={
-                  inspectExpense.isLocked
+                  retainedExpense.isLocked
                     ? "neutral"
-                    : isSettled
+                    : activeIsSettled
                       ? "success"
                       : "warning"
                 }
                 size="sm"
               >
-                {inspectExpense.isLocked
+                {retainedExpense.isLocked
                   ? "Locked"
-                  : isSettled
+                  : activeIsSettled
                     ? "Settled"
                     : "Pending"}
               </Badge>
             </div>
           </div>
 
-          {inspectExpense.receiptUrl && (
+          {retainedExpense.receiptUrl && (
             <a
               id="expenses-inspect-receipt-link"
               aria-label="View attached receipt"
-              href={`/api/receipts?path=${encodeURIComponent(inspectExpense.receiptUrl)}`}
+              href={`/api/receipts?path=${encodeURIComponent(retainedExpense.receiptUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"
@@ -237,10 +246,10 @@ export function ExpenseInspectModal({
 
           <div className="flex flex-col gap-2">
             <span className="text-label-sm font-semibold uppercase tracking-wider text-outline">
-              Point-in-Time Split Snapshot ({inspectExpense.splitMethod})
+              Point-in-Time Split Snapshot ({retainedExpense.splitMethod})
             </span>
             <ul className="divide-y divide-divider-soft rounded-panel border border-hairline bg-canvas">
-              {inspectExpense.splitBreakdown.map((item) => {
+              {retainedExpense.splitBreakdown.map((item) => {
                 const member = inspectGroup?.members.find(
                   (m) => m.userId === item.userId,
                 );
@@ -258,7 +267,7 @@ export function ExpenseInspectModal({
                     <span className="font-semibold tabular-nums text-ink">
                       {formatMinorUnits(
                         item.shareCents,
-                        inspectExpense.currency,
+                        retainedExpense.currency,
                       )}
                       {item.percentage !== undefined && (
                         <span className="ml-1.5 text-xs font-normal text-outline">
@@ -278,8 +287,8 @@ export function ExpenseInspectModal({
           </div>
 
           <ExpenseInspectActivitySections
-            isLocked={inspectExpense.isLocked}
-            currency={inspectExpense.currency}
+            isLocked={retainedExpense.isLocked}
+            currency={retainedExpense.currency}
             adjustments={adjustments}
             revisions={revisions}
             isLoadingMeta={isLoadingMeta}

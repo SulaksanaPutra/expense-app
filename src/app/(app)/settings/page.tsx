@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { groupBalancesController } from "@/controllers/group-balances.controller";
-import { groupsController } from "@/controllers/groups.controller";
 import { securitySessionsController } from "@/controllers/security-sessions.controller";
 import { settlementHandlesController } from "@/controllers/settlement-handles.controller";
-import { shellController } from "@/controllers/shell.controller";
-import { userSettingsController } from "@/controllers/user-settings.controller";
+import {
+  getCachedGroupsList,
+  getCachedShellContext,
+  getCachedUserSettings,
+} from "@/app/(app)/utils/cached-loaders";
 import type { UserSettingResource } from "@/dto/user-settings";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { RecordNotFoundError } from "@/lib/errors";
@@ -47,8 +49,8 @@ export default async function SettingsPage(): Promise<ReactNode> {
   let balancesResponse: Awaited<
     ReturnType<typeof groupBalancesController.listByUser>
   >;
-  let groupsResponse: Awaited<ReturnType<typeof groupsController.list>>;
-  let shellResponse: Awaited<ReturnType<typeof shellController.getContext>>;
+  let groupsResponse: Awaited<ReturnType<typeof getCachedGroupsList>>;
+  let shellResponse: Awaited<ReturnType<typeof getCachedShellContext>>;
 
   try {
     [
@@ -59,11 +61,7 @@ export default async function SettingsPage(): Promise<ReactNode> {
       groupsResponse,
       shellResponse,
     ] = await Promise.all([
-      loadSettingOrFallback<UserSettingResource | null>(
-        async (): Promise<UserSettingResource | null> =>
-          (await userSettingsController.get()).data,
-        null,
-      ),
+      getCachedUserSettings(),
       loadOrEmptyList(() => settlementHandlesController.list()),
       loadSettingOrFallback(() => securitySessionsController.list(requestMeta), {
         data: {
@@ -79,8 +77,8 @@ export default async function SettingsPage(): Promise<ReactNode> {
         },
       }),
       loadOrEmptyList(() => groupBalancesController.listByUser()),
-      loadOrEmptyList(() => groupsController.list({ pageSize: 100 })),
-      shellController.getContext({}),
+      getCachedGroupsList(100),
+      getCachedShellContext(),
     ]);
   } catch (err) {
     handleSsrError(err);

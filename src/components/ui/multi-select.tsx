@@ -332,6 +332,7 @@ export function MultiSelect({
         aria-labelledby={label ? `${labelId} ${selectId}` : undefined}
         aria-label={!label ? (ariaLabel ?? placeholder) : undefined}
         aria-describedby={describedBy || undefined}
+        aria-invalid={error ? "true" : undefined}
         onClick={() => {
           if (disabled) return;
           if (open) {
@@ -344,7 +345,7 @@ export function MultiSelect({
           "inline-flex h-10 items-center justify-between gap-2 rounded-pill border bg-canvas px-4 text-left text-sm text-on-surface motion-transition-field",
           "field-focus-visible-ring focus-visible:outline-none",
           error
-            ? "border-danger"
+            ? "border-danger field-focus-ring-error"
             : selectedCount > 0
               ? "border-primary/40 hover:bg-surface-pearl"
               : "border-hairline hover:bg-surface-pearl",

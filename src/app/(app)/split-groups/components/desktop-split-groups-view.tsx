@@ -19,6 +19,7 @@ import { SplitRulesInviteTab } from "@/app/(app)/split-groups/components/split-r
 import { buildInvitePath } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 
 export interface DesktopSplitGroupsViewProps {
+  isLoading?: boolean;
   viewTab: "active" | "archived";
   viewOptions: Array<SegmentedOptionProps<"active" | "archived">>;
   onViewTabChange: (tab: "active" | "archived") => void;
@@ -162,6 +163,7 @@ export interface DesktopSplitGroupsViewProps {
 }
 
 export function DesktopSplitGroupsView({
+  isLoading = false,
   viewTab,
   viewOptions,
   onViewTabChange,
@@ -262,7 +264,114 @@ export function DesktopSplitGroupsView({
         />
       )}
 
-      {viewTab === "active" && (
+      {viewTab === "active" && isLoading && (
+        <div
+          data-testid="split-groups-skeleton"
+          role="status"
+          aria-busy="true"
+          aria-label="Loading split groups"
+          className="flex flex-col gap-6"
+        >
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((idx) => (
+              <Card
+                key={idx}
+                variant="section"
+                padding="md"
+                className="flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="h-5 w-20 animate-pulse rounded-full bg-surface-container-low" />
+                    <div className="h-6 w-6 animate-pulse rounded-full bg-hairline/70" />
+                  </div>
+                  <div className="h-5 w-36 animate-pulse rounded-full bg-hairline" />
+                  <div className="h-3.5 w-28 animate-pulse rounded-full bg-hairline/70" />
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-divider-soft pt-3">
+                  <div className="space-y-1.5">
+                    <div className="h-3 w-16 animate-pulse rounded-full bg-hairline/70" />
+                    <div className="h-4 w-20 animate-pulse rounded-full bg-hairline" />
+                  </div>
+                  <div className="space-y-1.5 text-right">
+                    <div className="ml-auto h-3 w-14 animate-pulse rounded-full bg-hairline/70" />
+                    <div className="ml-auto h-4 w-16 animate-pulse rounded-full bg-hairline" />
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          <section
+            aria-label="Loading selected group details"
+            className="flex flex-col gap-6 pt-2"
+          >
+            <Card
+              variant="section"
+              padding="sm"
+              className="flex flex-col justify-between gap-2 lg:flex-row lg:items-center"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 pl-1">
+                <div className="h-5 w-44 animate-pulse rounded-full bg-hairline" />
+                <div className="h-4 w-px shrink-0 bg-outline-variant/40" />
+                <div className="h-3.5 w-48 animate-pulse rounded-full bg-hairline/70" />
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <div className="h-8 w-64 animate-pulse rounded-full bg-surface-container-low" />
+                <div className="h-8 w-24 animate-pulse rounded-full bg-hairline/70" />
+              </div>
+            </Card>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {[0, 1, 2].map((memberIdx) => (
+                <Card
+                  key={memberIdx}
+                  variant="section"
+                  padding="md"
+                  className="flex flex-col justify-between gap-4"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-hairline" />
+                      <div className="space-y-1.5">
+                        <div className="h-4 w-28 animate-pulse rounded-full bg-hairline" />
+                        <div className="h-3 w-16 animate-pulse rounded-full bg-hairline/70" />
+                      </div>
+                    </div>
+                    <div className="h-5 w-20 animate-pulse rounded-full bg-surface-container-low" />
+                  </div>
+
+                  <div className="space-y-2 border-y border-divider-soft py-3">
+                    <div className="flex items-center justify-between">
+                      <div className="h-3.5 w-10 animate-pulse rounded-full bg-hairline/70" />
+                      <div className="h-3.5 w-16 animate-pulse rounded-full bg-hairline" />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div className="h-3.5 w-12 animate-pulse rounded-full bg-hairline/70" />
+                      <div className="h-3.5 w-16 animate-pulse rounded-full bg-hairline" />
+                    </div>
+                  </div>
+
+                  <div className="flex items-end justify-between gap-2">
+                    <div className="space-y-1.5">
+                      <div className="h-3 w-20 animate-pulse rounded-full bg-hairline/70" />
+                      <div className="h-5 w-24 animate-pulse rounded-full bg-hairline" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="h-7 w-16 animate-pulse rounded-full bg-hairline/70" />
+                      <div className="h-7 w-16 animate-pulse rounded-full bg-surface-container-low" />
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </section>
+
+          <span className="sr-only">Loading split groups...</span>
+        </div>
+      )}
+
+      {viewTab === "active" && !isLoading && (
         <>
           {!loadError && activeGroups.length === 0 && (
             <Card
@@ -320,6 +429,7 @@ export function DesktopSplitGroupsView({
 
       {viewTab === "archived" && (
         <SplitGroupArchivedView
+          isLoading={isLoading}
           archivedGroups={archivedGroups}
           restoringGroupId={restoringGroupId}
           onViewFinalLedger={onViewFinalLedger}
@@ -329,8 +439,9 @@ export function DesktopSplitGroupsView({
         />
       )}
 
-      {((viewTab === "active" && activeGroups.length > 0) ||
-        inspectedArchivedId !== null) &&
+      {!isLoading &&
+        ((viewTab === "active" && activeGroups.length > 0) ||
+          inspectedArchivedId !== null) &&
         selectedGroup && (
           <section
             data-testid="spotlight-partition"

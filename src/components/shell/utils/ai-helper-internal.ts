@@ -7,6 +7,7 @@ import type {
 import { isDangerZoneAction } from "@/utils/ai-helper-action-registry";
 import { HELPER_PAGE_REGISTRY, buildHelperRedirectProposal } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
+import { formatHelperMinorUnits, makeHelperExplanation } from "@/utils/ai-helper-shared";
 import {
   advanceEditFlow,
   detectEditFlowIntent,
@@ -21,9 +22,6 @@ import {
   type GuidedFlowStepResult,
 } from "./ai-helper-guided-flow";
 import { formatCycleLabel } from "./ai-helper-inspector";
-
-type HelperOperationalPageId = HelperPageSnapshotRequest["pageId"];
-type HelperPageId = HelperRedirectProposalResource["targetPageId"];
 
 const PAGE_ID = { DASHBOARD: "dashboard", EXPENSES: "expenses", SPLIT_GROUPS: "split-groups", SETTINGS: "settings", REPORTS: "reports" } as const;
 const ACTION_TYPE = {
@@ -69,7 +67,7 @@ const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\
 const EXPLAIN_RE = /\b(explain|what\s+is\s+this|what\s+can\s+i\s+do|overview|summary|summarize|help|guide|kpi|totals?|balance|balances)\b/i;
 const CREATE_EXPENSE_RE = /\b(add|create|log|record|new)\s+(?:an?\s+|shared\s+)?expense\b/i;
 const CREATE_GROUP_RE = /\b(create|new|start|make)\s+(?:an?\s+|split\s+)?group\b/i;
-const ADD_HANDLE_RE = /\b(add|create|new|save|register)\s+(?:an?\s+|payout\s+|settlement\s+)?handle\b/i;
+const ADD_HANDLE_RE = /\b(add|create|new|save|register)\s+(?:(?:an?|my|payout|settlement|payment|venmo|zelle|cash\s*app|paypal|wise|revolut|bank(?:\s+transfer)?|custom)\s+){0,3}handle\b/i;
 const UPDATE_SETTINGS_RE = /\b(update|change|set|enable|disable|turn\s+on|turn\s+off)\s+(?:my\s+)?(?:user\s+)?(?:settings?|notification|auto[\s-]?include|default\s+split|reminder|digest|sms)\b/i;
 const CONFIRM_SETTLEMENT_RE = /\bconfirm\s+(?:the\s+|a\s+|pending\s+)?settlement\b/i;
 const SETTLEMENT_INTENT_RE = /\b(record\s+(?:a\s+)?settlement|confirm\s+(?:a\s+)?settlement|send\s+(?:a\s+)?(?:payment\s+)?reminder)\b/i;
@@ -99,18 +97,6 @@ const HANDLE_PROVIDER_KEYWORDS = [
 
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
 const wrapReply = (reply: HelperChatResource): GuidedFlowStepResult => ({ reply, nextSession: null, promptMeta: null });
-
-function makeExplanation(message: string, followUpChips: string[] = []): HelperChatResource {
-  return {
-    kind: "EXPLANATION",
-    message,
-    capabilities: [],
-    followUpChips,
-    actionProposal: null,
-    actionPreviewFields: [],
-    redirectProposal: null,
-  };
-}
 
 function makeRedirect(message: string, redirectProposal: HelperRedirectProposalResource): HelperChatResource {
   return { kind: "REDIRECT_PROPOSAL", message, capabilities: [], followUpChips: [], actionProposal: null, actionPreviewFields: [], redirectProposal };
@@ -160,13 +146,6 @@ function parseMinorUnits(rawText: string, currency: string | null): { amountCent
   return { amountCents, displayAmount };
 }
 
-function formatMinorUnits(amountCents: number, currency: string | null): string {
-  const upper = currency?.toUpperCase() ?? "USD";
-  if (ZERO_DECIMAL_CURRENCIES.has(upper)) return `${upper} ${amountCents}`;
-  const abs = Math.abs(amountCents);
-  return `${amountCents < 0 ? "-" : ""}${upper} ${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
-}
-
 const extractQuotedText = (message: string): string | null => message.match(/["“]([^"”]{1,120})["”]/)?.[1]?.trim() || null;
 
 function formatPageExplanation(snapshot: HelperPageSnapshotRequest): string {
@@ -182,30 +161,30 @@ function formatPageExplanation(snapshot: HelperPageSnapshotRequest): string {
 }
 
 function answerDomainQuestion(message: string): HelperChatResource | null {
-  if (/\b(split\s+mode|split\s+method|equal\s+vs|custom\s+split|ratio|percentage\s+split|shares\s+split)\b/i.test(message)) {
-    return makeExplanation("Equal splits divide costs evenly across members while keeping cents balanced. Custom modes let you assign percentages, shares, or exact amounts.");
+  if (/\b(split\s+modes?|split\s+methods?|equal\s+vs|custom\s+split|ratio|percentage\s+split|shares\s+split)\b/i.test(message)) {
+    return makeHelperExplanation("Equal splits divide costs evenly across members while keeping cents balanced. Custom modes let you assign percentages, shares, or exact amounts.");
   }
-  if (/\b(locked\s+cycle|billing\s+cycle\s+lock|adjustment|offset)\b/i.test(message)) {
-    return makeExplanation("Once a billing cycle is locked, past expenses stay frozen so finalized balances do not drift. Add an adjustment instead to correct an amount.");
+  if (/\b(locked\s+cycles?|billing\s+cycle\s+lock|adjustment|offset)\b/i.test(message)) {
+    return makeHelperExplanation("Once a billing cycle is locked, past expenses stay frozen so finalized balances do not drift. Add an adjustment instead to correct an amount.");
   }
-  if (/\b(debt\s+simplif|minimum\s+transfer|fewer\s+transfers|who\s+owes\s+whom)\b/i.test(message)) {
-    return makeExplanation("Balances inside each group are combined into the smallest set of direct transfers needed to settle everyone to zero.");
+  if (/\b(debt\s+simplif\w*|minimum\s+transfers?|fewer\s+transfers|who\s+owes\s+whom)\b/i.test(message)) {
+    return makeHelperExplanation("Balances inside each group are combined into the smallest set of direct transfers needed to settle everyone to zero.");
   }
   if (/\b(confirm(?:ing)?\s+settlement|pending\s+confirmation|settlement\s+status)\b/i.test(message)) {
-    return makeExplanation("Recorded settlements start as pending so the recipient can confirm they received the payment. Pending items do not affect settled balances yet.");
+    return makeHelperExplanation("Recorded settlements start as pending so the recipient can confirm they received the payment. Pending items do not affect settled balances yet.");
   }
   if (/\b(anchor\s+day|cycle\s+reset\s+day|billing\s+period)\b/i.test(message)) {
-    return makeExplanation("Each group resets its billing cycle on a chosen day from 1 to 28 so every month has a consistent boundary.");
+    return makeHelperExplanation("Each group resets its billing cycle on a chosen day from 1 to 28 so every month has a consistent boundary.");
   }
   if (/\b(offline|internal\s+helper|no\s+internet|without\s+ai|capabilities)\b/i.test(message)) {
-    return makeExplanation("Live AI is currently offline, so replies are handled locally. You can still inspect sections on this page and prepare common actions.");
+    return makeHelperExplanation("Live AI is currently offline, so replies are handled locally. You can still inspect sections on this page and prepare common actions.");
   }
   return null;
 }
 
 function resolveCrossPageRedirect(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
   const ctx = { activeGroupId: snapshot.activeGroupId, cycleSlug: snapshot.cycleSlug };
-  const target: { pageId: HelperPageId; reason: string } | null =
+  const target: { pageId: HelperRedirectProposalResource["targetPageId"]; reason: string } | null =
     SETTLEMENT_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.DASHBOARD
       ? { pageId: PAGE_ID.DASHBOARD, reason: "Recording and confirming settlements is available on the Dashboard page." }
       : EXPENSE_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.EXPENSES
@@ -320,7 +299,7 @@ function tryOneShotConfirmSettlement(message: string, snapshot: HelperPageSnapsh
     previewFields: [
       { label: "Group", value: snapshot.activeGroupName ?? groupId },
       { label: "Settlement ID", value: target.id },
-      { label: "Amount", value: formatMinorUnits(target.amountCents, snapshot.currency) },
+      { label: "Amount", value: formatHelperMinorUnits(target.amountCents, snapshot.currency) },
       { label: "Current Status", value: target.status },
     ],
     activeGroupId: snapshot.activeGroupId,
@@ -344,21 +323,18 @@ export function generateInternalHelperTurn(request: HelperChatRequest, activeSes
     }
     return advanceGuidedFlow(activeSession, message, snapshot);
   }
-  if (DANGER_ZONE_RE.test(message) || isDangerZoneAction(message)) return wrapReply(makeExplanation(MESSAGES.DANGER_ZONE_DECLINE));
+  if (DANGER_ZONE_RE.test(message) || isDangerZoneAction(message)) return wrapReply(makeHelperExplanation(MESSAGES.DANGER_ZONE_DECLINE));
   if (REPORT_RE.test(message)) {
     return wrapReply(makeRedirect(MESSAGES.REPORTS_REDIRECT_MESSAGE, buildHelperRedirectProposal(PAGE_ID.REPORTS, MESSAGES.REPORTS_REDIRECT_REASON, { activeGroupId: snapshot.activeGroupId, cycleSlug: snapshot.cycleSlug })));
   }
-  if (ADMIN_ACTION_RE.test(message) && snapshot.currentUserRole === "MEMBER") return wrapReply(makeExplanation(MESSAGES.ADMIN_ROLE_DECLINE));
-  if (snapshot.activeGroupStatus === "ARCHIVED" && MUTATION_RE.test(message)) return wrapReply(makeExplanation(MESSAGES.ARCHIVED_GROUP_DECLINE));
+  if (ADMIN_ACTION_RE.test(message) && snapshot.currentUserRole === "MEMBER") return wrapReply(makeHelperExplanation(MESSAGES.ADMIN_ROLE_DECLINE));
+  if (snapshot.activeGroupStatus === "ARCHIVED" && MUTATION_RE.test(message)) return wrapReply(makeHelperExplanation(MESSAGES.ARCHIVED_GROUP_DECLINE));
   if (snapshot.isCycleLocked && pageId === PAGE_ID.EXPENSES && EXPENSE_EDIT_RE.test(message) && !EXPENSE_ADJUSTMENT_RE.test(message)) {
-    return wrapReply(makeExplanation(MESSAGES.LOCKED_EXPENSE_DECLINE));
+    return wrapReply(makeHelperExplanation(MESSAGES.LOCKED_EXPENSE_DECLINE));
   }
 
   const editAction = detectEditFlowIntent(message, pageId);
   if (editAction) return startEditFlow(editAction, snapshot);
-
-  const guidedAction = detectGuidedFlowIntent(message, pageId);
-  if (guidedAction) return startGuidedFlow(guidedAction, snapshot);
 
   if (pageId === PAGE_ID.EXPENSES && CREATE_EXPENSE_RE.test(message)) {
     const oneShot = tryOneShotExpense(message, snapshot);
@@ -381,14 +357,17 @@ export function generateInternalHelperTurn(request: HelperChatRequest, activeSes
     return oneShot ? wrapReply(oneShot) : startGuidedFlow("CONFIRM_SETTLEMENT", snapshot);
   }
 
+  const guidedAction = detectGuidedFlowIntent(message, pageId);
+  if (guidedAction) return startGuidedFlow(guidedAction, snapshot);
+
   const domainReply = answerDomainQuestion(message);
   if (domainReply) return wrapReply(domainReply);
 
   const redirectReply = resolveCrossPageRedirect(message, snapshot);
   if (redirectReply) return wrapReply(redirectReply);
 
-  if (EXPLAIN_RE.test(message)) return wrapReply(makeExplanation(formatPageExplanation(snapshot)));
-  return wrapReply(makeExplanation(MESSAGES.UNRECOGNIZED_FALLBACK));
+  if (EXPLAIN_RE.test(message)) return wrapReply(makeHelperExplanation(formatPageExplanation(snapshot)));
+  return wrapReply(makeHelperExplanation(MESSAGES.UNRECOGNIZED_FALLBACK));
 }
 
 export function generateInternalHelperReply(request: HelperChatRequest): HelperChatResource {

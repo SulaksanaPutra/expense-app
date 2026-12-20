@@ -307,6 +307,8 @@ export async function suppressOnboarding(
           expenses: true,
           "split-groups": true,
           "split-rules": true,
+          reports: true,
+          "report-viewer": true,
           settings: true,
           "add-expense": true,
           "create-group": true,

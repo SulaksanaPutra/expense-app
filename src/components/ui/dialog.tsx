@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { X } from "lucide-react";
+import { CloseButton } from "@/components/ui/close-button";
 import { cn } from "@/utils/cn";
 import { getFocusableElements } from "@/utils/focus";
 
@@ -288,15 +288,11 @@ export function Dialog({
               <div className="flex shrink-0 items-center gap-1.5">
                 {headerActions}
                 {showCloseButton && (
-                  <button
+                  <CloseButton
                     id={`${titleId}-close`}
-                    type="button"
                     onClick={onClose}
-                    aria-label="Close dialog"
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                    ariaLabel="Close dialog"
+                  />
                 )}
               </div>
             )}

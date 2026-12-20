@@ -7,7 +7,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 import { useDashboardFxRates } from "@/components/shared/hooks/use-fx-rates";
 import { useGroupMetricsQuery } from "@/components/shared/hooks/use-group-queries";
-import { subscribeHelperMutatedEvent } from "@/components/shell/utils/ai-helper-events";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
@@ -141,12 +140,6 @@ export function useDashboardLedgerState(params: {
     });
   }, [activeGroupId, cycle, queryClient, queryKey]);
 
-  React.useEffect(() => {
-    return subscribeHelperMutatedEvent(() => {
-      refreshSummary();
-    });
-  }, [refreshSummary]);
-
   const liveFxRates = useDashboardFxRates(
     activeGroupId,
     effectiveDisplayCurrency,
@@ -264,7 +257,15 @@ export function useDashboardLedgerState(params: {
   });
 
   const activeSnapshot = hasScopedGroups ? (ledgerQuery.data ?? null) : null;
-  const activeMetrics = hasScopedGroups ? (metricsQuery.data ?? null) : null;
+  const fetchedMetricsScopeKey = metricsQuery.data
+    ? `${metricsQuery.data.scopeKey}|${metricsQuery.data.cycle}`
+    : null;
+  const isMetricsScopeCurrent =
+    hasScopedGroups &&
+    fetchedMetricsScopeKey === `${scopedGroupIdsKey}|${cycle}`;
+  const activeMetrics = isMetricsScopeCurrent
+    ? (metricsQuery.data ?? null)
+    : null;
   const canUseInitialProps =
     hasScopedGroups &&
     activeSnapshot === null &&
@@ -423,10 +424,12 @@ export function useDashboardLedgerState(params: {
         ? (initialTotalExpenseCount ?? ledgerExpenses.length)
         : ledgerExpenses.length;
 
+  const isMetricsLoading =
+    hasScopedGroups && hasFetch && !isMetricsScopeCurrent;
   const isLoading =
     hasScopedGroups &&
     hasFetch &&
-    (ledgerQuery.isPending || metricsQuery.isPending) &&
+    (ledgerQuery.isPending || isMetricsLoading) &&
     !canUseInitialProps &&
     syncError === null;
 

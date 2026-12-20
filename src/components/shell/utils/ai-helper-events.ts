@@ -1,10 +1,7 @@
-export const HELPER_MUTATED_EVENT = "ledgersplit:helper-mutated";
+import type { HelperMutatedEventDetail } from "@/utils/ai-helper-ui-types";
 
-export interface HelperMutatedEventDetail {
-  actionType: string;
-  targetEndpoint: string;
-  targetMethod: string;
-}
+export type { HelperMutatedEventDetail };
+export const HELPER_MUTATED_EVENT = "ledgersplit:helper-mutated";
 
 export function dispatchHelperMutatedEvent(
   detail: HelperMutatedEventDetail,

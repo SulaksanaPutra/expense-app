@@ -357,6 +357,7 @@ export function DashboardClient({
 
           <DashboardRecentTransactionsCard
             isDesktop={isDesktop}
+            isLoading={ledger.isLoading}
             recentExpenses={derived.recentExpenses}
             groups={effectiveGroups}
             totalCycleExpensesCount={ledger.totalCycleExpensesCount}

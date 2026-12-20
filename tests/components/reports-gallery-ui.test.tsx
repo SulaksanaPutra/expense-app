@@ -269,6 +269,93 @@ describe("ReportsGalleryClient (#241)", () => {
     });
   });
 
+  it("shows loading skeleton without flashing unpinned SSR templates when switching to Pinned tab and invalidates on unpin", async () => {
+    const unpinnedTemplate = makeTemplate({
+      id: "tpl-unpinned",
+      name: "Unpinned SSR Template",
+      isPinned: false,
+    });
+    const pinnedTemplate = makeTemplate({
+      id: "tpl-pinned",
+      name: "Pinned Server Template",
+      isPinned: true,
+    });
+
+    let resolvePinnedFetch!: (value: Response) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolvePinnedFetch = resolve;
+        }),
+    );
+
+    render(
+      <ReportsGalleryClient
+        initialTemplates={[unpinnedTemplate]}
+        initialPagination={makePagination({ totalItems: 1 })}
+      />,
+    );
+
+    expect(screen.getByText("Unpinned SSR Template")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Pinned" }));
+
+    const loadingSkeleton = await screen.findByTestId("reports-gallery-loading");
+    expect(loadingSkeleton.getAttribute("role")).toBe("status");
+    expect(loadingSkeleton.getAttribute("aria-live")).toBe("polite");
+    expect(screen.queryByText("Unpinned SSR Template")).toBeNull();
+
+    await act(async () => {
+      resolvePinnedFetch(
+        jsonResponse({
+          data: [pinnedTemplate],
+          meta: { pagination: makePagination({ totalItems: 1 }), totalCount: 1 },
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("reports-gallery-loading")).toBeNull();
+      expect(screen.getByText("Pinned Server Template")).toBeTruthy();
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: { ...pinnedTemplate, isPinned: false },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: [],
+          meta: {
+            pagination: makePagination({ page: 1, totalItems: 0, totalPages: 1 }),
+            totalCount: 0,
+          },
+        }),
+      );
+
+    fireEvent.click(screen.getByTestId("report-card-menu-tpl-pinned"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Unpin" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/report-templates/tpl-pinned",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ isPinned: false }),
+        }),
+      );
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "/api/report-templates?page=1&pageSize=12&sort=recent&pinned=true",
+        ),
+        expect.objectContaining({ method: "GET" }),
+      );
+      expect(screen.getByText("No pinned templates yet")).toBeTruthy();
+    });
+  });
+
   it("supports Run, Rename, Pin/Unpin, Duplicate, and Delete actions without overlapping Open or Edit with AI items", async () => {
     const tpl = makeTemplate();
 
@@ -337,11 +424,21 @@ describe("ReportsGalleryClient (#241)", () => {
       expect(screen.getByText("Q2 Household Utilities")).toBeTruthy();
     });
 
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        data: { ...tpl, name: "Q2 Household Utilities", isPinned: false },
-      }),
-    );
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: { ...tpl, name: "Q2 Household Utilities", isPinned: false },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: [{ ...tpl, name: "Q2 Household Utilities", isPinned: false }],
+          meta: {
+            pagination: makePagination({ totalItems: 1 }),
+            totalCount: 1,
+          },
+        }),
+      );
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: "Unpin" }));
     await waitFor(() => {
@@ -551,7 +648,17 @@ describe("ReportsGalleryClient (#241)", () => {
     );
     fireEvent.click(screen.getByRole("tab", { name: "Pinned" }));
     await waitFor(() => {
-      expect(screen.getByTestId("reports-empty-search-state")).toBeTruthy();
+      const emptyState = screen.getByTestId("reports-empty-search-state");
+      expect(emptyState).toBeTruthy();
+      expect(screen.getByText("No pinned templates yet")).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Pin your most-used report templates to keep them handy here.",
+        ),
+      ).toBeTruthy();
+      const cta = screen.getByTestId("reports-reset-filters-btn");
+      expect(cta.textContent).toContain("View all templates");
+      expect(cta.getAttribute("aria-label")).toBe("View all templates");
     });
   });
 });

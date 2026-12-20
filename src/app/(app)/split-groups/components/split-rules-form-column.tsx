@@ -3,7 +3,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import { HelpCircle } from "lucide-react";
+import { Lightbulb } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -175,10 +175,10 @@ export function SplitRulesFormColumn({
             aria-label="Replay split rules guide"
             title="Replay split rules guide"
             onClick={onReplayTour}
-            className="h-7 w-7 shrink-0 text-outline hover:border-primary/40 hover:text-primary"
+            className="h-9 w-9 shrink-0 text-outline hover:border-primary/40 hover:text-primary"
           >
-            <HelpCircle
-              className="h-3.5 w-3.5"
+            <Lightbulb
+              className="h-4 w-4"
               strokeWidth={1.75}
               aria-hidden="true"
             />

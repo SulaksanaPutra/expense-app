@@ -250,6 +250,8 @@ export function useGroupsData({
 
   return {
     serverData: groupsQuery.data ?? null,
+    isLoading: shouldFetch && groupsQuery.isPending,
+    isFetching: groupsQuery.isFetching,
     refreshError,
     reload,
     queryKey,

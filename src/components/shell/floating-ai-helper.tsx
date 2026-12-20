@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
@@ -9,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { FloatingPanel } from "@/components/ui/floating-panel";
 import type {
   HelperActionProposalResource,
-  HelperChatResource,
   HelperChatTurnRequest,
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
@@ -31,7 +31,6 @@ import {
   resetHelperLiveCooldown,
   sendHelperChatMessage,
   type HelperFallbackReason,
-  type HelperResponseSource,
 } from "./utils/ai-helper-client";
 import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
 import type { GuidedFlowPromptMeta, GuidedFlowSession } from "./utils/ai-helper-guided-flow";
@@ -45,26 +44,7 @@ const MAX_HISTORY_TURNS = 10;
 const MAX_SNAPSHOT_ENTITIES = 50;
 const EXPLAIN_PAGE_TRIGGER_RE = /^(explain\s+this\s+page|inspect\s+this\s+page)$/i;
 
-type UserChatEntry = {
-  id: string;
-  role: "user";
-  content: string;
-  previewImageDataUrl?: string | null;
-  previewLabel?: string;
-  previewSnippet?: string;
-  snapshot: { guidedSession: GuidedFlowSession | null; guidedPromptMeta: GuidedFlowPromptMeta | null };
-};
-
-type AssistantChatEntry = {
-  id: string;
-  role: "assistant";
-  resource: HelperChatResource;
-  responseSource: HelperResponseSource;
-  proposalStatus?: ActionPreviewStatus;
-  proposalError?: string | null;
-};
-
-type ChatEntry = UserChatEntry | AssistantChatEntry;
+import type { AssistantChatEntry, ChatEntry, UserChatEntry } from "@/utils/ai-helper-ui-types";
 
 function getFallbackNotice(reason: HelperFallbackReason): string {
   switch (reason) {
@@ -118,7 +98,8 @@ export function FloatingAiHelper() {
     setReconnectFeedback(null);
   }
 
-  React.useEffect(() => {
+  const subscribeConnectivity = React.useCallback(() => {
+    if (typeof window === "undefined") return () => {};
     const handleOnline = () => {
       resetHelperLiveCooldown();
       setFallbackReason(null);
@@ -132,6 +113,7 @@ export function FloatingAiHelper() {
       window.removeEventListener("offline", handleOffline);
     };
   }, []);
+  React.useSyncExternalStore(subscribeConnectivity, () => 0, () => 0);
 
   const contextSyncRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -496,10 +478,13 @@ export function FloatingAiHelper() {
                   <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-on-primary">
                     {entry.previewLabel && entry.previewImageDataUrl ? (
                       <div data-testid="floating-ai-helper-inspect-preview" className="flex flex-col gap-1.5">
-                        <img
+                        <Image
                           src={entry.previewImageDataUrl}
                           alt={entry.previewLabel || "Selected section"}
-                          className="max-h-40 w-full rounded-xl bg-canvas object-contain"
+                          width={320}
+                          height={160}
+                          unoptimized
+                          className="h-auto max-h-40 w-full rounded-xl bg-canvas object-contain"
                         />
                         <span className="text-label-sm text-on-primary-container">{entry.previewLabel}</span>
                       </div>

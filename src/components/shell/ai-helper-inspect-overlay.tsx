@@ -18,15 +18,6 @@ export interface AiHelperInspectOverlayProps {
   onCancel: () => void;
 }
 
-interface SpotlightHighlight {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-  label: string;
-  placeBelow: boolean;
-}
-
 function isOverlayOrHelperElement(el: Element): boolean {
   return Boolean(
     el.closest("[data-ai-inspect-overlay]") ||
@@ -77,12 +68,26 @@ export function AiHelperInspectOverlay({
   onSelect,
   onCancel,
 }: AiHelperInspectOverlayProps) {
-  const [highlight, setHighlight] = React.useState<SpotlightHighlight | null>(null);
+  const [highlight, setHighlight] = React.useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+    label: string;
+    placeBelow: boolean;
+  } | null>(null);
+  const [wasActive, setWasActive] = React.useState(active);
+  if (wasActive !== active) {
+    setWasActive(active);
+    if (!active) {
+      setHighlight(null);
+    }
+  }
   const currentTargetElRef = React.useRef<HTMLElement | null>(null);
   const clearTimerRef = React.useRef<number | null>(null);
   const rafRef = React.useRef<number | null>(null);
 
-  React.useEffect(() => {
+  const subscribeInspectListeners = React.useCallback(() => {
     const cancelClearTimer = () => {
       if (clearTimerRef.current !== null) {
         window.clearTimeout(clearTimerRef.current);
@@ -97,12 +102,11 @@ export function AiHelperInspectOverlay({
       }
     };
 
-    if (!active) {
+    if (!active || typeof document === "undefined") {
       cancelClearTimer();
       cancelRaf();
       currentTargetElRef.current = null;
-      setHighlight(null);
-      return;
+      return () => {};
     }
 
     let cancelled = false;
@@ -221,6 +225,8 @@ export function AiHelperInspectOverlay({
       }
     };
   }, [active, onCancel, onSelect]);
+
+  React.useSyncExternalStore(subscribeInspectListeners, () => active, () => false);
 
   if (!active) return null;
 

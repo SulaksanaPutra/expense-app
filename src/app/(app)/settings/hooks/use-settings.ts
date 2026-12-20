@@ -3,7 +3,7 @@
 import { formatNumberEnUs } from "@/utils/money";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ToastItemProps } from "@/components/ui/toast";
+import { useOptionalToast, type ToastItemProps } from "@/components/ui/toast";
 import { useActiveGroup } from "@/components/shell/active-group-context";
 import { parseJsonResponse } from "@/app/(app)/settings/utils/constants";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
@@ -28,8 +28,6 @@ export function useSettings({
   const router = useRouter();
   const { groups, updateUserPreferences } = useActiveGroup();
 
-  const [trackedInitialSettings, setTrackedInitialSettings] =
-    React.useState<UserSettingResource>(initialUserSettings);
   const [savedSettings, setSavedSettings] =
     React.useState<UserSettingResource>(initialUserSettings);
   const [autoIncludeInExpenses, setAutoIncludeInExpenses] = React.useState(
@@ -40,13 +38,6 @@ export function useSettings({
       initialUserSettings.notificationPrefs,
     );
 
-  if (trackedInitialSettings !== initialUserSettings) {
-    setTrackedInitialSettings(initialUserSettings);
-    setSavedSettings(initialUserSettings);
-    setAutoIncludeInExpenses(initialUserSettings.autoIncludeInExpenses);
-    setNotificationPrefs(initialUserSettings.notificationPrefs);
-  }
-
   const [isSaving, setIsSaving] = React.useState(false);
   const [isExporting, setIsExporting] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
@@ -55,17 +46,32 @@ export function useSettings({
   const settingsHeadingRef = React.useRef<HTMLHeadingElement>(null);
   const isSavingRef = React.useRef(false);
 
-  const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
-    toastCounterRef.current += 1;
-    setToasts((prev) => [
-      ...prev,
-      { ...toast, id: `settings-toast-${toastCounterRef.current}` },
-    ]);
-  }, []);
+  const toastContext = useOptionalToast();
+  const pushToast = React.useCallback(
+    (toast: Omit<ToastItemProps, "id">) => {
+      if (toastContext) {
+        toastContext.pushToast(toast);
+        return;
+      }
+      toastCounterRef.current += 1;
+      setToasts((prev) => [
+        ...prev,
+        { ...toast, id: `settings-toast-${toastCounterRef.current}` },
+      ]);
+    },
+    [toastContext],
+  );
 
-  const dismissToast = React.useCallback((id: string) => {
-    setToasts((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const dismissToast = React.useCallback(
+    (id: string) => {
+      if (toastContext) {
+        toastContext.dismissToast(id);
+        return;
+      }
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    },
+    [toastContext],
+  );
 
   const handlesState = useSettingsHandles(initialSettlementHandles, pushToast);
 

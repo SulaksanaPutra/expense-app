@@ -4,7 +4,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import type { ToastItemProps } from "@/components/ui/toast";
+import { useOptionalToast, type ToastItemProps } from "@/components/ui/toast";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import { useGroupsLifecycle } from "@/app/(app)/split-groups/hooks/use-groups-lifecycle";
 import { useGroupsMembership } from "@/app/(app)/split-groups/hooks/use-groups-membership";
@@ -142,22 +142,34 @@ export function useSplitGroupActions(params: {
   const toastCounterRef = React.useRef(0);
   const copyTimerRef = React.useRef<number | null>(null);
 
+  const toastContext = useOptionalToast();
   const pushToast = React.useCallback(
     (toast: {
       tone: "success" | "error" | "info" | "warning";
       title: string;
       description: string;
     }) => {
+      if (toastContext) {
+        toastContext.pushToast(toast);
+        return;
+      }
       toastCounterRef.current += 1;
       const id = `sg-toast-${toastCounterRef.current}`;
       setToasts((prev) => [...prev, { ...toast, id }]);
     },
-    [],
+    [toastContext],
   );
 
-  const dismissToast = React.useCallback((id: string) => {
-    setToasts((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const dismissToast = React.useCallback(
+    (id: string) => {
+      if (toastContext) {
+        toastContext.dismissToast(id);
+        return;
+      }
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    },
+    [toastContext],
+  );
 
   const subscribeCopyTimerCleanup = React.useCallback(
     () => () => {

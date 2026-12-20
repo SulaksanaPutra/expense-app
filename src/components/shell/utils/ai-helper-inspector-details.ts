@@ -1,4 +1,5 @@
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import { formatMinorUnits } from "@/utils/money";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -38,12 +39,7 @@ export function getGroupName(snapshot: HelperPageSnapshotRequest): string {
 }
 
 function formatCents(cents: number, currency: string | null): string {
-  const abs = (Math.abs(cents) / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  const symbol = currency === "USD" || !currency ? "$" : `${currency} `;
-  return cents < 0 ? `-${symbol}${abs}` : `${symbol}${abs}`;
+  return formatMinorUnits(cents, currency ?? "USD");
 }
 
 function getDirectLines(el: Element): string[] {
@@ -357,7 +353,7 @@ export function explainReportRow(el: HTMLElement, snapshot: HelperPageSnapshotRe
 
 export function explainMemberBalanceCard(el: HTMLElement): string {
   const rawName = cleanText(el.querySelector("h3, h4")?.textContent).replace(/\s*\(You\)\s*$/i, "");
-  const cardText = cleanText(el.textContent);
+  const cardText = Array.from(el.querySelectorAll("div, span, p, h1, h2, h3, h4, strong")).filter((n) => n.children.length === 0).map((n) => cleanText(n.textContent)).filter(Boolean).join(" ") || cleanText(el.textContent);
   if (!rawName && !cardText) {
     return "This card shows a group member's paid total, share of costs, net position, and settlement status.";
   }
@@ -388,7 +384,7 @@ export function explainSettlementTransferRow(el: HTMLElement): string {
     const action = isPay ? "Click Pay to record the payment." : "Click Mark Settled once the payment is confirmed.";
     return `This row shows a ${amount} settlement from ${from} to ${to}. ${action}`;
   }
-  return "This row shows a simplified settlement transfer between group members to clear current balances.";
+  return "This row shows a consolidated settlement transfer between group members to clear current balances.";
 }
 
 export function explainGroupDetailsCard(el: HTMLElement): string {
@@ -410,7 +406,8 @@ export function explainGroupSplitRulesCard(el: HTMLElement): string {
 }
 
 export function explainGroupMembersCard(el: HTMLElement): string {
-  const countMatch = /\b(\d+)\s+members?\b/i.exec(cleanText(el.textContent));
+  const joined = Array.from(el.querySelectorAll("div, span, p, h1, h2, h3, h4, strong")).filter((n) => n.children.length === 0).map((n) => cleanText(n.textContent)).filter(Boolean).join(" ") || cleanText(el.textContent);
+  const countMatch = /\b(\d+)\s+members?\b/i.exec(joined);
   if (countMatch?.[1]) {
     const count = Number(countMatch[1]);
     return `This card lists the ${count} active ${count === 1 ? "member" : "members"} in this group and their roles, and lets owners remove members.`;

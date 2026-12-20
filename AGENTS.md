@@ -161,29 +161,28 @@ const expenses = await fetchJsonOrEmptyList<ExpenseResource>(`/api/expenses?grou
 - \[ \] UI changes (if any) pass Playwright a11y + `375x812`/`390x844` mobile geometry checks
 
 <!-- BEGIN GENERATED:tier1-sync -->
-
 ### Auto-synced Tier 1 contract parameters
 
-| Contract                        | Enforced Value                                                                   |
-| :------------------------------ | :------------------------------------------------------------------------------- |
-| Routed aspects (6)              | `ui-ux`, `database`, `backend-api`, `business-logic`, `architecture`, `security` |
-| Tier 1 gate count               | 25 gates in `verifications/tier1/run-tier1-local.mjs`                            |
-| Allowed `src/lib/` categories   | `supabase`, `errors`, `security`, `auth`, `api`, `validation`, `transform`       |
-| Controller / service line limit | Warn `500`, hard max `750`                                                       |
-| UI component limit              | Warn `450`, hard max `650`, max `2` components/file                              |
-| Allowed DTO suffixes            | `/(?:Output                                                                      | Request | Resource | Response)$/`   |
-| Banned method verb prefixes     | `/^(append                                                                       | fetch   | load     | build)(?:[A-Z] | $)/i` |
-| Required controller auth call   | `await authSession.getUserId()`                                                  |
-| Stryker per-file mutation floor | `>= 70%`                                                                         |
+| Contract | Enforced Value |
+| :--- | :--- |
+| Routed aspects (6) | `ui-ux`, `database`, `backend-api`, `business-logic`, `architecture`, `security` |
+| Tier 1 gate count | 34 gates in `verifications/tier1/run-tier1-local.mjs` |
+| Allowed `src/lib/` categories | `supabase`, `errors`, `security`, `auth`, `api`, `validation`, `transform` |
+| Controller / service line limit | Warn `500`, hard max `750` |
+| UI component limit | Warn `450`, hard max `650`, max `2` components/file |
+| Allowed DTO suffixes | `/(?:Output|Request|Resource|Response)$/` |
+| Banned method verb prefixes | `/^(append|fetch|load|build)(?:[A-Z]|$)/i` |
+| Required controller auth call | `await authSession.getUserId()` |
+| Stryker per-file mutation floor | `>= 70%` |
 
-| Checklist Aspect | Spec Anchor                       | Criteria |
-| :--------------- | :-------------------------------- | :------- |
-| `architecture`   | `docs/specs/tenant-isolation.md`  | 11       |
-| `backend-api`    | `docs/specs/tenant-isolation.md`  | 4        |
-| `business-logic` | `docs/specs/ledger-invariants.md` | 7        |
-| `database`       | `docs/specs/ledger-invariants.md` | 5        |
-| `security`       | `docs/specs/tenant-isolation.md`  | 7        |
-| `ui-ux`          | `docs/specs/ui-ux-contract.md`    | 8        |
+| Checklist Aspect | Spec Anchor | Criteria |
+| :--- | :--- | :--- |
+| `architecture` | `docs/specs/tenant-isolation.md` | 13 |
+| `backend-api` | `docs/specs/tenant-isolation.md` | 4 |
+| `business-logic` | `docs/specs/ledger-invariants.md` | 7 |
+| `database` | `docs/specs/ledger-invariants.md` | 5 |
+| `security` | `docs/specs/tenant-isolation.md` | 7 |
+| `ui-ux` | `docs/specs/ui-ux-contract.md` | 9 |
 
 <!-- END GENERATED:tier1-sync -->
 

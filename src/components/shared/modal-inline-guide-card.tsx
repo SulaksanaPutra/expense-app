@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, ArrowRight, Check, HelpCircle, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Lightbulb } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CloseButton } from "@/components/ui/close-button";
 import { cn } from "@/utils/cn";
 import { MODAL_GUIDES } from "@/components/shared/utils/tour-steps";
 
@@ -132,15 +133,11 @@ export function ModalInlineGuideCard({
               {currentStep.description}
             </p>
           </div>
-          <button
+          <CloseButton
             id={`modal-guide-${scope}-dismiss-btn`}
-            type="button"
             onClick={onDismiss}
-            aria-label="Dismiss quick guide"
-            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
-          >
-            <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-          </button>
+            ariaLabel="Dismiss quick guide"
+          />
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-divider-soft pt-2.5">
@@ -240,11 +237,11 @@ export function ModalGuideReplayButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover-info-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+        "inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover-info-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
         className,
       )}
     >
-      <HelpCircle className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+      <Lightbulb className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
     </button>
   );
 }

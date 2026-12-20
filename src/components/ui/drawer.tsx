@@ -2,8 +2,7 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { CloseButton } from "@/components/ui/close-button";
 import { cn } from "@/utils/cn";
 import { getFocusableElements } from "@/utils/focus";
 
@@ -312,16 +311,11 @@ export function Drawer({
             <div className="flex shrink-0 items-center gap-1.5">
               {headerActions}
               {showCloseButton && (
-                <Button
+                <CloseButton
                   id={`${titleId}-close`}
-                  variant="icon-circle"
-                  size="sm"
                   onClick={onClose}
-                  aria-label="Close drawer"
-                  className="h-8 w-8 border-transparent bg-transparent text-on-surface-variant hover:text-on-surface"
-                >
-                  <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-                </Button>
+                  ariaLabel="Close drawer"
+                />
               )}
             </div>
           )}

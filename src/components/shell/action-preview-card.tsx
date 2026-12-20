@@ -6,14 +6,10 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { HelperActionProposalResource } from "@/dto/ai-helper";
+import type { ActionPreviewStatus } from "@/utils/ai-helper-ui-types";
 import { dispatchHelperMutatedEvent } from "./utils/ai-helper-events";
 
-export type ActionPreviewStatus =
-  | "READY"
-  | "EXECUTING"
-  | "COMPLETED"
-  | "FAILED"
-  | "CANCELLED";
+export type { ActionPreviewStatus };
 
 export interface ActionPreviewCardProps {
   proposal: HelperActionProposalResource;
@@ -71,8 +67,8 @@ export async function executeHelperActionProposal(
           nextError = body.message;
         }
       }
-    } catch {
-      // Keep fallback status error message.
+    } catch (parseErr) {
+      console.warn("Failed to parse action preview error response", parseErr);
     }
     return { ok: false, error: nextError };
   } catch (err) {
@@ -188,7 +184,7 @@ export function ActionPreviewCard({
           <Button
             id={id ? `${id}-cancel` : "action-preview-cancel"}
             data-testid={`${resolvedTestId}-cancel`}
-            aria-label="Cancel action"
+            aria-label="Cancel"
             variant="ghost"
             size="sm"
             onClick={() => setInternalStatus("CANCELLED")}
@@ -206,7 +202,7 @@ export function ActionPreviewCard({
           <Button id={id ? `${id}-edit` : "action-preview-edit"} data-testid={`${resolvedTestId}-edit`} aria-label="Edit Details" variant="secondary" size="sm" disabled>
             Edit Details
           </Button>
-          <Button id={id ? `${id}-cancel` : "action-preview-cancel"} data-testid={`${resolvedTestId}-cancel`} aria-label="Cancel action" variant="ghost" size="sm" disabled>
+          <Button id={id ? `${id}-cancel` : "action-preview-cancel"} data-testid={`${resolvedTestId}-cancel`} aria-label="Cancel" variant="ghost" size="sm" disabled>
             Cancel
           </Button>
         </div>
@@ -240,7 +236,7 @@ export function ActionPreviewCard({
               <Button
                 id={id ? `${id}-retry` : "action-preview-retry"}
                 data-testid={`${resolvedTestId}-retry`}
-                aria-label="Retry action"
+                aria-label="Retry"
                 variant="primary"
                 size="sm"
                 leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}

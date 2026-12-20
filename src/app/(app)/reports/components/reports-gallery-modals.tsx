@@ -1,9 +1,8 @@
 "use client";
 
-import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, useRetainedModalValue } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { ReportTemplateResource } from "@/dto/report-templates";
 
@@ -34,6 +33,8 @@ export function ReportsGalleryModals({
   onCloseDelete,
   onConfirmDelete,
 }: ReportsGalleryModalsProps) {
+  const retainedDeleteTarget = useRetainedModalValue(deleteTarget);
+
   return (
     <>
       <Dialog
@@ -94,8 +95,8 @@ export function ReportsGalleryModals({
         onConfirm={onConfirmDelete}
         title="Delete report template"
         description={
-          deleteTarget
-            ? `Are you sure you want to permanently delete "${deleteTarget.name}"? This action cannot be undone.`
+          retainedDeleteTarget
+            ? `Are you sure you want to permanently delete "${retainedDeleteTarget.name}"? This action cannot be undone.`
             : undefined
         }
         confirmLabel="Delete template"

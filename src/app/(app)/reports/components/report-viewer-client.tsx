@@ -71,7 +71,11 @@ export function ReportViewerClient({
       : `Showing ${rows.length} of ${totalCount} ${totalCount === 1 ? "row" : "rows"}${state.hasActiveOverrides ? " with active filters" : ""}.`;
 
   return (
-    <div className="flex flex-col gap-6" data-testid="report-viewer-root">
+    <div
+      className="flex flex-col gap-6"
+      data-testid="report-viewer-root"
+      aria-busy={state.loading || state.refreshing}
+    >
       <div
         id="report-viewer-status"
         role="status"

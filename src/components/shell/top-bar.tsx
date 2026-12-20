@@ -7,14 +7,13 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  HelpCircle,
+  Lightbulb,
   Plus,
   Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import { ToastContainer } from "@/components/ui/toast";
-import type { ToastItemProps } from "@/components/ui/toast";
+import { useToast } from "@/components/ui/toast";
 import { AddEditExpenseModal } from "@/components/shared/add-edit-expense-modal";
 import { getRouteTourScope } from "@/components/shared/utils/tour-steps";
 import { useOnboarding } from "@/components/shared/onboarding-context";
@@ -107,18 +106,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = React.useState(false);
-  const [toasts, setToasts] = React.useState<ToastItemProps[]>([]);
-  const toastCounterRef = React.useRef(0);
-
-  const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
-    toastCounterRef.current += 1;
-    const id = `shell-toast-${toastCounterRef.current}`;
-    setToasts((prev) => [...prev, { ...toast, id }]);
-  }, []);
-
-  const dismissToast = React.useCallback((id: string) => {
-    setToasts((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const { pushToast } = useToast();
 
   const cycleOptions = React.useMemo(
     () => getCyclePickerOptions(cycle),
@@ -343,8 +331,8 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 onClick={() => startTour(routeTourScope)}
                 className="!hidden shrink-0 border-hairline bg-canvas text-outline hover:border-primary/40 hover-info-tint hover:text-primary lg:!inline-flex"
               >
-                <HelpCircle
-                  className="h-4.5 w-4.5"
+                <Lightbulb
+                  className="h-4 w-4"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
@@ -409,10 +397,6 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
           router.refresh();
         }}
       />
-
-      {toasts.length > 0 && (
-        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
-      )}
     </>
   );
 }

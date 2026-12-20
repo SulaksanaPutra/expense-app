@@ -212,6 +212,7 @@ export function QuickReportChatDrawer({
                 {turn.data && (
                   <QuickReportAnswerCard
                     turnId={turn.id}
+                    isLoading={false}
                     data={turn.data}
                     meta={turn.meta}
                     cycleSlug={cycleSlug}

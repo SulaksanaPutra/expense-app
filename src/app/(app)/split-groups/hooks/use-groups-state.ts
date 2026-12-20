@@ -42,30 +42,50 @@ export function useGroupsState({
   const queryClient = useQueryClient();
   const groupState = useOptionalGroupState();
 
-  const { serverData, refreshError, reload, queryKey } = useGroupsData({
-    cycle,
-    initialCycleSlug: initialData.cycleSlug,
-    currentUserId,
-  });
-
-  React.useEffect(() => {
-    return subscribeHelperMutatedEvent(() => {
-      reload();
+  const { serverData, isLoading, isFetching, refreshError, reload, queryKey } =
+    useGroupsData({
+      cycle,
+      initialCycleSlug: initialData.cycleSlug,
+      currentUserId,
     });
-  }, [reload]);
 
-  const effectiveActiveSource =
-    serverData && serverData.cycleSlug === cycle
-      ? serverData.activeGroups
-      : initialData.activeGroups;
-  const effectiveArchivedSource =
-    serverData && serverData.cycleSlug === cycle
-      ? serverData.archivedGroups
-      : initialData.archivedGroups;
-  const effectiveCooldownsSource =
-    serverData && serverData.cycleSlug === cycle
-      ? serverData.reminderCooldowns
-      : initialData.reminderCooldowns;
+  const subscribeHelperMutation = React.useCallback(
+    () =>
+      subscribeHelperMutatedEvent(() => {
+        reload();
+      }),
+    [reload],
+  );
+  React.useSyncExternalStore(subscribeHelperMutation, () => 0, () => 0);
+
+  const matchesInitialCycle = cycle === initialData.cycleSlug;
+  const effectiveActiveSource = React.useMemo(
+    () =>
+      serverData && serverData.cycleSlug === cycle
+        ? serverData.activeGroups
+        : matchesInitialCycle
+          ? initialData.activeGroups
+          : [],
+    [cycle, initialData.activeGroups, matchesInitialCycle, serverData],
+  );
+  const effectiveArchivedSource = React.useMemo(
+    () =>
+      serverData && serverData.cycleSlug === cycle
+        ? serverData.archivedGroups
+        : matchesInitialCycle
+          ? initialData.archivedGroups
+          : [],
+    [cycle, initialData.archivedGroups, matchesInitialCycle, serverData],
+  );
+  const effectiveCooldownsSource = React.useMemo(
+    () =>
+      serverData && serverData.cycleSlug === cycle
+        ? serverData.reminderCooldowns
+        : matchesInitialCycle
+          ? initialData.reminderCooldowns
+          : [],
+    [cycle, initialData.reminderCooldowns, matchesInitialCycle, serverData],
+  );
 
   const getBaseCacheData = React.useCallback(
     (prev: NonNullable<ReturnType<typeof useGroupsData>["serverData"]> | undefined): NonNullable<ReturnType<typeof useGroupsData>["serverData"]> => {
@@ -309,6 +329,8 @@ export function useGroupsState({
     simplifiedTransfers,
     settlementDebts,
     perMemberCents,
+    isLoading,
+    isFetching,
     effectiveLoadError: initialData.loadError ?? refreshError,
     reload,
     setCreatedGroups,

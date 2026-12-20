@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { ArrowUp, Sparkles, X } from "lucide-react";
+import { ArrowUp, Sparkles } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CloseButton } from "@/components/ui/close-button";
 import { Input } from "@/components/ui/input";
 import type { AiBuilderChatDataResource } from "@/dto/ai-reports";
 import type { ReportSpecResource } from "@/dto/report-templates";
@@ -71,16 +72,12 @@ export function AiBuilderChatPane({
           >
             Report Title
           </label>
-          <button
+          <CloseButton
             id="ai-builder-close-btn"
             data-testid="ai-builder-close-btn"
-            type="button"
+            ariaLabel="Close dialog"
             onClick={onClose}
-            aria-label="Close dialog"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
-          >
-            <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-          </button>
+          />
         </div>
         <Input
           id="ai-builder-title-input"

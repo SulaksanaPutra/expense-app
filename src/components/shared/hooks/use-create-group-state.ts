@@ -125,7 +125,7 @@ export function useCreateGroupState({
   const submittingRef = React.useRef(false);
   const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
 
-  const { data: queriedMembers } = useQuery({
+  const { data: queriedMembers, isLoading: isMembersLoading } = useQuery({
     queryKey: groupKeys.members(groupId ?? ""),
     queryFn: async ({ signal }) => {
       const payload = await fetchJsonOrEmptyList<ListGroupMembersResponse>(
@@ -325,6 +325,7 @@ export function useCreateGroupState({
     errors,
     setErrors,
     serverError,
+    isLoading: isMembersLoading,
     isSubmitting,
     existingActiveMembers,
     visibleMemberCount,

@@ -5,6 +5,7 @@ import type { GroupResource } from "@/dto/groups";
 import * as React from "react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useRetainedModalValue } from "@/components/ui/dialog";
 import type { ExpenseResource } from "@/dto/expenses";
 import { formatMinorUnits } from "@/utils/money";
 import { ExpenseInspectModal } from "@/app/(app)/expenses/components/expense-inspect-modal";
@@ -92,9 +93,10 @@ export function ExpensesDetailAndDeleteModals({
   onCloseDelete,
   onConfirmDelete,
 }: ExpensesDetailAndDeleteModalsProps) {
-  const deletingGroupName = deletingExpense
-    ? (initialGroups.find((g) => g.id === deletingExpense.groupId)?.name ??
-      "Group")
+  const retainedDeletingExpense = useRetainedModalValue(deletingExpense);
+  const deletingGroupName = retainedDeletingExpense
+    ? (initialGroups.find((g) => g.id === retainedDeletingExpense.groupId)
+        ?.name ?? "Group")
     : "Group";
 
   return (
@@ -147,8 +149,8 @@ export function ExpensesDetailAndDeleteModals({
         onConfirm={onConfirmDelete}
         title="Delete Expense"
         description={
-          deletingExpense
-            ? `Delete "${deletingExpense.description}" (${formatMinorUnits(deletingExpense.amountCents, deletingExpense.currency)}) from ${deletingGroupName}? It will be removed from active group balances and ledger lists.`
+          retainedDeletingExpense
+            ? `Delete "${retainedDeletingExpense.description}" (${formatMinorUnits(retainedDeletingExpense.amountCents, retainedDeletingExpense.currency)}) from ${deletingGroupName}? It will be removed from active group balances and ledger lists.`
             : undefined
         }
         confirmLabel="Delete Expense"

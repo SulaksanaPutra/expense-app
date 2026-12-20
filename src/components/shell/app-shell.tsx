@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { OnboardingProvider } from "@/components/shared/onboarding-context";
 import { TourSpotlightOverlay } from "@/components/shared/tour-spotlight-overlay";
 import { CurrentUserAvatarProvider } from "@/components/ui/avatar";
+import { ToastProvider } from "@/components/ui/toast";
 import { ActiveGroupProvider } from "./active-group-context";
 import { FloatingAiHelper } from "./floating-ai-helper";
 import { MobileBottomNav } from "./mobile-bottom-nav";
@@ -80,45 +81,47 @@ export function AppShell({
   );
 
   return (
-    <ActiveGroupProvider
-      groups={groups}
-      user={user}
-      initialGroupId={initialGroupId}
-      initialCycle={initialCycle}
-      initialNotifications={initialNotifications}
-      onAddExpense={onAddExpense}
-    >
-      <PageSnapshotProvider>
-        <CurrentUserAvatarProvider user={avatarUser}>
-          <OnboardingProvider userId={user?.id}>
-            <div className="flex min-h-dvh w-full overflow-x-clip bg-surface text-on-surface">
-              <a
-                id="skip-to-main-content-link"
-                href="#main-content"
-                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-pill focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-on-primary focus:shadow-md"
-              >
-                Skip to main content
-              </a>
-              <Sidebar />
-              <MobileDrawer returnFocusRef={mobileMenuButtonRef} />
+    <ToastProvider>
+      <ActiveGroupProvider
+        groups={groups}
+        user={user}
+        initialGroupId={initialGroupId}
+        initialCycle={initialCycle}
+        initialNotifications={initialNotifications}
+        onAddExpense={onAddExpense}
+      >
+        <PageSnapshotProvider>
+          <CurrentUserAvatarProvider user={avatarUser}>
+            <OnboardingProvider userId={user?.id}>
+              <div className="flex min-h-dvh w-full overflow-x-clip bg-surface text-on-surface">
+                <a
+                  id="skip-to-main-content-link"
+                  href="#main-content"
+                  className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-pill focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-on-primary focus:shadow-md"
+                >
+                  Skip to main content
+                </a>
+                <Sidebar />
+                <MobileDrawer returnFocusRef={mobileMenuButtonRef} />
 
-              <div className="flex min-w-0 flex-1 flex-col">
-                <TopBar mobileMenuButtonRef={mobileMenuButtonRef} />
-                <main id="main-content" className="w-full min-w-0 flex-1">
-                  <div className="mx-auto w-full max-w-7xl px-4 py-4 pb-24 lg:px-8 lg:py-8 lg:pb-8">
-                    <div key={pathname} className="motion-route-enter">
-                      {children}
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <TopBar mobileMenuButtonRef={mobileMenuButtonRef} />
+                  <main id="main-content" className="w-full min-w-0 flex-1">
+                    <div className="mx-auto w-full max-w-7xl px-4 py-4 pb-24 lg:px-8 lg:py-8 lg:pb-8">
+                      <div key={pathname} className="motion-route-enter">
+                        {children}
+                      </div>
                     </div>
-                  </div>
-                </main>
+                  </main>
+                </div>
+                {!isDesktop && <MobileBottomNav />}
               </div>
-              {!isDesktop && <MobileBottomNav />}
-            </div>
-            <FloatingAiHelper />
-            <TourSpotlightOverlay />
-          </OnboardingProvider>
-        </CurrentUserAvatarProvider>
-      </PageSnapshotProvider>
-    </ActiveGroupProvider>
+              <FloatingAiHelper />
+              <TourSpotlightOverlay />
+            </OnboardingProvider>
+          </CurrentUserAvatarProvider>
+        </PageSnapshotProvider>
+      </ActiveGroupProvider>
+    </ToastProvider>
   );
 }

@@ -112,7 +112,7 @@ export function DashboardKpiRow({
               />
             </span>
           </span>
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-canvas text-ink-muted-48 lg:hidden">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted-48 lg:hidden">
             <Scale className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
           <span
@@ -211,7 +211,7 @@ export function DashboardKpiRow({
           <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
             TOTAL SPENT ({shortCycleLabel.toUpperCase()})
           </span>
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-canvas text-ink-muted-48 lg:hidden">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted-48 lg:hidden">
             <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
           <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-pearl text-ink-muted-48 lg:inline-flex">
@@ -295,7 +295,7 @@ export function DashboardKpiRow({
           <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
             YOU OWE
           </span>
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-canvas text-ink-muted-48 lg:hidden">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted-48 lg:hidden">
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
           <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 text-danger lg:inline-flex">

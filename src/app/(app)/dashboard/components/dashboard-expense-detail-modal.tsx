@@ -8,7 +8,7 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, useRetainedModalValue } from "@/components/ui/dialog";
 import type { ExpenseResource } from "@/dto/expenses";
 import { formatShortDate } from "@/utils/date";
 import { formatMinorUnits } from "@/utils/money";
@@ -60,12 +60,15 @@ export function DashboardExpenseDetailModal({
   onCloseDelete,
   onConfirmDelete,
 }: DashboardExpenseDetailModalProps) {
-  const inspectGroup = inspectExpense
-    ? effectiveGroups.find((g) => g.id === inspectExpense.groupId)
+  const retainedInspectExpense = useRetainedModalValue(inspectExpense);
+  const retainedDeletingExpense = useRetainedModalValue(deletingExpense);
+
+  const inspectGroup = retainedInspectExpense
+    ? effectiveGroups.find((g) => g.id === retainedInspectExpense.groupId)
     : null;
-  const deletingGroupName = deletingExpense
-    ? (effectiveGroups.find((g) => g.id === deletingExpense.groupId)?.name ??
-      "Group")
+  const deletingGroupName = retainedDeletingExpense
+    ? (effectiveGroups.find((g) => g.id === retainedDeletingExpense.groupId)
+        ?.name ?? "Group")
     : "Group";
   const inspectMember = inspectGroup?.members.find(
     (m) => m.userId === currentUserId,
@@ -74,11 +77,11 @@ export function DashboardExpenseDetailModal({
   const inspectIsAdmin =
     inspectIsActiveMember && inspectGroup?.currentUserRole === "ADMIN";
   const inspectIsCreator =
-    inspectIsActiveMember && inspectExpense?.createdBy === currentUserId;
+    inspectIsActiveMember && retainedInspectExpense?.createdBy === currentUserId;
   const inspectIsArchived = inspectGroup?.status === "ARCHIVED";
   const canModifyInspect =
-    Boolean(inspectExpense) &&
-    !inspectExpense?.isLocked &&
+    Boolean(retainedInspectExpense) &&
+    !retainedInspectExpense?.isLocked &&
     !inspectIsArchived &&
     (inspectIsAdmin || inspectIsCreator);
 
@@ -88,17 +91,17 @@ export function DashboardExpenseDetailModal({
         id="dashboard-expense-detail-dialog"
         open={inspectExpense !== null}
         onClose={onCloseInspect}
-        title={inspectExpense?.description ?? "Expense Details"}
+        title={retainedInspectExpense?.description ?? "Expense Details"}
         aria-label="Expense Details"
         description={
-          inspectExpense
-            ? `${inspectGroup?.name ?? "Group"} · ${formatShortDate(inspectExpense.expenseDate)}`
+          retainedInspectExpense
+            ? `${inspectGroup?.name ?? "Group"} · ${formatShortDate(retainedInspectExpense.expenseDate)}`
             : undefined
         }
         size="md"
         footer={
           <div className="flex flex-wrap items-center gap-2">
-            {canModifyInspect && inspectExpense && (
+            {canModifyInspect && retainedInspectExpense && (
               <>
                 <Button
                   id="dashboard-inspect-edit-expense-btn"
@@ -109,6 +112,7 @@ export function DashboardExpenseDetailModal({
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   }
                   onClick={() => {
+                    if (!inspectExpense) return;
                     const target = inspectExpense;
                     onCloseInspect();
                     onEditExpense(target);
@@ -125,6 +129,7 @@ export function DashboardExpenseDetailModal({
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   }
                   onClick={() => {
+                    if (!inspectExpense) return;
                     const target = inspectExpense;
                     onCloseInspect();
                     onRequestDeleteExpense(target);
@@ -134,7 +139,7 @@ export function DashboardExpenseDetailModal({
                 </Button>
               </>
             )}
-            {inspectExpense?.isLocked &&
+            {retainedInspectExpense?.isLocked &&
               inspectGroup &&
               !inspectIsArchived &&
               inspectIsActiveMember && (
@@ -147,6 +152,7 @@ export function DashboardExpenseDetailModal({
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   }
                   onClick={() => {
+                    if (!inspectExpense) return;
                     const target = inspectExpense;
                     onCloseInspect();
                     onAdjustExpense(target);
@@ -167,9 +173,9 @@ export function DashboardExpenseDetailModal({
           </div>
         }
       >
-        {inspectExpense && (
+        {retainedInspectExpense && (
           <div className="flex flex-col gap-4">
-            {inspectExpense.isLocked && (
+            {retainedInspectExpense.isLocked && (
               <AlertBanner
                 tone="warning"
                 title="Immutable Locked Expense"
@@ -184,8 +190,8 @@ export function DashboardExpenseDetailModal({
                 </span>
                 <span className="font-semibold tabular-nums text-ink">
                   {formatMinorUnits(
-                    inspectExpense.amountCents,
-                    inspectExpense.currency,
+                    retainedInspectExpense.amountCents,
+                    retainedInspectExpense.currency,
                   )}
                 </span>
               </div>
@@ -194,9 +200,9 @@ export function DashboardExpenseDetailModal({
                   Paid By
                 </span>
                 <span className="font-semibold text-ink">
-                  {inspectExpense.paidBy === currentUserId
-                    ? `You (${inspectExpense.payer.fullName})`
-                    : inspectExpense.payer.fullName}
+                  {retainedInspectExpense.paidBy === currentUserId
+                    ? `You (${retainedInspectExpense.payer.fullName})`
+                    : retainedInspectExpense.payer.fullName}
                 </span>
               </div>
               <div>
@@ -204,7 +210,7 @@ export function DashboardExpenseDetailModal({
                   Category
                 </span>
                 <span className="font-medium text-ink">
-                  {inspectExpense.category}
+                  {retainedInspectExpense.category}
                 </span>
               </div>
               <div>
@@ -212,19 +218,19 @@ export function DashboardExpenseDetailModal({
                   Status
                 </span>
                 <Badge
-                  tone={inspectExpense.isLocked ? "success" : "warning"}
+                  tone={retainedInspectExpense.isLocked ? "success" : "warning"}
                   size="sm"
                 >
-                  {inspectExpense.isLocked ? "Settled" : "Pending"}
+                  {retainedInspectExpense.isLocked ? "Settled" : "Pending"}
                 </Badge>
               </div>
             </div>
 
-            {inspectExpense.receiptUrl && (
+            {retainedInspectExpense.receiptUrl && (
               <a
                 id="dashboard-inspect-receipt-link"
                 aria-label="View attached receipt"
-                href={`/api/receipts?path=${encodeURIComponent(inspectExpense.receiptUrl)}`}
+                href={`/api/receipts?path=${encodeURIComponent(retainedInspectExpense.receiptUrl)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"
@@ -236,10 +242,11 @@ export function DashboardExpenseDetailModal({
 
             <div className="flex flex-col gap-2">
               <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
-                Point-in-Time Split Snapshot ({inspectExpense.splitMethod})
+                Point-in-Time Split Snapshot (
+                {retainedInspectExpense.splitMethod})
               </span>
               <ul className="divide-y divide-divider-soft rounded-panel border border-hairline bg-canvas">
-                {inspectExpense.splitBreakdown.map((item) => {
+                {retainedInspectExpense.splitBreakdown.map((item) => {
                   const member = inspectGroup?.members.find(
                     (m) => m.userId === item.userId,
                   );
@@ -257,7 +264,7 @@ export function DashboardExpenseDetailModal({
                       <span className="font-semibold tabular-nums text-ink">
                         {formatMinorUnits(
                           item.shareCents,
-                          inspectExpense.currency,
+                          retainedInspectExpense.currency,
                         )}
                       </span>
                     </li>
@@ -280,8 +287,8 @@ export function DashboardExpenseDetailModal({
         onConfirm={onConfirmDelete}
         title="Delete Unlocked Expense?"
         description={
-          deletingExpense
-            ? `Soft-delete "${deletingExpense.description}" (${formatMinorUnits(deletingExpense.amountCents, deletingExpense.currency)}) from ${deletingGroupName}? Active group balances will recalculate immediately.`
+          retainedDeletingExpense
+            ? `Soft-delete "${retainedDeletingExpense.description}" (${formatMinorUnits(retainedDeletingExpense.amountCents, retainedDeletingExpense.currency)}) from ${deletingGroupName}? Active group balances will recalculate immediately.`
             : undefined
         }
         confirmLabel="Delete Expense"

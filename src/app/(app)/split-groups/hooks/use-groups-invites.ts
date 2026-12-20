@@ -214,6 +214,7 @@ export function useGroupsInvites({
     setCopiedEmailInviteLink,
     sendingInvite,
     pendingInvites,
+    isLoading: invitesQuery.isLoading,
     revokingInviteId,
     handleSendEmailInvite,
     handleRevokeInvite,

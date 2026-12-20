@@ -9,9 +9,8 @@ import {
   Settings,
   Users,
   Wallet,
-  X,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { CloseButton } from "@/components/ui/close-button";
 import type { AvatarStackMemberProps } from "@/components/ui/avatar";
 import type { SelectOptionProps } from "@/components/ui/select";
 import { cn } from "@/utils/cn";
@@ -201,17 +200,12 @@ export function SidebarContent({
             </span>
           </Link>
           {isMobile && onCloseMobile && (
-            <Button
+            <CloseButton
               id="mobile-sidebar-close-button"
-              type="button"
-              variant="icon-circle"
-              size="sm"
               autoFocus
-              aria-label="Close navigation menu"
+              ariaLabel="Close navigation menu"
               onClick={onCloseMobile}
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </Button>
+            />
           )}
         </div>
 

@@ -155,9 +155,9 @@ describe("guided flow happy paths and inputKinds", () => {
     expect(done.reply.actionProposal?.actionType).toBe(
       HELPER_ACTION_TYPE.ADD_EXPENSE_ADJUSTMENT,
     );
+    expect(done.reply.actionProposal?.targetEndpoint).toBe(`/api/expenses/${EXPENSE_ID_1}/adjustments`);
     expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
       groupId: GROUP_ID,
-      expenseId: EXPENSE_ID_1,
       deltaCents: -1025,
       reason: "Returned damaged item",
     });

@@ -77,6 +77,7 @@ export function useExpenseInspectMeta(
   });
 
   return {
+    isLoading: hasIds && query.isPending,
     isLoadingMeta: hasIds && query.isPending,
     revisions: hasIds && query.data ? query.data.revisions : [],
     adjustments: hasIds && query.data ? query.data.adjustments : [],
