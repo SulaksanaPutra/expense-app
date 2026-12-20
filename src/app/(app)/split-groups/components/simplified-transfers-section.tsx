@@ -97,6 +97,7 @@ export function SimplifiedTransfersSection({
             return (
               <div
                 key={`${transfer.payer.userId}-${transfer.recipient.userId}`}
+                data-helper-inspect="settlement-transfer-row"
                 className="flex flex-col justify-between gap-3 py-3 first:pt-1 last:pb-0 sm:flex-row sm:items-center"
               >
                 <div className="flex min-w-0 items-center gap-2.5">

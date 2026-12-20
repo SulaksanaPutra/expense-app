@@ -146,7 +146,12 @@ export function DesktopSettingsView({
 
       <div className="motion-page-reveal grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <div className="flex flex-col gap-6 lg:col-span-7">
-          <Card variant="section" padding="md" className="space-y-5">
+          <Card
+            variant="section"
+            padding="md"
+            data-helper-inspect="settings-profile-card"
+            className="space-y-5"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
                 Profile &amp; Identity
@@ -275,7 +280,12 @@ export function DesktopSettingsView({
             onUpdateNotificationPref={onUpdateNotificationPref}
           />
 
-          <Card variant="section" padding="md" className="space-y-5">
+          <Card
+            variant="section"
+            padding="md"
+            data-helper-inspect="settings-data-account-card"
+            className="space-y-5"
+          >
             <h2 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
               Data &amp; Account
             </h2>

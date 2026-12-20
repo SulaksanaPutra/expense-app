@@ -117,7 +117,12 @@ export function SplitRulesFormColumn({
         />
       )}
 
-      <Card variant="section" padding="md" className="space-y-4">
+      <Card
+        variant="section"
+        padding="md"
+        data-helper-inspect="group-details-card"
+        className="space-y-4"
+      >
         <div>
           <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
             Group Details
@@ -149,6 +154,7 @@ export function SplitRulesFormColumn({
         variant="section"
         padding="md"
         data-tour="split-rules-method"
+        data-helper-inspect="group-split-rules-card"
         className="space-y-5"
       >
         <div className="flex items-start justify-between gap-2">

@@ -235,6 +235,7 @@ export function SecuritySessionsCard({
       variant="section"
       padding="lg"
       data-testid="security-sessions-card"
+      data-helper-inspect="settings-security-card"
       className="flex flex-col gap-5"
     >
       <div className="flex items-start justify-between gap-3">

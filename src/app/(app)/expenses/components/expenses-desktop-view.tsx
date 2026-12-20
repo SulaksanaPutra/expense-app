@@ -186,6 +186,7 @@ export function ExpensesDesktopView({
             )}
           <Button
             id="expenses-export-csv-btn"
+            data-helper-inspect="export-csv-button"
             type="button"
             variant="secondary"
             size="md"

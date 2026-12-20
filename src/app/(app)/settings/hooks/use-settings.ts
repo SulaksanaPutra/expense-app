@@ -28,6 +28,8 @@ export function useSettings({
   const router = useRouter();
   const { groups, updateUserPreferences } = useActiveGroup();
 
+  const [trackedInitialSettings, setTrackedInitialSettings] =
+    React.useState<UserSettingResource>(initialUserSettings);
   const [savedSettings, setSavedSettings] =
     React.useState<UserSettingResource>(initialUserSettings);
   const [autoIncludeInExpenses, setAutoIncludeInExpenses] = React.useState(
@@ -37,6 +39,13 @@ export function useSettings({
     React.useState<NotificationPrefsResource>(
       initialUserSettings.notificationPrefs,
     );
+
+  if (trackedInitialSettings !== initialUserSettings) {
+    setTrackedInitialSettings(initialUserSettings);
+    setSavedSettings(initialUserSettings);
+    setAutoIncludeInExpenses(initialUserSettings.autoIncludeInExpenses);
+    setNotificationPrefs(initialUserSettings.notificationPrefs);
+  }
 
   const [isSaving, setIsSaving] = React.useState(false);
   const [isExporting, setIsExporting] = React.useState(false);

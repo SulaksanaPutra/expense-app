@@ -93,6 +93,7 @@ export function SplitGroupMembersTab({
                 key={member.userId}
                 variant="section"
                 padding="md"
+                data-helper-inspect="member-balance-card"
                 className="flex flex-col justify-between gap-3"
               >
                 <div>

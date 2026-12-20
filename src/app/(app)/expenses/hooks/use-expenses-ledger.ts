@@ -5,6 +5,7 @@ import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { subscribeHelperMutatedEvent } from "@/components/shell/utils/ai-helper-events";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { ListExpensesRequest } from "@/dto/expenses";
@@ -214,6 +215,12 @@ export function useExpensesLedgerState(params: {
       scope: "metrics",
     });
   }, [activeGroupId, cycle, queryClient]);
+
+  React.useEffect(() => {
+    return subscribeHelperMutatedEvent(() => {
+      refreshLedger();
+    });
+  }, [refreshLedger]);
 
   const mergedGroups = React.useMemo(
     () => mergeExpensesGroups(initialGroups, shellGroups, archivedGroupIds),

@@ -33,9 +33,17 @@ export function useSettingsHandles(
   pushToast: (toast: Omit<ToastItemProps, "id">) => void,
 ) {
   const router = useRouter();
+  const [trackedInitialHandles, setTrackedInitialHandles] = React.useState<
+    SettlementHandleResource[]
+  >(initialSettlementHandles);
   const [settlementHandles, setSettlementHandles] = React.useState<
     SettlementHandleResource[]
   >(initialSettlementHandles);
+
+  if (trackedInitialHandles !== initialSettlementHandles) {
+    setTrackedInitialHandles(initialSettlementHandles);
+    setSettlementHandles(initialSettlementHandles);
+  }
   const [busyHandleId, setBusyHandleId] = React.useState<string | null>(null);
   const [handleModal, setHandleModal] = React.useState<{
     open: boolean;

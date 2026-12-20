@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 import { useDashboardFxRates } from "@/components/shared/hooks/use-fx-rates";
 import { useGroupMetricsQuery } from "@/components/shared/hooks/use-group-queries";
+import { subscribeHelperMutatedEvent } from "@/components/shell/utils/ai-helper-events";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
@@ -139,6 +140,12 @@ export function useDashboardLedgerState(params: {
       scope: "metrics",
     });
   }, [activeGroupId, cycle, queryClient, queryKey]);
+
+  React.useEffect(() => {
+    return subscribeHelperMutatedEvent(() => {
+      refreshSummary();
+    });
+  }, [refreshSummary]);
 
   const liveFxRates = useDashboardFxRates(
     activeGroupId,

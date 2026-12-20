@@ -302,6 +302,79 @@ describe("resolveInspectTarget", () => {
     expect(resolved?.label).toBe("Monthly Summary Card");
     expect(resolved?.kind).toBe("card");
   });
+
+  it("resolves all Wave 7 split-groups, settings, dashboard, and topbar targets BEFORE parent containers", () => {
+    const spotlight = document.createElement("section");
+    spotlight.setAttribute("data-testid", "spotlight-partition");
+    spotlight.setAttribute("data-tour", "split-groups-spotlight");
+    const inviteCol = document.createElement("div");
+    inviteCol.setAttribute("data-tour", "split-rules-invite");
+    spotlight.appendChild(inviteCol);
+
+    const idsInSpotlight = [
+      "member-balance-card",
+      "settlement-transfer-row",
+      "group-details-card",
+      "group-invite-card",
+      "group-split-rules-card",
+      "group-members-card",
+      "group-maintenance-card",
+      "group-policies-card",
+    ] as const;
+
+    for (const id of idsInSpotlight) {
+      const card = document.createElement("div");
+      card.setAttribute("data-helper-inspect", id);
+      const child = document.createElement("span");
+      child.textContent = id;
+      card.appendChild(child);
+      inviteCol.appendChild(card);
+      document.body.appendChild(spotlight);
+
+      const resolved = resolveInspectTarget(child);
+      expect(resolved?.registryId).toBe(id);
+      expect(resolved?.targetEl).toBe(card);
+      spotlight.remove();
+      inviteCol.innerHTML = "";
+    }
+
+    // Settings Data & Account card keeps child export buttons higher priority
+    const dataCard = document.createElement("div");
+    dataCard.setAttribute("data-helper-inspect", "settings-data-account-card");
+    const csvBtn = document.createElement("button");
+    csvBtn.id = "settings-export-csv-button";
+    const jsonBtn = document.createElement("button");
+    jsonBtn.id = "settings-export-json-button";
+    dataCard.append(csvBtn, jsonBtn);
+    document.body.appendChild(dataCard);
+    expect(resolveInspectTarget(csvBtn)?.registryId).toBe("settings-export-csv-button");
+    expect(resolveInspectTarget(jsonBtn)?.registryId).toBe("settings-export-json-button");
+    expect(resolveInspectTarget(dataCard)?.registryId).toBe("settings-data-account-card");
+
+    // Recent transactions row resolves BEFORE card
+    const recentCard = document.createElement("div");
+    recentCard.setAttribute("data-helper-inspect", "dashboard-recent-transactions");
+    recentCard.innerHTML = `<table><tbody><tr data-helper-inspect="dashboard-recent-transaction-row"><td>Groceries</td></tr></tbody></table>`;
+    document.body.appendChild(recentCard);
+    const td = recentCard.querySelector("td")!;
+    expect(resolveInspectTarget(td)?.registryId).toBe("dashboard-recent-transaction-row");
+    expect(resolveInspectTarget(recentCard)?.registryId).toBe("dashboard-recent-transactions");
+
+    // Topbar bell, Export CSV, Refresh, Profile, Security
+    const singleTargets = [
+      "topbar-notifications-button",
+      "export-csv-button",
+      "refresh-data-button",
+      "settings-profile-card",
+      "settings-security-card",
+    ] as const;
+    for (const id of singleTargets) {
+      const el = document.createElement("div");
+      el.setAttribute("data-helper-inspect", id);
+      document.body.appendChild(el);
+      expect(resolveInspectTarget(el)?.registryId).toBe(id);
+    }
+  });
 });
 
 describe("explainInspectedElement live-data explanations", () => {
@@ -435,6 +508,50 @@ describe("explainInspectedElement live-data explanations", () => {
     expect(reportRowResult.body).toContain("$270.00");
     expect(reportRowResult.body).toContain("Entertainment");
     assertCleanCopy(reportRowResult.body);
+  });
+
+  it("explains Wave 7 Split Groups and Settings cards/rows with accurate live DOM values", () => {
+    const snapshot = makeSnapshot();
+
+    const memberCard = document.createElement("div");
+    memberCard.innerHTML = `<h3>Jordan Doe (You)</h3><p>Owner</p><span>Settled</span><div><span>Paid:</span><span>$0.00</span></div><div><span>Share:</span><span>$0.00</span></div><div><span>Net Position</span><span>$0.00</span></div>`;
+    const memberRes = explainInspectedElement({ registryId: "member-balance-card", label: "Member Balance Card", kind: "card", targetEl: memberCard }, snapshot);
+    expect(memberRes.body).toBe("This card shows Jordan Doe's balance (Owner): paid $0.00, share $0.00, with a net position of $0.00 (Settled).");
+    assertCleanCopy(memberRes.body);
+
+    const transferRow = document.createElement("div");
+    transferRow.innerHTML = `<span>Alex Lee</span><span>Sarah Chen</span><span>$170.00</span><button>Mark Settled</button>`;
+    const transferRes = explainInspectedElement({ registryId: "settlement-transfer-row", label: "Settlement Transfer", kind: "row", targetEl: transferRow }, snapshot);
+    expect(transferRes.body).toBe("This row shows a $170.00 settlement from Alex Lee to Sarah Chen. Click Mark Settled once the payment is confirmed.");
+    assertCleanCopy(transferRes.body);
+
+    const detailsCard = document.createElement("div");
+    detailsCard.innerHTML = `<input value="Iceland Roadtrip" /><button aria-pressed="true">Dining</button>`;
+    const detailsRes = explainInspectedElement({ registryId: "group-details-card", label: "Group Details", kind: "card", targetEl: detailsCard }, snapshot);
+    expect(detailsRes.body).toBe("This card lets you rename Iceland Roadtrip or change its category (currently Dining).");
+    assertCleanCopy(detailsRes.body);
+
+    const rulesCard = document.createElement("div");
+    rulesCard.innerHTML = `<div role="radiogroup"><button role="radio" aria-checked="true">Shares</button></div>`;
+    const rulesRes = explainInspectedElement({ registryId: "group-split-rules-card", label: "Default Split Rules", kind: "card", targetEl: rulesCard }, snapshot);
+    expect(rulesRes.body).toBe("This card sets how new expenses split in this group (currently Shares), along with the group currency and cycle reset day.");
+    assertCleanCopy(rulesRes.body);
+
+    const membersCard = document.createElement("div");
+    membersCard.innerHTML = `<h3>Group Members</h3><span>3 members</span>`;
+    const membersRes = explainInspectedElement({ registryId: "group-members-card", label: "Group Members", kind: "card", targetEl: membersCard }, snapshot);
+    expect(membersRes.body).toBe("This card lists the 3 active members in this group and their roles, and lets owners remove members.");
+    assertCleanCopy(membersRes.body);
+
+    const profileCard = document.createElement("div");
+    profileCard.innerHTML = `<div class="text-base font-semibold">Jordan Doe</div><span>Currency: USD</span>`;
+    const profileRes = explainInspectedElement({ registryId: "settings-profile-card", label: "Profile & Identity", kind: "card", targetEl: profileCard }, snapshot);
+    expect(profileRes.body).toBe("This card shows your verified account profile (Jordan Doe, USD) and your locked primary email.");
+    assertCleanCopy(profileRes.body);
+
+    const recentRes = explainInspectedElement({ registryId: "dashboard-recent-transactions", label: "Recent Shared Transactions", kind: "table" }, snapshot);
+    expect(recentRes.body).toBe("This table shows the latest 5 shared expenses for December 2026. Click any row for split details or open the full Expenses page.");
+    assertCleanCopy(recentRes.body);
   });
 
   it("explains registered KPI card using live snapshot values and cycle lock context", () => {

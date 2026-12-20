@@ -6,6 +6,7 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOptionalGroupState } from "@/components/shared/group-state-provider";
+import { subscribeHelperMutatedEvent } from "@/components/shell/utils/ai-helper-events";
 import { useGroupsData } from "./use-groups-data";
 
 export function useGroupsState({
@@ -46,6 +47,12 @@ export function useGroupsState({
     initialCycleSlug: initialData.cycleSlug,
     currentUserId,
   });
+
+  React.useEffect(() => {
+    return subscribeHelperMutatedEvent(() => {
+      reload();
+    });
+  }, [reload]);
 
   const effectiveActiveSource =
     serverData && serverData.cycleSlug === cycle

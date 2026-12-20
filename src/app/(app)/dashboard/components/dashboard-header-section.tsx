@@ -76,6 +76,7 @@ export function DashboardHeaderSection({
         <div className="hidden shrink-0 items-center gap-2.5 lg:flex">
           <Button
             id="dashboard-export-csv-btn"
+            data-helper-inspect="export-csv-button"
             type="button"
             variant="secondary"
             size="md"
@@ -93,6 +94,7 @@ export function DashboardHeaderSection({
           </Button>
           <Button
             id="dashboard-refresh-btn"
+            data-helper-inspect="refresh-data-button"
             type="button"
             variant="icon-circle"
             size="sm"
@@ -140,6 +142,7 @@ export function DashboardMobileActionBar({
       </Button>
       <Button
         id="dashboard-mobile-export-csv-btn"
+        data-helper-inspect="export-csv-button"
         type="button"
         variant="secondary"
         size="md"

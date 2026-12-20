@@ -29,7 +29,12 @@ export function SplitRulesPoliciesSection({
   onSendCycleCloseRemindersChange,
 }: SplitRulesPoliciesSectionProps) {
   return (
-    <Card variant="section" padding="md" className="space-y-4">
+    <Card
+      variant="section"
+      padding="md"
+      data-helper-inspect="group-policies-card"
+      className="space-y-4"
+    >
       <div>
         <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
           Automation &amp; Policies

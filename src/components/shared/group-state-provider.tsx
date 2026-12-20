@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { subscribeHelperMutatedEvent } from "@/components/shell/utils/ai-helper-events";
 import { groupKeys, invalidateGroupDomain } from "@/utils/query-keys";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 import type { GroupResource } from "@/dto/groups";
@@ -197,6 +198,15 @@ export function GroupStateProvider({
       }),
     [queryClient, userId],
   );
+
+  React.useEffect(() => {
+    return subscribeHelperMutatedEvent(() => {
+      void invalidateGroupDomain(queryClient, {
+        userId,
+        scope: "all",
+      });
+    });
+  }, [queryClient, userId]);
 
   const value = React.useMemo<GroupStateContextValue>(
     () => ({

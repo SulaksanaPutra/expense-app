@@ -161,6 +161,7 @@ export function NotificationBell({
     <div ref={containerRef} className="relative">
       <Button
         id="topbar-notifications-button"
+        data-helper-inspect="topbar-notifications-button"
         ref={buttonRef}
         type="button"
         variant="icon-circle"

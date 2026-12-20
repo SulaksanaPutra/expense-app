@@ -6,6 +6,7 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { HelperActionProposalResource } from "@/dto/ai-helper";
+import { dispatchHelperMutatedEvent } from "./utils/ai-helper-events";
 
 export type ActionPreviewStatus =
   | "READY"
@@ -40,7 +41,14 @@ export async function executeHelperActionProposal(
   try {
     const executor = executeRequest ?? fetch;
     const response = await executor(proposal.targetEndpoint, requestInit);
-    if (response.ok) return { ok: true };
+    if (response.ok) {
+      dispatchHelperMutatedEvent({
+        actionType: proposal.actionType,
+        targetEndpoint: proposal.targetEndpoint,
+        targetMethod: proposal.targetMethod,
+      });
+      return { ok: true };
+    }
 
     let nextError = `Request failed with status ${response.status}.`;
     try {

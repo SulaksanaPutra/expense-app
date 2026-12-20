@@ -97,6 +97,7 @@ export function DashboardRecentTransactionsCard({
       variant="section"
       padding="md"
       data-testid="recent-shared-transactions-card"
+      data-helper-inspect="dashboard-recent-transactions"
       className="motion-page-reveal motion-stagger-2 flex flex-col gap-2.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas"
     >
       <div className="flex items-center justify-between gap-3">
@@ -257,6 +258,7 @@ export function DashboardRecentTransactionsCard({
                   <TableRow
                     key={exp.id}
                     aria-label={`Inspect ${exp.description}`}
+                    data-helper-inspect="dashboard-recent-transaction-row"
                     data-testid={
                       isDesktop ? `dashboard-tx-row-${exp.id}` : undefined
                     }

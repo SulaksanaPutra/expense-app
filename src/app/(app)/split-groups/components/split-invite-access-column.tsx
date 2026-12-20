@@ -75,7 +75,12 @@ export function SplitInviteAccessColumn({
 }: SplitInviteAccessColumnProps) {
   return (
     <div data-tour="split-rules-invite" className="flex min-w-0 flex-col gap-6">
-      <Card variant="section" padding="md" className="space-y-4">
+      <Card
+        variant="section"
+        padding="md"
+        data-helper-inspect="group-invite-card"
+        className="space-y-4"
+      >
         <div>
           <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
             Invite &amp; Member Access
@@ -97,7 +102,12 @@ export function SplitInviteAccessColumn({
         />
       </Card>
 
-      <Card variant="section" padding="md" className="space-y-3">
+      <Card
+        variant="section"
+        padding="md"
+        data-helper-inspect="group-members-card"
+        className="space-y-3"
+      >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
@@ -180,7 +190,12 @@ export function SplitInviteAccessColumn({
       </Card>
 
       {!isArchived && (
-        <Card variant="section" padding="md" className="space-y-3">
+        <Card
+          variant="section"
+          padding="md"
+          data-helper-inspect="group-maintenance-card"
+          className="space-y-3"
+        >
           <div>
             <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
               Group Maintenance
