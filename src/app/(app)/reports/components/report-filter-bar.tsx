@@ -185,7 +185,7 @@ export function ReportFilterBar({
       className={cn("flex flex-nowrap items-center gap-2", className)}
     >
       {!compact && (
-        <div className="hidden shrink-0 flex-nowrap items-center gap-2 xl:flex">
+        <div className="hidden shrink-0 flex-nowrap items-center gap-2 2xl:flex">
           {renderFilterDropdowns("", false)}
         </div>
       )}
@@ -210,7 +210,7 @@ export function ReportFilterBar({
         activeCount={activeDropdownCount}
         disabled={disabled}
         align="right"
-        className={compact ? undefined : "xl:hidden"}
+        className={compact ? undefined : "2xl:hidden"}
       >
         {renderFilterDropdowns("-popover", true)}
       </FilterPopover>

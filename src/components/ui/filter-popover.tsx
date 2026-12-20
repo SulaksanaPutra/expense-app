@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
@@ -17,6 +18,9 @@ export interface FilterPopoverProps {
   children: React.ReactNode;
 }
 
+const POPOVER_WIDTH_PX = 288;
+const VIEWPORT_MARGIN_PX = 12;
+
 export function FilterPopover({
   id,
   testId,
@@ -29,38 +33,92 @@ export function FilterPopover({
   children,
 }: FilterPopoverProps) {
   const [open, setOpen] = React.useState(false);
+  const [coords, setCoords] = React.useState<{ top: number; left: number }>({
+    top: 0,
+    left: 0,
+  });
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
+  const panelRef = React.useRef<HTMLDivElement | null>(null);
   const panelId = `${id}-panel`;
 
-  const attachPanelRef = React.useCallback((panelEl: HTMLDivElement | null) => {
-    if (!panelEl) return;
+  const computeCoords = React.useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const width = panelRef.current?.offsetWidth || POPOVER_WIDTH_PX;
+    const rawLeft = align === "right" ? rect.right - width : rect.left;
+    const clampedLeft = Math.max(
+      VIEWPORT_MARGIN_PX,
+      Math.min(rawLeft, window.innerWidth - width - VIEWPORT_MARGIN_PX),
+    );
+    setCoords({
+      top: Math.round(rect.bottom + 8),
+      left: Math.round(clampedLeft),
+    });
+  }, [align]);
 
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!target) return;
-      if (containerRef.current?.contains(target)) return;
-      if (target.closest('[role="listbox"], [role="menu"]')) return;
-      setOpen(false);
-    };
+  const attachPanelRef = React.useCallback(
+    (panelEl: HTMLDivElement | null) => {
+      panelRef.current = panelEl;
+      if (!panelEl) return;
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
+      computeCoords();
+
+      const handlePointerDown = (event: MouseEvent) => {
+        const target = event.target as HTMLElement | null;
+        if (!target) return;
+        if (containerRef.current?.contains(target)) return;
+        if (panelEl.contains(target)) return;
+        if (target.closest('[role="listbox"], [role="menu"]')) return;
         setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
+      };
 
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setOpen(false);
+          triggerRef.current?.focus();
+        }
+      };
+
+      const handleReposition = () => {
+        computeCoords();
+      };
+
+      document.addEventListener("mousedown", handlePointerDown);
+      document.addEventListener("keydown", handleKeyDown);
+      window.addEventListener("resize", handleReposition);
+      window.addEventListener("scroll", handleReposition, true);
+      return () => {
+        document.removeEventListener("mousedown", handlePointerDown);
+        document.removeEventListener("keydown", handleKeyDown);
+        window.removeEventListener("resize", handleReposition);
+        window.removeEventListener("scroll", handleReposition, true);
+      };
+    },
+    [computeCoords],
+  );
 
   const hasActive = activeCount > 0;
+  const portalTarget = typeof document !== "undefined" ? document.body : null;
+
+  const panelNode = open ? (
+    <div
+      ref={attachPanelRef}
+      id={panelId}
+      data-testid={panelId}
+      role="dialog"
+      aria-label={label}
+      style={{ top: coords.top, left: coords.left }}
+      className={cn(
+        "motion-popover-in fixed z-50 w-72 rounded-card border border-hairline bg-surface-container-lowest p-3 shadow-xl",
+        panelClassName,
+      )}
+    >
+      <div className="flex flex-col gap-2.5">{children}</div>
+    </div>
+  ) : null;
 
   return (
     <div ref={containerRef} className={cn("relative shrink-0", className)}>
@@ -73,10 +131,15 @@ export function FilterPopover({
         variant={hasActive ? "primary" : "secondary"}
         disabled={disabled}
         aria-label={hasActive ? `${label} (${activeCount} active)` : label}
-        aria-haspopup="dialog"
+        aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          if (!open) {
+            computeCoords();
+          }
+          setOpen((prev) => !prev);
+        }}
         className={cn(
           "h-8 gap-1.5 whitespace-nowrap px-3 text-xs motion-transition-interactive motion-press-pill",
           hasActive && "motion-pill-pop",
@@ -99,22 +162,7 @@ export function FilterPopover({
         />
       </Button>
 
-      {open && (
-        <div
-          ref={attachPanelRef}
-          id={panelId}
-          data-testid={panelId}
-          role="dialog"
-          aria-label={label}
-          className={cn(
-            "motion-popover-in absolute top-full z-30 mt-2 w-72 rounded-card border border-hairline bg-surface-container-lowest p-3 shadow-xl",
-            align === "right" ? "right-0" : "left-0",
-            panelClassName,
-          )}
-        >
-          <div className="flex flex-col gap-2.5">{children}</div>
-        </div>
-      )}
+      {panelNode && portalTarget ? createPortal(panelNode, portalTarget) : panelNode}
     </div>
   );
 }
