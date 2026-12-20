@@ -145,10 +145,10 @@ export function QuickReportChatDrawer({
               aria-label="Send question"
               loading={chat.isSubmitting}
               disabled={chat.isSubmitting || chat.inputValue.trim().length === 0}
-              className="shrink-0 border-transparent bg-primary text-on-primary shadow-xs hover:bg-primary-focus"
+              className="shrink-0 border-transparent bg-primary !text-on-primary shadow-xs hover:bg-primary-focus"
             >
               {!chat.isSubmitting ? (
-                <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Send className="h-4 w-4 shrink-0 text-on-primary" aria-hidden="true" />
               ) : null}
             </Button>
           </form>

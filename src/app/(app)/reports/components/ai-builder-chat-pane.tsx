@@ -294,10 +294,10 @@ export function AiBuilderChatPane({
           aria-label="Send message"
           loading={chatLoading}
           disabled={!chatInput.trim() || chatLoading}
-          className="shrink-0 border-transparent bg-primary text-on-primary shadow-xs hover:bg-primary-focus"
+          className="shrink-0 border-transparent bg-primary !text-on-primary shadow-xs hover:bg-primary-focus"
         >
           {!chatLoading ? (
-            <ArrowUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <ArrowUp className="h-4 w-4 shrink-0 text-on-primary" aria-hidden="true" />
           ) : null}
         </Button>
       </form>

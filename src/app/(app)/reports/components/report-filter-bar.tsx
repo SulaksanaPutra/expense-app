@@ -4,6 +4,7 @@ import * as React from "react";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { FilterPopover } from "@/components/ui/filter-popover";
 import { SearchInput } from "@/components/ui/input";
 import {
   MultiSelect,
@@ -23,6 +24,7 @@ export interface ReportFilterBarProps {
   searchQuery: string;
   hasActiveOverrides: boolean;
   disabled?: boolean;
+  compact?: boolean;
   className?: string;
   onCategoriesChange: (categories: string[]) => void;
   onPaidByChange: (paidById: string) => void;
@@ -56,6 +58,7 @@ export function ReportFilterBar({
   searchQuery,
   hasActiveOverrides,
   disabled = false,
+  compact = false,
   className,
   onCategoriesChange,
   onPaidByChange,
@@ -99,16 +102,17 @@ export function ReportFilterBar({
   const lockedValue =
     isLocked === true ? "true" : isLocked === false ? "false" : "";
 
-  return (
-    <Card
-      variant="section"
-      padding="sm"
-      data-testid="report-filter-bar"
-      className={cn("flex flex-nowrap items-center gap-2 overflow-x-auto", className)}
-    >
+  const activeDropdownCount =
+    (categories.length > 0 ? 1 : 0) +
+    (paidById ? 1 : 0) +
+    (splitMethod ? 1 : 0) +
+    (isLocked !== null ? 1 : 0);
+
+  const renderFilterDropdowns = (idSuffix: string, fullWidth: boolean) => (
+    <>
       <MultiSelect
-        id="report-filter-categories"
-        data-testid="report-filter-categories"
+        id={`report-filter-categories${idSuffix}`}
+        data-testid={`report-filter-categories${idSuffix}`}
         aria-label="Filter by categories"
         placeholder="Categories"
         options={categoryOptions}
@@ -120,13 +124,15 @@ export function ReportFilterBar({
             ? `Categories: ${categories.join(", ")}`
             : "Categories: All"
         }
-        className="h-9 shrink-0 whitespace-nowrap text-body-sm"
-        containerClassName="shrink-0"
+        className={cn(
+          "h-9 whitespace-nowrap text-body-sm",
+          fullWidth ? "w-full" : "shrink-0",
+        )}
       />
 
       <Select
-        id="report-filter-paid-by"
-        data-testid="report-filter-paid-by"
+        id={`report-filter-paid-by${idSuffix}`}
+        data-testid={`report-filter-paid-by${idSuffix}`}
         aria-label="Filter by payer"
         variant="pill-select"
         options={payerOptions}
@@ -134,13 +140,13 @@ export function ReportFilterBar({
         onChange={onPaidByChange}
         selectedLabel={selectedPayerLabel}
         disabled={disabled}
-        className="h-9 shrink-0 whitespace-nowrap text-body-sm"
-        containerClassName="shrink-0"
+        className="h-9 whitespace-nowrap text-body-sm"
+        containerClassName={fullWidth ? "w-full" : "shrink-0"}
       />
 
       <Select
-        id="report-filter-split-method"
-        data-testid="report-filter-split-method"
+        id={`report-filter-split-method${idSuffix}`}
+        data-testid={`report-filter-split-method${idSuffix}`}
         aria-label="Filter by split method"
         variant="pill-select"
         options={SPLIT_METHOD_OPTIONS}
@@ -148,13 +154,13 @@ export function ReportFilterBar({
         onChange={onSplitMethodChange}
         selectedLabel={selectedSplitLabel}
         disabled={disabled}
-        className="h-9 shrink-0 whitespace-nowrap text-body-sm"
-        containerClassName="shrink-0"
+        className="h-9 whitespace-nowrap text-body-sm"
+        containerClassName={fullWidth ? "w-full" : "shrink-0"}
       />
 
       <Select
-        id="report-filter-locked"
-        data-testid="report-filter-locked"
+        id={`report-filter-locked${idSuffix}`}
+        data-testid={`report-filter-locked${idSuffix}`}
         aria-label="Filter by lock status"
         variant="pill-select"
         options={LOCK_STATUS_OPTIONS}
@@ -165,9 +171,24 @@ export function ReportFilterBar({
           else onIsLockedChange(null);
         }}
         disabled={disabled}
-        className="h-9 shrink-0 whitespace-nowrap text-body-sm"
-        containerClassName="shrink-0"
+        className="h-9 whitespace-nowrap text-body-sm"
+        containerClassName={fullWidth ? "w-full" : "shrink-0"}
       />
+    </>
+  );
+
+  return (
+    <Card
+      variant="section"
+      padding="sm"
+      data-testid="report-filter-bar"
+      className={cn("flex flex-nowrap items-center gap-2", className)}
+    >
+      {!compact && (
+        <div className="hidden shrink-0 flex-nowrap items-center gap-2 xl:flex">
+          {renderFilterDropdowns("", false)}
+        </div>
+      )}
 
       <SearchInput
         id="report-filter-description"
@@ -179,8 +200,20 @@ export function ReportFilterBar({
         onChange={(e) => onSearchChange(e.target.value)}
         onClear={() => onSearchChange("")}
         disabled={disabled}
-        containerClassName="min-w-36 flex-1 shrink-0"
+        containerClassName="min-w-0 flex-1"
       />
+
+      <FilterPopover
+        id="report-more-filters-btn"
+        testId="report-more-filters-btn"
+        label="Filters"
+        activeCount={activeDropdownCount}
+        disabled={disabled}
+        align="right"
+        className={compact ? undefined : "xl:hidden"}
+      >
+        {renderFilterDropdowns("-popover", true)}
+      </FilterPopover>
 
       <Button
         id="report-filter-reset"

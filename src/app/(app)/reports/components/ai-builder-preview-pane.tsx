@@ -237,6 +237,7 @@ export function AiBuilderPreviewPane({
         )}
 
         <ReportFilterBar
+          compact
           categories={categories}
           availableCategories={availableCategories}
           paidById={paidById}

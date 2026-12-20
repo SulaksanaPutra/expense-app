@@ -39,15 +39,15 @@ export function SplitGroupSpotlightHeader({
 }: SplitGroupSpotlightHeaderProps) {
   return (
     <div className="flex flex-col justify-between gap-4 border-b border-outline-variant/40 pb-4 lg:flex-row lg:items-center">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-nowrap items-center gap-2">
           <h2 className="truncate font-display text-xl font-semibold tracking-tight text-on-surface">
             {group.name}
           </h2>
           <Badge
             tone="neutral"
             size="sm"
-            className="border-outline-variant/60 bg-surface-container-low text-on-surface-variant"
+            className="shrink-0 whitespace-nowrap border-outline-variant/60 bg-surface-container-low text-on-surface-variant"
           >
             {formatSplitRuleLabel(group)}
           </Badge>
@@ -63,8 +63,8 @@ export function SplitGroupSpotlightHeader({
         </p>
       </div>
 
-      <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-        <div data-tour="split-groups-rules-tab" className="w-full sm:w-auto">
+      <div className="flex shrink-0 flex-nowrap items-center gap-2">
+        <div data-tour="split-groups-rules-tab" className="shrink-0">
           <SegmentedControl
             id="spotlight-detail-tabs"
             variant="pill-tabs"
@@ -72,7 +72,7 @@ export function SplitGroupSpotlightHeader({
             options={spotlightTabOptions}
             value={spotlightTab}
             onChange={onSpotlightTabChange}
-            className="w-full sm:w-auto"
+            className="shrink-0 whitespace-nowrap"
           />
         </div>
         <Button
@@ -81,6 +81,7 @@ export function SplitGroupSpotlightHeader({
           variant="secondary"
           size="md"
           onClick={onOpenAuditLog}
+          className="shrink-0 whitespace-nowrap"
         >
           Audit Log
         </Button>
@@ -92,6 +93,7 @@ export function SplitGroupSpotlightHeader({
             size="md"
             disabled={group.currentUserRole !== "ADMIN"}
             onClick={() => onEditGroup(group)}
+            className="shrink-0 whitespace-nowrap"
           >
             Edit Group
           </Button>
