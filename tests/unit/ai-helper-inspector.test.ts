@@ -46,8 +46,24 @@ function makeSnapshot(
         name: "Apt 4B Roommates",
         status: "ACTIVE",
       },
+      {
+        id: "22222222-2222-4222-8222-222222222222",
+        name: "Friday Lunch Club",
+        status: "ACTIVE",
+      },
+      {
+        id: "33333333-3333-4333-8333-333333333333",
+        name: "Iceland Roadtrip",
+        status: "ACTIVE",
+      },
     ],
-    expenses: [],
+    expenses: [
+      {
+        id: "exp-1",
+        description: "Blue Lagoon & Geothermal",
+        amountCents: 27000,
+      },
+    ],
     settlements: [],
     settlementHandles: [],
     ...overrides,
@@ -58,6 +74,9 @@ function assertCleanCopy(text: string): void {
   expect(text).toMatch(ALLOWED_THIS_PREFIX_RE);
   expect(text).not.toContain("•");
   expect(text).not.toContain("·");
+  expect(text).not.toContain("undefined");
+  expect(text).not.toContain("()");
+  expect(text).not.toContain("  ");
   expect(text).not.toContain("Loaded context");
   expect(text).not.toContain("Role ADMIN");
   expect(text).not.toContain("(ACTIVE)");
@@ -175,11 +194,12 @@ describe("resolveInspectTarget", () => {
     expect(expRowMatch?.label).toBe("Expense Row");
     expect(expRowMatch?.kind).toBe("row");
     const expOpen = explainInspectedElement(expRowMatch!, makeSnapshot({ isCycleLocked: false }));
-    expect(expOpen.body).toMatch(/^This row shows a logged expense in Apt 4B Roommates/);
-    expect(expOpen.body).toContain("while December 2026 is open");
+    expect(expOpen.body).toContain("Groceries");
+    expect(expOpen.body).toContain("open");
     assertCleanCopy(expOpen.body);
     const expLocked = explainInspectedElement(expRowMatch!, makeSnapshot({ isCycleLocked: true }));
-    expect(expLocked.body).toContain("December 2026 is locked");
+    expect(expLocked.body).toContain("locked");
+    expect(expLocked.body).toContain("can't be edited directly");
     assertCleanCopy(expLocked.body);
 
     // Report row
@@ -201,7 +221,7 @@ describe("resolveInspectTarget", () => {
     expect(repRowMatch?.label).toBe("Report Row");
     expect(repRowMatch?.kind).toBe("row");
     const repExplain = explainInspectedElement(repRowMatch!, makeSnapshot());
-    expect(repExplain.body).toBe("This row shows an individual line item in the report for December 2026.");
+    expect(repExplain.body).toBe("This row shows Line item included in this report's totals.");
     assertCleanCopy(repExplain.body);
 
     // Split group card
@@ -217,7 +237,7 @@ describe("resolveInspectTarget", () => {
     expect(sgCardMatch?.label).toBe("Split Group Card");
     expect(sgCardMatch?.kind).toBe("card");
     const sgExplain = explainInspectedElement(sgCardMatch!, makeSnapshot());
-    expect(sgExplain.body).toMatch(/^This card shows a split group's split rule/);
+    expect(sgExplain.body).toContain("Apt 4B Roommates");
     assertCleanCopy(sgExplain.body);
     expect(resolveInspectTarget(sgGrid)?.registryId).toBe("split-groups-grid");
 
@@ -234,7 +254,7 @@ describe("resolveInspectTarget", () => {
     expect(expKpiMatch?.label).toBe("Expense Summary Card");
     expect(expKpiMatch?.kind).toBe("card");
     const expKpiExplain = explainInspectedElement(expKpiMatch!, makeSnapshot());
-    expect(expKpiExplain.body).toBe("This card summarizes a key spending metric for Apt 4B Roommates in December 2026.");
+    expect(expKpiExplain.body).toContain("$420.00");
     assertCleanCopy(expKpiExplain.body);
     expect(resolveInspectTarget(expKpis)?.registryId).toBe("expenses-kpis");
 
@@ -251,7 +271,7 @@ describe("resolveInspectTarget", () => {
     expect(repCardMatch?.label).toBe("Report Card");
     expect(repCardMatch?.kind).toBe("card");
     const repCardExplain = explainInspectedElement(repCardMatch!, makeSnapshot());
-    expect(repCardExplain.body).toBe("This card opens a saved report or template so you can inspect and export its breakdown.");
+    expect(repCardExplain.body).toContain("Monthly Summary");
     assertCleanCopy(repCardExplain.body);
     expect(resolveInspectTarget(repGrid)?.registryId).toBe("reports-templates-grid");
   });
@@ -284,7 +304,139 @@ describe("resolveInspectTarget", () => {
   });
 });
 
-describe("explainInspectedElement", () => {
+describe("explainInspectedElement live-data explanations", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("explains a Locked expense row with exact live figures and states it cannot be edited", () => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>Nov 11, 2026</td>
+      <td><div>Blue Lagoon &amp; Geothermal</div><div>Iceland Roadtrip</div></td>
+      <td>Entertainment</td>
+      <td>Alex Lee</td>
+      <td>3-Way Equal</td>
+      <td><div>-$90.00</div><div>Total $270.00</div></td>
+      <td><span>Locked</span></td>
+    `;
+
+    const result = explainInspectedElement(
+      { registryId: "expense-row", label: "Expense Row", kind: "row", targetEl: row },
+      makeSnapshot({ isCycleLocked: false }),
+    );
+    expect(result.body).toContain("$270.00");
+    expect(result.body).toContain("Entertainment");
+    expect(result.body).toContain("Blue Lagoon & Geothermal");
+    expect(result.body).toContain("Alex Lee");
+    expect(result.body).toContain("Nov 11, 2026");
+    expect(result.body).toContain("-$90.00");
+    expect(result.body).toContain("locked");
+    expect(result.body).toContain("can't be edited directly");
+    expect(result.body).not.toContain("Since it's open");
+    assertCleanCopy(result.body);
+  });
+
+  it("explains an Open expense row with exact live figures and says it can be edited", () => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>Dec 18, 2026</td>
+      <td><div>Trader Joe's</div><div>Apt 4B Roommates</div></td>
+      <td>Groceries</td>
+      <td>You</td>
+      <td>2-Way Equal</td>
+      <td><div>+$24.25</div><div>Total $48.50</div></td>
+      <td><span>Open</span></td>
+    `;
+
+    const result = explainInspectedElement(
+      { registryId: "expense-row", label: "Expense Row", kind: "row", targetEl: row },
+      makeSnapshot({ isCycleLocked: true }),
+    );
+    expect(result.body).toContain("$48.50");
+    expect(result.body).toContain("Groceries");
+    expect(result.body).toContain("Trader Joe's");
+    expect(result.body).toContain("You");
+    expect(result.body).toContain("Dec 18, 2026");
+    expect(result.body).toContain("+$24.25");
+    expect(result.body).toContain("open");
+    expect(result.body).toContain("edit it or add an adjustment");
+    assertCleanCopy(result.body);
+  });
+
+  it("explains active and settled Split Group cards with live balances and cycle spend", () => {
+    const activeCard = document.createElement("article");
+    activeCard.innerHTML = `
+      <h3>Friday Lunch Club</h3>
+      <span>Dining</span>
+      <span>3-Way Equal split</span>
+      <div><span>Cycle spend</span><span>$20,000.00</span></div>
+      <span>+$13,357.33</span>
+    `;
+    const activeResult = explainInspectedElement(
+      { registryId: "split-group-card", label: "Split Group Card", kind: "card", targetEl: activeCard },
+      makeSnapshot(),
+    );
+    expect(activeResult.body).toContain("Friday Lunch Club");
+    expect(activeResult.body).toContain("Dining");
+    expect(activeResult.body).toContain("3-Way Equal split");
+    expect(activeResult.body).toContain("$20,000.00");
+    expect(activeResult.body).toContain("+$13,357.33");
+    assertCleanCopy(activeResult.body);
+
+    const settledCard = document.createElement("article");
+    settledCard.innerHTML = `
+      <h3>Iceland Roadtrip</h3>
+      <span>Trip</span>
+      <span>Shares Split</span>
+      <div><span>Cycle spend</span><span>$0.00</span></div>
+      <span>Settled</span>
+    `;
+    const settledResult = explainInspectedElement(
+      { registryId: "split-group-card", label: "Split Group Card", kind: "card", targetEl: settledCard },
+      makeSnapshot(),
+    );
+    expect(settledResult.body).toContain("Iceland Roadtrip");
+    expect(settledResult.body).toContain("Trip");
+    expect(settledResult.body).toContain("Shares Split");
+    expect(settledResult.body).toContain("$0.00");
+    expect(settledResult.body).toContain("settled");
+    assertCleanCopy(settledResult.body);
+  });
+
+  it("explains KPI card, Report card, and Report row using live DOM values", () => {
+    const kpiCard = document.createElement("article");
+    kpiCard.innerHTML = `<span>Net Balance</span><strong>+$13,357.33</strong>`;
+    const kpiResult = explainInspectedElement(
+      { registryId: "kpi-net-settlement-balance", label: "Net Settlement Balance", kind: "card", targetEl: kpiCard },
+      makeSnapshot(),
+    );
+    expect(kpiResult.body).toContain("Net Balance");
+    expect(kpiResult.body).toContain("+$13,357.33");
+    expect(kpiResult.body).toContain("December 2026");
+    assertCleanCopy(kpiResult.body);
+
+    const reportCard = document.createElement("article");
+    reportCard.innerHTML = `<h3>Monthly Split Summary</h3><p>Breakdown of all cycle expenses</p>`;
+    const reportCardResult = explainInspectedElement(
+      { registryId: "report-template-card", label: "Report Card", kind: "card", targetEl: reportCard },
+      makeSnapshot(),
+    );
+    expect(reportCardResult.body).toContain("Monthly Split Summary");
+    assertCleanCopy(reportCardResult.body);
+
+    const reportRow = document.createElement("tr");
+    reportRow.innerHTML = `<td>Blue Lagoon &amp; Geothermal</td><td>Entertainment</td><td>$270.00</td>`;
+    const reportRowResult = explainInspectedElement(
+      { registryId: "report-row", label: "Report Row", kind: "row", targetEl: reportRow },
+      makeSnapshot(),
+    );
+    expect(reportRowResult.body).toContain("Blue Lagoon & Geothermal");
+    expect(reportRowResult.body).toContain("$270.00");
+    expect(reportRowResult.body).toContain("Entertainment");
+    assertCleanCopy(reportRowResult.body);
+  });
+
   it("explains registered KPI card using live snapshot values and cycle lock context", () => {
     const result = explainInspectedElement(
       {
@@ -340,8 +492,8 @@ describe("captureElementPreview", () => {
     expect(toPngMock).not.toHaveBeenCalled();
   });
 
-  it("returns PNG data URL from html-to-image toPng", async () => {
-    toPngMock.mockResolvedValueOnce("data:image/png;base64,WAVE5TEST");
+  it("returns PNG data URL from html-to-image toPng with skipFonts and empty fontEmbedCSS", async () => {
+    toPngMock.mockResolvedValueOnce("data:image/png;base64,WAVE6TEST");
     const el = document.createElement("div");
     el.textContent = "Captured card";
     el.getBoundingClientRect = () =>
@@ -349,11 +501,12 @@ describe("captureElementPreview", () => {
     document.body.appendChild(el);
 
     const url = await captureElementPreview(el);
-    expect(url).toBe("data:image/png;base64,WAVE5TEST");
+    expect(url).toBe("data:image/png;base64,WAVE6TEST");
     expect(toPngMock).toHaveBeenCalledWith(el, expect.objectContaining({
       pixelRatio: 2,
       cacheBust: true,
-      skipFonts: false,
+      skipFonts: true,
+      fontEmbedCSS: "",
     }));
   });
 

@@ -10,6 +10,7 @@ import {
 
 const SPOTLIGHT_PADDING = 8;
 const PREVIEW_CAPTURE_TIMEOUT_MS = 800;
+const CLEAR_HOVER_DELAY_MS = 120;
 
 export interface AiHelperInspectOverlayProps {
   active: boolean;
@@ -77,26 +78,69 @@ export function AiHelperInspectOverlay({
   onCancel,
 }: AiHelperInspectOverlayProps) {
   const [highlight, setHighlight] = React.useState<SpotlightHighlight | null>(null);
+  const currentTargetElRef = React.useRef<HTMLElement | null>(null);
+  const clearTimerRef = React.useRef<number | null>(null);
+  const rafRef = React.useRef<number | null>(null);
 
   React.useEffect(() => {
+    const cancelClearTimer = () => {
+      if (clearTimerRef.current !== null) {
+        window.clearTimeout(clearTimerRef.current);
+        clearTimerRef.current = null;
+      }
+    };
+
+    const cancelRaf = () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+
     if (!active) {
+      cancelClearTimer();
+      cancelRaf();
+      currentTargetElRef.current = null;
       setHighlight(null);
       return;
     }
 
     let cancelled = false;
     let clickListenerAttached = false;
+    let latestEvent: MouseEvent | null = null;
     const previousCursor = document.body.style.cursor;
     document.body.style.cursor = "crosshair";
 
-    const handleMouseMove = (event: MouseEvent) => {
+    const processMouseMove = () => {
+      rafRef.current = null;
+      if (cancelled || !latestEvent) return;
+      const event = latestEvent;
+      latestEvent = null;
+
       const resolved = resolveInspectTargetFromEvent(event);
       if (!resolved) {
-        document.body.style.cursor = "crosshair";
-        setHighlight(null);
+        if (currentTargetElRef.current !== null && clearTimerRef.current === null) {
+          clearTimerRef.current = window.setTimeout(() => {
+            clearTimerRef.current = null;
+            if (cancelled) return;
+            currentTargetElRef.current = null;
+            document.body.style.cursor = "crosshair";
+            setHighlight(null);
+          }, CLEAR_HOVER_DELAY_MS);
+        } else if (currentTargetElRef.current === null) {
+          document.body.style.cursor = "crosshair";
+        }
         return;
       }
+
+      cancelClearTimer();
       document.body.style.cursor = "pointer";
+
+      if (resolved.targetEl === currentTargetElRef.current) {
+        return;
+      }
+
+      currentTargetElRef.current = resolved.targetEl;
       const r = resolved.targetEl.getBoundingClientRect();
       const top = Math.max(4, Math.round(r.top - SPOTLIGHT_PADDING));
       const left = Math.max(4, Math.round(r.left - SPOTLIGHT_PADDING));
@@ -110,6 +154,13 @@ export function AiHelperInspectOverlay({
         label: resolved.label,
         placeBelow: top < 44,
       });
+    };
+
+    const handleMouseMove = (event: MouseEvent) => {
+      latestEvent = event;
+      if (rafRef.current === null) {
+        rafRef.current = window.requestAnimationFrame(processMouseMove);
+      }
     };
 
     const handleClick = (event: MouseEvent) => {
@@ -158,6 +209,9 @@ export function AiHelperInspectOverlay({
 
     return () => {
       cancelled = true;
+      cancelClearTimer();
+      cancelRaf();
+      currentTargetElRef.current = null;
       window.clearTimeout(clickAttachTimer);
       document.body.style.cursor = previousCursor;
       document.removeEventListener("mousemove", handleMouseMove, true);
@@ -184,7 +238,6 @@ export function AiHelperInspectOverlay({
         />
       ) : (
         <div
-          key={`${highlight.label}-${highlight.top}-${highlight.left}-${highlight.width}-${highlight.height}`}
           aria-hidden="true"
           data-testid="ai-helper-inspect-cutout"
           className="tour-spotlight-transition tour-spotlight-scrim pointer-events-none fixed rounded-panel border-2 border-primary-focus"

@@ -428,7 +428,7 @@ describe("FloatingAiHelper", () => {
 
     const kpiEl = screen.getByTestId("kpi-net-settlement-balance");
     fireEvent.mouseMove(kpiEl);
-    const cutout = screen.getByTestId("ai-helper-inspect-cutout");
+    const cutout = await screen.findByTestId("ai-helper-inspect-cutout");
     expect(cutout).toHaveClass("tour-spotlight-scrim", "border-primary-focus");
     expect(screen.getByTestId("ai-helper-inspect-label")).toHaveTextContent(
       "Net Settlement Balance",
@@ -449,9 +449,56 @@ describe("FloatingAiHelper", () => {
       await screen.findByTestId("floating-ai-helper-inspect-preview-chip"),
     ).toHaveTextContent("Net Settlement Balance");
     expect(
-      screen.getByText(/^This card shows whether Apt 4B Roommates owes you money/i),
+      screen.getByText(/^This card shows your Net Balance is \+\$42\.50/i),
     ).toBeInTheDocument();
     expect(screen.getByTestId("floating-ai-helper-quick-chip-0")).toBeVisible();
+  });
+
+  it("applies 120ms hover clear hysteresis and reuses the spotlight cutout when switching targets", async () => {
+    const user = userEvent.setup();
+    renderHelper({
+      pageContent: (
+        <div>
+          <section data-testid="kpi-net-settlement-balance">+$42.50</section>
+          <div data-testid="empty-gap">gap</div>
+          <section data-testid="kpi-total-spent">$310.00</section>
+        </div>
+      ),
+    });
+
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+
+    const kpiNet = screen.getByTestId("kpi-net-settlement-balance");
+    const emptyGap = screen.getByTestId("empty-gap");
+    const kpiTotal = screen.getByTestId("kpi-total-spent");
+
+    fireEvent.mouseMove(kpiNet);
+    const firstCutout = await screen.findByTestId("ai-helper-inspect-cutout");
+    expect(screen.getByTestId("ai-helper-inspect-label")).toHaveTextContent(
+      "Net Settlement Balance",
+    );
+
+    // Moving into empty gap must NOT clear before 120ms
+    fireEvent.mouseMove(emptyGap);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByTestId("ai-helper-inspect-cutout")).toBe(firstCutout);
+
+    // Moving to another target before 120ms cancels clear and reuses same cutout node
+    fireEvent.mouseMove(kpiTotal);
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-helper-inspect-label")).toHaveTextContent("Total Spent");
+    });
+    expect(screen.getByTestId("ai-helper-inspect-cutout")).toBe(firstCutout);
+
+    // Staying in empty gap past 120ms clears the cutout
+    fireEvent.mouseMove(emptyGap);
+    await waitFor(
+      () => {
+        expect(screen.queryByTestId("ai-helper-inspect-cutout")).not.toBeInTheDocument();
+      },
+      { timeout: 500 },
+    );
   });
 
   it("renders captured screenshot cleanly without duplicate Explain this text and supports hovering/clicking individual table rows", async () => {
@@ -480,7 +527,9 @@ describe("FloatingAiHelper", () => {
 
     const rowEl = screen.getByTestId("expense-row-item");
     fireEvent.mouseMove(rowEl);
-    expect(screen.getByTestId("ai-helper-inspect-label")).toHaveTextContent("Expense Row");
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-helper-inspect-label")).toHaveTextContent("Expense Row");
+    });
 
     await new Promise((resolve) => setTimeout(resolve, 10));
     await user.click(rowEl);
@@ -493,7 +542,7 @@ describe("FloatingAiHelper", () => {
     expect(screen.queryByText("Explain this")).not.toBeInTheDocument();
     expect(screen.queryByText("Explain Expense Row")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/^This row shows a logged expense in Apt 4B Roommates/i),
+      screen.getByText(/^This row is the \$64\.20 expense for Whole Foods Market/i),
     ).toBeInTheDocument();
   });
 
@@ -529,9 +578,11 @@ describe("FloatingAiHelper", () => {
 
     // Even when event.target is the wrapper, elementsFromPoint resolves kpiEl
     fireEvent.mouseMove(wrapper, { clientX: 120, clientY: 220 });
-    expect(screen.getByTestId("ai-helper-inspect-label")).toHaveTextContent(
-      "Total Spent",
-    );
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-helper-inspect-label")).toHaveTextContent(
+        "Total Spent",
+      );
+    });
     expect(document.body.style.cursor).toBe("pointer");
 
     await new Promise((resolve) => setTimeout(resolve, 10));
