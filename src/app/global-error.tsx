@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import * as Sentry from "@sentry/nextjs";
 
 interface GlobalErrorProps {
   error: Error & { digest?: string };
@@ -16,6 +17,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
         return;
       }
       loggedErrors.add(error);
+      Sentry.captureException(error);
       console.error("[GlobalError]", error.digest ?? "unhandled");
     },
     [error],

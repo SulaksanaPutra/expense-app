@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import * as Sentry from "@sentry/nextjs";
 import { Wallet } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ export default function RootError({ error, reset }: RootErrorProps) {
         return;
       }
       loggedErrors.add(error);
+      Sentry.captureException(error);
       console.error("[RootError]", error.digest ?? "unhandled");
     },
     [error],

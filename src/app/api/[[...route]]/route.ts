@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import * as Sentry from "@sentry/nextjs";
 import { accountController } from "@/controllers/account.controller";
 import { aiHelperController } from "@/controllers/ai-helper.controller";
 import { aiReportsController } from "@/controllers/ai-reports.controller";
@@ -49,6 +50,9 @@ app.notFound((c) => {
 
 app.onError((err, c) => {
   const mapped = mapDomainErrorToHttp(err);
+  if (mapped.status >= 500) {
+    Sentry.captureException(err);
+  }
   if (mapped.headers) {
     for (const [key, value] of Object.entries(mapped.headers)) {
       c.header(key, value);
