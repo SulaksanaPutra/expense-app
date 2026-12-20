@@ -3,25 +3,25 @@ export const AI_HELPER_PAGE_CONFIGS = {
     pageId: "dashboard",
     pathname: "/dashboard",
     displayName: "Dashboard",
-    quickChips: ["Explain this page", "Record a settlement"],
+    quickChips: ["Explain this page", "Confirm a settlement"],
   },
   "/expenses": {
     pageId: "expenses",
     pathname: "/expenses",
     displayName: "Expenses",
-    quickChips: ["Explain this page", "Add an expense"],
+    quickChips: ["Explain this page", "Add an expense", "Edit an expense"],
   },
   "/split-groups": {
     pageId: "split-groups",
     pathname: "/split-groups",
     displayName: "Split Groups",
-    quickChips: ["Explain this page", "Create a split group"],
+    quickChips: ["Explain this page", "Create a split group", "Edit a group"],
   },
   "/settings": {
     pageId: "settings",
     pathname: "/settings",
     displayName: "Settings",
-    quickChips: ["Explain this page", "Add a settlement handle"],
+    quickChips: ["Explain this page", "Add a settlement handle", "Edit a handle"],
   },
 } as const;
 

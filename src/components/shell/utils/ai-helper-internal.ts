@@ -8,12 +8,19 @@ import { isDangerZoneAction } from "@/utils/ai-helper-action-registry";
 import { HELPER_PAGE_REGISTRY, buildHelperRedirectProposal } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 import {
+  advanceEditFlow,
+  detectEditFlowIntent,
+  startEditFlow,
+  type EditFlowAction,
+} from "./ai-helper-edit-flow";
+import {
   advanceGuidedFlow,
   detectGuidedFlowIntent,
   startGuidedFlow,
   type GuidedFlowSession,
   type GuidedFlowStepResult,
 } from "./ai-helper-guided-flow";
+import { formatCycleLabel } from "./ai-helper-inspector";
 
 type HelperOperationalPageId = HelperPageSnapshotRequest["pageId"];
 type HelperPageId = HelperRedirectProposalResource["targetPageId"];
@@ -42,15 +49,16 @@ const SPLIT_MODE = { EQUAL: "EQUAL", PERCENTAGE: "PERCENTAGE", SHARES: "SHARES",
 const HANDLE_PROVIDER = { VENMO: "VENMO", ZELLE: "ZELLE", CASH_APP: "CASH_APP", PAYPAL: "PAYPAL", WISE: "WISE", REVOLUT: "REVOLUT", BANK_TRANSFER: "BANK_TRANSFER", CUSTOM: "CUSTOM" } as const;
 
 const MESSAGES = {
-  DANGER_ZONE_DECLINE: "Destructive danger-zone operations (deleting accounts, groups, or expenses, removing members, or revoking sessions) cannot be run through the AI helper. Use the dedicated controls in the app instead.",
+  DANGER_ZONE_DECLINE: "Deleting accounts, groups, or expenses and removing members cannot be run here. Use the dedicated controls in the app instead.",
   REPORTS_REDIRECT_REASON: "Analytics, spending breakdowns, and exportable reports are on the Reports page.",
   REPORTS_REDIRECT_MESSAGE: "You can view spending breakdowns and export printable or CSV reports on the Reports page.",
-  ADMIN_ROLE_DECLINE: "That action requires an Admin role in this group. Your current role is Member, so please ask a group Admin to perform it.",
-  ARCHIVED_GROUP_DECLINE: "This group is archived and read-only, so changes cannot be proposed while it is archived.",
-  LOCKED_EXPENSE_DECLINE: "This billing cycle is locked, so existing expenses cannot be edited directly. You can add an offsetting ExpenseAdjustment instead.",
-  UNRECOGNIZED_FALLBACK: "I couldn't understand that request in internal helper mode. Try one of the quick actions below or ask me to explain this page.",
+  ADMIN_ROLE_DECLINE: "That action requires a group Admin. Please ask an Admin to make this change.",
+  ARCHIVED_GROUP_DECLINE: "This group is archived and read-only, so changes cannot be proposed right now.",
+  LOCKED_EXPENSE_DECLINE: "This billing cycle is locked, so existing expenses cannot be edited directly. Add an adjustment instead.",
+  UNRECOGNIZED_FALLBACK: "I did not catch that request. Try asking about a specific part of this page, or start an add or edit action.",
 } as const;
 
+const EDIT_ACTIONS = new Set<string>(["EDIT_EXPENSE", "EDIT_GROUP", "EDIT_SETTLEMENT_HANDLE"]);
 const REPORT_RE = /\b(report|reports|export\s+(?:csv|pdf)|download\s+(?:csv|pdf|report)|monthly\s+summary|spending\s+chart|analytics|category\s+breakdown|export\s+expenses)\b/i;
 const DANGER_ZONE_RE = /\b(delete\s+(?:my\s+)?account|remove\s+(?:my\s+)?account|hard[\s-]?delete|delete\s+(?:the\s+|this\s+)?group|delete\s+(?:the\s+|this\s+)?expense|remove\s+(?:a\s+|this\s+)?member|kick\s+member|revoke\s+(?:all\s+|other\s+)?sessions?)\b/i;
 const ADMIN_ACTION_RE = /\b(close\s+(?:the\s+|this\s+)?(?:billing\s+)?cycle|update\s+group\s+settings|change\s+group\s+settings|rename\s+(?:the\s+|this\s+)?group|update\s+(?:the\s+|this\s+)?group|invite\s+(?:a\s+)?(?:new\s+)?member|send\s+(?:an?\s+)?invite)\b/i;
@@ -92,26 +100,23 @@ const HANDLE_PROVIDER_KEYWORDS = [
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
 const wrapReply = (reply: HelperChatResource): GuidedFlowStepResult => ({ reply, nextSession: null, promptMeta: null });
 
-function makeExplanation(pageId: HelperOperationalPageId, message: string, followUpChips?: string[]): HelperChatResource {
-  const entry = HELPER_PAGE_REGISTRY[pageId];
+function makeExplanation(message: string, followUpChips: string[] = []): HelperChatResource {
   return {
     kind: "EXPLANATION",
     message,
-    capabilities: [...entry.capabilities],
-    followUpChips: followUpChips && followUpChips.length > 0 ? followUpChips : [...entry.quickChips],
+    capabilities: [],
+    followUpChips,
     actionProposal: null,
     actionPreviewFields: [],
     redirectProposal: null,
   };
 }
 
-function makeRedirect(pageId: HelperOperationalPageId, message: string, redirectProposal: HelperRedirectProposalResource): HelperChatResource {
-  const entry = HELPER_PAGE_REGISTRY[pageId];
-  return { kind: "REDIRECT_PROPOSAL", message, capabilities: [...entry.capabilities], followUpChips: [...entry.quickChips], actionProposal: null, actionPreviewFields: [], redirectProposal };
+function makeRedirect(message: string, redirectProposal: HelperRedirectProposalResource): HelperChatResource {
+  return { kind: "REDIRECT_PROPOSAL", message, capabilities: [], followUpChips: [], actionProposal: null, actionPreviewFields: [], redirectProposal };
 }
 
 function makeProposalResponse(
-  pageId: HelperOperationalPageId,
   message: string,
   proposal: {
     actionType: NonNullable<HelperChatResource["actionProposal"]>["actionType"];
@@ -123,12 +128,11 @@ function makeProposalResponse(
     previewFields: Array<{ label: string; value: string }>;
   },
 ): HelperChatResource {
-  const entry = HELPER_PAGE_REGISTRY[pageId];
   return {
     kind: "ACTION_PROPOSAL",
     message,
-    capabilities: [...entry.capabilities],
-    followUpChips: [...entry.quickChips],
+    capabilities: [],
+    followUpChips: [],
     actionProposal: {
       actionType: proposal.actionType,
       title: proposal.title,
@@ -167,42 +171,34 @@ const extractQuotedText = (message: string): string | null => message.match(/["�
 
 function formatPageExplanation(snapshot: HelperPageSnapshotRequest): string {
   const entry = HELPER_PAGE_REGISTRY[snapshot.pageId];
-  const lines: string[] = [`${entry.displayName}: ${entry.purpose}`];
-  lines.push(snapshot.activeGroupName ? `Active group: ${snapshot.activeGroupName}${snapshot.activeGroupStatus ? ` (${snapshot.activeGroupStatus})` : ""}.` : "Active group: All groups (select a specific group for group actions).");
-  const meta: string[] = [];
-  if (snapshot.cycleSlug) meta.push(`Cycle ${snapshot.cycleSlug}${snapshot.isCycleLocked ? " (locked)" : " (open)"}`);
-  if (snapshot.currency) meta.push(`Currency ${snapshot.currency.toUpperCase()}`);
-  if (snapshot.currentUserRole) meta.push(`Role ${snapshot.currentUserRole}`);
-  if (meta.length > 0) lines.push(`${meta.join(" · ")}.`);
-  if (snapshot.visibleKpis.length > 0) lines.push(`Current metrics — ${snapshot.visibleKpis.slice(0, 4).map((k) => `${k.label}: ${k.value}`).join(" | ")}.`);
-  if (snapshot.activeFilterSummary) lines.push(`Active filters: ${snapshot.activeFilterSummary}.`);
-  const counts: string[] = [];
-  if (snapshot.groups) counts.push(`${snapshot.groups.length} group(s)`);
-  if (snapshot.expenses) counts.push(`${snapshot.expenses.length} expense(s)`);
-  if (snapshot.settlements) counts.push(`${snapshot.settlements.length} settlement(s) (${snapshot.settlements.filter((s) => s.status === "PENDING_CONFIRMATION").length} pending)`);
-  if (snapshot.settlementHandles) counts.push(`${snapshot.settlementHandles.length} payout handle(s)`);
-  if (counts.length > 0) lines.push(`Loaded context: ${counts.join(", ")}.`);
-  return lines.join(" ");
+  const groupPhrase = snapshot.activeGroupName ? snapshot.activeGroupName : "all of your groups";
+  const cyclePhrase = formatCycleLabel(snapshot.cycleSlug);
+  const statePhrase = snapshot.isCycleLocked ? "locked" : "open";
+  const firstKpi = snapshot.visibleKpis[0];
+  if (firstKpi) {
+    return `${entry.displayName} shows ${groupPhrase} for ${cyclePhrase}. Your ${firstKpi.label.toLowerCase()} is currently ${firstKpi.value} while this cycle is ${statePhrase}.`;
+  }
+  return `${entry.displayName} lets you manage ${groupPhrase} for ${cyclePhrase}. This billing cycle is currently ${statePhrase}.`;
 }
 
-function answerDomainQuestion(message: string, pageId: HelperOperationalPageId): HelperChatResource | null {
+function answerDomainQuestion(message: string): HelperChatResource | null {
   if (/\b(split\s+mode|split\s+method|equal\s+vs|custom\s+split|ratio|percentage\s+split|shares\s+split)\b/i.test(message)) {
-    return makeExplanation(pageId, "LedgerSplit supports four split modes: EQUAL divides evenly (with remainder cents conserved across members), PERCENTAGE splits by exact percentages summing to 100%, SHARES splits proportionally by integer weights, and EXACT assigns specific minor-unit shares per member.", ["Explain locked billing cycles", "Explain this page"]);
+    return makeExplanation("Equal splits divide costs evenly across members while keeping cents balanced. Custom modes let you assign percentages, shares, or exact amounts.");
   }
   if (/\b(locked\s+cycle|billing\s+cycle\s+lock|adjustment|offset)\b/i.test(message)) {
-    return makeExplanation(pageId, "Once a billing cycle is locked, historical expenses cannot be edited directly so finalized balances stay intact. To correct a mistake, add an offsetting ExpenseAdjustment with a positive or negative deltaCents value and a brief reason.", ["Explain this page", "Add an expense adjustment"]);
+    return makeExplanation("Once a billing cycle is locked, past expenses stay frozen so finalized balances do not drift. Add an adjustment instead to correct an amount.");
   }
   if (/\b(debt\s+simplif|minimum\s+transfer|fewer\s+transfers|who\s+owes\s+whom)\b/i.test(message)) {
-    return makeExplanation(pageId, "LedgerSplit computes net member balances inside each group and reduces them into an acyclic set of direct transfers. This minimizes the total number of payments needed to settle everyone to zero.", ["Explain settlement confirmation", "Explain this page"]);
+    return makeExplanation("Balances inside each group are combined into the smallest set of direct transfers needed to settle everyone to zero.");
   }
   if (/\b(confirm(?:ing)?\s+settlement|pending\s+confirmation|settlement\s+status)\b/i.test(message)) {
-    return makeExplanation(pageId, "Recorded settlements start in PENDING_CONFIRMATION so the recipient can verify they received funds. Pending settlements stay isolated from confirmed balances until the recipient confirms them.", ["Record a settlement", "Explain this page"]);
+    return makeExplanation("Recorded settlements start as pending so the recipient can confirm they received the payment. Pending items do not affect settled balances yet.");
   }
   if (/\b(anchor\s+day|cycle\s+reset\s+day|billing\s+period)\b/i.test(message)) {
-    return makeExplanation(pageId, "Each split group has a billingCycleAnchorDay between 1 and 28. Using days 1–28 ensures every month has a valid cycle boundary, including February.", ["Create a new group", "Explain this page"]);
+    return makeExplanation("Each group resets its billing cycle on a chosen day from 1 to 28 so every month has a consistent boundary.");
   }
   if (/\b(offline|internal\s+helper|no\s+internet|without\s+ai|capabilities)\b/i.test(message)) {
-    return makeExplanation(pageId, "The built-in helper runs locally with zero network dependency. It can explain the current page and visible KPIs, enforce safety guards, guide cross-page navigation, answer domain questions, and step through guided action proposals. Use Retry live AI when your connection returns for open-ended reasoning.", ["Explain this page"]);
+    return makeExplanation("Live AI is currently offline, so replies are handled locally. You can still inspect sections on this page and prepare common actions.");
   }
   return null;
 }
@@ -211,15 +207,15 @@ function resolveCrossPageRedirect(message: string, snapshot: HelperPageSnapshotR
   const ctx = { activeGroupId: snapshot.activeGroupId, cycleSlug: snapshot.cycleSlug };
   const target: { pageId: HelperPageId; reason: string } | null =
     SETTLEMENT_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.DASHBOARD
-      ? { pageId: PAGE_ID.DASHBOARD, reason: "Recording, confirming, and reminding settlements are available on the Dashboard page." }
+      ? { pageId: PAGE_ID.DASHBOARD, reason: "Recording and confirming settlements is available on the Dashboard page." }
       : EXPENSE_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.EXPENSES
-        ? { pageId: PAGE_ID.EXPENSES, reason: "Adding, editing, and adjusting expenses are available on the Expenses page." }
+        ? { pageId: PAGE_ID.EXPENSES, reason: "Adding, editing, and adjusting expenses is available on the Expenses page." }
         : GROUP_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.SPLIT_GROUPS
-          ? { pageId: PAGE_ID.SPLIT_GROUPS, reason: "Creating groups, inviting members, updating group settings, and closing cycles are available on the Split Groups page." }
+          ? { pageId: PAGE_ID.SPLIT_GROUPS, reason: "Creating and managing groups is available on the Split Groups page." }
           : SETTINGS_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.SETTINGS
-            ? { pageId: PAGE_ID.SETTINGS, reason: "Managing payout handles and notification settings is available on the Settings page." }
+            ? { pageId: PAGE_ID.SETTINGS, reason: "Managing payout handles and notifications is available on the Settings page." }
             : null;
-  return target ? makeRedirect(snapshot.pageId, target.reason, buildHelperRedirectProposal(target.pageId, target.reason, ctx)) : null;
+  return target ? makeRedirect(target.reason, buildHelperRedirectProposal(target.pageId, target.reason, ctx)) : null;
 }
 
 function tryOneShotExpense(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
@@ -241,7 +237,7 @@ function tryOneShotExpense(message: string, snapshot: HelperPageSnapshotRequest)
     activeGroupId: snapshot.activeGroupId,
     cycleSlug: snapshot.cycleSlug,
   });
-  return validation.ok ? makeProposalResponse(snapshot.pageId, "Review this expense proposal and confirm to save it.", validation.proposal) : null;
+  return validation.ok ? makeProposalResponse("Review this expense proposal and confirm to save it.", validation.proposal) : null;
 }
 
 function tryOneShotGroup(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
@@ -266,7 +262,7 @@ function tryOneShotGroup(message: string, snapshot: HelperPageSnapshotRequest): 
     activeGroupId: snapshot.activeGroupId,
     cycleSlug: snapshot.cycleSlug,
   });
-  return validation.ok ? makeProposalResponse(snapshot.pageId, "Review this split group proposal and confirm to create it.", validation.proposal) : null;
+  return validation.ok ? makeProposalResponse("Review this split group proposal and confirm to create it.", validation.proposal) : null;
 }
 
 function tryOneShotHandle(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
@@ -282,7 +278,7 @@ function tryOneShotHandle(message: string, snapshot: HelperPageSnapshotRequest):
     activeGroupId: snapshot.activeGroupId,
     cycleSlug: snapshot.cycleSlug,
   });
-  return validation.ok ? makeProposalResponse(snapshot.pageId, "Review this payout handle proposal and confirm to save it.", validation.proposal) : null;
+  return validation.ok ? makeProposalResponse("Review this payout handle proposal and confirm to save it.", validation.proposal) : null;
 }
 
 function tryOneShotSettings(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
@@ -304,7 +300,7 @@ function tryOneShotSettings(message: string, snapshot: HelperPageSnapshotRequest
   if (Object.keys(notificationPrefs).length > 0) rawPayload.notificationPrefs = notificationPrefs;
   if (previewFields.length === 0) return null;
   const validation = validateHelperActionProposal({ currentPageId: snapshot.pageId, actionType: ACTION_TYPE.UPDATE_USER_SETTINGS, rawPayload, previewFields, activeGroupId: snapshot.activeGroupId, cycleSlug: snapshot.cycleSlug });
-  return validation.ok ? makeProposalResponse(snapshot.pageId, "Review your settings update and confirm to apply it.", validation.proposal) : null;
+  return validation.ok ? makeProposalResponse("Review your settings update and confirm to apply it.", validation.proposal) : null;
 }
 
 function tryOneShotConfirmSettlement(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
@@ -330,7 +326,7 @@ function tryOneShotConfirmSettlement(message: string, snapshot: HelperPageSnapsh
     activeGroupId: snapshot.activeGroupId,
     cycleSlug: snapshot.cycleSlug,
   });
-  return validation.ok ? makeProposalResponse(snapshot.pageId, "Review this pending settlement and confirm receipt.", validation.proposal) : null;
+  return validation.ok ? makeProposalResponse("Review this pending settlement and confirm receipt.", validation.proposal) : null;
 }
 
 export function generateInternalHelperTurn(request: HelperChatRequest, activeSession: GuidedFlowSession | null = null): GuidedFlowStepResult {
@@ -338,34 +334,61 @@ export function generateInternalHelperTurn(request: HelperChatRequest, activeSes
   const snapshot = request.pageSnapshot;
   const pageId = snapshot.pageId;
 
-  if (activeSession && activeSession.pageId === pageId) return advanceGuidedFlow(activeSession, message, snapshot);
-  if (DANGER_ZONE_RE.test(message) || isDangerZoneAction(message)) return wrapReply(makeExplanation(pageId, MESSAGES.DANGER_ZONE_DECLINE));
+  if (activeSession && activeSession.pageId === pageId) {
+    if (EDIT_ACTIONS.has(activeSession.action)) {
+      return advanceEditFlow(
+        { ...activeSession, action: activeSession.action as EditFlowAction },
+        message,
+        snapshot,
+      );
+    }
+    return advanceGuidedFlow(activeSession, message, snapshot);
+  }
+  if (DANGER_ZONE_RE.test(message) || isDangerZoneAction(message)) return wrapReply(makeExplanation(MESSAGES.DANGER_ZONE_DECLINE));
   if (REPORT_RE.test(message)) {
-    return wrapReply(makeRedirect(pageId, MESSAGES.REPORTS_REDIRECT_MESSAGE, buildHelperRedirectProposal(PAGE_ID.REPORTS, MESSAGES.REPORTS_REDIRECT_REASON, { activeGroupId: snapshot.activeGroupId, cycleSlug: snapshot.cycleSlug })));
+    return wrapReply(makeRedirect(MESSAGES.REPORTS_REDIRECT_MESSAGE, buildHelperRedirectProposal(PAGE_ID.REPORTS, MESSAGES.REPORTS_REDIRECT_REASON, { activeGroupId: snapshot.activeGroupId, cycleSlug: snapshot.cycleSlug })));
   }
-  if (ADMIN_ACTION_RE.test(message) && snapshot.currentUserRole === "MEMBER") return wrapReply(makeExplanation(pageId, MESSAGES.ADMIN_ROLE_DECLINE));
-  if (snapshot.activeGroupStatus === "ARCHIVED" && MUTATION_RE.test(message)) return wrapReply(makeExplanation(pageId, MESSAGES.ARCHIVED_GROUP_DECLINE));
+  if (ADMIN_ACTION_RE.test(message) && snapshot.currentUserRole === "MEMBER") return wrapReply(makeExplanation(MESSAGES.ADMIN_ROLE_DECLINE));
+  if (snapshot.activeGroupStatus === "ARCHIVED" && MUTATION_RE.test(message)) return wrapReply(makeExplanation(MESSAGES.ARCHIVED_GROUP_DECLINE));
   if (snapshot.isCycleLocked && pageId === PAGE_ID.EXPENSES && EXPENSE_EDIT_RE.test(message) && !EXPENSE_ADJUSTMENT_RE.test(message)) {
-    return wrapReply(makeExplanation(pageId, MESSAGES.LOCKED_EXPENSE_DECLINE, ["Add an expense adjustment", "Explain locked billing cycles"]));
+    return wrapReply(makeExplanation(MESSAGES.LOCKED_EXPENSE_DECLINE));
   }
+
+  const editAction = detectEditFlowIntent(message, pageId);
+  if (editAction) return startEditFlow(editAction, snapshot);
 
   const guidedAction = detectGuidedFlowIntent(message, pageId);
   if (guidedAction) return startGuidedFlow(guidedAction, snapshot);
 
-  if (pageId === PAGE_ID.EXPENSES && CREATE_EXPENSE_RE.test(message)) return tryOneShotExpense(message, snapshot) ? wrapReply(tryOneShotExpense(message, snapshot)!) : startGuidedFlow("CREATE_EXPENSE", snapshot);
-  if (pageId === PAGE_ID.SPLIT_GROUPS && CREATE_GROUP_RE.test(message)) return tryOneShotGroup(message, snapshot) ? wrapReply(tryOneShotGroup(message, snapshot)!) : startGuidedFlow("CREATE_GROUP", snapshot);
-  if (pageId === PAGE_ID.SETTINGS && ADD_HANDLE_RE.test(message)) return tryOneShotHandle(message, snapshot) ? wrapReply(tryOneShotHandle(message, snapshot)!) : startGuidedFlow("ADD_SETTLEMENT_HANDLE", snapshot);
-  if (pageId === PAGE_ID.SETTINGS && UPDATE_SETTINGS_RE.test(message)) return tryOneShotSettings(message, snapshot) ? wrapReply(tryOneShotSettings(message, snapshot)!) : startGuidedFlow("UPDATE_USER_SETTINGS", snapshot);
-  if (pageId === PAGE_ID.DASHBOARD && CONFIRM_SETTLEMENT_RE.test(message)) return tryOneShotConfirmSettlement(message, snapshot) ? wrapReply(tryOneShotConfirmSettlement(message, snapshot)!) : startGuidedFlow("CONFIRM_SETTLEMENT", snapshot);
+  if (pageId === PAGE_ID.EXPENSES && CREATE_EXPENSE_RE.test(message)) {
+    const oneShot = tryOneShotExpense(message, snapshot);
+    return oneShot ? wrapReply(oneShot) : startGuidedFlow("CREATE_EXPENSE", snapshot);
+  }
+  if (pageId === PAGE_ID.SPLIT_GROUPS && CREATE_GROUP_RE.test(message)) {
+    const oneShot = tryOneShotGroup(message, snapshot);
+    return oneShot ? wrapReply(oneShot) : startGuidedFlow("CREATE_GROUP", snapshot);
+  }
+  if (pageId === PAGE_ID.SETTINGS && ADD_HANDLE_RE.test(message)) {
+    const oneShot = tryOneShotHandle(message, snapshot);
+    return oneShot ? wrapReply(oneShot) : startGuidedFlow("ADD_SETTLEMENT_HANDLE", snapshot);
+  }
+  if (pageId === PAGE_ID.SETTINGS && UPDATE_SETTINGS_RE.test(message)) {
+    const oneShot = tryOneShotSettings(message, snapshot);
+    return oneShot ? wrapReply(oneShot) : startGuidedFlow("UPDATE_USER_SETTINGS", snapshot);
+  }
+  if (pageId === PAGE_ID.DASHBOARD && CONFIRM_SETTLEMENT_RE.test(message)) {
+    const oneShot = tryOneShotConfirmSettlement(message, snapshot);
+    return oneShot ? wrapReply(oneShot) : startGuidedFlow("CONFIRM_SETTLEMENT", snapshot);
+  }
 
-  const domainReply = answerDomainQuestion(message, pageId);
+  const domainReply = answerDomainQuestion(message);
   if (domainReply) return wrapReply(domainReply);
 
   const redirectReply = resolveCrossPageRedirect(message, snapshot);
   if (redirectReply) return wrapReply(redirectReply);
 
-  if (EXPLAIN_RE.test(message)) return wrapReply(makeExplanation(pageId, formatPageExplanation(snapshot)));
-  return wrapReply(makeExplanation(pageId, MESSAGES.UNRECOGNIZED_FALLBACK));
+  if (EXPLAIN_RE.test(message)) return wrapReply(makeExplanation(formatPageExplanation(snapshot)));
+  return wrapReply(makeExplanation(MESSAGES.UNRECOGNIZED_FALLBACK));
 }
 
 export function generateInternalHelperReply(request: HelperChatRequest): HelperChatResource {

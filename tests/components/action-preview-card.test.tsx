@@ -35,11 +35,11 @@ describe("ActionPreviewCard", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders eyebrow title, Ready status badge, tabular-nums previewFields, and action buttons", () => {
+  it("renders title, Ready status badge, tabular-nums previewFields, and action buttons", () => {
     const proposal = makeProposal();
     render(<ActionPreviewCard proposal={proposal} onEditDetails={vi.fn()} />);
 
-    expect(screen.getByText("ACTION · Record Settlement")).toBeInTheDocument();
+    expect(screen.getByText("Record Settlement")).toBeInTheDocument();
     expect(screen.getByTestId("action-preview-card-status")).toHaveTextContent(
       "Ready",
     );
@@ -56,6 +56,17 @@ describe("ActionPreviewCard", () => {
       screen.getByRole("button", { name: "Edit Details" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+
+  it("hides inline action buttons when hideActions is true", () => {
+    const proposal = makeProposal();
+    render(
+      <ActionPreviewCard proposal={proposal} onEditDetails={vi.fn()} hideActions />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Confirm & Run" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit Details" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
   });
 
   it("executes READY -> EXECUTING -> COMPLETED once and enforces single-use", async () => {
@@ -87,7 +98,7 @@ describe("ActionPreviewCard", () => {
       "true",
     );
     expect(screen.getByTestId("action-preview-card-status")).toHaveTextContent(
-      "Running…",
+      "Running...",
     );
     expect(screen.getByTestId("action-preview-card-confirm")).toBeDisabled();
 
@@ -225,7 +236,7 @@ describe("ActionPreviewCard", () => {
     expect(executeRequest).not.toHaveBeenCalled();
   });
 
-  it("submits real JSON payload, renders single-use confirmation notice, and prevents duplicate execution", async () => {
+  it("submits real JSON payload and renders completion notice with no buttons", async () => {
     const user = userEvent.setup();
     const payload = {
       name: "Weekend Cabin",
@@ -265,9 +276,7 @@ describe("ActionPreviewCard", () => {
     await user.click(screen.getByRole("button", { name: "Create Group" }));
 
     const notice = await screen.findByTestId("action-preview-card-completed");
-    expect(notice).toHaveTextContent(
-      "Action completed. This preview card cannot be re-run.",
-    );
+    expect(notice).toHaveTextContent("Action completed.");
     expect(executeRequest).toHaveBeenCalledTimes(1);
     const [endpoint, init] = executeRequest.mock.calls[0] as [
       string,
