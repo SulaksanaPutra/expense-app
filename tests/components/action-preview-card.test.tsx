@@ -35,41 +35,41 @@ describe("ActionPreviewCard", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders title, Ready status badge, tabular-nums previewFields, and action buttons", () => {
+  it("renders flat single-card layout with title, tabular-nums previewFields, and NO Ready badge when pending", () => {
     const proposal = makeProposal();
     render(<ActionPreviewCard proposal={proposal} onEditDetails={vi.fn()} />);
 
+    const card = screen.getByTestId("action-preview-card");
+    expect(card).toHaveClass("rounded-panel", "border", "border-hairline", "bg-canvas");
+    expect(card.querySelectorAll("section")).toHaveLength(0);
+
     expect(screen.getByText("Record Settlement")).toBeInTheDocument();
-    expect(screen.getByTestId("action-preview-card-status")).toHaveTextContent(
-      "Ready",
-    );
+    expect(screen.queryByTestId("action-preview-card-status")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+
     expect(screen.getByText("Group")).toBeInTheDocument();
     expect(screen.getByText("Apt 4B Roommates")).toBeInTheDocument();
+    expect(screen.getByText("$45.00")).toHaveClass("tabular-nums");
 
-    const amountValue = screen.getByText("$45.00");
-    expect(amountValue).toHaveClass("tabular-nums");
-
-    expect(
-      screen.getByRole("button", { name: "Confirm & Run" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Edit Details" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm & Run" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Details" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   });
 
-  it("hides inline action buttons when hideActions is true", () => {
+  it("hides inline action buttons and keeps no Ready badge when hideActions is true", () => {
     const proposal = makeProposal();
     render(
       <ActionPreviewCard proposal={proposal} onEditDetails={vi.fn()} hideActions />,
     );
 
+    expect(screen.queryByTestId("action-preview-card-status")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm & Run" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit Details" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
   });
 
-  it("executes READY -> EXECUTING -> COMPLETED once and enforces single-use", async () => {
+  it("executes READY -> EXECUTING -> COMPLETED once, shows Saved badge, and enforces single-use", async () => {
     const user = userEvent.setup();
     const proposal = makeProposal();
     const onExecuted = vi.fn();
@@ -90,6 +90,8 @@ describe("ActionPreviewCard", () => {
         executeRequest={executeRequest}
       />,
     );
+
+    expect(screen.queryByTestId("action-preview-card-status")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Confirm & Run" }));
 
@@ -118,7 +120,7 @@ describe("ActionPreviewCard", () => {
     await waitFor(() => {
       expect(
         screen.getByTestId("action-preview-card-status"),
-      ).toHaveTextContent("Done");
+      ).toHaveTextContent("Saved");
     });
 
     expect(onExecuted).toHaveBeenCalledTimes(1);
@@ -182,7 +184,7 @@ describe("ActionPreviewCard", () => {
     await waitFor(() => {
       expect(
         screen.getByTestId("action-preview-card-status"),
-      ).toHaveTextContent("Done");
+      ).toHaveTextContent("Saved");
     });
     expect(executeRequest).toHaveBeenCalledTimes(2);
     expect(onExecuted).toHaveBeenCalledTimes(1);
@@ -277,6 +279,9 @@ describe("ActionPreviewCard", () => {
 
     const notice = await screen.findByTestId("action-preview-card-completed");
     expect(notice).toHaveTextContent("Action completed.");
+    expect(screen.getByTestId("action-preview-card-status")).toHaveTextContent(
+      "Saved",
+    );
     expect(executeRequest).toHaveBeenCalledTimes(1);
     const [endpoint, init] = executeRequest.mock.calls[0] as [
       string,

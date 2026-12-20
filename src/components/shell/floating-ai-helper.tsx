@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FloatingPanel } from "@/components/ui/floating-panel";
 import type {
@@ -21,10 +20,7 @@ import {
   type ActionPreviewStatus,
 } from "./action-preview-card";
 import { useActiveGroup } from "./active-group-context";
-import {
-  AiHelperChatController,
-  type ChatControllerMode,
-} from "./ai-helper-chat-controller";
+import { AiHelperChatController, type ChatControllerMode } from "./ai-helper-chat-controller";
 import { AiHelperInspectOverlay } from "./ai-helper-inspect-overlay";
 import { usePageSnapshot } from "./page-snapshot-context";
 import {
@@ -38,11 +34,9 @@ import {
   type HelperResponseSource,
 } from "./utils/ai-helper-client";
 import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
-import type {
-  GuidedFlowPromptMeta,
-  GuidedFlowSession,
-} from "./utils/ai-helper-guided-flow";
+import type { GuidedFlowPromptMeta, GuidedFlowSession } from "./utils/ai-helper-guided-flow";
 import {
+  captureElementPreview,
   explainInspectedElement,
   type InspectedTargetInfo,
 } from "./utils/ai-helper-inspector";
@@ -55,10 +49,10 @@ type UserChatEntry = {
   id: string;
   role: "user";
   content: string;
-  snapshot: {
-    guidedSession: GuidedFlowSession | null;
-    guidedPromptMeta: GuidedFlowPromptMeta | null;
-  };
+  previewImageDataUrl?: string | null;
+  previewLabel?: string;
+  previewSnippet?: string;
+  snapshot: { guidedSession: GuidedFlowSession | null; guidedPromptMeta: GuidedFlowPromptMeta | null };
 };
 
 type AssistantChatEntry = {
@@ -89,7 +83,6 @@ export function FloatingAiHelper() {
   const router = useRouter();
   const { pathname, groups, activeGroupId, activeGroup, cycle, user } = useActiveGroup();
   const { snapshot } = usePageSnapshot();
-
   const pageConfig = resolveAiHelperPageConfig(pathname);
   const contextKey = `${pathname}|${activeGroupId}|${cycle}`;
 
@@ -189,8 +182,7 @@ export function FloatingAiHelper() {
     );
     if (!last) return null;
     const status = last.proposalStatus ?? "READY";
-    if (status === "COMPLETED" || status === "CANCELLED") return null;
-    return last;
+    return status === "COMPLETED" || status === "CANCELLED" ? null : last;
   }, [messages]);
 
   const controllerMode: ChatControllerMode = activeProposalEntry
@@ -220,7 +212,7 @@ export function FloatingAiHelper() {
   }, []);
 
   const handleInspectSelect = React.useCallback(
-    (info: InspectedTargetInfo) => {
+    (info: InspectedTargetInfo, previewDataUrl?: string | null) => {
       if (!effectiveSnapshot) {
         setIsInspecting(false);
         setIsOpen(true);
@@ -228,6 +220,8 @@ export function FloatingAiHelper() {
       }
       const explanation = explainInspectedElement(info, effectiveSnapshot);
       const reqSeq = ++requestSequenceRef.current;
+      const userEntryId = `user-${reqSeq}`;
+      const resolvedPreview = previewDataUrl !== undefined ? previewDataUrl : info.previewImageDataUrl;
       const priorSession = guidedSession;
       const priorMeta = guidedPromptMeta;
       setIsInspecting(false);
@@ -237,9 +231,12 @@ export function FloatingAiHelper() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `user-${reqSeq}`,
+          id: userEntryId,
           role: "user",
           content: `Explain ${explanation.title}`,
+          previewLabel: explanation.title,
+          previewSnippet: info.textSnippet,
+          previewImageDataUrl: resolvedPreview ?? null,
           snapshot: { guidedSession: priorSession, guidedPromptMeta: priorMeta },
         },
         {
@@ -248,7 +245,7 @@ export function FloatingAiHelper() {
           responseSource: HELPER_RESPONSE_SOURCE.INTERNAL,
           resource: {
             kind: "EXPLANATION",
-            message: `${explanation.title}: ${explanation.body}`,
+            message: explanation.body,
             capabilities: [],
             followUpChips: [],
             actionProposal: null,
@@ -257,6 +254,19 @@ export function FloatingAiHelper() {
           },
         },
       ]);
+
+      if (resolvedPreview === undefined && info.targetEl && info.targetEl !== document.body) {
+        void captureElementPreview(info.targetEl).then((captured) => {
+          if (!captured || reqSeq !== requestSequenceRef.current) return;
+          setMessages((prev) =>
+            prev.map((entry) =>
+              entry.id === userEntryId && entry.role === "user"
+                ? { ...entry, previewImageDataUrl: captured }
+                : entry,
+            ),
+          );
+        });
+      }
     },
     [effectiveSnapshot, guidedPromptMeta, guidedSession],
   );
@@ -270,7 +280,6 @@ export function FloatingAiHelper() {
     async (rawText: string) => {
       const trimmed = rawText.trim();
       if (!trimmed || isSending || !effectiveSnapshot) return;
-
       if (!guidedSession && EXPLAIN_PAGE_TRIGGER_RE.test(trimmed)) {
         setDraft("");
         setErrorBanner(null);
@@ -381,33 +390,21 @@ export function FloatingAiHelper() {
       ...activeProposalEntry.resource.actionProposal,
       previewFields: activeProposalEntry.resource.actionPreviewFields,
     };
-
-    setMessages((prev) =>
-      prev.map((entry) =>
-        entry.id === entryId && entry.role === "assistant"
-          ? { ...entry, proposalStatus: "EXECUTING", proposalError: null }
-          : entry,
-      ),
-    );
-
+    const patchProposal = (proposalStatus: ActionPreviewStatus, proposalError: string | null) =>
+      setMessages((prev) =>
+        prev.map((entry) =>
+          entry.id === entryId && entry.role === "assistant"
+            ? { ...entry, proposalStatus, proposalError }
+            : entry,
+        ),
+      );
+    patchProposal("EXECUTING", null);
     const outcome = await executeHelperActionProposal(proposal);
     if (outcome.ok) {
-      setMessages((prev) =>
-        prev.map((entry) =>
-          entry.id === entryId && entry.role === "assistant"
-            ? { ...entry, proposalStatus: "COMPLETED", proposalError: null }
-            : entry,
-        ),
-      );
+      patchProposal("COMPLETED", null);
       router.refresh();
     } else {
-      setMessages((prev) =>
-        prev.map((entry) =>
-          entry.id === entryId && entry.role === "assistant"
-            ? { ...entry, proposalStatus: "FAILED", proposalError: outcome.error }
-            : entry,
-        ),
-      );
+      patchProposal("FAILED", outcome.error);
     }
   }, [activeProposalEntry, router]);
 
@@ -424,18 +421,12 @@ export function FloatingAiHelper() {
   }, [activeProposalEntry]);
 
   if (!pageConfig) return null;
-
   const isConfirmingAction = activeProposalEntry?.proposalStatus === "EXECUTING";
   const confirmFailed = activeProposalEntry?.proposalStatus === "FAILED";
 
   return (
     <>
-      <AiHelperInspectOverlay
-        active={isInspecting}
-        onSelect={handleInspectSelect}
-        onCancel={handleInspectCancel}
-      />
-
+      <AiHelperInspectOverlay active={isInspecting} onSelect={handleInspectSelect} onCancel={handleInspectCancel} />
       <div
         ref={contextSyncRef}
         data-ai-helper-root="true"
@@ -474,135 +465,85 @@ export function FloatingAiHelper() {
           className="pointer-events-auto flex max-h-full min-h-0 w-full flex-col overflow-hidden"
         >
           <div data-testid="floating-ai-helper-thread" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-            {fallbackReason ? (
+            <div className="flex flex-col items-start gap-1.5">
+              <span className="text-xs font-semibold text-on-surface-variant">LedgerSplit Helper</span>
               <div
-                data-testid="floating-ai-helper-mode-banner"
-                title={getFallbackNotice(fallbackReason)}
-                className="flex shrink-0 items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant"
+                data-testid="floating-ai-helper-welcome"
+                title={fallbackReason ? getFallbackNotice(fallbackReason) : undefined}
+                className="w-fit max-w-xs self-start space-y-2 rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface"
               >
-                <div className="flex min-w-0 items-center gap-2">
-                  <Badge size="sm" tone="warning" data-testid="floating-ai-helper-mode-pill">
-                    {HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL}
-                  </Badge>
-                  {reconnectFeedback ? (
-                    <span data-testid="floating-ai-helper-reconnect-feedback" className="truncate text-label-sm text-outline">
-                      {reconnectFeedback}
-                    </span>
-                  ) : null}
-                </div>
-                <Button
-                  id="floating-ai-helper-retry-live"
-                  data-testid="floating-ai-helper-retry-live"
-                  aria-label="Reconnect live AI"
-                  variant="secondary"
-                  size="sm"
-                  loading={isReconnecting}
-                  disabled={isSending || isReconnecting}
-                  leftIcon={!isReconnecting ? <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" /> : undefined}
-                  onClick={() => void handleReconnect()}
-                  className="shrink-0"
-                >
-                  {isReconnecting ? HELPER_CLIENT_MESSAGES.RECONNECTING_LABEL : HELPER_CLIENT_MESSAGES.RETRY_LIVE_LABEL}
-                </Button>
+                <p className="leading-relaxed">
+                  {fallbackReason
+                    ? `Welcome to ${pageConfig.displayName}. ${HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL}`
+                    : `Ask about any section of ${pageConfig.displayName} or choose a quick action below to get started.`}
+                </p>
+                {fallbackReason ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <Button id="floating-ai-helper-retry-live" data-testid="floating-ai-helper-retry-live" aria-label="Reconnect live AI" variant="secondary" size="sm" loading={isReconnecting} disabled={isSending || isReconnecting} leftIcon={!isReconnecting ? <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" /> : undefined} onClick={() => void handleReconnect()} className="shrink-0">
+                      {isReconnecting ? HELPER_CLIENT_MESSAGES.RECONNECTING_LABEL : HELPER_CLIENT_MESSAGES.RETRY_LIVE_LABEL}
+                    </Button>
+                    {reconnectFeedback ? (
+                      <span data-testid="floating-ai-helper-reconnect-feedback" className="text-label-sm text-outline">{reconnectFeedback}</span>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-
-            {messages.length === 0 ? (
-              <div data-testid="floating-ai-helper-welcome" className="rounded-2xl border border-hairline bg-canvas p-3.5 text-sm text-on-surface-variant">
-                Ask about any section of {pageConfig.displayName} or choose a quick action below to get started.
-              </div>
-            ) : null}
+            </div>
 
             {messages.map((entry) =>
               entry.role === "user" ? (
                 <div key={entry.id} data-testid="floating-ai-helper-user-msg" className="flex flex-col items-end gap-1">
-                  <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-white">
-                    {entry.content}
+                  <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-on-primary">
+                    {entry.previewLabel ? (
+                      entry.previewImageDataUrl ? (
+                        <div data-testid="floating-ai-helper-inspect-preview" className="mb-1.5 flex flex-col gap-1">
+                          <img src={entry.previewImageDataUrl} alt={`Selected area: ${entry.previewLabel}`} className="max-h-32 w-auto rounded-lg border border-hairline bg-canvas object-contain" />
+                          <span className="text-label-sm text-on-primary-container">Explain this</span>
+                        </div>
+                      ) : (
+                        <div data-testid="floating-ai-helper-inspect-preview-chip" className="mb-1.5 rounded-lg border border-on-primary/25 bg-on-primary/15 px-2.5 py-1.5 text-xs text-on-primary">
+                          <p className="font-semibold leading-tight">{entry.previewLabel}</p>
+                          {entry.previewSnippet ? <p className="mt-0.5 truncate text-label-sm text-on-primary-container">{entry.previewSnippet}</p> : null}
+                        </div>
+                      )
+                    ) : null}
+                    <span>{entry.content}</span>
                   </div>
-                  <Button
-                    id={`floating-ai-helper-revert-${entry.id}`}
-                    data-testid="floating-ai-helper-revert-msg"
-                    aria-label="Revert to this message"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleRevertMessage(entry.id)}
-                    className="h-6 w-6 rounded-full p-0 text-outline hover:text-on-surface"
-                  >
+                  <Button id={`floating-ai-helper-revert-${entry.id}`} data-testid="floating-ai-helper-revert-msg" aria-label="Revert to this message" variant="ghost" size="sm" onClick={() => handleRevertMessage(entry.id)} className="h-6 w-6 rounded-full p-0 text-outline hover:text-on-surface">
                     <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
                   </Button>
                 </div>
               ) : (
-                <div key={entry.id} data-testid="floating-ai-helper-assistant-msg" className="flex flex-col gap-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-on-surface-variant">LedgerSplit Helper</span>
-                    {entry.responseSource === HELPER_RESPONSE_SOURCE.INTERNAL ? (
-                      <Badge size="sm" tone="neutral" data-testid="floating-ai-helper-internal-badge">
-                        {HELPER_CLIENT_MESSAGES.INTERNAL_MODE_BADGE}
-                      </Badge>
-                    ) : null}
-                  </div>
-                  <div className="space-y-3 rounded-2xl border border-hairline bg-canvas p-3.5 text-sm text-on-surface">
+                <div key={entry.id} data-testid="floating-ai-helper-assistant-msg" className="flex flex-col items-start gap-1.5">
+                  <span className="text-xs font-semibold text-on-surface-variant">LedgerSplit Helper</span>
+                  <div className="w-fit max-w-xs self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2 text-sm text-on-surface">
                     <p className="leading-relaxed">{entry.resource.message}</p>
-
-                    {entry.resource.kind === "ACTION_PROPOSAL" && entry.resource.actionProposal ? (
-                      <ActionPreviewCard
-                        id={`floating-ai-helper-action-${entry.id}`}
-                        proposal={{
-                          ...entry.resource.actionProposal,
-                          previewFields: entry.resource.actionPreviewFields,
-                        }}
-                        hideActions
-                        status={entry.proposalStatus ?? "READY"}
-                        errorMessage={entry.proposalError ?? null}
-                        onEditDetails={handleEditProposal}
-                      />
-                    ) : null}
-
-                    {entry.resource.redirectProposal ? (
-                      <div data-testid="floating-ai-helper-redirect-card" className="space-y-2.5 rounded-panel border border-hairline bg-surface-container-low p-3">
-                        <p className="text-xs text-on-surface-variant">{entry.resource.redirectProposal.reason}</p>
-                        <Link
-                          id={`floating-ai-helper-redirect-${entry.id}`}
-                          data-testid="floating-ai-helper-redirect-link"
-                          aria-label={entry.resource.redirectProposal.label}
-                          href={entry.resource.redirectProposal.targetPath}
-                          className="inline-flex items-center gap-1.5 rounded-pill border border-hairline bg-canvas px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-pearl motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
-                        >
-                          <span>{entry.resource.redirectProposal.label}</span>
-                          <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        </Link>
-                      </div>
-                    ) : null}
                   </div>
+                  {entry.resource.kind === "ACTION_PROPOSAL" && entry.resource.actionProposal ? (
+                    <div className="w-full max-w-xs">
+                      <ActionPreviewCard id={`floating-ai-helper-action-${entry.id}`} proposal={{ ...entry.resource.actionProposal, previewFields: entry.resource.actionPreviewFields }} hideActions status={entry.proposalStatus ?? "READY"} errorMessage={entry.proposalError ?? null} onEditDetails={handleEditProposal} />
+                    </div>
+                  ) : null}
+                  {entry.resource.redirectProposal ? (
+                    <div data-testid="floating-ai-helper-redirect-card" className="w-full max-w-xs space-y-2 rounded-panel border border-hairline bg-canvas p-3">
+                      <p className="text-xs text-on-surface-variant">{entry.resource.redirectProposal.reason}</p>
+                      <Link id={`floating-ai-helper-redirect-${entry.id}`} data-testid="floating-ai-helper-redirect-link" aria-label={entry.resource.redirectProposal.label} href={entry.resource.redirectProposal.targetPath} className="inline-flex items-center gap-1.5 rounded-pill border border-hairline bg-surface-container-low px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-pearl motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2">
+                        <span>{entry.resource.redirectProposal.label}</span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  ) : null}
                 </div>
               ),
             )}
 
             {errorBanner ? (
-              <AlertBanner
-                id="floating-ai-helper-error-banner"
-                data-testid="floating-ai-helper-error-banner"
-                tone={errorBanner.tone}
-                title={errorBanner.title}
-                description={errorBanner.description}
-                onDismiss={() => setErrorBanner(null)}
-              />
+              <AlertBanner id="floating-ai-helper-error-banner" data-testid="floating-ai-helper-error-banner" tone={errorBanner.tone} title={errorBanner.title} description={errorBanner.description} onDismiss={() => setErrorBanner(null)} />
             ) : null}
           </div>
         </FloatingPanel>
 
-        <Button
-          id="floating-ai-helper-launcher"
-          data-testid="floating-ai-helper-launcher"
-          variant="primary"
-          size="md"
-          aria-label="Toggle LedgerSplit Helper"
-          aria-expanded={isOpen}
-          aria-controls="floating-ai-helper-panel"
-          leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => setIsOpen((prev) => !prev)}
-          className="floating-panel-shadow pointer-events-auto shrink-0"
-        >
+        <Button id="floating-ai-helper-launcher" data-testid="floating-ai-helper-launcher" variant="primary" size="md" aria-label="Toggle LedgerSplit Helper" aria-expanded={isOpen} aria-controls="floating-ai-helper-panel" leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />} onClick={() => setIsOpen((prev) => !prev)} className="floating-panel-shadow pointer-events-auto shrink-0">
           Ask Helper
         </Button>
       </div>

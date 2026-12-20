@@ -254,8 +254,8 @@ export function AiHelperChatController({
       data-testid={mode === "STARTER" ? "ai-helper-controller-starter" : "ai-helper-controller-chat"}
       className="flex shrink-0 flex-col gap-2.5"
     >
-      {mode === "STARTER" ? (
-        <div className="flex flex-wrap gap-1.5">
+      {quickChips.length > 0 ? (
+        <div data-testid="floating-ai-helper-quick-chips" className="flex flex-wrap gap-1.5">
           {quickChips.map((chip, index) => (
             <Button
               key={chip}

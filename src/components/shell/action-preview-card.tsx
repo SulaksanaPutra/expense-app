@@ -76,13 +76,12 @@ export async function executeHelperActionProposal(
   }
 }
 
-const STATUS_BADGE: Record<
+const STATUS_BADGE: Partial<Record<
   ActionPreviewStatus,
   { tone: NonNullable<BadgeProps["tone"]>; label: string }
-> = {
-  READY: { tone: "info", label: "Ready" },
+>> = {
   EXECUTING: { tone: "info", label: "Running..." },
-  COMPLETED: { tone: "success", label: "Done" },
+  COMPLETED: { tone: "success", label: "Saved" },
   FAILED: { tone: "danger", label: "Failed" },
   CANCELLED: { tone: "neutral", label: "Cancelled" },
 };
@@ -120,7 +119,7 @@ export function ActionPreviewCard({
     setInternalStatus("FAILED");
   }, [executeRequest, onExecuted, proposal, status]);
 
-  const badgeMeta = STATUS_BADGE[status];
+  const badgeMeta = STATUS_BADGE[status] ?? null;
   const confirmButtonLabel = proposal.confirmLabel.trim() || "Confirm & Run";
 
   return (
@@ -129,21 +128,23 @@ export function ActionPreviewCard({
       data-testid={resolvedTestId}
       aria-label={`Action preview: ${proposal.title}`}
       aria-busy={status === "EXECUTING"}
-      className="space-y-3 rounded-panel border border-hairline bg-canvas p-3.5 shadow-xs"
+      className="space-y-2.5 rounded-panel border border-hairline bg-canvas p-3.5 shadow-xs"
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-label-sm font-semibold uppercase tracking-wider text-on-surface-variant">
           {proposal.title}
         </p>
-        <Badge data-testid={`${resolvedTestId}-status`} tone={badgeMeta.tone} size="sm">
-          {badgeMeta.label}
-        </Badge>
+        {badgeMeta ? (
+          <Badge data-testid={`${resolvedTestId}-status`} tone={badgeMeta.tone} size="sm">
+            {badgeMeta.label}
+          </Badge>
+        ) : null}
       </div>
 
       {proposal.previewFields.length > 0 ? (
         <dl
           data-testid={`${resolvedTestId}-fields`}
-          className="divide-y divide-divider-soft rounded-md border border-hairline bg-surface-container-low px-3 py-1"
+          className="divide-y divide-divider-soft border-t border-divider-soft pt-1"
         >
           {proposal.previewFields.map((field) => (
             <div key={`${field.label}-${field.value}`} className="flex items-baseline justify-between gap-3 py-1.5 text-xs">
@@ -157,7 +158,7 @@ export function ActionPreviewCard({
       {!hideActions && status === "READY" ? (
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <Button
-            id={id ? `${id}-confirm` : undefined}
+            id={id ? `${id}-confirm` : "action-preview-confirm"}
             data-testid={`${resolvedTestId}-confirm`}
             aria-label={confirmButtonLabel}
             variant="primary"
@@ -167,7 +168,7 @@ export function ActionPreviewCard({
             {confirmButtonLabel}
           </Button>
           <Button
-            id={id ? `${id}-edit` : undefined}
+            id={id ? `${id}-edit` : "action-preview-edit"}
             data-testid={`${resolvedTestId}-edit`}
             aria-label="Edit Details"
             variant="secondary"
@@ -177,7 +178,7 @@ export function ActionPreviewCard({
             Edit Details
           </Button>
           <Button
-            id={id ? `${id}-cancel` : undefined}
+            id={id ? `${id}-cancel` : "action-preview-cancel"}
             data-testid={`${resolvedTestId}-cancel`}
             aria-label="Cancel action"
             variant="ghost"
@@ -191,13 +192,13 @@ export function ActionPreviewCard({
 
       {!hideActions && status === "EXECUTING" ? (
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <Button id={id ? `${id}-confirm` : undefined} data-testid={`${resolvedTestId}-confirm`} aria-label="Running action" variant="primary" size="sm" loading disabled>
+          <Button id={id ? `${id}-confirm` : "action-preview-confirm"} data-testid={`${resolvedTestId}-confirm`} aria-label="Running action" variant="primary" size="sm" loading disabled>
             Running...
           </Button>
-          <Button id={id ? `${id}-edit` : undefined} data-testid={`${resolvedTestId}-edit`} aria-label="Edit Details" variant="secondary" size="sm" disabled>
+          <Button id={id ? `${id}-edit` : "action-preview-edit"} data-testid={`${resolvedTestId}-edit`} aria-label="Edit Details" variant="secondary" size="sm" disabled>
             Edit Details
           </Button>
-          <Button id={id ? `${id}-cancel` : undefined} data-testid={`${resolvedTestId}-cancel`} aria-label="Cancel action" variant="ghost" size="sm" disabled>
+          <Button id={id ? `${id}-cancel` : "action-preview-cancel"} data-testid={`${resolvedTestId}-cancel`} aria-label="Cancel action" variant="ghost" size="sm" disabled>
             Cancel
           </Button>
         </div>
@@ -220,7 +221,7 @@ export function ActionPreviewCard({
       {status === "FAILED" ? (
         <div className="space-y-2.5">
           <AlertBanner
-            id={id ? `${id}-error` : undefined}
+            id={id ? `${id}-error` : "action-preview-error"}
             data-testid={`${resolvedTestId}-error`}
             tone="error"
             title="Action failed"
@@ -229,7 +230,7 @@ export function ActionPreviewCard({
           {!hideActions ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button
-                id={id ? `${id}-retry` : undefined}
+                id={id ? `${id}-retry` : "action-preview-retry"}
                 data-testid={`${resolvedTestId}-retry`}
                 aria-label="Retry action"
                 variant="primary"
@@ -240,7 +241,7 @@ export function ActionPreviewCard({
                 Retry
               </Button>
               <Button
-                id={id ? `${id}-revise` : undefined}
+                id={id ? `${id}-revise` : "action-preview-revise"}
                 data-testid={`${resolvedTestId}-revise`}
                 aria-label="Revise in Chat"
                 variant="secondary"

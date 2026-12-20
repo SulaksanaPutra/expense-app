@@ -46,12 +46,20 @@ describe("ai-helper-client", () => {
     vi.restoreAllMocks();
   });
 
-  it("exposes Live AI offline and Reconnect labels without bullets", () => {
-    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL).toBe("Live AI offline");
-    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_BADGE).toBe("Local");
+  it("exposes plain-text offline notice copy (not badge-only 'Live AI offline') and Reconnect labels", () => {
+    const expectedPlainText =
+      "Live AI is currently offline. You can still inspect the page and run guided actions locally.";
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL).toBe(expectedPlainText);
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_ACTIVE_LABEL).toBe(expectedPlainText);
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL).not.toBe("Live AI offline");
     expect(HELPER_CLIENT_MESSAGES.RETRY_LIVE_LABEL).toBe("Reconnect");
+    expect(HELPER_CLIENT_MESSAGES.RECONNECTING_LABEL).toBe("Reconnecting...");
     expect(HELPER_CLIENT_MESSAGES.STILL_OFFLINE_LABEL).toBe("Still offline");
     expect(HELPER_CLIENT_MESSAGES.INTERNAL_OFFLINE_NOTICE).not.toContain("•");
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_OFFLINE_NOTICE).not.toContain("·");
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_UNAVAILABLE_NOTICE).not.toContain("•");
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_TIMEOUT_NOTICE).not.toContain("•");
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_NETWORK_NOTICE).not.toContain("•");
   });
 
   it("probeLiveAi returns ok: true and clears cooldown on 200", async () => {

@@ -36,8 +36,10 @@ export const HELPER_CLIENT_LIMITS = {
 } as const;
 
 export const HELPER_CLIENT_MESSAGES = {
-  INTERNAL_MODE_OFFLINE_LABEL: "Live AI offline",
-  INTERNAL_MODE_ACTIVE_LABEL: "Live AI offline",
+  INTERNAL_MODE_OFFLINE_LABEL:
+    "Live AI is currently offline. You can still inspect the page and run guided actions locally.",
+  INTERNAL_MODE_ACTIVE_LABEL:
+    "Live AI is currently offline. You can still inspect the page and run guided actions locally.",
   INTERNAL_MODE_BADGE: "Local",
   RETRY_LIVE_LABEL: "Reconnect",
   RECONNECTING_LABEL: "Reconnecting...",

@@ -3,22 +3,26 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import {
+  captureElementPreview,
   resolveInspectTarget,
   type InspectedTargetInfo,
 } from "./utils/ai-helper-inspector";
 
+const SPOTLIGHT_PADDING = 8;
+
 export interface AiHelperInspectOverlayProps {
   active: boolean;
-  onSelect: (info: InspectedTargetInfo) => void;
+  onSelect: (info: InspectedTargetInfo, previewDataUrl?: string | null) => void;
   onCancel: () => void;
 }
 
-interface HighlightBox {
+interface SpotlightHighlight {
   top: number;
   left: number;
   width: number;
   height: number;
   label: string;
+  placeBelow: boolean;
 }
 
 export function AiHelperInspectOverlay({
@@ -26,10 +30,13 @@ export function AiHelperInspectOverlay({
   onSelect,
   onCancel,
 }: AiHelperInspectOverlayProps) {
-  const [highlight, setHighlight] = React.useState<HighlightBox | null>(null);
+  const [highlight, setHighlight] = React.useState<SpotlightHighlight | null>(null);
 
   React.useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      setHighlight(null);
+      return;
+    }
 
     const handleMouseMove = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
@@ -38,13 +45,18 @@ export function AiHelperInspectOverlay({
         setHighlight(null);
         return;
       }
-      const rect = resolved.targetEl.getBoundingClientRect();
+      const r = resolved.targetEl.getBoundingClientRect();
+      const top = Math.max(4, Math.round(r.top - SPOTLIGHT_PADDING));
+      const left = Math.max(4, Math.round(r.left - SPOTLIGHT_PADDING));
+      const width = Math.max(0, Math.round(r.width + SPOTLIGHT_PADDING * 2));
+      const height = Math.max(0, Math.round(r.height + SPOTLIGHT_PADDING * 2));
       setHighlight({
-        top: Math.max(2, Math.round(rect.top - 2)),
-        left: Math.max(2, Math.round(rect.left - 2)),
-        width: Math.max(0, Math.round(rect.width + 4)),
-        height: Math.max(0, Math.round(rect.height + 4)),
+        top,
+        left,
+        width,
+        height,
         label: resolved.label,
+        placeBelow: top < 44,
       });
     };
 
@@ -64,15 +76,11 @@ export function AiHelperInspectOverlay({
       event.stopImmediatePropagation();
 
       const resolved = resolveInspectTarget(target);
-      if (resolved) {
-        onSelect(resolved);
-      } else {
-        onSelect({
-          targetEl: document.body,
-          label: "Page Overview",
-          kind: "section",
-        });
-      }
+      if (!resolved) return;
+
+      void captureElementPreview(resolved.targetEl).then((previewDataUrl) => {
+        onSelect({ ...resolved, previewImageDataUrl: previewDataUrl }, previewDataUrl);
+      });
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -97,32 +105,37 @@ export function AiHelperInspectOverlay({
   if (!active) return null;
 
   return (
-    <>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-50 bg-black/40"
-      />
-
-      {highlight ? (
+    <div className="fixed inset-0 tour-layer-backdrop">
+      {!highlight ? (
         <div
           aria-hidden="true"
-          data-testid="ai-helper-inspect-highlight"
-          className="pointer-events-none fixed z-50 rounded-md ring-2 ring-primary ring-offset-2"
+          data-testid="ai-helper-inspect-fallback-backdrop"
+          className="fixed inset-0 bg-on-surface/40 pointer-events-none transition-opacity duration-200"
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          data-testid="ai-helper-inspect-cutout"
+          className="tour-spotlight-transition tour-spotlight-scrim pointer-events-none fixed rounded-panel border-2 border-primary-focus"
           style={{
-            top: `${highlight.top}px`,
-            left: `${highlight.left}px`,
-            width: `${highlight.width}px`,
-            height: `${highlight.height}px`,
+            top: highlight.top,
+            left: highlight.left,
+            width: highlight.width,
+            height: highlight.height,
           }}
         >
           <span
-            className="inline-block rounded-pill bg-primary px-2.5 py-0.5 text-label-sm font-medium text-on-primary shadow-sm"
-            style={{ transform: "translateY(-115%)" }}
+            data-testid="ai-helper-inspect-label"
+            className={
+              highlight.placeBelow
+                ? "absolute left-0 top-full mt-2 inline-block whitespace-nowrap rounded-pill bg-primary px-2.5 py-0.5 text-label-sm font-medium text-on-primary shadow-sm"
+                : "absolute bottom-full left-0 mb-2 inline-block whitespace-nowrap rounded-pill bg-primary px-2.5 py-0.5 text-label-sm font-medium text-on-primary shadow-sm"
+            }
           >
             {highlight.label}
           </span>
         </div>
-      ) : null}
+      )}
 
       <div
         data-ai-inspect-overlay="true"
@@ -131,7 +144,9 @@ export function AiHelperInspectOverlay({
         aria-label="Click to explain mode"
         className="pointer-events-auto fixed top-4 left-1/2 z-50 flex max-w-full -translate-x-1/2 items-center gap-3 rounded-pill border border-hairline bg-canvas px-4 py-2 text-xs font-medium text-on-surface shadow-lg"
       >
-        <span className="truncate">Hover and click any section to learn what it does</span>
+        <span className="truncate">
+          Hover and click any highlighted section to learn what it does
+        </span>
         <Button
           id="ai-helper-inspect-cancel"
           data-testid="ai-helper-inspect-cancel"
@@ -144,6 +159,6 @@ export function AiHelperInspectOverlay({
           Cancel
         </Button>
       </div>
-    </>
+    </div>
   );
 }
