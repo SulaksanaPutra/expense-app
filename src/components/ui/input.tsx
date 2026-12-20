@@ -6,7 +6,7 @@ import { cn } from "@/utils/cn";
 
 export interface InputProps extends Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
-  "prefix"
+  "prefix" | "size"
 > {
   label?: string;
   error?: string;
@@ -14,6 +14,8 @@ export interface InputProps extends Omit<
   prefix?: React.ReactNode;
   suffix?: React.ReactNode;
   shape?: "default" | "pill";
+  size?: "sm" | "md";
+  variant?: "default" | "bare";
   containerClassName?: string;
   fieldClassName?: string;
 }
@@ -27,6 +29,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       prefix,
       suffix,
       shape = "pill",
+      size = "md",
+      variant = "default",
       id,
       className,
       containerClassName,
@@ -80,13 +84,27 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         <div
           onAnimationEnd={() => setShaking(false)}
           className={cn(
-            "flex h-11 items-center gap-2 border bg-canvas motion-transition-field",
-            shape === "pill" ? "rounded-pill px-4" : "rounded-md px-3.5",
-            error
-              ? "border-danger field-focus-ring-error"
-              : "border-hairline field-focus-ring",
+            "flex items-center motion-transition-field",
+            size === "sm" ? "h-8 gap-1.5" : "h-11 gap-2",
+            variant === "bare"
+              ? "border-0 bg-transparent px-1"
+              : cn(
+                  "border bg-canvas",
+                  shape === "pill"
+                    ? size === "sm"
+                      ? "rounded-pill px-2.5"
+                      : "rounded-pill px-4"
+                    : size === "sm"
+                      ? "rounded-md px-2.5"
+                      : "rounded-md px-3.5",
+                  error
+                    ? "border-danger field-focus-ring-error"
+                    : "border-hairline field-focus-ring",
+                ),
             disabled &&
-              "bg-surface-container-low opacity-65 cursor-not-allowed",
+              (variant === "bare"
+                ? "opacity-65 cursor-not-allowed"
+                : "bg-surface-container-low opacity-65 cursor-not-allowed"),
             shaking && "motion-input-shake",
             fieldClassName,
           )}

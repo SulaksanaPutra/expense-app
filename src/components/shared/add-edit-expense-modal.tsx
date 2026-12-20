@@ -328,6 +328,7 @@ function AddEditExpenseModalInner({
               idPrefix="expense-modal-split-method"
               ariaLabel="Split Method"
               variant="split-method"
+              size="sm"
               fullWidth
               options={SPLIT_METHOD_OPTIONS.map((opt) => ({
                 ...opt,

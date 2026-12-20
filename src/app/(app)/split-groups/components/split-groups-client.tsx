@@ -1,6 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import { useActiveGroup } from "@/components/shell/active-group-context";
 import { usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
@@ -45,6 +48,7 @@ export function SplitGroupsClient({
   initialData,
   defaultCurrency = "USD",
 }: SplitGroupsClientProps) {
+  const router = useRouter();
   const isDesktop = useIsDesktop();
   const {
     activeGroupId,
@@ -89,6 +93,93 @@ export function SplitGroupsClient({
     member: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number];
   } | null>(null);
 
+  const rulesGuardRef = React.useRef<{
+  hasPending: boolean;
+  canFlush: boolean;
+  flush: () => Promise<boolean>;
+  discard: () => void;
+} | null>(null);
+  const [pendingNavAction, setPendingNavAction] = React.useState<{
+    canFlush: boolean;
+    run: () => void;
+  } | null>(null);
+  const [flushingBeforeNav, setFlushingBeforeNav] = React.useState(false);
+
+  const handleRegisterRulesGuard = React.useCallback(
+    (guard: {
+  hasPending: boolean;
+  canFlush: boolean;
+  flush: () => Promise<boolean>;
+  discard: () => void;
+} | null) => {
+      rulesGuardRef.current = guard;
+    },
+    [],
+  );
+
+  const guardNavigation = React.useCallback((run: () => void) => {
+    const guard = rulesGuardRef.current;
+    if (guard?.hasPending) {
+      setPendingNavAction({ canFlush: guard.canFlush, run });
+      return;
+    }
+    run();
+  }, []);
+
+  const navInterceptRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      const handleDocumentClick = (event: MouseEvent) => {
+        if (
+          !rulesGuardRef.current?.hasPending ||
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        ) {
+          return;
+        }
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const anchor = target.closest("a[href]");
+        if (!(anchor instanceof HTMLAnchorElement)) return;
+        if (anchor.target && anchor.target !== "_self") return;
+        const href = anchor.getAttribute("href");
+        if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) {
+          return;
+        }
+        if (
+          typeof URL.canParse === "function" &&
+          !URL.canParse(anchor.href, window.location.href)
+        ) {
+          return;
+        }
+        const nextUrl = new URL(anchor.href, window.location.href);
+        if (nextUrl.origin !== window.location.origin) return;
+        if (
+          nextUrl.pathname === window.location.pathname &&
+          nextUrl.search === window.location.search
+        ) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        const dest = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+        setPendingNavAction({
+          canFlush: rulesGuardRef.current.canFlush,
+          run: () => router.push(dest),
+        });
+      };
+      document.addEventListener("click", handleDocumentClick, true);
+      return () => {
+        document.removeEventListener("click", handleDocumentClick, true);
+      };
+    },
+    [router],
+  );
+
   const effectiveActiveGroupId =
     activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
       ? activeGroupId
@@ -129,13 +220,20 @@ export function SplitGroupsClient({
 
   const handleSelectGroup = React.useCallback(
     (groupId: string) => {
-      setInspectedArchivedId(null);
-      setLocalSelectedGroupId(groupId);
-      if (groupId !== activeGroupId) {
-        setActiveGroup(groupId);
+      const execute = () => {
+        setInspectedArchivedId(null);
+        setLocalSelectedGroupId(groupId);
+        if (groupId !== activeGroupId) {
+          setActiveGroup(groupId);
+        }
+      };
+      if (groupId === state.selectedGroup?.id) {
+        execute();
+        return;
       }
+      guardNavigation(execute);
     },
-    [activeGroupId, setActiveGroup],
+    [activeGroupId, guardNavigation, setActiveGroup, state.selectedGroup?.id],
   );
 
   const openCreateModal = React.useCallback(() => {
@@ -261,9 +359,22 @@ export function SplitGroupsClient({
   usePublishPageSnapshot(splitGroupsSnapshot);
 
   const handleViewTabChange = (next: "active" | "archived") => {
-    setViewTab(next);
-    if (next === "active") setInspectedArchivedId(null);
+    if (next === viewTab) return;
+    guardNavigation(() => {
+      setViewTab(next);
+      if (next === "active") setInspectedArchivedId(null);
+    });
   };
+
+  const handleSpotlightTabChange = React.useCallback(
+    (next: "members" | "rules") => {
+      if (next === spotlightTab) return;
+      guardNavigation(() => {
+        setSpotlightTab(next);
+      });
+    },
+    [guardNavigation, spotlightTab],
+  );
 
   const handleRetry = () => {
     state.reload();
@@ -277,7 +388,7 @@ export function SplitGroupsClient({
     archivedGroups: state.archivedGroups,
     selectedGroup: state.selectedGroup,
     spotlightTab,
-    onSpotlightTabChange: setSpotlightTab,
+    onSpotlightTabChange: handleSpotlightTabChange,
     currentUserId: currentUser?.id,
     loadError: state.effectiveLoadError,
     onRetry: handleRetry,
@@ -316,11 +427,13 @@ export function SplitGroupsClient({
     ) => void actions.handleCopyInviteLink(g),
     onLeaveGroup: setLeaveTargetGroup,
     onRulesSaved: actions.handleRulesSaved,
+    onRegisterRulesGuard: handleRegisterRulesGuard,
     onNotify: actions.pushToast,
   };
 
   return (
     <div
+      ref={navInterceptRef}
       id="split-groups-page"
       data-testid="split-groups-page"
       className="flex flex-col gap-6 pb-12"
@@ -390,6 +503,74 @@ export function SplitGroupsClient({
         toasts={actions.toasts}
         onDismissToast={actions.dismissToast}
       />
+
+      <Dialog
+        id="split-rules-unsaved-dialog"
+        open={pendingNavAction !== null}
+        onClose={() => {
+          if (!flushingBeforeNav) setPendingNavAction(null);
+        }}
+        title="Unsaved rule changes"
+        size="sm"
+        closeOnBackdropClick={!flushingBeforeNav}
+        closeOnEscape={!flushingBeforeNav}
+        footer={
+          <>
+            <Button
+              id="split-rules-unsaved-stay"
+              type="button"
+              variant="secondary"
+              disabled={flushingBeforeNav}
+              onClick={() => setPendingNavAction(null)}
+            >
+              Stay
+            </Button>
+            <Button
+              id="split-rules-unsaved-discard"
+              type="button"
+              variant="danger-soft"
+              disabled={flushingBeforeNav}
+              onClick={() => {
+                const action = pendingNavAction;
+                rulesGuardRef.current?.discard();
+                setPendingNavAction(null);
+                action?.run();
+              }}
+            >
+              Discard &amp; Leave
+            </Button>
+            {pendingNavAction?.canFlush && (
+              <Button
+                id="split-rules-unsaved-save"
+                type="button"
+                variant="primary"
+                loading={flushingBeforeNav}
+                onClick={async () => {
+                  const action = pendingNavAction;
+                  if (!action) return;
+                  setFlushingBeforeNav(true);
+                  const ok = (await rulesGuardRef.current?.flush()) ?? false;
+                  setFlushingBeforeNav(false);
+                  if (ok) {
+                    setPendingNavAction(null);
+                    action.run();
+                  } else {
+                    setPendingNavAction(null);
+                  }
+                }}
+              >
+                Save &amp; Leave
+              </Button>
+            )}
+          </>
+        }
+      >
+        <p className="text-body-sm text-on-surface-variant">
+          {pendingNavAction?.canFlush
+            ? "Your split rule changes have not finished auto-saving yet. Save them now before leaving, or discard your changes?"
+            : "Your split rule changes could not auto-save yet because some fields need attention. Stay to finish editing, or discard your changes?"}
+        </p>
+      </Dialog>
     </div>
   );
 }

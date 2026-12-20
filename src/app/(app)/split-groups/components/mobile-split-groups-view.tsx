@@ -137,6 +137,12 @@ export interface MobileSplitGroupsViewProps {
       }>;
     },
   ) => void;
+  onRegisterRulesGuard?: (guard: {
+  hasPending: boolean;
+  canFlush: boolean;
+  flush: () => Promise<boolean>;
+  discard: () => void;
+} | null) => void;
   onNotify: (toast: {
     tone: "success" | "error" | "info" | "warning";
     title: string;
@@ -180,6 +186,7 @@ export function MobileSplitGroupsView({
   onCopyInviteLink,
   onLeaveGroup,
   onRulesSaved,
+  onRegisterRulesGuard,
   onNotify,
 }: MobileSplitGroupsViewProps) {
   const [dismissedGroupId, setDismissedGroupId] = React.useState<string | null>(
@@ -342,6 +349,7 @@ export function MobileSplitGroupsView({
           onArchiveGroup={onArchiveGroup}
           onLeaveGroup={onLeaveGroup}
           onRulesSaved={onRulesSaved}
+          onRegisterRulesGuard={onRegisterRulesGuard}
           onNotify={onNotify}
         />
       )}

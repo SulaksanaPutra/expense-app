@@ -55,6 +55,12 @@ export interface SplitRulesInviteTabProps {
       }>;
     },
   ) => void;
+  onRegisterRulesGuard?: (guard: {
+  hasPending: boolean;
+  canFlush: boolean;
+  flush: () => Promise<boolean>;
+  discard: () => void;
+} | null) => void;
   onNotify: (toast: {
     tone: "success" | "error" | "info" | "warning";
     title: string;
@@ -72,6 +78,7 @@ export function SplitRulesInviteTab({
   onLeaveGroup,
   onRemoveMember,
   onRulesSaved,
+  onRegisterRulesGuard,
   onNotify,
 }: SplitRulesInviteTabProps) {
   const idPrefix = React.useId();
@@ -117,12 +124,26 @@ export function SplitRulesInviteTab({
     group,
     canEdit,
     onRulesSaved,
-      onNotify,
+    onRegisterRulesGuard,
+    onNotify,
   });
+
+  const { autoSaveLifecycleRef } = form;
+  const combinedFormRef = React.useCallback(
+    (node: HTMLFormElement | null) => {
+      const cleanupTour = tourAutoStartRef(node);
+      const cleanupAutoSave = autoSaveLifecycleRef(node);
+      return () => {
+        cleanupTour?.();
+        cleanupAutoSave?.();
+      };
+    },
+    [tourAutoStartRef, autoSaveLifecycleRef],
+  );
 
   return (
     <form
-      ref={tourAutoStartRef}
+      ref={combinedFormRef}
       id={`${idPrefix}-form`}
       onSubmit={form.handleSaveRules}
       className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2"
@@ -184,7 +205,10 @@ export function SplitRulesInviteTab({
         isAdmin={isAdmin}
         isArchived={isArchived}
         canEdit={canEdit}
-        saving={form.saving}
+        autoSaveStatus={form.autoSaveStatus}
+        onRetryAutoSave={() => {
+          void form.flushPendingSave();
+        }}
         copiedGroupId={copiedGroupId}
         copyStatusText={copyStatusText}
         onCopyInviteLink={onCopyInviteLink}

@@ -141,8 +141,9 @@ export function ExpenseCustomAllocationRow({
             value={isIncluded ? percentageValue : "0"}
             onChange={(e) => onPercentageChange(member.id, e.target.value)}
             suffix={<span className="text-label-sm text-outline">%</span>}
+            size="sm"
             containerClassName="w-24"
-            fieldClassName="h-8 gap-1 bg-surface-container-low px-2.5 focus-within:bg-canvas"
+            fieldClassName="gap-1 bg-surface-container-low focus-within:bg-canvas"
             className="text-right text-xs font-semibold tabular-nums"
           />
         )}
@@ -168,8 +169,9 @@ export function ExpenseCustomAllocationRow({
                 {baseCurrencySymbol}
               </span>
             }
+            size="sm"
             containerClassName="w-28"
-            fieldClassName="h-8 gap-1 bg-surface-container-low px-2.5 focus-within:bg-canvas"
+            fieldClassName="gap-1 bg-surface-container-low focus-within:bg-canvas"
             className="text-right text-xs font-semibold tabular-nums"
           />
         )}
@@ -187,7 +189,7 @@ export function ExpenseCustomAllocationRow({
                 const current = Number(shareValue) || 0;
                 onShareChange(member.id, String(Math.max(0, current - 1)));
               }}
-              className="h-8 w-8 rounded-full bg-canvas p-0 text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
+              className="h-7! w-7! p-0! rounded-full bg-canvas text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
             >
               −
             </Button>
@@ -200,11 +202,13 @@ export function ExpenseCustomAllocationRow({
               }
               type="text"
               inputMode="decimal"
+              size="sm"
+              variant="bare"
               disabled={isFieldDisabled}
               value={isIncluded ? shareValue : "0"}
               onChange={(e) => onShareChange(member.id, e.target.value)}
-              containerClassName="w-9"
-              fieldClassName="h-8 border-transparent bg-transparent px-0 shadow-none"
+              containerClassName="w-10"
+              fieldClassName="h-7! shadow-none"
               className="text-center text-xs font-semibold tabular-nums"
             />
             <Button
@@ -218,7 +222,7 @@ export function ExpenseCustomAllocationRow({
                 const current = Number(shareValue) || 0;
                 onShareChange(member.id, String(current + 1));
               }}
-              className="h-8 w-8 rounded-full bg-canvas p-0 text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
+              className="h-7! w-7! p-0! rounded-full bg-canvas text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
             >
               +
             </Button>

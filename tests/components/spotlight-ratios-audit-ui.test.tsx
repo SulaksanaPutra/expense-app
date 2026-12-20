@@ -388,15 +388,15 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
 
     const spotlight = screen.getByTestId("spotlight-partition");
     expect(
-      within(spotlight).getByText("GROUP MEMBERS (3)"),
-    ).toBeInTheDocument();
+      within(spotlight).queryByText("GROUP MEMBERS (3)"),
+    ).not.toBeInTheDocument();
     expect(within(spotlight).getAllByText("Paid:").length).toBe(3);
     expect(within(spotlight).getAllByText("Share:").length).toBe(3);
     expect(within(spotlight).getAllByText("Net Position").length).toBe(3);
     expect(within(spotlight).getByText("+$462.50")).toBeInTheDocument();
     expect(within(spotlight).getByText("-$462.50")).toBeInTheDocument();
     expect(within(spotlight).getByText("Settled")).toBeInTheDocument();
-    expect(within(spotlight).getByText("WHO OWES WHOM")).toBeInTheDocument();
+    expect(within(spotlight).getByText("Who Owes Whom")).toBeInTheDocument();
     expect(
       within(spotlight).getByText("1 transfer to zero balances"),
     ).toBeInTheDocument();

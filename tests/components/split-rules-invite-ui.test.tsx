@@ -388,11 +388,14 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
       await user.clear(jordanPct);
       await user.type(jordanPct, "70");
 
-      await user.click(
-        within(spotlight).getByRole("button", { name: "Save Rules" }),
-      );
       expect(
-        within(spotlight).getByText(/must sum to 100\.00%/i),
+        within(spotlight).queryByRole("button", { name: "Save Rules" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(spotlight).getByText(/Must equal 100%/i),
+      ).toBeInTheDocument();
+      expect(
+        within(spotlight).getByText(/Fix validation to auto-save/i),
       ).toBeInTheDocument();
       const mutationCallsBefore = fetchStub.mock.calls.filter(
         ([u, init]) =>
@@ -402,6 +405,14 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
           (init?.method ?? "GET") !== "GET",
       );
       expect(mutationCallsBefore).toHaveLength(0);
+
+      // Trying to switch tabs while invalid changes are pending triggers the unsaved alert
+      await user.click(
+        within(spotlight).getByRole("tab", { name: "Members & Balances" }),
+      );
+      expect(screen.getByText("Unsaved rule changes")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Stay" }));
+      expect(screen.queryByText("Unsaved rule changes")).not.toBeInTheDocument();
 
       // 2. Switch to Shares and set 3x / 1x
       await user.click(
@@ -425,15 +436,17 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
         }),
       );
 
-      await user.click(
-        within(spotlight).getByRole("button", { name: "Save Rules" }),
-      );
-
-      expect(fetchStub).toHaveBeenCalledWith(
-        "/api/groups/grp-apt-4b",
-        expect.objectContaining({
-          method: "PATCH",
-        }),
+      // Auto-save runs after the debounce window without needing a Save button
+      await waitFor(
+        () => {
+          expect(fetchStub).toHaveBeenCalledWith(
+            "/api/groups/grp-apt-4b",
+            expect.objectContaining({
+              method: "PATCH",
+            }),
+          );
+        },
+        { timeout: 3000 },
       );
       expect(fetchStub).toHaveBeenCalledWith(
         "/api/groups/grp-apt-4b/settings",

@@ -88,6 +88,12 @@ export interface MobileGroupDetailProps {
       }>;
     },
   ) => void;
+  onRegisterRulesGuard?: (guard: {
+  hasPending: boolean;
+  canFlush: boolean;
+  flush: () => Promise<boolean>;
+  discard: () => void;
+} | null) => void;
   onNotify: (toast: {
     tone: "success" | "error" | "info" | "warning";
     title: string;
@@ -115,6 +121,7 @@ export function MobileGroupDetail({
   onArchiveGroup,
   onLeaveGroup,
   onRulesSaved,
+  onRegisterRulesGuard,
   onNotify,
 }: MobileGroupDetailProps) {
   const detailTabOptions = React.useMemo<
@@ -302,7 +309,7 @@ export function MobileGroupDetail({
       {spotlightTab === "rules" && (
         <div className="pt-1">
           <SplitRulesInviteTab
-            key={`mobile-${group.id}-${group.name}-${group.category}-${group.splitMode}-${group.baseCurrency}-${group.cycleResetDay ?? group.billingCycleAnchorDay}-${group.autoSettleOnReset}-${group.allowAnyMemberAddExpense}-${group.requireReceiptOver100}-${group.sendCycleCloseReminders}`}
+            key={`mobile-${group.id}`}
             group={group}
             inviteLinkUrl={buildInvitePath(group)}
             copiedGroupId={copiedGroupId}
@@ -312,6 +319,7 @@ export function MobileGroupDetail({
             onLeaveGroup={onLeaveGroup}
             onRemoveMember={onRemoveMember}
             onRulesSaved={onRulesSaved}
+            onRegisterRulesGuard={onRegisterRulesGuard}
             onNotify={onNotify}
           />
         </div>

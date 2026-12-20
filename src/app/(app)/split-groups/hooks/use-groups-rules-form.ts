@@ -15,6 +15,10 @@ import {
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 import { parseJsonSafe, fetchResponse } from "@/utils/http";
 
+const TYPING_DEBOUNCE_MS = 800;
+const DISCRETE_DEBOUNCE_MS = 350;
+const SAVED_BADGE_HOLD_MS = 3000;
+
 const BASE_CYCLE_RESET_OPTIONS: Array<{
   value: string;
   label: string;
@@ -71,11 +75,41 @@ function parseCycleResetValue(value: string): {
   return { cycleResetDay: clampedDay, autoSettleOnReset: modeStr === "auto" };
 }
 
+function serializeDraft(draft: {
+  groupName: string;
+  category: GroupResource["category"];
+  splitMethod: GroupResource["splitMode"];
+  percentagesByUser: Record<string, string>;
+  sharesByUser: Record<string, string>;
+  currency: string;
+  cycleResetOption: string;
+  allowAnyMemberAddExpense: boolean;
+  requireReceiptOver100: boolean;
+  sendCycleCloseReminders: boolean;
+}, memberIds: string[]): string {
+  return JSON.stringify({
+    groupName: draft.groupName.trim(),
+    category: draft.category,
+    splitMethod: draft.splitMethod,
+    percentages: memberIds.map((id) => [
+      id,
+      (draft.percentagesByUser[id] ?? "0").trim(),
+    ]),
+    shares: memberIds.map((id) => [id, (draft.sharesByUser[id] ?? "1").trim()]),
+    currency: draft.currency,
+    cycleResetOption: draft.cycleResetOption,
+    allowAnyMemberAddExpense: draft.allowAnyMemberAddExpense,
+    requireReceiptOver100: draft.requireReceiptOver100,
+    sendCycleCloseReminders: draft.sendCycleCloseReminders,
+  });
+}
+
 export function useGroupsRulesForm({
   group,
   canEdit,
   onRulesSaved,
   onSavingChange,
+  onRegisterRulesGuard,
   onNotify,
 }: {
   group: ReturnType<typeof composeSplitGroupViewModel> & {
@@ -97,6 +131,12 @@ export function useGroupsRulesForm({
     },
   ) => void;
   onSavingChange?: (saving: boolean) => void;
+  onRegisterRulesGuard?: (guard: {
+  hasPending: boolean;
+  canFlush: boolean;
+  flush: () => Promise<boolean>;
+  discard: () => void;
+} | null) => void;
   onNotify: (toast: {
     tone: "success" | "error" | "info" | "warning";
     title: string;
@@ -107,46 +147,98 @@ export function useGroupsRulesForm({
     () => group.members.filter((m) => m.status === "ACTIVE"),
     [group.members],
   );
-
-  const [groupName, setGroupName] = React.useState<string>(group.name);
-  const [category, setCategory] = React.useState<GroupResource["category"]>(
-    group.category,
+  const activeMemberIds = React.useMemo(
+    () => activeMembers.map((m) => m.userId),
+    [activeMembers],
   );
-  const [splitMethod, setSplitMethod] = React.useState<
+
+  const initialCycleResetOption = getCycleResetValue(
+    group.cycleResetDay ?? group.billingCycleAnchorDay ?? 1,
+    group.autoSettleOnReset ?? true,
+  );
+  const initialPercentages = Object.fromEntries(
+    activeMembers.map((m) => [m.userId, String(m.sharePercentage)]),
+  );
+  const initialShares = Object.fromEntries(
+    activeMembers.map((m) => [m.userId, String(m.shareUnits ?? 1)]),
+  );
+  const initialDraft: {
+  groupName: string;
+  category: GroupResource["category"];
+  splitMethod: GroupResource["splitMode"];
+  percentagesByUser: Record<string, string>;
+  sharesByUser: Record<string, string>;
+  currency: string;
+  cycleResetOption: string;
+  allowAnyMemberAddExpense: boolean;
+  requireReceiptOver100: boolean;
+  sendCycleCloseReminders: boolean;
+} = {
+    groupName: group.name,
+    category: group.category,
+    splitMethod: group.splitMode,
+    percentagesByUser: initialPercentages,
+    sharesByUser: initialShares,
+    currency: group.baseCurrency,
+    cycleResetOption: initialCycleResetOption,
+    allowAnyMemberAddExpense: group.allowAnyMemberAddExpense ?? true,
+    requireReceiptOver100: group.requireReceiptOver100 ?? false,
+    sendCycleCloseReminders: group.sendCycleCloseReminders ?? true,
+  };
+
+  const [groupName, setGroupNameState] = React.useState<string>(group.name);
+  const [category, setCategoryState] = React.useState<
+    GroupResource["category"]
+  >(group.category);
+  const [splitMethod, setSplitMethodState] = React.useState<
     GroupResource["splitMode"]
   >(group.splitMode);
-  const [percentagesByUser, setPercentagesByUser] = React.useState<
+  const [percentagesByUser, setPercentagesByUserState] = React.useState<
     Record<string, string>
-  >(() =>
-    Object.fromEntries(
-      activeMembers.map((m) => [m.userId, String(m.sharePercentage)]),
-    ),
-  );
-  const [sharesByUser, setSharesByUser] = React.useState<
+  >(() => initialPercentages);
+  const [sharesByUser, setSharesByUserState] = React.useState<
     Record<string, string>
-  >(() =>
-    Object.fromEntries(
-      activeMembers.map((m) => [m.userId, String(m.shareUnits ?? 1)]),
-    ),
+  >(() => initialShares);
+  const [currency, setCurrencyState] = React.useState<string>(
+    group.baseCurrency,
   );
-  const [currency, setCurrency] = React.useState<string>(group.baseCurrency);
-  const [cycleResetOption, setCycleResetOption] = React.useState<string>(() =>
-    getCycleResetValue(
-      group.cycleResetDay ?? group.billingCycleAnchorDay ?? 1,
-      group.autoSettleOnReset ?? true,
-    ),
+  const [cycleResetOption, setCycleResetOptionState] = React.useState<string>(
+    () => initialCycleResetOption,
   );
-  const [allowAnyMemberAddExpense, setAllowAnyMemberAddExpense] =
+  const [allowAnyMemberAddExpense, setAllowAnyMemberAddExpenseState] =
     React.useState<boolean>(group.allowAnyMemberAddExpense ?? true);
-  const [requireReceiptOver100, setRequireReceiptOver100] =
+  const [requireReceiptOver100, setRequireReceiptOver100State] =
     React.useState<boolean>(group.requireReceiptOver100 ?? false);
-  const [sendCycleCloseReminders, setSendCycleCloseReminders] =
+  const [sendCycleCloseReminders, setSendCycleCloseRemindersState] =
     React.useState<boolean>(group.sendCycleCloseReminders ?? true);
   const [validationError, setValidationError] = React.useState<string | null>(
     null,
   );
   const [saving, setSaving] = React.useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] =
+    React.useState<"idle" | "pending" | "saving" | "saved" | "invalid" | "error">("idle");
+
   const savingRef = React.useRef(false);
+  const needsResaveRef = React.useRef(false);
+  const debounceTimerRef = React.useRef<number | null>(null);
+  const savedHoldTimerRef = React.useRef<number | null>(null);
+  const mountedRef = React.useRef(true);
+  const hasUnsavedRef = React.useRef(false);
+  const latestDraftRef = React.useRef<{
+  groupName: string;
+  category: GroupResource["category"];
+  splitMethod: GroupResource["splitMode"];
+  percentagesByUser: Record<string, string>;
+  sharesByUser: Record<string, string>;
+  currency: string;
+  cycleResetOption: string;
+  allowAnyMemberAddExpense: boolean;
+  requireReceiptOver100: boolean;
+  sendCycleCloseReminders: boolean;
+}>(initialDraft);
+  const lastSavedSnapshotRef = React.useRef<string>(
+    serializeDraft(initialDraft, activeMemberIds),
+  );
 
   const cycleResetOptions = React.useMemo<SelectOptionProps[]>(() => {
     const opts: SelectOptionProps[] = BASE_CYCLE_RESET_OPTIONS.map((o) => ({
@@ -164,8 +256,8 @@ export function useGroupsRulesForm({
   }, [cycleResetOption]);
 
   const equalShareMap = React.useMemo(
-    () => computeEqualSharePercentages(activeMembers.map((m) => m.userId)),
-    [activeMembers],
+    () => computeEqualSharePercentages(activeMemberIds),
+    [activeMemberIds],
   );
 
   const { totalBps, hasValidPctPrecision } = React.useMemo(() => {
@@ -195,165 +287,603 @@ export function useGroupsRulesForm({
     [activeMembers, sharesByUser],
   );
 
-  const handleDistributeEqually = () => {
+  const clearTimers = React.useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (savedHoldTimerRef.current !== null) {
+      window.clearTimeout(savedHoldTimerRef.current);
+      savedHoldTimerRef.current = null;
+    }
+  }, []);
+
+  const validateDraft = React.useCallback(
+    (
+      draft: {
+  groupName: string;
+  category: GroupResource["category"];
+  splitMethod: GroupResource["splitMode"];
+  percentagesByUser: Record<string, string>;
+  sharesByUser: Record<string, string>;
+  currency: string;
+  cycleResetOption: string;
+  allowAnyMemberAddExpense: boolean;
+  requireReceiptOver100: boolean;
+  sendCycleCloseReminders: boolean;
+},
+    ):
+      | {
+          ok: true;
+          trimmedName: string;
+          updatedShareMap: Map<string, { pct: number; units: number }>;
+        }
+      | { ok: false; message: string } => {
+      const trimmedName = draft.groupName.trim();
+      if (!trimmedName) {
+        return { ok: false, message: "Group name is required." };
+      }
+
+      const updatedShareMap = new Map<string, { pct: number; units: number }>();
+
+      if (draft.splitMethod === "EQUAL") {
+        for (const id of activeMemberIds) {
+          updatedShareMap.set(id, {
+            pct: equalShareMap.get(id) ?? 0,
+            units: 1,
+          });
+        }
+      } else if (
+        (draft.splitMethod === "PERCENTAGE" ||
+          draft.splitMethod === "CUSTOM") &&
+        activeMemberIds.length > 0
+      ) {
+        const check = validateCustomRatios(
+          activeMembers.map((m) => ({
+            userId: m.userId,
+            sharePercentage: Number.parseFloat(
+              draft.percentagesByUser[m.userId] ?? "0",
+            ),
+          })),
+          activeMemberIds,
+        );
+        if (!check.ok) {
+          return { ok: false, message: check.message };
+        }
+        for (const id of activeMemberIds) {
+          updatedShareMap.set(id, {
+            pct: check.normalized.get(id) ?? 0,
+            units: 1,
+          });
+        }
+      } else if (draft.splitMethod === "SHARES" && activeMemberIds.length > 0) {
+        const check = validateShareUnits(
+          activeMembers.map((m) => ({
+            userId: m.userId,
+            shareUnits: Number.parseInt(
+              draft.sharesByUser[m.userId] ?? "0",
+              10,
+            ),
+          })),
+          activeMemberIds,
+        );
+        if (!check.ok) {
+          return { ok: false, message: check.message };
+        }
+        for (const id of activeMemberIds) {
+          updatedShareMap.set(id, {
+            pct: check.percentagesByUser.get(id) ?? 0,
+            units: check.unitsByUser.get(id) ?? 1,
+          });
+        }
+      }
+
+      return { ok: true, trimmedName, updatedShareMap };
+    },
+    [activeMemberIds, activeMembers, equalShareMap],
+  );
+
+  const discardPendingChanges = React.useCallback(() => {
+    clearTimers();
+    needsResaveRef.current = false;
+    hasUnsavedRef.current = false;
+    onRegisterRulesGuard?.(null);
+    if (mountedRef.current) {
+      setAutoSaveStatus("idle");
+      setValidationError(null);
+    }
+  }, [clearTimers, onRegisterRulesGuard]);
+
+  const persistDraft = React.useCallback(
+    async function runPersist(draft: {
+  groupName: string;
+  category: GroupResource["category"];
+  splitMethod: GroupResource["splitMode"];
+  percentagesByUser: Record<string, string>;
+  sharesByUser: Record<string, string>;
+  currency: string;
+  cycleResetOption: string;
+  allowAnyMemberAddExpense: boolean;
+  requireReceiptOver100: boolean;
+  sendCycleCloseReminders: boolean;
+}): Promise<boolean> {
+      const syncGuard = (hasPending: boolean, canFlush: boolean) => {
+        hasUnsavedRef.current = hasPending;
+        onRegisterRulesGuard?.(
+          hasPending
+            ? {
+                hasPending,
+                canFlush,
+                flush: () => {
+                  if (debounceTimerRef.current !== null) {
+                    window.clearTimeout(debounceTimerRef.current);
+                    debounceTimerRef.current = null;
+                  }
+                  return runPersist(latestDraftRef.current);
+                },
+                discard: discardPendingChanges,
+              }
+            : null,
+        );
+      };
+
+      if (!canEdit) return true;
+
+      const snapshot = serializeDraft(draft, activeMemberIds);
+      if (snapshot === lastSavedSnapshotRef.current) {
+        if (mountedRef.current) {
+          setValidationError(null);
+          setAutoSaveStatus("idle");
+        }
+        syncGuard(false, false);
+        return true;
+      }
+
+      const check = validateDraft(draft);
+      if (!check.ok) {
+        if (mountedRef.current) {
+          setValidationError(check.message);
+          setAutoSaveStatus("invalid");
+        }
+        syncGuard(true, false);
+        return false;
+      }
+
+      if (savingRef.current) {
+        needsResaveRef.current = true;
+        return false;
+      }
+
+      const { cycleResetDay, autoSettleOnReset } = parseCycleResetValue(
+        draft.cycleResetOption,
+      );
+
+      savingRef.current = true;
+      if (mountedRef.current) {
+        setValidationError(null);
+        setSaving(true);
+        setAutoSaveStatus("saving");
+      }
+      onSavingChange?.(true);
+      syncGuard(true, true);
+
+      try {
+        const encodedId = encodeURIComponent(group.id);
+        const [groupRes, settingsRes] = await Promise.all([
+          fetchResponse(`/api/groups/${encodedId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name: check.trimmedName,
+              category: draft.category,
+              splitMode: draft.splitMethod,
+              baseCurrency: draft.currency,
+              cycleResetDay,
+            }),
+          }),
+          fetchResponse(`/api/groups/${encodedId}/settings`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              autoSettleOnReset,
+              allowAnyMemberAddExpense: draft.allowAnyMemberAddExpense,
+              requireReceiptOver100: draft.requireReceiptOver100,
+              sendCycleCloseReminders: draft.sendCycleCloseReminders,
+            }),
+          }),
+        ]);
+
+        const groupPayload = await parseJsonSafe<{
+          data?: GroupResource;
+          error?: string;
+        }>(groupRes, {}, "use-groups-rules-form:group");
+        const settingsPayload = await parseJsonSafe<{
+          data?: GroupSettingResource;
+          error?: string;
+        }>(settingsRes, {}, "use-groups-rules-form:settings");
+
+        if (
+          !groupRes.ok ||
+          !groupPayload.data ||
+          !settingsRes.ok ||
+          !settingsPayload.data
+        ) {
+          const errMsg =
+            groupPayload.error ||
+            settingsPayload.error ||
+            "Could not save split rules.";
+          if (mountedRef.current) {
+            setValidationError(errMsg);
+            setAutoSaveStatus("error");
+          }
+          onNotify({
+            tone: "error",
+            title: "Auto-save failed",
+            description: errMsg,
+          });
+          syncGuard(true, true);
+          return false;
+        }
+
+        lastSavedSnapshotRef.current = snapshot;
+
+        const nextGroup: ReturnType<typeof composeSplitGroupViewModel> & {
+          isCurrentCycleClosed?: boolean;
+          auditLogs?: GroupAuditLogResource[];
+        } = {
+          ...group,
+          ...groupPayload.data,
+          autoSettleOnReset: settingsPayload.data.autoSettleOnReset,
+          allowAnyMemberAddExpense:
+            settingsPayload.data.allowAnyMemberAddExpense,
+          requireReceiptOver100: settingsPayload.data.requireReceiptOver100,
+          sendCycleCloseReminders: settingsPayload.data.sendCycleCloseReminders,
+          members: group.members.map((m) => {
+            const nextShare = check.updatedShareMap.get(m.userId);
+            return nextShare
+              ? {
+                  ...m,
+                  sharePercentage: nextShare.pct,
+                  shareUnits: nextShare.units,
+                }
+              : m;
+          }),
+        };
+
+        onRulesSaved(nextGroup, toShellGroupSummary(nextGroup));
+
+        const latestSnapshot = serializeDraft(
+          latestDraftRef.current,
+          activeMemberIds,
+        );
+        const stillDirty = latestSnapshot !== lastSavedSnapshotRef.current;
+
+        if (!stillDirty) {
+          syncGuard(false, false);
+          if (mountedRef.current) {
+            setAutoSaveStatus("saved");
+            if (savedHoldTimerRef.current !== null) {
+              window.clearTimeout(savedHoldTimerRef.current);
+            }
+            savedHoldTimerRef.current = window.setTimeout(() => {
+              savedHoldTimerRef.current = null;
+              if (mountedRef.current && !hasUnsavedRef.current) {
+                setAutoSaveStatus("idle");
+              }
+            }, SAVED_BADGE_HOLD_MS);
+          }
+        }
+        return true;
+      } catch (err) {
+        const errMsg =
+          err instanceof Error
+            ? err.message
+            : "Network error while saving split rules.";
+        if (mountedRef.current) {
+          setValidationError(errMsg);
+          setAutoSaveStatus("error");
+        }
+        onNotify({
+          tone: "error",
+          title: "Network error",
+          description: errMsg,
+        });
+        syncGuard(true, true);
+        return false;
+      } finally {
+        savingRef.current = false;
+        if (mountedRef.current) {
+          setSaving(false);
+        }
+        onSavingChange?.(false);
+
+        if (needsResaveRef.current && mountedRef.current) {
+          needsResaveRef.current = false;
+          const latestSnapshot = serializeDraft(
+            latestDraftRef.current,
+            activeMemberIds,
+          );
+          if (latestSnapshot !== lastSavedSnapshotRef.current) {
+            const recheck = validateDraft(latestDraftRef.current);
+            if (recheck.ok) {
+              if (debounceTimerRef.current !== null) {
+                window.clearTimeout(debounceTimerRef.current);
+              }
+              debounceTimerRef.current = window.setTimeout(() => {
+                debounceTimerRef.current = null;
+                void runPersist(latestDraftRef.current);
+              }, 150);
+            } else {
+              setValidationError(recheck.message);
+              setAutoSaveStatus("invalid");
+              syncGuard(true, false);
+            }
+          }
+        }
+      }
+    },
+    [
+      activeMemberIds,
+      canEdit,
+      discardPendingChanges,
+      group,
+      onNotify,
+      onRegisterRulesGuard,
+      onRulesSaved,
+      onSavingChange,
+      validateDraft,
+    ],
+  );
+
+  const flushPendingSave = React.useCallback(async (): Promise<boolean> => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    return persistDraft(latestDraftRef.current);
+  }, [persistDraft]);
+
+  const scheduleAutoSave = React.useCallback(
+    (nextDraft: {
+  groupName: string;
+  category: GroupResource["category"];
+  splitMethod: GroupResource["splitMode"];
+  percentagesByUser: Record<string, string>;
+  sharesByUser: Record<string, string>;
+  currency: string;
+  cycleResetOption: string;
+  allowAnyMemberAddExpense: boolean;
+  requireReceiptOver100: boolean;
+  sendCycleCloseReminders: boolean;
+}, delayMs: number) => {
+      latestDraftRef.current = nextDraft;
+      if (!canEdit) return;
+
+      clearTimers();
+
+      const nextSnapshot = serializeDraft(nextDraft, activeMemberIds);
+      if (nextSnapshot === lastSavedSnapshotRef.current) {
+        setValidationError(null);
+        setAutoSaveStatus("idle");
+        hasUnsavedRef.current = false;
+        onRegisterRulesGuard?.(null);
+        return;
+      }
+
+      const check = validateDraft(nextDraft);
+      if (!check.ok) {
+        setValidationError(
+          nextDraft.groupName.trim().length === 0 ? check.message : null,
+        );
+        setAutoSaveStatus("invalid");
+        hasUnsavedRef.current = true;
+        onRegisterRulesGuard?.({
+          hasPending: true,
+          canFlush: false,
+          flush: flushPendingSave,
+          discard: discardPendingChanges,
+        });
+        return;
+      }
+
+      setValidationError(null);
+      setAutoSaveStatus("pending");
+      hasUnsavedRef.current = true;
+      onRegisterRulesGuard?.({
+        hasPending: true,
+        canFlush: true,
+        flush: flushPendingSave,
+        discard: discardPendingChanges,
+      });
+
+      if (savingRef.current) {
+        needsResaveRef.current = true;
+        return;
+      }
+
+      debounceTimerRef.current = window.setTimeout(() => {
+        debounceTimerRef.current = null;
+        void persistDraft(latestDraftRef.current);
+      }, delayMs);
+    },
+    [
+      activeMemberIds,
+      canEdit,
+      clearTimers,
+      discardPendingChanges,
+      flushPendingSave,
+      onRegisterRulesGuard,
+      persistDraft,
+      validateDraft,
+    ],
+  );
+
+  const setGroupName = React.useCallback(
+    (value: string) => {
+      setGroupNameState(value);
+      scheduleAutoSave(
+        { ...latestDraftRef.current, groupName: value },
+        TYPING_DEBOUNCE_MS,
+      );
+    },
+    [scheduleAutoSave],
+  );
+
+  const setCategory = React.useCallback(
+    (value: GroupResource["category"]) => {
+      setCategoryState(value);
+      scheduleAutoSave(
+        { ...latestDraftRef.current, category: value },
+        DISCRETE_DEBOUNCE_MS,
+      );
+    },
+    [scheduleAutoSave],
+  );
+
+  const setSplitMethod = React.useCallback(
+    (value: GroupResource["splitMode"]) => {
+      setSplitMethodState(value);
+      scheduleAutoSave(
+        { ...latestDraftRef.current, splitMethod: value },
+        DISCRETE_DEBOUNCE_MS,
+      );
+    },
+    [scheduleAutoSave],
+  );
+
+  const setPercentagesByUser = React.useCallback(
+    (
+      updater:
+        | Record<string, string>
+        | ((prev: Record<string, string>) => Record<string, string>),
+    ) => {
+      const next =
+        typeof updater === "function"
+          ? updater(latestDraftRef.current.percentagesByUser)
+          : updater;
+      setPercentagesByUserState(next);
+      scheduleAutoSave(
+        { ...latestDraftRef.current, percentagesByUser: next },
+        TYPING_DEBOUNCE_MS,
+      );
+    },
+    [scheduleAutoSave],
+  );
+
+  const setSharesByUser = React.useCallback(
+    (
+      updater:
+        | Record<string, string>
+        | ((prev: Record<string, string>) => Record<string, string>),
+    ) => {
+      const next =
+        typeof updater === "function"
+          ? updater(latestDraftRef.current.sharesByUser)
+          : updater;
+      setSharesByUserState(next);
+      scheduleAutoSave(
+        { ...latestDraftRef.current, sharesByUser: next },
+        TYPING_DEBOUNCE_MS,
+      );
+    },
+    [scheduleAutoSave],
+  );
+
+  const setCurrency = React.useCallback(
+    (value: string) => {
+      setCurrencyState(value);
+      scheduleAutoSave(
+        { ...latestDraftRef.current, currency: value },
+        DISCRETE_DEBOUNCE_MS,
+      );
+    },
+    [scheduleAutoSave],
+  );
+
+  const setCycleResetOption = React.useCallback(
+    (value: string) => {
+      setCycleResetOptionState(value);
+      scheduleAutoSave(
+        { ...latestDraftRef.current, cycleResetOption: value },
+        DISCRETE_DEBOUNCE_MS,
+      );
+    },
+    [scheduleAutoSave],
+  );
+
+  const setAllowAnyMemberAddExpense = React.useCallback(
+    (value: boolean) => {
+      setAllowAnyMemberAddExpenseState(value);
+      scheduleAutoSave(
+        { ...latestDraftRef.current, allowAnyMemberAddExpense: value },
+        DISCRETE_DEBOUNCE_MS,
+      );
+    },
+    [scheduleAutoSave],
+  );
+
+  const setRequireReceiptOver100 = React.useCallback(
+    (value: boolean) => {
+      setRequireReceiptOver100State(value);
+      scheduleAutoSave(
+        { ...latestDraftRef.current, requireReceiptOver100: value },
+        DISCRETE_DEBOUNCE_MS,
+      );
+    },
+    [scheduleAutoSave],
+  );
+
+  const setSendCycleCloseReminders = React.useCallback(
+    (value: boolean) => {
+      setSendCycleCloseRemindersState(value);
+      scheduleAutoSave(
+        { ...latestDraftRef.current, sendCycleCloseReminders: value },
+        DISCRETE_DEBOUNCE_MS,
+      );
+    },
+    [scheduleAutoSave],
+  );
+
+  const handleDistributeEqually = React.useCallback(() => {
     const next: Record<string, string> = {};
     for (const m of activeMembers) {
       next[m.userId] = String(equalShareMap.get(m.userId) ?? 0);
     }
-    setPercentagesByUser(next);
-    setValidationError(null);
-  };
+    setPercentagesByUserState(next);
+    scheduleAutoSave(
+      { ...latestDraftRef.current, percentagesByUser: next },
+      DISCRETE_DEBOUNCE_MS,
+    );
+  }, [activeMembers, equalShareMap, scheduleAutoSave]);
 
-  const handleSaveRules = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canEdit || saving || savingRef.current) return;
-    setValidationError(null);
+  const handleSaveRules = React.useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      await flushPendingSave();
+    },
+    [flushPendingSave],
+  );
 
-    const trimmedName = groupName.trim();
-    if (!trimmedName) {
-      setValidationError("Group name is required.");
-      return;
-    }
-
-    const activeIds = activeMembers.map((m) => m.userId);
-    const updatedShareMap = new Map<string, { pct: number; units: number }>();
-
-    if (splitMethod === "EQUAL") {
-      for (const id of activeIds) {
-        updatedShareMap.set(id, { pct: equalShareMap.get(id) ?? 0, units: 1 });
-      }
-    } else if ((splitMethod === "PERCENTAGE" || splitMethod === "CUSTOM") && activeIds.length > 0) {
-      const check = validateCustomRatios(
-        activeMembers.map((m) => ({
-          userId: m.userId,
-          sharePercentage: Number.parseFloat(
-            percentagesByUser[m.userId] ?? "0",
-          ),
-        })),
-        activeIds,
-      );
-      if (!check.ok) {
-        setValidationError(check.message);
-        return;
-      }
-      for (const id of activeIds) {
-        updatedShareMap.set(id, {
-          pct: check.normalized.get(id) ?? 0,
-          units: 1,
-        });
-      }
-    } else if (splitMethod === "SHARES" && activeIds.length > 0) {
-      const check = validateShareUnits(
-        activeMembers.map((m) => ({
-          userId: m.userId,
-          shareUnits: Number.parseInt(sharesByUser[m.userId] ?? "0", 10),
-        })),
-        activeIds,
-      );
-      if (!check.ok) {
-        setValidationError(check.message);
-        return;
-      }
-      for (const id of activeIds) {
-        updatedShareMap.set(id, {
-          pct: check.percentagesByUser.get(id) ?? 0,
-          units: check.unitsByUser.get(id) ?? 1,
-        });
-      }
-    }
-
-    const { cycleResetDay, autoSettleOnReset } =
-      parseCycleResetValue(cycleResetOption);
-
-    savingRef.current = true;
-    setSaving(true);
-    onSavingChange?.(true);
-    try {
-      const encodedId = encodeURIComponent(group.id);
-      const [groupRes, settingsRes] = await Promise.all([
-        fetchResponse(`/api/groups/${encodedId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: trimmedName,
-            category,
-            splitMode: splitMethod,
-            baseCurrency: currency,
-            cycleResetDay,
-          }),
-        }),
-        fetchResponse(`/api/groups/${encodedId}/settings`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            autoSettleOnReset,
-            allowAnyMemberAddExpense,
-            requireReceiptOver100,
-            sendCycleCloseReminders,
-          }),
-        }),
-      ]);
-
-      const groupPayload = await parseJsonSafe<{
-        data?: GroupResource;
-        error?: string;
-      }>(groupRes, {}, "use-groups-rules-form:group");
-      const settingsPayload = await parseJsonSafe<{
-        data?: GroupSettingResource;
-        error?: string;
-      }>(settingsRes, {}, "use-groups-rules-form:settings");
-
-      if (
-        !groupRes.ok ||
-        !groupPayload.data ||
-        !settingsRes.ok ||
-        !settingsPayload.data
-      ) {
-        const errMsg =
-          groupPayload.error ||
-          settingsPayload.error ||
-          "Could not save split rules.";
-        setValidationError(errMsg);
-        onNotify({ tone: "error", title: "Save failed", description: errMsg });
-        return;
-      }
-
-      const nextGroup: ReturnType<typeof composeSplitGroupViewModel> & {
-        isCurrentCycleClosed?: boolean;
-        auditLogs?: GroupAuditLogResource[];
-      } = {
-        ...group,
-        ...groupPayload.data,
-        autoSettleOnReset: settingsPayload.data.autoSettleOnReset,
-        allowAnyMemberAddExpense: settingsPayload.data.allowAnyMemberAddExpense,
-        requireReceiptOver100: settingsPayload.data.requireReceiptOver100,
-        sendCycleCloseReminders: settingsPayload.data.sendCycleCloseReminders,
-        members: group.members.map((m) => {
-          const nextShare = updatedShareMap.get(m.userId);
-          return nextShare
-            ? {
-                ...m,
-                sharePercentage: nextShare.pct,
-                shareUnits: nextShare.units,
-              }
-            : m;
-        }),
+  const autoSaveLifecycleRef = React.useCallback(
+    (node: HTMLFormElement | null) => {
+      if (!node) return;
+      mountedRef.current = true;
+      const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+        if (!hasUnsavedRef.current) return;
+        event.preventDefault();
+        event.returnValue = "";
       };
-
-      onRulesSaved(nextGroup, toShellGroupSummary(nextGroup));
-    } catch (err) {
-      const errMsg =
-        err instanceof Error
-          ? err.message
-          : "Network error while saving split rules.";
-      setValidationError(errMsg);
-      onNotify({ tone: "error", title: "Network error", description: errMsg });
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-      onSavingChange?.(false);
-    }
-  };
+      window.addEventListener("beforeunload", handleBeforeUnload);
+      return () => {
+        mountedRef.current = false;
+        window.removeEventListener("beforeunload", handleBeforeUnload);
+        clearTimers();
+        hasUnsavedRef.current = false;
+        onRegisterRulesGuard?.(null);
+      };
+    },
+    [clearTimers, onRegisterRulesGuard],
+  );
 
   return {
     activeMembers,
@@ -381,6 +911,7 @@ export function useGroupsRulesForm({
     validationError,
     setValidationError,
     saving,
+    autoSaveStatus,
     equalShareMap,
     totalPercentage: totalBps / 100,
     isPctBalanced: hasValidPctPrecision && totalBps === 10_000,
@@ -388,5 +919,7 @@ export function useGroupsRulesForm({
     isSharesValid: totalShareUnits > 0,
     handleDistributeEqually,
     handleSaveRules,
+    flushPendingSave,
+    autoSaveLifecycleRef,
   };
 }

@@ -791,8 +791,21 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     await user.type(editNameInput, "Utilities & Fiber");
     await user.click(within(spotlight).getByRole("radio", { name: "Other" }));
 
-    await user.click(
-      within(spotlight).getByRole("button", { name: "Save Rules" }),
+    expect(
+      within(spotlight).queryByRole("button", { name: "Save Rules" }),
+    ).not.toBeInTheDocument();
+
+    await waitFor(
+      () => {
+        const calls = fetchStub.mock.calls.filter(
+          ([u, init]) =>
+            !String(u).startsWith("/api/realtime/events") &&
+            !String(u).startsWith("/api/groups?") &&
+            (init?.method ?? "GET") !== "GET",
+        );
+        expect(calls).toHaveLength(4);
+      },
+      { timeout: 3000 },
     );
 
     const allMutationCalls = fetchStub.mock.calls.filter(

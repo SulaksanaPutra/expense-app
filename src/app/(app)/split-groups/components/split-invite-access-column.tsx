@@ -3,7 +3,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { Check } from "lucide-react";
+import { AlertCircle, Check, Loader2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,8 @@ export interface SplitInviteAccessColumnProps {
   isAdmin: boolean;
   isArchived: boolean;
   canEdit: boolean;
-  saving: boolean;
+  autoSaveStatus: "idle" | "pending" | "saving" | "saved" | "invalid" | "error";
+  onRetryAutoSave: () => void;
   copiedGroupId: string | null;
   copyStatusText: string;
   onCopyInviteLink: (
@@ -62,7 +63,8 @@ export function SplitInviteAccessColumn({
   isAdmin,
   isArchived,
   canEdit,
-  saving,
+  autoSaveStatus,
+  onRetryAutoSave,
   copiedGroupId,
   copyStatusText,
   onCopyInviteLink,
@@ -220,18 +222,58 @@ export function SplitInviteAccessColumn({
       )}
 
       {canEdit && (
-        <div className="flex items-center justify-end">
-          <Button
-            id={`${idPrefix}-save-rules-${group.id}`}
-            type="submit"
-            variant="primary"
-            size="md"
-            loading={saving}
-            disabled={!canEdit || saving}
-            leftIcon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
-          >
-            Save Rules
-          </Button>
+        <div
+          id={`${idPrefix}-autosave-status-${group.id}`}
+          role="status"
+          aria-live="polite"
+          className="flex min-h-7 items-center justify-end gap-2 text-xs"
+        >
+          {autoSaveStatus === "pending" && (
+            <span className="inline-flex items-center gap-1.5 text-outline">
+              <span
+                className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500"
+                aria-hidden="true"
+              />
+              Auto-saving changes...
+            </span>
+          )}
+          {autoSaveStatus === "saving" && (
+            <span className="inline-flex items-center gap-1.5 text-outline">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              Saving changes...
+            </span>
+          )}
+          {autoSaveStatus === "saved" && (
+            <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              All changes saved
+            </span>
+          )}
+          {autoSaveStatus === "invalid" && (
+            <span className="inline-flex items-center gap-1.5 font-medium text-amber-700">
+              <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              Pending changes · Fix validation to auto-save
+            </span>
+          )}
+          {autoSaveStatus === "error" && (
+            <span className="inline-flex items-center gap-2 font-medium text-danger">
+              <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              Auto-save failed
+              <Button
+                id={`${idPrefix}-retry-autosave-${group.id}`}
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={onRetryAutoSave}
+                className="h-6 px-2 text-xs text-primary hover:bg-primary/10"
+              >
+                Retry
+              </Button>
+            </span>
+          )}
+          {autoSaveStatus === "idle" && (
+            <span className="text-outline">Changes auto-save</span>
+          )}
         </div>
       )}
     </div>

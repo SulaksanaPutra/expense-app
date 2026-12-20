@@ -148,6 +148,12 @@ export interface DesktopSplitGroupsViewProps {
       }>;
     },
   ) => void;
+  onRegisterRulesGuard?: (guard: {
+  hasPending: boolean;
+  canFlush: boolean;
+  flush: () => Promise<boolean>;
+  discard: () => void;
+} | null) => void;
   onNotify: (toast: {
     tone: "success" | "error" | "info" | "warning";
     title: string;
@@ -193,6 +199,7 @@ export function DesktopSplitGroupsView({
   onCopyInviteLink,
   onLeaveGroup,
   onRulesSaved,
+  onRegisterRulesGuard,
   onNotify,
 }: DesktopSplitGroupsViewProps) {
   return (
@@ -390,7 +397,7 @@ export function DesktopSplitGroupsView({
 
               {spotlightTab === "rules" && (
                 <SplitRulesInviteTab
-                  key={`${selectedGroup.id}-${selectedGroup.name}-${selectedGroup.category}-${selectedGroup.splitMode}-${selectedGroup.baseCurrency}-${selectedGroup.cycleResetDay ?? selectedGroup.billingCycleAnchorDay}-${selectedGroup.autoSettleOnReset}-${selectedGroup.allowAnyMemberAddExpense}-${selectedGroup.requireReceiptOver100}-${selectedGroup.sendCycleCloseReminders}`}
+                  key={selectedGroup.id}
                   group={selectedGroup}
                   inviteLinkUrl={buildInvitePath(selectedGroup)}
                   copiedGroupId={copiedGroupId}
@@ -400,6 +407,7 @@ export function DesktopSplitGroupsView({
                   onLeaveGroup={onLeaveGroup}
                   onRemoveMember={onRemoveMember}
                   onRulesSaved={onRulesSaved}
+                  onRegisterRulesGuard={onRegisterRulesGuard}
                   onNotify={onNotify}
                 />
               )}
