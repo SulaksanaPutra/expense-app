@@ -46,6 +46,24 @@ export const HELPER_RESPONSE_KIND = {
 export type HelperResponseKind =
   (typeof HELPER_RESPONSE_KIND)[keyof typeof HELPER_RESPONSE_KIND];
 
+export const HELPER_RESPONSE_SOURCE = {
+  GEMINI: "GEMINI",
+  INTERNAL: "INTERNAL",
+} as const;
+
+export type HelperResponseSource =
+  (typeof HELPER_RESPONSE_SOURCE)[keyof typeof HELPER_RESPONSE_SOURCE];
+
+export const HELPER_FALLBACK_REASON = {
+  OFFLINE: "OFFLINE",
+  NETWORK_ERROR: "NETWORK_ERROR",
+  TIMEOUT: "TIMEOUT",
+  UPSTREAM_UNAVAILABLE: "UPSTREAM_UNAVAILABLE",
+} as const;
+
+export type HelperFallbackReason =
+  (typeof HELPER_FALLBACK_REASON)[keyof typeof HELPER_FALLBACK_REASON];
+
 export const HELPER_CARD_STATUS = {
   READY: "READY",
   EXECUTING: "EXECUTING",
@@ -111,6 +129,8 @@ export const HELPER_LIMITS = {
   ENTITY_LIMIT: 10,
   MAX_TOOL_ROUNDS: 3,
   GEMINI_TIMEOUT_MS: 15_000,
+  CLIENT_TIMEOUT_MS: 20_000,
+  FALLBACK_COOLDOWN_MS: 60_000,
   MAX_FOLLOW_UP_CHIPS: 4,
   MAX_HISTORY_TURNS: 10,
   MAX_MESSAGE_LENGTH: 1000,
@@ -166,6 +186,18 @@ export const HELPER_MESSAGES = {
   INVALID_PROPOSAL_DECLINE:
     "I could not prepare a valid action proposal with the provided details. Please clarify the required fields and try again.",
   DEFAULT_EXPLANATION: "Here is what I can help you with on this page.",
+  INTERNAL_MODE_OFFLINE_LABEL: "Offline mode",
+  INTERNAL_MODE_ACTIVE_LABEL: "Internal helper",
+  INTERNAL_MODE_BADGE: "Internal",
+  RETRY_LIVE_LABEL: "Retry live AI",
+  INTERNAL_OFFLINE_NOTICE:
+    "You appear to be offline. Replies are generated locally by the built-in LedgerSplit helper.",
+  INTERNAL_UNAVAILABLE_NOTICE:
+    "Live AI is currently unavailable. Replies are generated locally by the built-in LedgerSplit helper.",
+  INTERNAL_TIMEOUT_NOTICE:
+    "Live AI took too long to respond. Replies are generated locally by the built-in LedgerSplit helper.",
+  INTERNAL_NETWORK_NOTICE:
+    "Could not reach live AI. Replies are generated locally by the built-in LedgerSplit helper.",
 } as const;
 
 export const HELPER_INTENT_PATTERN_SOURCE = {

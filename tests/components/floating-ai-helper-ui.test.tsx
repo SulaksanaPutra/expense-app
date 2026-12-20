@@ -42,6 +42,7 @@ import {
   PageSnapshotProvider,
   usePublishPageSnapshot,
 } from "@/components/shell/page-snapshot-context";
+import { resetHelperLiveCooldown } from "@/components/shell/utils/ai-helper-client";
 import type {
   HelperChatResponse,
   HelperPageSnapshotRequest,
@@ -79,6 +80,24 @@ const TEST_USER: ShellUserResource = {
 };
 
 const originalFetch = globalThis.fetch;
+const originalOnLineDescriptor = Object.getOwnPropertyDescriptor(
+  Navigator.prototype,
+  "onLine",
+);
+
+function setNavigatorOnLine(value: boolean) {
+  Object.defineProperty(navigator, "onLine", {
+    configurable: true,
+    get: () => value,
+  });
+}
+
+function restoreNavigatorOnLine() {
+  if (originalOnLineDescriptor) {
+    Object.defineProperty(Navigator.prototype, "onLine", originalOnLineDescriptor);
+  }
+  delete (navigator as { onLine?: boolean }).onLine;
+}
 
 function installChatFetchMock(
   responses: Array<{ status: number; body: unknown }>,
@@ -140,11 +159,15 @@ describe("FloatingAiHelper", () => {
     mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
     pushMock.mockReset();
     replaceMock.mockReset();
+    resetHelperLiveCooldown();
+    setNavigatorOnLine(true);
   });
 
   afterEach(() => {
     cleanup();
     globalThis.fetch = originalFetch;
+    resetHelperLiveCooldown();
+    restoreNavigatorOnLine();
     vi.restoreAllMocks();
   });
 
@@ -315,7 +338,7 @@ describe("FloatingAiHelper", () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it("renders accessible AlertBanner on 429 and 503 responses", async () => {
+  it("renders accessible AlertBanner on 429 without falling back, and falls back to internal helper on 503", async () => {
     const user = userEvent.setup();
     installChatFetchMock([
       {
@@ -341,14 +364,132 @@ describe("FloatingAiHelper", () => {
     expect(
       await screen.findByTestId("floating-ai-helper-error-banner"),
     ).toHaveTextContent("Too many helper requests right now.");
+    expect(
+      screen.queryByTestId("floating-ai-helper-mode-banner"),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId("floating-ai-helper-quick-chip-1"));
 
-    await waitFor(() => {
-      expect(
-        screen.getByTestId("floating-ai-helper-error-banner"),
-      ).toHaveTextContent("AI helper is temporarily offline.");
+    expect(
+      await screen.findByTestId("floating-ai-helper-mode-banner"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("floating-ai-helper-mode-pill"),
+    ).toHaveTextContent("Internal helper");
+    expect(
+      screen.getByTestId("floating-ai-helper-internal-badge"),
+    ).toHaveTextContent("Internal");
+    expect(
+      screen.getByTestId("floating-ai-helper-retry-live"),
+    ).toHaveTextContent("Retry live AI");
+    expect(
+      screen.queryByTestId("floating-ai-helper-error-banner"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("short-circuits fetch when navigator.onLine is false and shows Offline mode + Internal badge", async () => {
+    const user = userEvent.setup();
+    setNavigatorOnLine(false);
+    const fetchMock = installChatFetchMock([]);
+
+    renderHelper();
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+
+    expect(
+      await screen.findByTestId("floating-ai-helper-mode-pill"),
+    ).toHaveTextContent("Offline mode");
+    expect(
+      screen.getByTestId("floating-ai-helper-internal-badge"),
+    ).toHaveTextContent("Internal");
+    expect(
+      screen.getByTestId("floating-ai-helper-assistant-msg"),
+    ).toHaveTextContent(/Split Groups/i);
+
+    const chatCalls = fetchMock.mock.calls.filter(([u]) =>
+      String(u).includes("/api/ai-helper/chat"),
+    );
+    expect(chatCalls).toHaveLength(0);
+  });
+
+  it("falls back on fetch rejection and restores live mode after clicking Retry live AI", async () => {
+    const user = userEvent.setup();
+    let callCount = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (!url.includes("/api/ai-helper/chat")) {
+        return new Response(JSON.stringify({ data: { events: [] } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      callCount += 1;
+      if (callCount === 1) {
+        throw new TypeError("Failed to fetch");
+      }
+      return new Response(
+        JSON.stringify({
+          data: {
+            kind: "EXPLANATION",
+            message: "Live AI connection restored.",
+            capabilities: [],
+            followUpChips: [],
+            actionProposal: null,
+            actionPreviewFields: [],
+            redirectProposal: null,
+          },
+        } satisfies HelperChatResponse),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
     });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    renderHelper();
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+
+    expect(
+      await screen.findByTestId("floating-ai-helper-mode-pill"),
+    ).toHaveTextContent("Offline mode");
+    const retryBtn = screen.getByTestId("floating-ai-helper-retry-live");
+    await user.click(retryBtn);
+
+    expect(
+      await screen.findByText("Live AI connection restored."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("floating-ai-helper-mode-banner"),
+    ).not.toBeInTheDocument();
+    expect(callCount).toBe(2);
+  });
+
+  it("renders error AlertBanner on 401 and does NOT fall back to internal helper", async () => {
+    const user = userEvent.setup();
+    installChatFetchMock([
+      {
+        status: 401,
+        body: {
+          error: "Please sign in again.",
+        },
+      },
+    ]);
+
+    renderHelper();
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+
+    expect(
+      await screen.findByTestId("floating-ai-helper-error-banner"),
+    ).toHaveTextContent("Please sign in again.");
+    expect(
+      screen.queryByTestId("floating-ai-helper-mode-banner"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("floating-ai-helper-internal-badge"),
+    ).not.toBeInTheDocument();
   });
 
   it("resets ephemeral thread immediately when pathname, group, or cycle changes with zero storage writes", async () => {
