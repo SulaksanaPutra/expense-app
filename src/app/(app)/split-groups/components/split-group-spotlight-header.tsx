@@ -6,6 +6,7 @@ import * as React from "react";
 import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import { formatMinorUnits } from "@/utils/money";
@@ -38,19 +39,25 @@ export function SplitGroupSpotlightHeader({
     group.status !== "ARCHIVED" && group.currentUserRole === "ADMIN";
 
   return (
-    <div className="flex flex-col justify-between gap-4 border-b border-outline-variant/40 pb-4 lg:flex-row lg:items-center">
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-nowrap items-center gap-2">
-          <h2 className="truncate font-display text-xl font-semibold tracking-tight text-on-surface">
-            {group.name}
-          </h2>
-          {group.currentUserRole !== "ADMIN" && (
-            <Badge tone="neutral" size="sm">
-              View-only
-            </Badge>
-          )}
-        </div>
-        <p className="mt-1 text-body-sm text-outline tabular-nums">
+    <Card
+      variant="section"
+      padding="sm"
+      className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center"
+    >
+      <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2.5 pl-1">
+        <h2 className="truncate font-display text-lg font-semibold tracking-tight text-on-surface">
+          {group.name}
+        </h2>
+        {group.currentUserRole !== "ADMIN" && (
+          <Badge tone="neutral" size="sm" className="shrink-0">
+            View-only
+          </Badge>
+        )}
+        <span
+          aria-hidden="true"
+          className="hidden h-4 w-px shrink-0 bg-outline-variant/50 sm:inline-block"
+        />
+        <p className="hidden truncate text-body-sm text-outline tabular-nums sm:block">
           {formatMinorUnits(group.cycleTurnoverCents, group.baseCurrency)} total
           · {formatMinorUnits(perMemberCents, group.baseCurrency)} per member
         </p>
@@ -94,6 +101,6 @@ export function SplitGroupSpotlightHeader({
           </Button>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
