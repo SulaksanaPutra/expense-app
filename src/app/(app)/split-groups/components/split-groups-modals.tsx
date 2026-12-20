@@ -29,17 +29,8 @@ export interface SplitGroupsModalsProps {
       })
     | null;
   settlementDebts: Array<GroupDebtResource & { groupName: string }>;
-  groupModalState: {
-    open: boolean;
-    mode: "create" | "edit";
-    group:
-      | (ReturnType<typeof composeSplitGroupViewModel> & {
-          isCurrentCycleClosed?: boolean;
-          auditLogs?: GroupAuditLogResource[];
-        })
-      | null;
-  };
-  onCloseGroupModal: () => void;
+  createModalOpen: boolean;
+  onCloseCreateModal: () => void;
   onGroupCreated: (result: {
     group: GroupResource;
     shellGroup: ReturnType<typeof composeShellState>["groups"][number] & {
@@ -49,18 +40,6 @@ export interface SplitGroupsModalsProps {
         avatarUrl?: string | null;
       }>;
     };
-  }) => void;
-  onGroupUpdated: (result: {
-    group: GroupResource;
-    shellGroup: ReturnType<typeof composeShellState>["groups"][number] & {
-      members?: Array<{
-        id: string;
-        fullName: string;
-        avatarUrl?: string | null;
-      }>;
-    };
-    invitedEmails: string[];
-    removedMemberIds: string[];
   }) => void;
   editRatiosModalOpen: boolean;
   onCloseEditRatios: () => void;
@@ -130,10 +109,9 @@ export function SplitGroupsModals({
   currentUserEmail,
   selectedGroup,
   settlementDebts,
-  groupModalState,
-  onCloseGroupModal,
+  createModalOpen,
+  onCloseCreateModal,
   onGroupCreated,
-  onGroupUpdated,
   editRatiosModalOpen,
   onCloseEditRatios,
   onRatiosSaved,
@@ -170,16 +148,13 @@ export function SplitGroupsModals({
   return (
     <>
       <CreateGroupModal
-        open={groupModalState.open}
-        mode={groupModalState.mode}
-        group={groupModalState.group}
-        members={groupModalState.group?.members}
+        open={createModalOpen}
+        mode="create"
         currentUserName={currentUserName}
         currentUserEmail={currentUserEmail}
-        onClose={onCloseGroupModal}
+        onClose={onCloseCreateModal}
         defaultCurrency={defaultCurrency}
         onCreated={onGroupCreated}
-        onUpdated={onGroupUpdated}
       />
 
       {selectedGroup && (

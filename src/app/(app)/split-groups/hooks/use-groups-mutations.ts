@@ -158,6 +158,8 @@ export function useGroupsMutations({
         ...prev,
         [updatedGroup.id]: {
           ...prev[updatedGroup.id],
+          name: updatedGroup.name,
+          category: updatedGroup.category,
           status: updatedGroup.status,
           baseCurrency: updatedGroup.baseCurrency,
           splitMode: updatedGroup.splitMode,
@@ -172,6 +174,8 @@ export function useGroupsMutations({
       }));
 
       groupState?.mergeGroupPatch(updatedGroup.id, {
+        name: updatedGroup.name,
+        category: updatedGroup.category,
         status: updatedGroup.status,
         baseCurrency: updatedGroup.baseCurrency,
         splitMode: updatedGroup.splitMode,

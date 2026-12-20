@@ -61,12 +61,11 @@ export function SplitGroupsClient({
   const [inspectedArchivedId, setInspectedArchivedId] = React.useState<
     string | null
   >(null);
+  const [localSelectedGroupId, setLocalSelectedGroupId] = React.useState<
+    string | null
+  >(null);
 
-  const [groupModalState, setGroupModalState] = React.useState<{
-    open: boolean;
-    mode: "create" | "edit";
-    group: SplitGroupsClientProps["initialData"]["activeGroups"][number] | null;
-  }>({ open: false, mode: "create", group: null });
+  const [createModalOpen, setCreateModalOpen] = React.useState(false);
 
   const [editRatiosModalOpen, setEditRatiosModalOpen] = React.useState(false);
   const [auditDrawerOpen, setAuditDrawerOpen] = React.useState(false);
@@ -90,10 +89,15 @@ export function SplitGroupsClient({
     member: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number];
   } | null>(null);
 
+  const effectiveActiveGroupId =
+    activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
+      ? activeGroupId
+      : localSelectedGroupId;
+
   const state = useGroupsState({
     initialData,
     cycle,
-    activeGroupId,
+    activeGroupId: effectiveActiveGroupId,
     currentUserId: currentUser?.id,
     inspectedArchivedId,
   });
@@ -126,40 +130,40 @@ export function SplitGroupsClient({
   const handleSelectGroup = React.useCallback(
     (groupId: string) => {
       setInspectedArchivedId(null);
-      setActiveGroup(groupId);
+      setLocalSelectedGroupId(groupId);
+      if (groupId !== activeGroupId) {
+        setActiveGroup(groupId);
+      }
     },
-    [setActiveGroup],
+    [activeGroupId, setActiveGroup],
   );
 
   const openCreateModal = React.useCallback(() => {
-    setGroupModalState({ open: true, mode: "create", group: null });
+    setCreateModalOpen(true);
   }, []);
-
-  const openEditModal = React.useCallback(
-    (group: SplitGroupsClientProps["initialData"]["activeGroups"][number]) => {
-      setInspectedArchivedId(null);
-      setActiveGroup(group.id);
-      setGroupModalState({ open: true, mode: "edit", group });
-    },
-    [setActiveGroup],
-  );
 
   const handleOpenSplitRules = React.useCallback(
     (group: SplitGroupsClientProps["initialData"]["activeGroups"][number]) => {
       setInspectedArchivedId(null);
-      setActiveGroup(group.id);
+      setLocalSelectedGroupId(group.id);
+      if (group.id !== activeGroupId) {
+        setActiveGroup(group.id);
+      }
       setSpotlightTab("rules");
     },
-    [setActiveGroup],
+    [activeGroupId, setActiveGroup],
   );
 
   const handleOpenAuditLog = React.useCallback(
     (group: SplitGroupsClientProps["initialData"]["activeGroups"][number]) => {
       setInspectedArchivedId(null);
-      setActiveGroup(group.id);
+      setLocalSelectedGroupId(group.id);
+      if (group.id !== activeGroupId) {
+        setActiveGroup(group.id);
+      }
       setAuditDrawerOpen(true);
     },
-    [setActiveGroup],
+    [activeGroupId, setActiveGroup],
   );
 
   const viewOptions = React.useMemo<
@@ -226,7 +230,11 @@ export function SplitGroupsClient({
       currentUserRole: state.selectedGroup?.currentUserRole ?? null,
       cycleSlug: cycle,
       currency: snapshotCurrency,
-      isCycleLocked: Boolean(state.selectedGroup && "isCurrentCycleClosed" in state.selectedGroup && state.selectedGroup.isCurrentCycleClosed),
+      isCycleLocked: Boolean(
+        state.selectedGroup &&
+          "isCurrentCycleClosed" in state.selectedGroup &&
+          state.selectedGroup.isCurrentCycleClosed,
+      ),
       visibleKpis,
       activeFilterSummary: `View: ${viewTab === "archived" ? "Archived" : "Active"} · Tab: ${spotlightTab === "rules" ? "Split Rules & Invite" : "Members & Balances"}`,
       groups: state.allGroups
@@ -275,7 +283,7 @@ export function SplitGroupsClient({
     onRetry: handleRetry,
     onCreateGroup: openCreateModal,
     onSelectGroup: handleSelectGroup,
-    onEditGroup: openEditModal,
+    onEditGroup: handleOpenSplitRules,
     onOpenSplitRules: handleOpenSplitRules,
     onOpenAuditLog: handleOpenAuditLog,
     onArchiveGroup: setArchiveTargetGroup,
@@ -342,12 +350,9 @@ export function SplitGroupsClient({
         currentUserEmail={currentUser?.email ?? ""}
         selectedGroup={state.selectedGroup}
         settlementDebts={state.settlementDebts}
-        groupModalState={groupModalState}
-        onCloseGroupModal={() =>
-          setGroupModalState((prev) => ({ ...prev, open: false }))
-        }
+        createModalOpen={createModalOpen}
+        onCloseCreateModal={() => setCreateModalOpen(false)}
         onGroupCreated={actions.handleGroupCreated}
-        onGroupUpdated={actions.handleGroupUpdated}
         editRatiosModalOpen={editRatiosModalOpen}
         onCloseEditRatios={() => setEditRatiosModalOpen(false)}
         onRatiosSaved={actions.handleRatiosSaved}

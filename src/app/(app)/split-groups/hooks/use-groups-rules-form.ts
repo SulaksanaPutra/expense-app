@@ -13,7 +13,7 @@ import {
   validateCustomRatios,
   validateShareUnits,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import { parseJsonSafe, fetchResponse} from "@/utils/http";
+import { parseJsonSafe, fetchResponse } from "@/utils/http";
 
 const BASE_CYCLE_RESET_OPTIONS: Array<{
   value: string;
@@ -108,6 +108,10 @@ export function useGroupsRulesForm({
     [group.members],
   );
 
+  const [groupName, setGroupName] = React.useState<string>(group.name);
+  const [category, setCategory] = React.useState<GroupResource["category"]>(
+    group.category,
+  );
   const [splitMethod, setSplitMethod] = React.useState<
     GroupResource["splitMode"]
   >(group.splitMode);
@@ -205,6 +209,12 @@ export function useGroupsRulesForm({
     if (!canEdit || saving || savingRef.current) return;
     setValidationError(null);
 
+    const trimmedName = groupName.trim();
+    if (!trimmedName) {
+      setValidationError("Group name is required.");
+      return;
+    }
+
     const activeIds = activeMembers.map((m) => m.userId);
     const updatedShareMap = new Map<string, { pct: number; units: number }>();
 
@@ -212,7 +222,7 @@ export function useGroupsRulesForm({
       for (const id of activeIds) {
         updatedShareMap.set(id, { pct: equalShareMap.get(id) ?? 0, units: 1 });
       }
-    } else if (splitMethod === "PERCENTAGE" || splitMethod === "CUSTOM") {
+    } else if ((splitMethod === "PERCENTAGE" || splitMethod === "CUSTOM") && activeIds.length > 0) {
       const check = validateCustomRatios(
         activeMembers.map((m) => ({
           userId: m.userId,
@@ -232,7 +242,7 @@ export function useGroupsRulesForm({
           units: 1,
         });
       }
-    } else if (splitMethod === "SHARES") {
+    } else if (splitMethod === "SHARES" && activeIds.length > 0) {
       const check = validateShareUnits(
         activeMembers.map((m) => ({
           userId: m.userId,
@@ -265,6 +275,8 @@ export function useGroupsRulesForm({
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            name: trimmedName,
+            category,
             splitMode: splitMethod,
             baseCurrency: currency,
             cycleResetDay,
@@ -345,6 +357,10 @@ export function useGroupsRulesForm({
 
   return {
     activeMembers,
+    groupName,
+    setGroupName,
+    category,
+    setCategory,
     splitMethod,
     setSplitMethod,
     percentagesByUser,

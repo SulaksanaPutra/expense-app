@@ -10,6 +10,8 @@ import { SplitInviteAccessColumn } from "@/app/(app)/split-groups/components/spl
 import { SplitRulesFormColumn } from "@/app/(app)/split-groups/components/split-rules-form-column";
 
 export interface SplitRulesInviteTabProps {
+  formId?: string;
+  showFooterSubmit?: boolean;
   group: ReturnType<typeof composeSplitGroupViewModel> & {
     isCurrentCycleClosed?: boolean;
     auditLogs?: GroupAuditLogResource[];
@@ -64,6 +66,8 @@ export interface SplitRulesInviteTabProps {
 }
 
 export function SplitRulesInviteTab({
+  formId,
+  showFooterSubmit = false,
   group,
   inviteLinkUrl,
   copiedGroupId,
@@ -126,9 +130,9 @@ export function SplitRulesInviteTab({
   return (
     <form
       ref={tourAutoStartRef}
-      id={`${idPrefix}-form`}
+      id={formId ?? `${idPrefix}-form`}
       onSubmit={form.handleSaveRules}
-      className="grid grid-cols-1 gap-8 lg:grid-cols-2"
+      className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2"
     >
       <SplitRulesFormColumn
         idPrefix={idPrefix}
@@ -136,7 +140,18 @@ export function SplitRulesInviteTab({
         activeMembers={form.activeMembers}
         canEdit={canEdit}
         saving={form.saving}
+        showFooterSubmit={showFooterSubmit}
         validationError={form.validationError}
+        groupName={form.groupName}
+        onGroupNameChange={(value) => {
+          form.setGroupName(value);
+          form.setValidationError(null);
+        }}
+        category={form.category}
+        onCategoryChange={(value) => {
+          form.setCategory(value);
+          form.setValidationError(null);
+        }}
         splitMethod={form.splitMethod}
         onSplitMethodChange={(next) => {
           form.setSplitMethod(next);

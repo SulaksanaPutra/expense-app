@@ -55,11 +55,11 @@ export function SimplifiedTransfersSection({
   onOpenSettlementModal,
 }: SimplifiedTransfersSectionProps) {
   return (
-    <div>
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="text-label-sm font-semibold uppercase tracking-wider text-outline">
-          WHO OWES WHOM
-        </span>
+    <Card variant="section" padding="md" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+          Who Owes Whom
+        </h3>
         <span className="text-xs text-outline tabular-nums">
           {simplifiedTransfers.length === 0
             ? "All balances settled"
@@ -68,15 +68,11 @@ export function SimplifiedTransfersSection({
       </div>
 
       {simplifiedTransfers.length === 0 ? (
-        <Card
-          variant="sub-card"
-          padding="sm"
-          className="text-center text-body-sm text-outline"
-        >
+        <p className="py-4 text-center text-body-sm text-outline">
           Everyone in {group.name} is currently settled up.
-        </Card>
+        </p>
       ) : (
-        <div className="flex flex-col gap-2.5">
+        <div className="divide-y divide-divider-soft">
           {simplifiedTransfers.map((transfer) => {
             const reminderKey = getReminderCooldownKey(
               group.id,
@@ -96,7 +92,7 @@ export function SimplifiedTransfersSection({
             return (
               <div
                 key={`${transfer.payer.userId}-${transfer.recipient.userId}`}
-                className="flex flex-col justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-lowest px-4 py-3 sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-3 py-3 first:pt-1 last:pb-0 sm:flex-row sm:items-center"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <Avatar
@@ -185,6 +181,6 @@ export function SimplifiedTransfersSection({
           })}
         </div>
       )}
-    </div>
+    </Card>
   );
 }

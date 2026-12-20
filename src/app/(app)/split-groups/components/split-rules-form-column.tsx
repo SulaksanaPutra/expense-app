@@ -8,10 +8,13 @@ import { HelpCircle } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
 import type { SelectOptionProps } from "@/components/ui/select";
+import { CreateGroupCategoryPicker } from "@/components/shared/create-group-category-picker";
 import { cn } from "@/utils/cn";
 import { SplitRulesPoliciesSection } from "@/app/(app)/split-groups/components/split-rules-policies-section";
 
@@ -22,6 +25,16 @@ const SPLIT_METHOD_OPTIONS: Array<
   { value: "PERCENTAGE", label: "Percentage" },
   { value: "CUSTOM", label: "Exact" },
   { value: "SHARES", label: "Shares" },
+];
+
+const CURRENCY_OPTIONS: SelectOptionProps[] = [
+  { value: "USD", label: "USD ($) — US Dollar" },
+  { value: "EUR", label: "EUR (€) — Euro" },
+  { value: "GBP", label: "GBP (£) — British Pound" },
+  { value: "CAD", label: "CAD ($) — Canadian Dollar" },
+  { value: "AUD", label: "AUD ($) — Australian Dollar" },
+  { value: "JPY", label: "JPY (¥) — Japanese Yen" },
+  { value: "IDR", label: "IDR (Rp) — Indonesian Rupiah" },
 ];
 
 export interface SplitRulesFormColumnProps {
@@ -35,7 +48,12 @@ export interface SplitRulesFormColumnProps {
   >["members"][number][];
   canEdit: boolean;
   saving: boolean;
+  showFooterSubmit?: boolean;
   validationError: string | null;
+  groupName: string;
+  onGroupNameChange: (value: string) => void;
+  category: GroupResource["category"];
+  onCategoryChange: (value: GroupResource["category"]) => void;
   splitMethod: GroupResource["splitMode"];
   onSplitMethodChange: (mode: GroupResource["splitMode"]) => void;
   equalShareMap: Map<string, number>;
@@ -68,7 +86,12 @@ export function SplitRulesFormColumn({
   activeMembers,
   canEdit,
   saving,
+  showFooterSubmit = false,
   validationError,
+  groupName,
+  onGroupNameChange,
+  category,
+  onCategoryChange,
   splitMethod,
   onSplitMethodChange,
   equalShareMap,
@@ -95,40 +118,66 @@ export function SplitRulesFormColumn({
   onReplayTour,
 }: SplitRulesFormColumnProps) {
   return (
-    <div className="min-w-0 space-y-6">
-      <div data-tour="split-rules-method" className="space-y-6">
-        <div>
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-semibold text-on-surface">
-              Default Split Rules
-            </h3>
-            <Button
-              id={`${idPrefix}-guide-replay`}
-              type="button"
-              variant="icon-circle"
-              size="sm"
-              data-testid="split-rules-guide-replay"
-              aria-label="Replay split rules guide"
-              title="Replay split rules guide"
-              onClick={onReplayTour}
-              className="h-7 w-7 shrink-0 text-outline hover:border-primary/40 hover:text-primary"
-            >
-              <HelpCircle
-                className="h-3.5 w-3.5"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </Button>
-          </div>
-        </div>
+    <div className="flex min-w-0 flex-col gap-6">
+      {validationError && (
+        <AlertBanner
+          tone="error"
+          title="Split rule validation error"
+          description={validationError}
+        />
+      )}
 
-        {validationError && (
-          <AlertBanner
-            tone="error"
-            title="Split rule validation error"
-            description={validationError}
-          />
-        )}
+      <Card variant="section" padding="md" className="space-y-4">
+        <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+          Group Details
+        </h3>
+
+        <Input
+          id={`${idPrefix}-group-name`}
+          label="Group Name"
+          value={groupName}
+          onChange={(ev) => onGroupNameChange(ev.target.value)}
+          disabled={!canEdit}
+          maxLength={60}
+          placeholder="e.g. Apartment 4B Shared"
+        />
+
+        <CreateGroupCategoryPicker
+          idPrefix={`${idPrefix}-category`}
+          value={category}
+          onChange={onCategoryChange}
+          disabled={!canEdit}
+        />
+      </Card>
+
+      <Card
+        variant="section"
+        padding="md"
+        data-tour="split-rules-method"
+        className="space-y-5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+            Default Split Rules
+          </h3>
+          <Button
+            id={`${idPrefix}-guide-replay`}
+            type="button"
+            variant="icon-circle"
+            size="sm"
+            data-testid="split-rules-guide-replay"
+            aria-label="Replay split rules guide"
+            title="Replay split rules guide"
+            onClick={onReplayTour}
+            className="h-7 w-7 shrink-0 text-outline hover:border-primary/40 hover:text-primary"
+          >
+            <HelpCircle
+              className="h-3.5 w-3.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </Button>
+        </div>
 
         <div className="space-y-2">
           <span className="block text-xs font-semibold tracking-wide text-on-surface-variant">
@@ -152,7 +201,7 @@ export function SplitRulesFormColumn({
           />
         </div>
 
-        <div className="space-y-2.5">
+        <div className="divide-y divide-divider-soft">
           {activeMembers.map((member) => {
             const equalPct = equalShareMap.get(member.userId) ?? 0;
             const unitsNum = Number.parseFloat(
@@ -166,7 +215,7 @@ export function SplitRulesFormColumn({
             return (
               <div
                 key={member.userId}
-                className="flex items-center justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-low p-3"
+                className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <Avatar
@@ -238,59 +287,84 @@ export function SplitRulesFormColumn({
               </div>
             );
           })}
-
-          {(splitMethod === "PERCENTAGE" || splitMethod === "CUSTOM") && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-0.5 text-xs">
-              <span
-                className={cn(
-                  "font-semibold tabular-nums",
-                  isPctBalanced ? "text-emerald-700" : "text-danger",
-                )}
-              >
-                Total allocation: {totalPercentage.toFixed(2)}%{" "}
-                {isPctBalanced ? "(Balanced)" : "(Must equal 100%)"}
-              </span>
-              {canEdit && (
-                <Button
-                  id={`${idPrefix}-distribute-equally`}
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={onDistributeEqually}
-                  className="h-7 px-2 text-label-sm text-primary"
-                >
-                  Distribute evenly
-                </Button>
-              )}
-            </div>
-          )}
-
-          {splitMethod === "SHARES" && (
-            <div className="flex items-center justify-between px-1 pt-0.5 text-xs">
-              <span
-                className={cn(
-                  "font-semibold tabular-nums",
-                  isSharesValid ? "text-emerald-700" : "text-danger",
-                )}
-              >
-                Total shares: {totalShareUnits.toFixed(2).replace(/\.00$/, "")}
-                {!isSharesValid && " (Must be > 0)"}
-              </span>
-            </div>
-          )}
         </div>
-      </div>
+
+        {(splitMethod === "PERCENTAGE" || splitMethod === "CUSTOM") && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span
+              className={cn(
+                "font-semibold tabular-nums",
+                isPctBalanced ? "text-emerald-700" : "text-danger",
+              )}
+            >
+              Total allocation: {totalPercentage.toFixed(2)}%{" "}
+              {isPctBalanced ? "(Balanced)" : "(Must equal 100%)"}
+            </span>
+            {canEdit && (
+              <Button
+                id={`${idPrefix}-distribute-equally`}
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={onDistributeEqually}
+                className="h-7 px-2 text-label-sm text-primary"
+              >
+                Distribute evenly
+              </Button>
+            )}
+          </div>
+        )}
+
+        {splitMethod === "SHARES" && (
+          <div className="flex items-center justify-between text-xs">
+            <span
+              className={cn(
+                "font-semibold tabular-nums",
+                isSharesValid ? "text-emerald-700" : "text-danger",
+              )}
+            >
+              Total shares: {totalShareUnits.toFixed(2).replace(/\.00$/, "")}
+              {!isSharesValid && " (Must be > 0)"}
+            </span>
+          </div>
+        )}
+
+        <div
+          data-tour="split-rules-cycle"
+          className="grid grid-cols-1 gap-x-4 gap-y-5 border-t border-divider-soft pt-4 sm:grid-cols-2"
+        >
+          <div className="min-w-0">
+            <Select
+              id={`${idPrefix}-currency`}
+              label="Group Currency"
+              aria-label="Group currency"
+              options={CURRENCY_OPTIONS}
+              value={currency}
+              onChange={onCurrencyChange}
+              disabled={!canEdit}
+            />
+          </div>
+          <div className="min-w-0">
+            <Select
+              id={`${idPrefix}-cycle-reset`}
+              label="Cycle Reset Day"
+              aria-label="Cycle reset day"
+              options={cycleResetOptions}
+              value={cycleResetOption}
+              onChange={onCycleResetChange}
+              disabled={!canEdit}
+            />
+          </div>
+        </div>
+      </Card>
 
       <SplitRulesPoliciesSection
         idPrefix={idPrefix}
         groupId={group.id}
         canEdit={canEdit}
         saving={saving}
+        showFooterSubmit={showFooterSubmit}
         currency={currency}
-        onCurrencyChange={onCurrencyChange}
-        cycleResetOption={cycleResetOption}
-        cycleResetOptions={cycleResetOptions}
-        onCycleResetChange={onCycleResetChange}
         allowAnyMemberAddExpense={allowAnyMemberAddExpense}
         onAllowAnyMemberAddExpenseChange={onAllowAnyMemberAddExpenseChange}
         requireReceiptOver100={requireReceiptOver100}

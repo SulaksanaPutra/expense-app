@@ -6,6 +6,7 @@ import * as React from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { SplitGroupEmailInvitesSection } from "@/app/(app)/split-groups/components/split-group-email-invites-section";
 
 export interface SplitInviteAccessColumnProps {
@@ -68,101 +69,109 @@ export function SplitInviteAccessColumn({
   onNotify,
 }: SplitInviteAccessColumnProps) {
   return (
-    <div data-tour="split-rules-invite" className="min-w-0 space-y-6">
-      <div>
-        <h3 className="text-sm font-semibold text-on-surface">
+    <div data-tour="split-rules-invite" className="flex min-w-0 flex-col gap-6">
+      <Card variant="section" padding="md" className="space-y-4">
+        <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
           Invite &amp; Member Access
         </h3>
-      </div>
 
-      <SplitGroupEmailInvitesSection
-        idPrefix={idPrefix}
-        group={group}
-        inviteLinkUrl={inviteLinkUrl}
-        canEdit={canEdit}
-        copiedGroupId={copiedGroupId}
-        copyStatusText={copyStatusText}
-        onCopyInviteLink={onCopyInviteLink}
-        onNotify={onNotify}
-      />
+        <SplitGroupEmailInvitesSection
+          idPrefix={idPrefix}
+          group={group}
+          inviteLinkUrl={inviteLinkUrl}
+          canEdit={canEdit}
+          copiedGroupId={copiedGroupId}
+          copyStatusText={copyStatusText}
+          onCopyInviteLink={onCopyInviteLink}
+          onNotify={onNotify}
+        />
+      </Card>
 
-      <div className="space-y-2.5 pt-1">
-        <span className="block px-1 text-label-sm font-semibold uppercase tracking-wider text-outline tabular-nums">
-          Group Members ({group.members.length})
-        </span>
+      <Card variant="section" padding="md" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+            Group Members
+          </h3>
+          <Badge tone="neutral" size="sm" className="tabular-nums">
+            {group.members.length}{" "}
+            {group.members.length === 1 ? "member" : "members"}
+          </Badge>
+        </div>
 
-        {group.members.map((member) => (
-          <div
-            key={member.userId}
-            className="flex items-center justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-lowest p-3"
-          >
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <Avatar
-                name={member.user.fullName}
-                src={member.user.avatarUrl}
-                size="md"
-                className="shrink-0"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-body-sm font-semibold text-on-surface">
-                  {member.user.fullName}
-                  {member.isCurrentUser ? " (You)" : ""}
-                </div>
-                <div className="truncate text-label-sm text-outline">
-                  {member.isGuest
-                    ? "Guest member (unclaimed)"
-                    : member.user.email}
+        <div className="divide-y divide-divider-soft">
+          {group.members.map((member) => (
+            <div
+              key={member.userId}
+              className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <Avatar
+                  name={member.user.fullName}
+                  src={member.user.avatarUrl}
+                  size="md"
+                  className="shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-body-sm font-semibold text-on-surface">
+                    {member.user.fullName}
+                    {member.isCurrentUser ? " (You)" : ""}
+                  </div>
+                  <div className="truncate text-label-sm text-outline">
+                    {member.isGuest
+                      ? "Guest member (unclaimed)"
+                      : member.user.email}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="flex shrink-0 items-center gap-2">
-              {member.status === "FORMER_MEMBER" ? (
-                <Badge tone="warning" size="sm">
-                  Former
-                </Badge>
-              ) : member.isGuest ? (
-                <Badge tone="info" size="sm">
-                  Guest
-                </Badge>
-              ) : member.role === "ADMIN" ? (
-                <Badge tone="neutral" size="sm">
-                  Owner
-                </Badge>
-              ) : (
-                <Badge tone="neutral" size="sm">
-                  Member
-                </Badge>
-              )}
-
-              {canEdit &&
-                !member.isCurrentUser &&
-                member.status === "ACTIVE" && (
-                  <Button
-                    id={`${idPrefix}-remove-member-${member.userId}`}
-                    type="button"
-                    variant="danger-ghost"
-                    size="sm"
-                    aria-label={`Remove ${member.user.fullName}`}
-                    onClick={() => onRemoveMember(group, member)}
-                    className="h-7 px-2 text-xs"
-                  >
-                    Remove
-                  </Button>
+              <div className="flex shrink-0 items-center gap-2">
+                {member.status === "FORMER_MEMBER" ? (
+                  <Badge tone="warning" size="sm">
+                    Former
+                  </Badge>
+                ) : member.isGuest ? (
+                  <Badge tone="info" size="sm">
+                    Guest
+                  </Badge>
+                ) : member.role === "ADMIN" ? (
+                  <Badge tone="neutral" size="sm">
+                    Owner
+                  </Badge>
+                ) : (
+                  <Badge tone="neutral" size="sm">
+                    Member
+                  </Badge>
                 )}
+
+                {canEdit &&
+                  !member.isCurrentUser &&
+                  member.status === "ACTIVE" && (
+                    <Button
+                      id={`${idPrefix}-remove-member-${member.userId}`}
+                      type="button"
+                      variant="danger-ghost"
+                      size="sm"
+                      aria-label={`Remove ${member.user.fullName}`}
+                      onClick={() => onRemoveMember(group, member)}
+                      className="h-7 px-2 text-xs"
+                    >
+                      Remove
+                    </Button>
+                  )}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      </Card>
 
       {!isArchived && (
-        <div className="space-y-3 border-t border-outline-variant/40 pt-4">
-          <span className="block text-label-sm font-semibold uppercase tracking-wider text-outline">
+        <Card variant="section" padding="md" className="space-y-3">
+          <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
             Group Maintenance
-          </span>
-          <div className="flex flex-col justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-low p-3.5 sm:flex-row sm:items-center">
+          </h3>
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="min-w-0">
-              <div className="text-body-sm font-semibold text-on-surface">
+              <div className="text-body-sm font-medium text-on-surface-variant">
                 Archive or Leave Group
               </div>
             </div>
@@ -189,7 +198,7 @@ export function SplitInviteAccessColumn({
               </Button>
             </div>
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

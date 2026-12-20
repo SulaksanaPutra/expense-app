@@ -63,11 +63,12 @@ export function SplitGroupMembersTab({
   const currentMember = group.members.find((m) => m.isCurrentUser);
 
   return (
-    <>
+    <div className="flex flex-col gap-6">
       <div>
         <div className="mb-3 text-label-sm font-semibold uppercase tracking-wider text-outline tabular-nums">
           GROUP MEMBERS ({group.members.length})
         </div>
+
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3 tabular-nums">
           {group.members.map((member) => {
             const memberShareCents =
@@ -95,8 +96,8 @@ export function SplitGroupMembersTab({
             return (
               <Card
                 key={member.userId}
-                variant="sub-card"
-                padding="sm"
+                variant="section"
+                padding="md"
                 className="flex flex-col justify-between gap-3"
               >
                 <div>
@@ -138,7 +139,7 @@ export function SplitGroupMembersTab({
                     )}
                   </div>
 
-                  <div className="mt-3 space-y-1 border-t border-outline-variant/50 pt-3 text-body-sm">
+                  <div className="mt-3 space-y-1 border-t border-divider-soft pt-3 text-body-sm">
                     <div className="flex justify-between gap-2">
                       <span className="text-outline">Paid:</span>
                       <span className="font-medium text-on-surface">
@@ -157,7 +158,7 @@ export function SplitGroupMembersTab({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-end justify-between gap-2 border-t border-outline-variant/50 pt-3">
+                <div className="flex flex-wrap items-end justify-between gap-2 border-t border-divider-soft pt-3">
                   <div>
                     <span className="block text-label-sm text-outline">
                       Net Position
@@ -248,6 +249,6 @@ export function SplitGroupMembersTab({
         onSendReminder={onSendReminder}
         onOpenSettlementModal={onOpenSettlementModal}
       />
-    </>
+    </div>
   );
 }

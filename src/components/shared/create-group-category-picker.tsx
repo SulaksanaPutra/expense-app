@@ -21,19 +21,24 @@ const CATEGORY_OPTIONS: Array<{
 export interface CreateGroupCategoryPickerProps {
   value: GroupResource["category"];
   onChange: (value: GroupResource["category"]) => void;
+  disabled?: boolean;
+  idPrefix?: string;
 }
 
 export function CreateGroupCategoryPicker({
   value,
   onChange,
+  disabled = false,
+  idPrefix = "create-group-category",
 }: CreateGroupCategoryPickerProps) {
   return (
     <div className="flex flex-col gap-2">
       <span className="text-body-sm font-medium text-on-surface">Category</span>
       <div
-        id="create-group-category-radiogroup"
+        id={`${idPrefix}-radiogroup`}
         role="radiogroup"
         aria-label="Category"
+        aria-disabled={disabled || undefined}
         className="flex flex-wrap gap-1.5"
       >
         {CATEGORY_OPTIONS.map((option, index) => {
@@ -42,17 +47,21 @@ export function CreateGroupCategoryPicker({
           return (
             <Button
               key={option.value}
-              id={`create-group-category-${option.value.toLowerCase()}`}
+              id={`${idPrefix}-${option.value.toLowerCase()}`}
               type="button"
               role="radio"
               aria-label={option.label}
               aria-checked={isActive}
-              tabIndex={isActive ? 0 : -1}
+              disabled={disabled}
+              tabIndex={isActive && !disabled ? 0 : -1}
               variant={isActive ? "primary" : "secondary"}
               size="sm"
               leftIcon={<Icon className="h-3.5 w-3.5" aria-hidden={true} />}
-              onClick={() => onChange(option.value)}
+              onClick={() => {
+                if (!disabled) onChange(option.value);
+              }}
               onKeyDown={(e) => {
+                if (disabled) return;
                 let nextIndex: number | null = null;
                 if (e.key === "ArrowRight" || e.key === "ArrowDown") {
                   nextIndex = (index + 1) % CATEGORY_OPTIONS.length;

@@ -98,17 +98,18 @@ function stubFetch(...responses: Response[]) {
   let idx = 0;
   const fn = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
     if (
       url.startsWith("/api/notifications") ||
       url.startsWith("/api/expenses?") ||
-      url.startsWith("/api/settlements?")
+      url.startsWith("/api/settlements?") ||
+      (method === "GET" && url.startsWith("/api/group-invites"))
     ) {
       return new Response(JSON.stringify({ data: [] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
     }
-    const method = (init?.method ?? "GET").toUpperCase();
     if (
       url.startsWith("/api/dashboard?") ||
       url.startsWith("/api/groups?") ||
@@ -687,8 +688,17 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
           data: updatedGroup,
           meta: {
             shellGroup: toShellGroupSummary(updatedGroup),
-            invitedEmails: [],
-            removedMemberIds: [],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+      new Response(
+        JSON.stringify({
+          data: {
+            autoSettleOnReset: true,
+            allowAnyMemberAddExpense: true,
+            requireReceiptOver100: false,
+            sendCycleCloseReminders: true,
           },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
@@ -768,25 +778,21 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     expect(within(newCard).getByText("Shared Utilities")).toBeInTheDocument();
     expect(within(newCard).getByText("Utilities")).toBeInTheDocument();
 
-    // 2. Edit the newly created group via card ⋮ menu -> Edit Group
+    // 2. Edit the newly created group inline via card ⋮ menu -> Edit Group (opens Split Rules & Invite)
     await user.click(
       screen.getByRole("button", { name: "Actions for Shared Utilities" }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Edit Group" }));
 
-    const editDialog = screen.getByRole("dialog", {
-      name: "Edit Group · Shared Utilities",
-    });
-    const editNameInput = within(editDialog).getByLabelText(/Group Name/i);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const spotlight = screen.getByTestId("spotlight-partition");
+    const editNameInput = within(spotlight).getByLabelText(/Group Name/i);
     await user.clear(editNameInput);
     await user.type(editNameInput, "Utilities & Fiber");
-    await user.click(within(editDialog).getByRole("radio", { name: "Other" }));
-    expect(
-      within(editDialog).queryByRole("radio", { name: "Exact" }),
-    ).toBeNull();
+    await user.click(within(spotlight).getByRole("radio", { name: "Other" }));
 
     await user.click(
-      within(editDialog).getByRole("button", { name: "Save Group" }),
+      within(spotlight).getByRole("button", { name: "Save Rules" }),
     );
 
     const allMutationCalls = fetchStub.mock.calls.filter(
@@ -795,11 +801,19 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
         !String(u).startsWith("/api/groups?") &&
         (init?.method ?? "GET") !== "GET",
     );
-    expect(allMutationCalls).toHaveLength(3);
+    expect(allMutationCalls).toHaveLength(4);
     expect(allMutationCalls[2][0]).toBe("/api/groups/grp-utilities");
     expect(allMutationCalls[2][1]?.method).toBe("PATCH");
-    expect(within(newCard).getByText("Utilities & Fiber")).toBeInTheDocument();
-    expect(within(newCard).getByText("Other")).toBeInTheDocument();
+    expect(JSON.parse(String(allMutationCalls[2][1]?.body))).toMatchObject({
+      name: "Utilities & Fiber",
+      category: "OTHER",
+    });
+    expect(allMutationCalls[3][0]).toBe("/api/groups/grp-utilities/settings");
+    expect(allMutationCalls[3][1]?.method).toBe("PATCH");
+    await waitFor(() => {
+      expect(within(newCard).getByText("Utilities & Fiber")).toBeInTheDocument();
+      expect(within(newCard).getByText("Other")).toBeInTheDocument();
+    });
   }, 15_000);
 
   it("renders empty state and error state with retry action", async () => {

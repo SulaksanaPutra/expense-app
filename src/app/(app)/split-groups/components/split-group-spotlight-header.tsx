@@ -3,6 +3,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
+import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -19,12 +20,8 @@ export interface SplitGroupSpotlightHeaderProps {
   spotlightTabOptions: Array<SegmentedOptionProps<"members" | "rules">>;
   onSpotlightTabChange: (tab: "members" | "rules") => void;
   onOpenAuditLog: () => void;
-  onEditGroup: (
-    group: ReturnType<typeof composeSplitGroupViewModel> & {
-      isCurrentCycleClosed?: boolean;
-      auditLogs?: GroupAuditLogResource[];
-    },
-  ) => void;
+  rulesFormId: string;
+  isSavingRules: boolean;
 }
 
 export function SplitGroupSpotlightHeader({
@@ -34,8 +31,12 @@ export function SplitGroupSpotlightHeader({
   spotlightTabOptions,
   onSpotlightTabChange,
   onOpenAuditLog,
-  onEditGroup,
+  rulesFormId,
+  isSavingRules,
 }: SplitGroupSpotlightHeaderProps) {
+  const canEdit =
+    group.status !== "ARCHIVED" && group.currentUserRole === "ADMIN";
+
   return (
     <div className="flex flex-col justify-between gap-4 border-b border-outline-variant/40 pb-4 lg:flex-row lg:items-center">
       <div className="min-w-0 flex-1">
@@ -77,17 +78,19 @@ export function SplitGroupSpotlightHeader({
         >
           Audit Log
         </Button>
-        {group.status !== "ARCHIVED" && (
+        {spotlightTab === "rules" && canEdit && (
           <Button
-            id="spotlight-edit-group-btn"
-            type="button"
-            variant="secondary"
+            id={`spotlight-save-rules-${group.id}`}
+            type="submit"
+            form={rulesFormId}
+            variant="primary"
             size="md"
-            disabled={group.currentUserRole !== "ADMIN"}
-            onClick={() => onEditGroup(group)}
+            loading={isSavingRules}
+            disabled={!canEdit || isSavingRules}
+            leftIcon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
             className="shrink-0 whitespace-nowrap"
           >
-            Edit Group
+            Save Rules
           </Button>
         )}
       </div>
