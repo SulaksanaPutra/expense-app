@@ -213,7 +213,9 @@ export function SegmentedControl<T extends string = string>({
                 ? "transition-colors duration-150 motion-reduce:transition-none"
                 : "transition-colors duration-150 motion-reduce:transition-none",
               fullWidth
-                ? "min-w-0 flex-auto truncate px-2 text-label-sm sm:px-3 sm:text-body-sm"
+                ? size === "sm"
+                  ? "min-w-0 flex-auto truncate px-2 text-xs sm:px-3"
+                  : "min-w-0 flex-auto truncate px-2 text-label-sm sm:px-3 sm:text-body-sm"
                 : size === "sm"
                   ? "shrink-0 px-3 text-xs"
                   : "shrink-0 px-4 text-body-sm",

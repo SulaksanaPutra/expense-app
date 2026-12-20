@@ -186,6 +186,7 @@ export function SplitRulesFormColumn({
           <SegmentedControl
             id={`${idPrefix}-method`}
             variant="split-method"
+            size="sm"
             role="radiogroup"
             ariaLabel="Split calculation method"
             fullWidth
