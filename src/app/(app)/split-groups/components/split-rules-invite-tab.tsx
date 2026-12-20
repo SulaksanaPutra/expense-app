@@ -10,8 +10,6 @@ import { SplitInviteAccessColumn } from "@/app/(app)/split-groups/components/spl
 import { SplitRulesFormColumn } from "@/app/(app)/split-groups/components/split-rules-form-column";
 
 export interface SplitRulesInviteTabProps {
-  formId?: string;
-  showFooterSubmit?: boolean;
   group: ReturnType<typeof composeSplitGroupViewModel> & {
     isCurrentCycleClosed?: boolean;
     auditLogs?: GroupAuditLogResource[];
@@ -57,7 +55,6 @@ export interface SplitRulesInviteTabProps {
       }>;
     },
   ) => void;
-  onSavingChange?: (saving: boolean) => void;
   onNotify: (toast: {
     tone: "success" | "error" | "info" | "warning";
     title: string;
@@ -66,8 +63,6 @@ export interface SplitRulesInviteTabProps {
 }
 
 export function SplitRulesInviteTab({
-  formId,
-  showFooterSubmit = false,
   group,
   inviteLinkUrl,
   copiedGroupId,
@@ -77,7 +72,6 @@ export function SplitRulesInviteTab({
   onLeaveGroup,
   onRemoveMember,
   onRulesSaved,
-  onSavingChange,
   onNotify,
 }: SplitRulesInviteTabProps) {
   const idPrefix = React.useId();
@@ -123,24 +117,20 @@ export function SplitRulesInviteTab({
     group,
     canEdit,
     onRulesSaved,
-    onSavingChange,
-    onNotify,
+      onNotify,
   });
 
   return (
     <form
       ref={tourAutoStartRef}
-      id={formId ?? `${idPrefix}-form`}
+      id={`${idPrefix}-form`}
       onSubmit={form.handleSaveRules}
       className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2"
     >
       <SplitRulesFormColumn
         idPrefix={idPrefix}
-        group={group}
         activeMembers={form.activeMembers}
         canEdit={canEdit}
-        saving={form.saving}
-        showFooterSubmit={showFooterSubmit}
         validationError={form.validationError}
         groupName={form.groupName}
         onGroupNameChange={(value) => {
@@ -194,6 +184,7 @@ export function SplitRulesInviteTab({
         isAdmin={isAdmin}
         isArchived={isArchived}
         canEdit={canEdit}
+        saving={form.saving}
         copiedGroupId={copiedGroupId}
         copyStatusText={copyStatusText}
         onCopyInviteLink={onCopyInviteLink}

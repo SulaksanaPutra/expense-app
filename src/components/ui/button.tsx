@@ -9,6 +9,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
     | "primary"
     | "secondary"
     | "danger-soft"
+    | "danger-subtle"
     | "danger"
     | "danger-ghost"
     | "ghost"
@@ -28,6 +29,8 @@ const VARIANT_CLASSES: Record<NonNullable<ButtonProps["variant"]>, string> = {
     "rounded-pill bg-canvas text-on-surface border border-hairline hover:bg-surface-pearl",
   "danger-soft":
     "rounded-pill bg-red-50 text-red-700 border border-red-200 hover:bg-red-100",
+  "danger-subtle":
+    "rounded-pill bg-red-50 text-danger border border-transparent hover:bg-red-100",
   danger:
     "rounded-pill bg-danger text-on-error border border-transparent hover:bg-red-700",
   "danger-ghost":

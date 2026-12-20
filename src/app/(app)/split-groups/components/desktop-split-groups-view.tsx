@@ -18,8 +18,6 @@ import { SplitGroupSpotlightHeader } from "@/app/(app)/split-groups/components/s
 import { SplitRulesInviteTab } from "@/app/(app)/split-groups/components/split-rules-invite-tab";
 import { buildInvitePath } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 
-const SPOTLIGHT_RULES_FORM_ID = "spotlight-rules-form";
-
 export interface DesktopSplitGroupsViewProps {
   viewTab: "active" | "archived";
   viewOptions: Array<SegmentedOptionProps<"active" | "archived">>;
@@ -197,8 +195,6 @@ export function DesktopSplitGroupsView({
   onRulesSaved,
   onNotify,
 }: DesktopSplitGroupsViewProps) {
-  const [isSavingRules, setIsSavingRules] = React.useState(false);
-
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -373,8 +369,6 @@ export function DesktopSplitGroupsView({
               spotlightTabOptions={spotlightTabOptions}
               onSpotlightTabChange={onSpotlightTabChange}
               onOpenAuditLog={() => onOpenAuditLog(selectedGroup)}
-              rulesFormId={SPOTLIGHT_RULES_FORM_ID}
-              isSavingRules={isSavingRules}
             />
 
             <div
@@ -397,7 +391,6 @@ export function DesktopSplitGroupsView({
               {spotlightTab === "rules" && (
                 <SplitRulesInviteTab
                   key={`${selectedGroup.id}-${selectedGroup.name}-${selectedGroup.category}-${selectedGroup.splitMode}-${selectedGroup.baseCurrency}-${selectedGroup.cycleResetDay ?? selectedGroup.billingCycleAnchorDay}-${selectedGroup.autoSettleOnReset}-${selectedGroup.allowAnyMemberAddExpense}-${selectedGroup.requireReceiptOver100}-${selectedGroup.sendCycleCloseReminders}`}
-                  formId={SPOTLIGHT_RULES_FORM_ID}
                   group={selectedGroup}
                   inviteLinkUrl={buildInvitePath(selectedGroup)}
                   copiedGroupId={copiedGroupId}
@@ -407,7 +400,6 @@ export function DesktopSplitGroupsView({
                   onLeaveGroup={onLeaveGroup}
                   onRemoveMember={onRemoveMember}
                   onRulesSaved={onRulesSaved}
-                  onSavingChange={setIsSavingRules}
                   onNotify={onNotify}
                 />
               )}

@@ -56,11 +56,16 @@ export function SimplifiedTransfersSection({
 }: SimplifiedTransfersSectionProps) {
   return (
     <Card variant="section" padding="md" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
-          Who Owes Whom
-        </h3>
-        <span className="text-xs text-outline tabular-nums">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+            Who Owes Whom
+          </h3>
+          <p className="mt-0.5 truncate text-xs text-outline">
+            Simplified transfers needed to settle current balances.
+          </p>
+        </div>
+        <span className="shrink-0 text-xs text-outline tabular-nums">
           {simplifiedTransfers.length === 0
             ? "All balances settled"
             : `${simplifiedTransfers.length} ${simplifiedTransfers.length === 1 ? "transfer" : "transfers"} to zero balances`}

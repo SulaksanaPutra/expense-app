@@ -8,7 +8,6 @@ export {
   TableEmpty,
   TableLoading,
   type TableEmptyProps,
-  type TableLoadingColumn,
   type TableLoadingProps,
 } from "./table-cell";
 

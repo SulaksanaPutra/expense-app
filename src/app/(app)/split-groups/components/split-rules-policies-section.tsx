@@ -1,18 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { Check } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { getCurrencySymbol } from "@/utils/money";
 
 export interface SplitRulesPoliciesSectionProps {
   idPrefix: string;
-  groupId: string;
   canEdit: boolean;
-  saving: boolean;
-  showFooterSubmit?: boolean;
   currency: string;
   allowAnyMemberAddExpense: boolean;
   onAllowAnyMemberAddExpenseChange: (value: boolean) => void;
@@ -24,10 +19,7 @@ export interface SplitRulesPoliciesSectionProps {
 
 export function SplitRulesPoliciesSection({
   idPrefix,
-  groupId,
   canEdit,
-  saving,
-  showFooterSubmit = false,
   currency,
   allowAnyMemberAddExpense,
   onAllowAnyMemberAddExpenseChange,
@@ -38,9 +30,14 @@ export function SplitRulesPoliciesSection({
 }: SplitRulesPoliciesSectionProps) {
   return (
     <Card variant="section" padding="md" className="space-y-4">
-      <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
-        Automation &amp; Policies
-      </h3>
+      <div>
+        <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+          Automation &amp; Policies
+        </h3>
+        <p className="mt-0.5 truncate text-xs text-outline">
+          Control member permissions, receipt requirements, and cycle reminders.
+        </p>
+      </div>
 
       <div className="flex flex-col gap-4 pt-1">
         <Switch
@@ -76,21 +73,6 @@ export function SplitRulesPoliciesSection({
           className="w-full"
         />
       </div>
-
-      {showFooterSubmit && canEdit && (
-        <div className="flex items-center justify-end border-t border-divider-soft pt-4">
-          <Button
-            id={`${idPrefix}-save-rules-${groupId}`}
-            type="submit"
-            variant="primary"
-            size="md"
-            loading={saving}
-            leftIcon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
-          >
-            Save Rules
-          </Button>
-        </div>
-      )}
     </Card>
   );
 }

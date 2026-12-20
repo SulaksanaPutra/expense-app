@@ -3,6 +3,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
+import { Check } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ export interface SplitInviteAccessColumnProps {
   isAdmin: boolean;
   isArchived: boolean;
   canEdit: boolean;
+  saving: boolean;
   copiedGroupId: string | null;
   copyStatusText: string;
   onCopyInviteLink: (
@@ -60,6 +62,7 @@ export function SplitInviteAccessColumn({
   isAdmin,
   isArchived,
   canEdit,
+  saving,
   copiedGroupId,
   copyStatusText,
   onCopyInviteLink,
@@ -71,9 +74,14 @@ export function SplitInviteAccessColumn({
   return (
     <div data-tour="split-rules-invite" className="flex min-w-0 flex-col gap-6">
       <Card variant="section" padding="md" className="space-y-4">
-        <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
-          Invite &amp; Member Access
-        </h3>
+        <div>
+          <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+            Invite &amp; Member Access
+          </h3>
+          <p className="mt-0.5 truncate text-xs text-outline">
+            Share an invite link or send email invitations.
+          </p>
+        </div>
 
         <SplitGroupEmailInvitesSection
           idPrefix={idPrefix}
@@ -88,10 +96,15 @@ export function SplitInviteAccessColumn({
       </Card>
 
       <Card variant="section" padding="md" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
-            Group Members
-          </h3>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+              Group Members
+            </h3>
+            <p className="mt-0.5 truncate text-xs text-outline">
+              Manage active members and their roles in this group.
+            </p>
+          </div>
           <Badge tone="neutral" size="sm" className="tabular-nums">
             {group.members.length}{" "}
             {group.members.length === 1 ? "member" : "members"}
@@ -149,7 +162,7 @@ export function SplitInviteAccessColumn({
                     <Button
                       id={`${idPrefix}-remove-member-${member.userId}`}
                       type="button"
-                      variant="danger-ghost"
+                      variant="danger-subtle"
                       size="sm"
                       aria-label={`Remove ${member.user.fullName}`}
                       onClick={() => onRemoveMember(group, member)}
@@ -166,9 +179,14 @@ export function SplitInviteAccessColumn({
 
       {!isArchived && (
         <Card variant="section" padding="md" className="space-y-3">
-          <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
-            Group Maintenance
-          </h3>
+          <div>
+            <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+              Group Maintenance
+            </h3>
+            <p className="mt-0.5 truncate text-xs text-outline">
+              Archive this group or leave when you are done.
+            </p>
+          </div>
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="min-w-0">
               <div className="text-body-sm font-medium text-on-surface-variant">
@@ -199,6 +217,22 @@ export function SplitInviteAccessColumn({
             </div>
           </div>
         </Card>
+      )}
+
+      {canEdit && (
+        <div className="flex items-center justify-end">
+          <Button
+            id={`${idPrefix}-save-rules-${group.id}`}
+            type="submit"
+            variant="primary"
+            size="md"
+            loading={saving}
+            disabled={!canEdit || saving}
+            leftIcon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
+          >
+            Save Rules
+          </Button>
+        </div>
       )}
     </div>
   );

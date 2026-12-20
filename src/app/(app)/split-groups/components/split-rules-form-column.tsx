@@ -1,6 +1,5 @@
 "use client";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
-import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
@@ -39,16 +38,10 @@ const CURRENCY_OPTIONS: SelectOptionProps[] = [
 
 export interface SplitRulesFormColumnProps {
   idPrefix: string;
-  group: ReturnType<typeof composeSplitGroupViewModel> & {
-    isCurrentCycleClosed?: boolean;
-    auditLogs?: GroupAuditLogResource[];
-  };
   activeMembers: ReturnType<
     typeof composeSplitGroupViewModel
   >["members"][number][];
   canEdit: boolean;
-  saving: boolean;
-  showFooterSubmit?: boolean;
   validationError: string | null;
   groupName: string;
   onGroupNameChange: (value: string) => void;
@@ -82,11 +75,8 @@ export interface SplitRulesFormColumnProps {
 
 export function SplitRulesFormColumn({
   idPrefix,
-  group,
   activeMembers,
   canEdit,
-  saving,
-  showFooterSubmit = false,
   validationError,
   groupName,
   onGroupNameChange,
@@ -128,9 +118,14 @@ export function SplitRulesFormColumn({
       )}
 
       <Card variant="section" padding="md" className="space-y-4">
-        <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
-          Group Details
-        </h3>
+        <div>
+          <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+            Group Details
+          </h3>
+          <p className="mt-0.5 truncate text-xs text-outline">
+            Update your group name and category.
+          </p>
+        </div>
 
         <Input
           id={`${idPrefix}-group-name`}
@@ -156,10 +151,15 @@ export function SplitRulesFormColumn({
         data-tour="split-rules-method"
         className="space-y-5"
       >
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
-            Default Split Rules
-          </h3>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
+              Default Split Rules
+            </h3>
+            <p className="mt-0.5 truncate text-xs text-outline">
+              Set how new expenses split, currency, and billing cycle.
+            </p>
+          </div>
           <Button
             id={`${idPrefix}-guide-replay`}
             type="button"
@@ -360,10 +360,7 @@ export function SplitRulesFormColumn({
 
       <SplitRulesPoliciesSection
         idPrefix={idPrefix}
-        groupId={group.id}
         canEdit={canEdit}
-        saving={saving}
-        showFooterSubmit={showFooterSubmit}
         currency={currency}
         allowAnyMemberAddExpense={allowAnyMemberAddExpense}
         onAllowAnyMemberAddExpenseChange={onAllowAnyMemberAddExpenseChange}

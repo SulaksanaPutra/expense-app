@@ -303,7 +303,6 @@ export function MobileGroupDetail({
         <div className="pt-1">
           <SplitRulesInviteTab
             key={`mobile-${group.id}-${group.name}-${group.category}-${group.splitMode}-${group.baseCurrency}-${group.cycleResetDay ?? group.billingCycleAnchorDay}-${group.autoSettleOnReset}-${group.allowAnyMemberAddExpense}-${group.requireReceiptOver100}-${group.sendCycleCloseReminders}`}
-            showFooterSubmit
             group={group}
             inviteLinkUrl={buildInvitePath(group)}
             copiedGroupId={copiedGroupId}

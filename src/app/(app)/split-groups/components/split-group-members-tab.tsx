@@ -64,12 +64,7 @@ export function SplitGroupMembersTab({
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <div className="mb-3 text-label-sm font-semibold uppercase tracking-wider text-outline tabular-nums">
-          GROUP MEMBERS ({group.members.length})
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 tabular-nums">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3 tabular-nums">
           {group.members.map((member) => {
             const memberShareCents =
               member.shareThisPeriodCents ??
@@ -210,7 +205,7 @@ export function SplitGroupMembersTab({
                         <Button
                           id={`spotlight-remove-member-${member.userId}`}
                           type="button"
-                          variant="danger-ghost"
+                          variant="danger-subtle"
                           size="sm"
                           aria-label={`Remove ${member.user.fullName}`}
                           leftIcon={
@@ -236,7 +231,6 @@ export function SplitGroupMembersTab({
               </Card>
             );
           })}
-        </div>
       </div>
 
       <SimplifiedTransfersSection

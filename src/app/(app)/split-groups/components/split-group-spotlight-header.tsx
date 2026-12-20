@@ -3,7 +3,6 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,8 +20,6 @@ export interface SplitGroupSpotlightHeaderProps {
   spotlightTabOptions: Array<SegmentedOptionProps<"members" | "rules">>;
   onSpotlightTabChange: (tab: "members" | "rules") => void;
   onOpenAuditLog: () => void;
-  rulesFormId: string;
-  isSavingRules: boolean;
 }
 
 export function SplitGroupSpotlightHeader({
@@ -32,20 +29,15 @@ export function SplitGroupSpotlightHeader({
   spotlightTabOptions,
   onSpotlightTabChange,
   onOpenAuditLog,
-  rulesFormId,
-  isSavingRules,
 }: SplitGroupSpotlightHeaderProps) {
-  const canEdit =
-    group.status !== "ARCHIVED" && group.currentUserRole === "ADMIN";
-
   return (
     <Card
       variant="section"
       padding="sm"
-      className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center"
+      className="flex flex-col justify-between gap-2 lg:flex-row lg:items-center"
     >
       <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2.5 pl-1">
-        <h2 className="truncate font-display text-lg font-semibold tracking-tight text-on-surface">
+        <h2 className="truncate font-display text-base font-semibold tracking-tight text-on-surface">
           {group.name}
         </h2>
         {group.currentUserRole !== "ADMIN" && (
@@ -57,7 +49,7 @@ export function SplitGroupSpotlightHeader({
           aria-hidden="true"
           className="hidden h-4 w-px shrink-0 bg-outline-variant/50 sm:inline-block"
         />
-        <p className="hidden truncate text-body-sm text-outline tabular-nums sm:block">
+        <p className="hidden truncate text-xs text-outline tabular-nums sm:block">
           {formatMinorUnits(group.cycleTurnoverCents, group.baseCurrency)} total
           · {formatMinorUnits(perMemberCents, group.baseCurrency)} per member
         </p>
@@ -72,34 +64,20 @@ export function SplitGroupSpotlightHeader({
             options={spotlightTabOptions}
             value={spotlightTab}
             onChange={onSpotlightTabChange}
-            className="shrink-0 whitespace-nowrap"
+            className="h-8 shrink-0 whitespace-nowrap"
+            tabClassName="px-3 text-xs"
           />
         </div>
         <Button
           id="spotlight-audit-log-btn"
           type="button"
           variant="secondary"
-          size="md"
+          size="sm"
           onClick={onOpenAuditLog}
-          className="shrink-0 whitespace-nowrap"
+          className="h-8 shrink-0 whitespace-nowrap px-3 text-xs"
         >
           Audit Log
         </Button>
-        {spotlightTab === "rules" && canEdit && (
-          <Button
-            id={`spotlight-save-rules-${group.id}`}
-            type="submit"
-            form={rulesFormId}
-            variant="primary"
-            size="md"
-            loading={isSavingRules}
-            disabled={!canEdit || isSavingRules}
-            leftIcon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
-            className="shrink-0 whitespace-nowrap"
-          >
-            Save Rules
-          </Button>
-        )}
       </div>
     </Card>
   );
