@@ -1,40 +1,87 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+export const expenseKeys = {
+  all: ["expenses"] as const,
+  lists: () => [...expenseKeys.all, "list"] as const,
+  list: (params: {
+    activeGroupId: string;
+    cycle: string;
+    selectedCategory: string;
+    ownershipFilter: string;
+    statusFilter: string;
+    trimmedSearch: string;
+    sortBy: string;
+    currentPage: number;
+    pageSize: number;
+  }) =>
+    [
+      ...expenseKeys.lists(),
+      params.activeGroupId,
+      params.cycle,
+      params.selectedCategory,
+      params.ownershipFilter,
+      params.statusFilter,
+      params.trimmedSearch,
+      params.sortBy,
+      params.currentPage,
+      params.pageSize,
+    ] as const,
+  inspectMeta: (expenseId: string | null, groupId: string | null) =>
+    [...expenseKeys.all, "inspect-meta", expenseId, groupId] as const,
+};
+
+export const fxKeys = {
+  all: ["fx-rate"] as const,
+  pair: (fromCurrency: string, toCurrency: string) =>
+    [...fxKeys.all, fromCurrency, toCurrency] as const,
+  dashboardBatch: (displayCurrency: string, foreignCurrenciesKey: string) =>
+    ["dashboard-fx-rates", displayCurrency, foreignCurrenciesKey] as const,
+};
+
+export const reportKeys = {
+  templatesAll: ["report-templates"] as const,
+  templatesList: (params: {
+    page: number;
+    pageSize: number;
+    sort: string;
+    search: string;
+    pinnedOnly: boolean;
+  }) => [...reportKeys.templatesAll, params] as const,
+  execution: (specKey: string, resetVersion: number) =>
+    ["report-execution", specKey, resetVersion] as const,
+};
+
+export const searchKeys = {
+  all: ["global-search"] as const,
+  query: (debouncedQuery: string) => [...searchKeys.all, debouncedQuery] as const,
+};
+
+const GROUP_LISTS_PREFIX = ["groups", "list"] as const;
+const groupDetailPrefix = (groupId: string) =>
+  ["groups", "detail", groupId] as const;
+
 export const groupKeys = {
   all: ["groups"] as const,
-  lists: () => [...groupKeys.all, "list"] as const,
-  list: (userId: string) => [...groupKeys.lists(), userId] as const,
-  detail: (groupId: string) => [...groupKeys.all, "detail", groupId] as const,
+  list: (userId: string) => [...GROUP_LISTS_PREFIX, userId] as const,
   members: (groupId: string) =>
-    [...groupKeys.detail(groupId), "members"] as const,
+    [...groupDetailPrefix(groupId), "members"] as const,
   settings: (groupId: string) =>
-    [...groupKeys.detail(groupId), "settings"] as const,
+    [...groupDetailPrefix(groupId), "settings"] as const,
   invites: (groupId: string) =>
-    [...groupKeys.detail(groupId), "invites"] as const,
+    [...groupDetailPrefix(groupId), "invites"] as const,
   balances: (scopeKey: string) =>
     [...groupKeys.all, "balances", scopeKey] as const,
   balancesBundle: (scopeKey: string, cycle: string) =>
     [...groupKeys.balances(scopeKey), "bundle", cycle] as const,
   auditLogs: (groupId: string) =>
-    [...groupKeys.detail(groupId), "audit-logs"] as const,
+    [...groupDetailPrefix(groupId), "audit-logs"] as const,
   remindersClock: () => [...groupKeys.all, "reminders-clock"] as const,
   debts: (scopeKey: string) => [...groupKeys.all, "debts", scopeKey] as const,
   cycleSummaries: (scopeKey: string, cycle: string) =>
     [...groupKeys.all, "cycle-summaries", scopeKey, cycle] as const,
-  billingCycles: (scopeKey: string) =>
-    [...groupKeys.all, "billing-cycles", scopeKey] as const,
   splitGroupsView: (cycle: string, userId: string) =>
     [...groupKeys.all, "split-groups-view", cycle, userId] as const,
 };
-
-export type GroupInvalidationScope = "all" | "list" | "detail" | "metrics";
-
-export interface InvalidateGroupDomainOptions {
-  groupId?: string;
-  cycle?: string;
-  scope?: GroupInvalidationScope;
-  userId?: string;
-}
 
 export function normalizeGroupScopeKey(groupIds: readonly string[]): string {
   const uniqueSorted = Array.from(
@@ -55,13 +102,18 @@ function matchesScopedGroup(
 
 export async function invalidateGroupDomain(
   queryClient: QueryClient,
-  opts: InvalidateGroupDomainOptions = {},
+  opts: {
+    groupId?: string;
+    cycle?: string;
+    scope?: "all" | "list" | "detail" | "metrics";
+    userId?: string;
+  } = {},
 ): Promise<void> {
   const { groupId, cycle, scope = "all", userId } = opts;
 
   if (scope === "list") {
     await queryClient.invalidateQueries({
-      queryKey: userId ? groupKeys.list(userId) : groupKeys.lists(),
+      queryKey: userId ? groupKeys.list(userId) : GROUP_LISTS_PREFIX,
     });
     return;
   }
@@ -69,7 +121,7 @@ export async function invalidateGroupDomain(
   if (scope === "detail") {
     if (groupId) {
       await queryClient.invalidateQueries({
-        queryKey: groupKeys.detail(groupId),
+        queryKey: groupDetailPrefix(groupId),
       });
     } else {
       await queryClient.invalidateQueries({
@@ -89,13 +141,13 @@ export async function invalidateGroupDomain(
   if (scope === "all") {
     tasks.push(
       queryClient.invalidateQueries({
-        queryKey: userId ? groupKeys.list(userId) : groupKeys.lists(),
+        queryKey: userId ? groupKeys.list(userId) : GROUP_LISTS_PREFIX,
       }),
     );
     if (groupId) {
       tasks.push(
         queryClient.invalidateQueries({
-          queryKey: groupKeys.detail(groupId),
+          queryKey: groupDetailPrefix(groupId),
         }),
       );
     }

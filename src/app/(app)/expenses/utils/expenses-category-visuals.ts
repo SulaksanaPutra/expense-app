@@ -1,4 +1,4 @@
-import { formatShortDatePaddedDay, formatShortMonthDay } from "@/utils/date";
+import { formatShortMonthDay, formatUtcDate } from "@/utils/date";
 import type * as React from "react";
 import {
   Film,
@@ -130,7 +130,7 @@ export function formatShortDate(isoDate: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return isoDate;
   }
-  return formatShortDatePaddedDay(parsed, isoDate);
+  return formatUtcDate(parsed, { month: "short", day: "2-digit", year: "numeric" }, isoDate);
 }
 
 export function formatMobileDate(isoDate: string): string {

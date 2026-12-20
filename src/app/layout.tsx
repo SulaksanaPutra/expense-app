@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { QueryProvider } from "@/components/shared/query-provider";
+import { QueryProvider } from "@/app/components/query-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {

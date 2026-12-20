@@ -43,35 +43,19 @@ export function formatShortDate(isoDate: string, fallback?: string): string {
   }).format(parsed);
 }
 
-function toDateObject(value: Date | string): Date | null {
-  const parsed = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
 export function formatUtcDate(
   value: Date | string,
   options: Intl.DateTimeFormatOptions,
   fallback = "",
 ): string {
-  const parsed = toDateObject(value);
-  if (!parsed) {
+  const parsed = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
     return typeof value === "string" ? (fallback || value) : fallback;
   }
   return new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
     ...options,
   }).format(parsed);
-}
-
-export function formatShortMonthYear(date: Date): string {
-  return formatUtcDate(date, { month: "short", year: "numeric" });
-}
-
-export function formatLongMonthYear(year: number, monthIndex: number): string {
-  return formatUtcDate(new Date(Date.UTC(year, monthIndex, 1)), {
-    month: "long",
-    year: "numeric",
-  });
 }
 
 export function formatShortMonth(date: Date): string {
@@ -89,28 +73,6 @@ export function formatShortMonthDay(
   );
 }
 
-export function formatShortDatePaddedDay(
-  value: Date | string,
-  fallback?: string,
-): string {
-  return formatUtcDate(
-    value,
-    { month: "short", day: "2-digit", year: "numeric" },
-    fallback ?? (typeof value === "string" ? value : ""),
-  );
-}
-
-export function formatUtcTime(
-  value: Date | string,
-  fallback = "",
-): string {
-  return formatUtcDate(
-    value,
-    { hour: "numeric", minute: "2-digit" },
-    fallback,
-  );
-}
-
 export function formatUtcMonthDayTime(
   value: Date | string,
   fallback?: string,
@@ -118,23 +80,6 @@ export function formatUtcMonthDayTime(
   return formatUtcDate(
     value,
     { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
-    fallback ?? (typeof value === "string" ? value : ""),
-  );
-}
-
-export function formatUtcDateTime(
-  value: Date | string,
-  fallback?: string,
-): string {
-  return formatUtcDate(
-    value,
-    {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    },
     fallback ?? (typeof value === "string" ? value : ""),
   );
 }

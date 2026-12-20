@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { FileBarChart2, MessageSquareText, Plus, RotateCcw } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
@@ -58,7 +57,6 @@ export function ReportsGalleryClient({
   onOpenQuickChat,
   onOpenBuilder,
 }: ReportsGalleryClientProps) {
-  const router = useRouter();
   const { activeGroupId, groups, cycle, buildNavHref } = useActiveGroup();
   const effectiveGroupId =
     activeGroupId && activeGroupId !== "all" ? activeGroupId : undefined;
@@ -130,13 +128,6 @@ export function ReportsGalleryClient({
   const getReportHref = React.useCallback(
     (templateId: string) => buildNavHref(`/reports/${templateId}`),
     [buildNavHref],
-  );
-
-  const handleOpenTemplate = React.useCallback(
-    (template: ReportTemplateResource) => {
-      router.push(getReportHref(template.id));
-    },
-    [getReportHref, router],
   );
 
   const hasActiveFilters =
@@ -246,9 +237,7 @@ export function ReportsGalleryClient({
               reportHref={getReportHref(template.id)}
               isRunning={gallery.runningTemplateIds.has(template.id)}
               isMutating={gallery.mutatingTemplateIds.has(template.id)}
-              onOpen={handleOpenTemplate}
               onRun={(item) => void gallery.handleRunTemplate(item)}
-              onEditWithAi={(item) => handleOpenBuilder(item)}
               onRename={gallery.handleOpenRename}
               onTogglePin={(item) => void gallery.handleTogglePin(item)}
               onDuplicate={(item) => void gallery.handleDuplicate(item)}

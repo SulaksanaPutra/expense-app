@@ -1,5 +1,4 @@
 "use client";
-import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,22 +14,8 @@ import {
   GROUP_QUERY_GC_TIME_MS,
   GROUP_QUERY_STALE_TIME_MS,
 } from "@/components/shared/hooks/use-group-queries";
-import { groupKeys, invalidateGroupDomain } from "@/lib/query/group-keys";
+import { groupKeys, invalidateGroupDomain } from "@/utils/query-keys";
 import { fetchJsonOrEmptyList, fetchJsonOrNull } from "@/utils/http";
-
-export type SplitGroupViewItem = ReturnType<
-  typeof composeSplitGroupViewModel
-> & {
-  isCurrentCycleClosed?: boolean;
-  auditLogs?: GroupAuditLogResource[];
-};
-
-export type SplitGroupsServerData = {
-  cycleSlug: string;
-  activeGroups: SplitGroupViewItem[];
-  archivedGroups: SplitGroupViewItem[];
-  reminderCooldowns: ReminderCooldownResource[];
-};
 
 export function useGroupsData({
   cycle,
@@ -52,7 +37,7 @@ export function useGroupsData({
     [cycle, normalizedUserId],
   );
 
-  const groupsQuery = useQuery<SplitGroupsServerData>({
+  const groupsQuery = useQuery({
     queryKey,
     enabled: shouldFetch,
     staleTime: GROUP_QUERY_STALE_TIME_MS,

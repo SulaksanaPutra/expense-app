@@ -5,12 +5,10 @@ import * as React from "react";
 import Link from "next/link";
 import {
   Copy,
-  ExternalLink,
   Pencil,
   Pin,
   PinOff,
   Play,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -31,9 +29,7 @@ export interface ReportTemplateCardProps {
   reportHref: string;
   isRunning?: boolean;
   isMutating?: boolean;
-  onOpen: (template: ReportTemplateResource) => void;
   onRun: (template: ReportTemplateResource) => void;
-  onEditWithAi?: (template: ReportTemplateResource) => void;
   onRename: (template: ReportTemplateResource) => void;
   onTogglePin: (template: ReportTemplateResource) => void;
   onDuplicate: (template: ReportTemplateResource) => void;
@@ -131,9 +127,7 @@ export function ReportTemplateCard({
   reportHref,
   isRunning = false,
   isMutating = false,
-  onOpen,
   onRun,
-  onEditWithAi,
   onRename,
   onTogglePin,
   onDuplicate,
@@ -151,24 +145,11 @@ export function ReportTemplateCard({
   const menuItems = React.useMemo<DropdownItemProps[]>(
     () => [
       {
-        id: `${template.id}-open`,
-        label: "Open",
-        icon: <ExternalLink className="h-4 w-4 text-outline" aria-hidden="true" />,
-        onSelect: () => onOpen(template),
-      },
-      {
         id: `${template.id}-run`,
         label: isRunning ? "Running..." : "Run",
         icon: <Play className="h-4 w-4 text-outline" aria-hidden="true" />,
         disabled: isRunning || isMutating,
         onSelect: () => onRun(template),
-      },
-      {
-        id: `${template.id}-edit-ai`,
-        label: "Edit with AI",
-        icon: <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />,
-        disabled: !onEditWithAi || isMutating,
-        onSelect: () => onEditWithAi?.(template),
       },
       {
         id: `${template.id}-rename`,
@@ -213,8 +194,6 @@ export function ReportTemplateCard({
       isRunning,
       onDelete,
       onDuplicate,
-      onEditWithAi,
-      onOpen,
       onRename,
       onRun,
       onTogglePin,
@@ -230,44 +209,49 @@ export function ReportTemplateCard({
       <Card
         variant="section"
         padding="md"
-        className="flex h-full flex-col justify-between gap-5 transition-colors hover:border-primary/40"
+        className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-primary/40"
       >
-        <div className="flex flex-col gap-4">
-          <div className="flex items-start justify-between gap-3">
-            <h2 className="pt-0.5 text-sm font-semibold leading-snug text-on-surface">
-              {template.name}
-            </h2>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {template.isPinned && (
-                <Badge
-                  tone="info"
-                  size="sm"
-                  data-testid={`report-pinned-badge-${template.id}`}
-                >
-                  <Pin className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>Pinned</span>
-                </Badge>
-              )}
-              <Dropdown
-                id={`report-card-menu-${template.id}`}
-                data-testid={`report-card-menu-${template.id}`}
-                items={menuItems}
-                triggerAriaLabel={`Template options for ${template.name}`}
-                variant="action-menu"
-                align="right"
-                disabled={isMutating}
-              />
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-start justify-between gap-2">
+              <h2
+                title={template.name}
+                className="pt-0.5 text-base font-semibold leading-snug tracking-tight text-on-surface line-clamp-2"
+              >
+                {template.name}
+              </h2>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {template.isPinned && (
+                  <Badge
+                    tone="info"
+                    size="sm"
+                    data-testid={`report-pinned-badge-${template.id}`}
+                  >
+                    <Pin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Pinned</span>
+                  </Badge>
+                )}
+                <Dropdown
+                  id={`report-card-menu-${template.id}`}
+                  data-testid={`report-card-menu-${template.id}`}
+                  items={menuItems}
+                  triggerAriaLabel={`Template options for ${template.name}`}
+                  variant="action-menu"
+                  align="right"
+                  disabled={isMutating}
+                />
+              </div>
             </div>
+
+            {template.description && (
+              <p className="text-body-sm leading-normal text-on-surface/75 line-clamp-2">
+                {template.description}
+              </p>
+            )}
           </div>
 
-          {template.description && (
-            <p className="text-body-sm leading-relaxed text-outline">
-              {template.description}
-            </p>
-          )}
-
           <div
-            className="flex flex-wrap items-center gap-1.5"
+            className="flex flex-wrap items-center gap-1.5 pt-0.5"
             data-testid={`report-spec-pills-${template.id}`}
           >
             {specPills.map((pill) => (
@@ -278,7 +262,7 @@ export function ReportTemplateCard({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-divider-soft pt-4">
+        <div className="flex items-center justify-between gap-3 border-t border-divider-soft pt-3.5">
           <span
             data-testid={`report-last-run-${template.id}`}
             className="truncate text-xs tabular-nums text-outline"

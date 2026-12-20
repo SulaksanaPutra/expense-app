@@ -17,16 +17,10 @@ import {
 } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { settlementsService } from "@/services/settlements.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
-import {
-  COMMON_DEFAULT,
-  GROUP_STATUS,
-  MEMBER_STATUS,
-  PAYMENT_RAIL,
-} from "@/types";
+import { COMMON_DEFAULT, PAYMENT_RAIL } from "@/types";
 
 async function list(
   rawInput: unknown = {},
@@ -41,25 +35,18 @@ async function list(
     rawInput,
   );
 
-  let activeGroupIds: string[] | undefined;
+  let output;
   if (request.groupId) {
     const targetGroupId = request.groupId;
     await assertActiveGroupMember(
       () => authSession.getUserId(),
       (userId) => groupMembersService.getByGroupAndUser(targetGroupId, userId),
     );
+    output = await settlementsService.list(request);
   } else {
     const userId = await authSession.getUserId();
-    const memberships = await groupMembersService.listByUser(userId);
-    const memberGroupIds = memberships
-      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-      .map((m) => m.group_id);
-    activeGroupIds =
-      memberGroupIds.length > 0
-        ? (await groupsService.listByIds(memberGroupIds))
-            .filter((g) => g.status === GROUP_STATUS.ACTIVE)
-            .map((g) => g.id)
-        : [];
+    const activeGroupIds =
+      await groupMembersService.listActiveGroupIdsByUser(userId);
     if (activeGroupIds.length === 0) {
       return {
         data: [],
@@ -69,12 +56,11 @@ async function list(
         },
       };
     }
+    output = await settlementsService.list({
+      ...request,
+      groupIds: activeGroupIds,
+    });
   }
-
-  const output = await settlementsService.list({
-    ...request,
-    ...(activeGroupIds ? { groupIds: activeGroupIds } : {}),
-  });
 
   const userById = await hydrateMapById(
     output.settlements.flatMap((s) => [s.payer_id, s.recipient_id]),

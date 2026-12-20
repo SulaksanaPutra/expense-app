@@ -80,7 +80,6 @@ export function AppShell({
   );
 
   return (
-    // ActiveGroupProvider mounts GroupStateProvider backed by groupKeys.list(userId) and URL ?group= state.
     <ActiveGroupProvider
       groups={groups}
       user={user}

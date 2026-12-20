@@ -5,7 +5,6 @@ import { useActiveGroup } from "@/components/shell/active-group-context";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   SegmentedControl,
   type SegmentedOptionProps,
@@ -89,6 +88,7 @@ function AiReportBuilderModalBody({
 
   const dialogTitle =
     mode === "edit" ? "Edit Report Template" : "New Report Template";
+  const isMock = !builder.preview || Boolean(builder.preview.meta?.isMock);
 
   return (
     <Dialog
@@ -99,6 +99,8 @@ function AiReportBuilderModalBody({
       size="wide"
       id="ai-report-builder-modal"
       data-testid="ai-report-builder-modal"
+      className="dialog-panel-split-h"
+      bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0 sm:p-0"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <span className="text-xs text-outline">
@@ -136,74 +138,65 @@ function AiReportBuilderModalBody({
         </div>
       }
     >
-      <div className="flex flex-col gap-4">
-        {confirmingDiscard && builder.messages.length > 0 && (
-          <AlertBanner
-            id="ai-builder-discard-guard"
-            data-testid="ai-builder-discard-guard"
-            tone="warning"
-            title="Discard unsaved AI draft?"
-            aria-label="Discard unsaved AI draft?"
-            description="Closing now will lose your current AI conversation and unsaved report draft."
-            action={
-              <div className="flex items-center gap-2">
-                <Button
-                  id="ai-builder-keep-editing-btn"
-                  data-testid="ai-builder-keep-editing-btn"
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  aria-label="Keep Editing"
-                  onClick={() => setConfirmingDiscard(false)}
-                >
-                  Keep Editing
-                </Button>
-                <Button
-                  id="ai-builder-discard-draft-btn"
-                  data-testid="ai-builder-discard-draft-btn"
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  aria-label="Discard Draft"
-                  onClick={() => {
-                    setConfirmingDiscard(false);
-                    onClose();
-                  }}
-                >
-                  Discard Draft
-                </Button>
-              </div>
-            }
-          />
-        )}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {(confirmingDiscard && builder.messages.length > 0) ||
+        builder.saveError ? (
+          <div className="shrink-0 space-y-2 border-b border-divider-soft bg-canvas px-4 py-3 sm:px-6">
+            {confirmingDiscard && builder.messages.length > 0 && (
+              <AlertBanner
+                id="ai-builder-discard-guard"
+                data-testid="ai-builder-discard-guard"
+                tone="warning"
+                title="Discard unsaved AI draft?"
+                aria-label="Discard unsaved AI draft?"
+                description="Closing now will lose your current AI conversation and unsaved report draft."
+                action={
+                  <div className="flex items-center gap-2">
+                    <Button
+                      id="ai-builder-keep-editing-btn"
+                      data-testid="ai-builder-keep-editing-btn"
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      aria-label="Keep Editing"
+                      onClick={() => setConfirmingDiscard(false)}
+                    >
+                      Keep Editing
+                    </Button>
+                    <Button
+                      id="ai-builder-discard-draft-btn"
+                      data-testid="ai-builder-discard-draft-btn"
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      aria-label="Discard Draft"
+                      onClick={() => {
+                        setConfirmingDiscard(false);
+                        onClose();
+                      }}
+                    >
+                      Discard Draft
+                    </Button>
+                  </div>
+                }
+              />
+            )}
 
-        <Input
-          id="ai-builder-title-input"
-          data-testid="ai-builder-title-input"
-          label="Report Title"
-          aria-label="Report Title"
-          placeholder="Untitled Report"
-          maxLength={120}
-          value={builder.title}
-          onChange={(e) => {
-            builder.setTitle(e.target.value);
-            if (builder.saveError) builder.setSaveError(null);
-          }}
-        />
+            {builder.saveError && (
+              <AlertBanner
+                id="ai-builder-save-error"
+                data-testid="ai-builder-save-error"
+                tone="error"
+                title="Unable to save template"
+                aria-label="Unable to save template"
+                description={builder.saveError}
+                onDismiss={() => builder.setSaveError(null)}
+              />
+            )}
+          </div>
+        ) : null}
 
-        {builder.saveError && (
-          <AlertBanner
-            id="ai-builder-save-error"
-            data-testid="ai-builder-save-error"
-            tone="error"
-            title="Unable to save template"
-            aria-label="Unable to save template"
-            description={builder.saveError}
-            onDismiss={() => builder.setSaveError(null)}
-          />
-        )}
-
-        <div className="flex justify-center lg:hidden">
+        <div className="flex shrink-0 justify-center border-b border-divider-soft bg-canvas px-4 py-2.5 lg:hidden">
           <SegmentedControl
             id="ai-builder-mobile-tabs"
             idPrefix="ai-builder-pane"
@@ -217,13 +210,20 @@ function AiReportBuilderModalBody({
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row lg:divide-x lg:divide-divider-soft">
           <AiBuilderChatPane
+            title={builder.title}
+            isMock={isMock}
+            lastSyncedAt={builder.preview?.meta?.lastSyncedAt}
             messages={builder.messages}
             chatInput={builder.chatInput}
             chatLoading={builder.chatLoading}
             aiError={builder.aiError}
             visibleOnMobile={builder.mobilePane === "chat"}
+            onTitleChange={(nextTitle) => {
+              builder.setTitle(nextTitle);
+              if (builder.saveError) builder.setSaveError(null);
+            }}
             onChatInputChange={builder.setChatInput}
             onSendMessage={(prompt) => void builder.handleSendMessage(prompt)}
             onDismissAiError={() => builder.setAiError(null)}

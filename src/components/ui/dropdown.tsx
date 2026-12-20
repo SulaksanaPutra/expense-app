@@ -63,7 +63,8 @@ export function Dropdown({
       computeFloatingMenuPosition(triggerRef.current, {
         align,
         minWidth: 180,
-        minSpaceBelow: 210,
+        minSpaceBelow: 240,
+        maxHeight: 420,
         requireTopSpaceForFlip: true,
         zIndex: 50,
       }),

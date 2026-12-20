@@ -1,6 +1,6 @@
 "use client";
 
-import { reportKeys } from "@/lib/query/report-keys";
+import { reportKeys } from "@/utils/query-keys";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";

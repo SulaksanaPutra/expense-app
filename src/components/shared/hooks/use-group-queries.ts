@@ -18,66 +18,14 @@ import type {
   GroupDebtResource,
   ListGroupDebtsResponse,
 } from "@/dto/group-debts";
-import type { GroupResource, ListGroupsResponse } from "@/dto/groups";
-import type { ShellMembershipResource } from "@/dto/shell";
-import { groupKeys, normalizeGroupScopeKey } from "@/lib/query/group-keys";
+import type { ListGroupsResponse } from "@/dto/groups";
+import type { GroupStateContextValue } from "@/components/shared/group-state-provider";
+import { groupKeys, normalizeGroupScopeKey } from "@/utils/query-keys";
 import { ALL_GROUPS_VALUE, stepCycleSlug } from "@/utils/cycles";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 
 export const GROUP_QUERY_STALE_TIME_MS = 30_000;
 export const GROUP_QUERY_GC_TIME_MS = 5 * 60_000;
-
-export type GroupWithMeta = Pick<
-  GroupResource,
-  "id" | "name" | "status" | "groupType" | "baseCurrency"
-> &
-  Partial<
-    Pick<
-      GroupResource,
-      | "slug"
-      | "category"
-      | "splitMode"
-      | "currentUserRole"
-      | "operationalBudgetCents"
-      | "billingCycleAnchorDay"
-      | "cycleResetDay"
-      | "tripAutoArchiveEnabled"
-      | "tripAutoArchiveDays"
-      | "residentialLeasePromptEnabled"
-      | "zeroBalanceSince"
-      | "leasePromptSnoozedUntil"
-      | "archivedAt"
-      | "archivedBy"
-      | "inviteToken"
-      | "inviteTokenVersion"
-      | "createdBy"
-      | "createdAt"
-      | "updatedAt"
-    >
-  > & {
-    currentUserStatus?: ShellMembershipResource["status"] | null;
-    activeSplitCount?: number;
-    members?: Array<{
-      id: string;
-      fullName: string;
-      email?: string;
-      avatarUrl?: string | null;
-      sharePercentage?: number;
-      shareUnits?: number;
-    }>;
-    allowAnyMemberAddExpense?: boolean;
-    requireReceiptOver100?: boolean;
-  };
-
-export interface GroupMetricsData {
-  balances: GroupBalanceResource[];
-  debts: GroupDebtResource[];
-  cycleSummaries: GroupCycleSummaryResource[];
-  prevCycleSummaries: GroupCycleSummaryResource[];
-  billingCycles: BillingCycleResource[];
-  scopeKey: string;
-  cycle: string;
-}
 
 export function resolveScopedGroups<
   T extends { id: string; status?: string | null },
@@ -97,13 +45,13 @@ export function resolveScopedGroups<
 }
 
 export function useGroupsListQuery(
-  initialGroups: GroupWithMeta[] = [],
+  initialGroups: GroupStateContextValue["groups"][number][] = [],
   userId: string = "anonymous",
 ) {
   const [initialDataUpdatedAt] = React.useState(() => Date.now());
   const hasInitialData = initialGroups.length > 0;
 
-  return useQuery<GroupWithMeta[], Error>({
+  return useQuery<GroupStateContextValue["groups"][number][], Error>({
     queryKey: groupKeys.list(userId),
     staleTime: GROUP_QUERY_STALE_TIME_MS,
     gcTime: GROUP_QUERY_GC_TIME_MS,
@@ -119,19 +67,23 @@ export function useGroupsListQuery(
   });
 }
 
-export interface UseGroupMetricsQueryParams {
-  groupIds: readonly string[];
-  cycle: string;
-  initialData?: Partial<Omit<GroupMetricsData, "scopeKey" | "cycle">>;
-  enabled?: boolean;
-}
-
 export function useGroupMetricsQuery({
   groupIds,
   cycle,
   initialData,
   enabled = true,
-}: UseGroupMetricsQueryParams) {
+}: {
+  groupIds: readonly string[];
+  cycle: string;
+  initialData?: {
+    balances?: GroupBalanceResource[];
+    debts?: GroupDebtResource[];
+    cycleSummaries?: GroupCycleSummaryResource[];
+    prevCycleSummaries?: GroupCycleSummaryResource[];
+    billingCycles?: BillingCycleResource[];
+  };
+  enabled?: boolean;
+}) {
   const scopeKey = React.useMemo(
     () => normalizeGroupScopeKey(groupIds),
     [groupIds],
@@ -146,7 +98,7 @@ export function useGroupMetricsQuery({
       ? scopeKey
       : null;
 
-  const seededData = React.useMemo<GroupMetricsData | undefined>(() => {
+  const seededData = React.useMemo(() => {
     if (!initialData || !isInitialScope) return undefined;
     return {
       balances: initialData.balances ?? [],
@@ -159,7 +111,7 @@ export function useGroupMetricsQuery({
     };
   }, [cycle, initialData, isInitialScope, scopeKey]);
 
-  return useQuery<GroupMetricsData, Error>({
+  return useQuery({
     queryKey: groupKeys.balancesBundle(scopeKey, cycle),
     enabled: enabled && hasExplicitGroupIds,
     staleTime: GROUP_QUERY_STALE_TIME_MS,

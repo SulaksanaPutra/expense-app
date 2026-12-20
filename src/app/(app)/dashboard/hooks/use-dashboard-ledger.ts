@@ -23,16 +23,9 @@ import type {
 import {
   invalidateGroupDomain,
   normalizeGroupScopeKey,
-} from "@/lib/query/group-keys";
+} from "@/utils/query-keys";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-
-interface DashboardActivitySnapshot {
-  expenses: ExpenseResource[];
-  totalExpenseCount: number;
-  settlements: SettlementResource[];
-  reminderCooldowns: ReminderCooldownResource[];
-}
 
 export { useIsDesktop } from "@/components/shell/hooks/use-is-desktop";
 export {
@@ -184,9 +177,7 @@ export function useDashboardLedgerState(params: {
     enabled: hasScopedGroups && hasFetch,
   });
 
-  const initialSnapshotData = React.useMemo<
-    DashboardActivitySnapshot | undefined
-  >(
+  const initialSnapshotData = React.useMemo(
     () =>
       isInitialScope && hasScopedGroups
         ? {
@@ -207,7 +198,7 @@ export function useDashboardLedgerState(params: {
     ],
   );
 
-  const ledgerQuery = useQuery<DashboardActivitySnapshot>({
+  const ledgerQuery = useQuery<{ expenses: ExpenseResource[]; totalExpenseCount: number; settlements: SettlementResource[]; reminderCooldowns: ReminderCooldownResource[] }>({
     queryKey,
     enabled: hasScopedGroups && hasFetch,
     staleTime: 30_000,

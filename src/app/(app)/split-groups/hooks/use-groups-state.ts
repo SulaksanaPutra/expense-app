@@ -6,11 +6,7 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOptionalGroupState } from "@/components/shared/group-state-provider";
-import {
-  useGroupsData,
-  type SplitGroupViewItem,
-  type SplitGroupsServerData,
-} from "./use-groups-data";
+import { useGroupsData } from "./use-groups-data";
 
 export function useGroupsState({
   initialData,
@@ -65,7 +61,7 @@ export function useGroupsState({
       : initialData.reminderCooldowns;
 
   const getBaseCacheData = React.useCallback(
-    (prev: SplitGroupsServerData | undefined): SplitGroupsServerData => {
+    (prev: NonNullable<ReturnType<typeof useGroupsData>["serverData"]> | undefined): NonNullable<ReturnType<typeof useGroupsData>["serverData"]> => {
       if (prev && prev.cycleSlug === cycle) {
         return prev;
       }
@@ -86,9 +82,9 @@ export function useGroupsState({
 
   const partitionGroups = React.useCallback(
     (
-      groups: SplitGroupViewItem[],
-      base: SplitGroupsServerData,
-    ): SplitGroupsServerData => ({
+      groups: NonNullable<ReturnType<typeof useGroupsData>["serverData"]>["activeGroups"][number][],
+      base: NonNullable<ReturnType<typeof useGroupsData>["serverData"]>,
+    ): NonNullable<ReturnType<typeof useGroupsData>["serverData"]> => ({
       ...base,
       cycleSlug: cycle,
       activeGroups: groups.filter((g) => g.status !== "ARCHIVED"),
@@ -98,10 +94,10 @@ export function useGroupsState({
   );
 
   const setCreatedGroups = React.useCallback<
-    React.Dispatch<React.SetStateAction<SplitGroupViewItem[]>>
+    React.Dispatch<React.SetStateAction<NonNullable<ReturnType<typeof useGroupsData>["serverData"]>["activeGroups"][number][]>>
   >(
     (updater) => {
-      queryClient.setQueryData<SplitGroupsServerData>(queryKey, (prev) => {
+      queryClient.setQueryData<NonNullable<ReturnType<typeof useGroupsData>["serverData"]>>(queryKey, (prev) => {
         const base = getBaseCacheData(prev);
         const existing = [...base.activeGroups, ...base.archivedGroups];
         const nextPending =
@@ -122,7 +118,7 @@ export function useGroupsState({
       const nextIds = typeof updater === "function" ? updater([]) : updater;
       if (nextIds.length === 0) return;
       const departedSet = new Set(nextIds);
-      queryClient.setQueryData<SplitGroupsServerData>(queryKey, (prev) => {
+      queryClient.setQueryData<NonNullable<ReturnType<typeof useGroupsData>["serverData"]>>(queryKey, (prev) => {
         const base = getBaseCacheData(prev);
         const remaining = [...base.activeGroups, ...base.archivedGroups].filter(
           (g) => !departedSet.has(g.id),
@@ -140,11 +136,11 @@ export function useGroupsState({
 
   const setGroupOverrides = React.useCallback<
     React.Dispatch<
-      React.SetStateAction<Record<string, Partial<SplitGroupViewItem>>>
+      React.SetStateAction<Record<string, Partial<NonNullable<ReturnType<typeof useGroupsData>["serverData"]>["activeGroups"][number]>>>
     >
   >(
     (updater) => {
-      queryClient.setQueryData<SplitGroupsServerData>(queryKey, (prev) => {
+      queryClient.setQueryData<NonNullable<ReturnType<typeof useGroupsData>["serverData"]>>(queryKey, (prev) => {
         const base = getBaseCacheData(prev);
         const overrides = typeof updater === "function" ? updater({}) : updater;
         const overrideIds = Object.keys(overrides);
@@ -179,7 +175,7 @@ export function useGroupsState({
     [queryClient, queryKey],
   );
   const getViewCacheSnapshot = React.useCallback(
-    () => queryClient.getQueryData<SplitGroupsServerData>(queryKey),
+    () => queryClient.getQueryData<NonNullable<ReturnType<typeof useGroupsData>["serverData"]>>(queryKey),
     [queryClient, queryKey],
   );
   const cachedViewData = React.useSyncExternalStore(

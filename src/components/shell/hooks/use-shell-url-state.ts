@@ -11,6 +11,7 @@ import {
   sanitizeRedirectPath,
   stepCycleSlug,
 } from "@/utils/url-state";
+import { usePopStateVersion } from "@/components/shared/hooks/use-pop-state-version";
 
 export function mergeShellSearchParams(
   pathname: string,
@@ -47,30 +48,6 @@ export function mergeShellSearchParams(
   return qs ? `${pathname}?${qs}` : pathname;
 }
 
-let popStateVersion = 0;
-
-function subscribePopState(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") {
-    return () => {};
-  }
-  const handlePopState = () => {
-    popStateVersion += 1;
-    onStoreChange();
-  };
-  window.addEventListener("popstate", handlePopState);
-  return () => {
-    window.removeEventListener("popstate", handlePopState);
-  };
-}
-
-function getPopStateSnapshot(): number {
-  return popStateVersion;
-}
-
-function getPopStateServerSnapshot(): number {
-  return 0;
-}
-
 export function useShellUrlState({
   availableIds,
   initialGroupId,
@@ -83,11 +60,7 @@ export function useShellUrlState({
   const router = useRouter();
   const pathname = usePathname() || "/dashboard";
   const searchParams = useSearchParams();
-  const popVersion = React.useSyncExternalStore(
-    subscribePopState,
-    getPopStateSnapshot,
-    getPopStateServerSnapshot,
-  );
+  const popVersion = usePopStateVersion();
 
   const rawUrlGroup = searchParams.get("group");
   const rawUrlCycle = searchParams.get("cycle");

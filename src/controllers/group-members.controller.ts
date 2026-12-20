@@ -25,15 +25,13 @@ async function list(rawInput: unknown = {}): Promise<ListGroupMembersResponse> {
     z.object({
       groupId: z.uuid().optional(),
       groupIds: z.array(z.uuid()).max(200).optional(),
-      currentUserId: z.uuid().optional(),
-      allowedGroupIds: z.array(z.uuid()).max(200).optional(),
       page: z.coerce.number().int().positive().optional(),
       pageSize: z.coerce.number().int().positive().optional(),
     }),
     rawInput,
   );
 
-  const currentUserId = request.currentUserId ?? (await authSession.getUserId());
+  const currentUserId = await authSession.getUserId();
   let members;
   let totalCount: number;
 
@@ -62,16 +60,6 @@ async function list(rawInput: unknown = {}): Promise<ListGroupMembersResponse> {
     const output = await groupMembersService.listByGroup(groupId, request);
     members = output.members;
     totalCount = output.totalCount;
-  } else if (request.allowedGroupIds) {
-    const allowedGroupIdSet = new Set(request.allowedGroupIds);
-    const targetGroupIds = request.groupIds
-      ? request.groupIds.filter((id) => allowedGroupIdSet.has(id))
-      : request.allowedGroupIds;
-    if (targetGroupIds.length === 0) {
-      return { data: [], meta: { totalCount: 0 } };
-    }
-    members = await groupMembersService.listByGroups(targetGroupIds);
-    totalCount = members.length;
   } else if (request.groupIds) {
     if (request.groupIds.length === 0) {
       return { data: [], meta: { totalCount: 0 } };

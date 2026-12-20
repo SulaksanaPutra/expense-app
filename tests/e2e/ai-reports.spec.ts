@@ -613,7 +613,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const viewerCsv = await viewerCsvPromise;
     expect(viewerCsv.suggestedFilename()).toMatch(/\.csv$/i);
 
-    await page.getByTestId("report-viewer-breadcrumb-reports").click();
+    await page.goto("/reports", { waitUntil: "domcontentloaded" });
     await page.waitForURL(/\/reports(\?|$)/);
     await expect(
       page.getByRole("heading", { name: templateTitle }),

@@ -1,6 +1,6 @@
 "use client";
 
-import { expenseKeys } from "@/lib/query/expense-keys";
+import { expenseKeys } from "@/utils/query-keys";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import type {
@@ -11,7 +11,6 @@ import type {
 import {
   GROUP_QUERY_STALE_TIME_MS,
   useGroupMetricsQuery,
-  type GroupMetricsData,
 } from "@/components/shared/hooks/use-group-queries";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
@@ -187,7 +186,7 @@ export function useExpensesListFetch(params: {
 export function useExpensesGroupMetricsFetch(params: {
   scopedGroupIdsKey: string;
   cycle: string;
-  initialData?: Partial<Omit<GroupMetricsData, "scopeKey" | "cycle">>;
+  initialData?: Parameters<typeof useGroupMetricsQuery>[0]["initialData"];
   refreshTick?: number;
 }) {
   const { scopedGroupIdsKey, cycle, initialData } = params;

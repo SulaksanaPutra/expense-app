@@ -12,7 +12,7 @@ import {
   getCachedGroupsList,
   getCachedSettlementsList,
   getCachedShellContext,
-} from "@/lib/server/cached-loaders";
+} from "@/app/(app)/utils/cached-loaders";
 import {
   getCurrentCycleSlug,
   isValidCycleSlug,
@@ -90,7 +90,6 @@ async function loadExpensesSsrData(options?: {
       ? loadOrEmptyList(() =>
           groupMembersController.list({
             groupIds: activeGroupIds,
-            currentUserId: user.id,
           }),
         )
       : Promise.resolve({ data: [] }),

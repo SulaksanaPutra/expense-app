@@ -1,6 +1,6 @@
 "use client";
 
-import { formatUtcDateTime } from "@/utils/date";
+import { formatUtcDate } from "@/utils/date";
 import * as React from "react";
 import { CheckCircle2, PlusSquare, Settings, UserPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -78,7 +78,7 @@ function renderEntryIcon(entry: GroupAuditLogResource) {
 function formatAuditTimestamp(isoString: string): string {
   const parsed = new Date(isoString);
   if (Number.isNaN(parsed.getTime())) return isoString;
-  return formatUtcDateTime(parsed, isoString);
+  return formatUtcDate(parsed, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }, isoString);
 }
 
 export interface AuditLogEntryRowProps {

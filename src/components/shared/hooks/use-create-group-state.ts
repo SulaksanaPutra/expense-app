@@ -1,6 +1,6 @@
 "use client";
 
-import { groupKeys } from "@/lib/query/group-keys";
+import { groupKeys } from "@/utils/query-keys";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import type {

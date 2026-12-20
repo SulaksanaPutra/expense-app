@@ -8,7 +8,7 @@ import { useOptionalGroupState } from "@/components/shared/group-state-provider"
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { GroupResource } from "@/dto/groups";
 import type { SettlementResource } from "@/dto/settlements";
-import { invalidateGroupDomain } from "@/lib/query/group-keys";
+import { invalidateGroupDomain } from "@/utils/query-keys";
 import { formatMinorUnits } from "@/utils/money";
 import { buildOptimisticGroupViewModel } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 

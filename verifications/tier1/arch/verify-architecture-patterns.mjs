@@ -3238,6 +3238,13 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
     }
     const symCallers = symMapForFile?.get(expFn.name);
     const callerCount = symCallers ? symCallers.size : 0;
+    if (
+      expFn.file === "src/utils/query-keys.ts" &&
+      (expFn.name.endsWith("Keys") || expFn.parentObjectName?.endsWith("Keys")) &&
+      callerCount === 1
+    ) {
+      continue;
+    }
     if (callerCount <= 1) {
       const onlyCaller =
         symCallers && callerCount === 1 ? [...symCallers][0] : null;

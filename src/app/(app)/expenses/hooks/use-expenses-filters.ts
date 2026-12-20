@@ -3,6 +3,7 @@
 import * as React from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ListExpensesRequest } from "@/dto/expenses";
+import { usePopStateVersion } from "@/components/shared/hooks/use-pop-state-version";
 import {
   parseCategoryParam,
   parseOwnershipParam,
@@ -22,47 +23,11 @@ function parseFiltersFromSearchParams(params: Pick<URLSearchParams, "get">) {
   };
 }
 
-let popStateVersion = 0;
-const popStateListeners = new Set<() => void>();
-
-function handleGlobalPopState() {
-  popStateVersion += 1;
-  for (const listener of popStateListeners) {
-    listener();
-  }
-}
-
-function subscribePopState(onStoreChange: () => void) {
-  if (typeof window === "undefined") return () => {};
-  if (popStateListeners.size === 0) {
-    window.addEventListener("popstate", handleGlobalPopState);
-  }
-  popStateListeners.add(onStoreChange);
-  return () => {
-    popStateListeners.delete(onStoreChange);
-    if (popStateListeners.size === 0) {
-      window.removeEventListener("popstate", handleGlobalPopState);
-    }
-  };
-}
-
-function getPopStateVersion() {
-  return popStateVersion;
-}
-
-function getServerPopStateVersion() {
-  return 0;
-}
-
 export function useExpensesFilters() {
   const pathname = usePathname() || "/expenses";
   const searchParams = useSearchParams();
   const searchKey = searchParams.toString();
-  const popVersion = React.useSyncExternalStore(
-    subscribePopState,
-    getPopStateVersion,
-    getServerPopStateVersion,
-  );
+  const popVersion = usePopStateVersion();
 
   const [prevSearchKey, setPrevSearchKey] = React.useState(searchKey);
   const [routerPopVersion, setRouterPopVersion] = React.useState(popVersion);

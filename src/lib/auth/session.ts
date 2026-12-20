@@ -48,26 +48,20 @@ const getAdminClient = cache(
   },
 );
 
-async function readVerifiedUserIdFromMiddlewareHeaders(): Promise<
-  string | null
-> {
-  try {
-    const headerStore = await headers();
-    return verifyVerifiedUserHeaders(
-      headerStore.get(VERIFIED_USER_HEADER),
-      headerStore.get(VERIFIED_USER_SIG_HEADER),
-    );
-  } catch {
-    return null;
-  }
-}
-
 async function resolveOptionalUserIdUncached(): Promise<string | null> {
   const bearerToken = requestSessionStorage.getStore()?.bearerToken;
   if (!bearerToken) {
-    const verifiedUserId = await readVerifiedUserIdFromMiddlewareHeaders();
-    if (verifiedUserId) {
-      return verifiedUserId;
+    try {
+      const headerStore = await headers();
+      const verifiedUserId = verifyVerifiedUserHeaders(
+        headerStore.get(VERIFIED_USER_HEADER),
+        headerStore.get(VERIFIED_USER_SIG_HEADER),
+      );
+      if (verifiedUserId) {
+        return verifiedUserId;
+      }
+    } catch (err) {
+      console.warn("[auth/session] Failed to read middleware headers:", err);
     }
   }
   const supabase = await getClient();

@@ -3,15 +3,15 @@
  * verifications/tier1/arch/verify-query-key-factories.mjs
  *
  * Deterministic Tier 1 AST guard enforcing centralized TanStack Query key
- * factories under `src/lib/query/`:
+ * factories under `src/utils/query-keys.ts`:
  *
  *  - `no-inline-query-key`: Object literals with `queryKey: [...]` are banned
- *    outside `src/lib/query/`. Use typed key factories (e.g., `groupKeys`,
+ *    outside `src/utils/query-keys.ts`. Use typed key factories (e.g., `groupKeys`,
  *    `expenseKeys`, `reportKeys`, `fxKeys`, `searchKeys`).
  *  - `no-inline-query-client-key`: Positional inline array literals passed as
  *    the query key to `setQueryData([...])`, `getQueryData([...])`,
  *    `getQueryState([...])`, or `ensureQueryData([...])` are banned outside
- *    `src/lib/query/`.
+ *    `src/utils/query-keys.ts`.
  *
  * Exports:
  *   - auditQueryKeyFactories(rootDir, options)
@@ -132,7 +132,7 @@ function checkFile(absPath, relPath, addViolation) {
         record(
           "no-inline-query-key",
           node,
-          'Inline array literal in "queryKey" is banned outside src/lib/query/. Use a typed key factory from @/lib/query/*.',
+          'Inline array literal in "queryKey" is banned outside src/utils/query-keys.ts. Use a typed key factory from @/utils/query-keys.',
         );
       }
     }
@@ -147,7 +147,7 @@ function checkFile(absPath, relPath, addViolation) {
       record(
         "no-inline-query-client-key",
         node.arguments[0],
-        `Inline array literal passed to "${node.expression.name.text}(...)" is banned. Use a typed key factory from @/lib/query/*.`,
+        `Inline array literal passed to "${node.expression.name.text}(...)" is banned. Use a typed key factory from @/utils/query-keys.`,
       );
     }
 

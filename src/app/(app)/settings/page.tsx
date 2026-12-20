@@ -8,7 +8,17 @@ import { shellController } from "@/controllers/shell.controller";
 import { userSettingsController } from "@/controllers/user-settings.controller";
 import type { UserSettingResource } from "@/dto/user-settings";
 import { handleSsrError } from "@/lib/errors/ssr";
-import { loadOrEmptyList, loadOrFallback } from "@/lib/api/ssr-helpers";
+import { RecordNotFoundError } from "@/lib/errors";
+import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
+
+async function loadSettingOrFallback<T>(loader: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await loader();
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) return fallback;
+    throw err;
+  }
+}
 import { SPLIT_METHOD } from "@/types";
 import { SettingsClient } from "./components/settings-client";
 import { computeAccountBalances } from "./utils/constants";
@@ -49,13 +59,13 @@ export default async function SettingsPage(): Promise<ReactNode> {
       groupsResponse,
       shellResponse,
     ] = await Promise.all([
-      loadOrFallback<UserSettingResource | null>(
+      loadSettingOrFallback<UserSettingResource | null>(
         async (): Promise<UserSettingResource | null> =>
           (await userSettingsController.get()).data,
         null,
       ),
-      loadOrFallback(() => settlementHandlesController.list(), { data: [] }),
-      loadOrFallback(() => securitySessionsController.list(requestMeta), {
+      loadOrEmptyList(() => settlementHandlesController.list()),
+      loadSettingOrFallback(() => securitySessionsController.list(requestMeta), {
         data: {
           sso: {
             googleConnected: false,

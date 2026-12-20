@@ -1,6 +1,5 @@
 "use client";
 
-import { reportKeys } from "@/lib/query/report-keys";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOptionalGroupState } from "@/components/shared/group-state-provider";
@@ -11,7 +10,7 @@ import {
 import type { ListGroupsResponse } from "@/dto/groups";
 import type { ReportTemplateResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
-import { groupKeys } from "@/lib/query/group-keys";
+import { groupKeys, reportKeys } from "@/utils/query-keys";
 import { downloadDynamicReportCsv } from "@/utils/export";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import {

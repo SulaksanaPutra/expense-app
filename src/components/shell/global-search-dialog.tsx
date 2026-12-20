@@ -1,6 +1,6 @@
 "use client";
 
-import { searchKeys } from "@/lib/query/search-keys";
+import { searchKeys } from "@/utils/query-keys";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";

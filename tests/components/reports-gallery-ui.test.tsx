@@ -271,9 +271,8 @@ describe("ReportsGalleryClient (#241)", () => {
     });
   });
 
-  it("supports Run, Edit with AI, Rename, Pin/Unpin, Duplicate, and Delete actions", async () => {
+  it("supports Run, Rename, Pin/Unpin, Duplicate, and Delete actions without overlapping Open or Edit with AI items", async () => {
     const tpl = makeTemplate();
-    const onOpenBuilder = vi.fn();
 
     render(
       <ReportsGalleryClient
@@ -281,7 +280,6 @@ describe("ReportsGalleryClient (#241)", () => {
         initialPagination={makePagination({ totalItems: 1 })}
         initialGroupId="grp-1"
         initialCycleSlug="2026-04"
-        onOpenBuilder={onOpenBuilder}
       />,
     );
 
@@ -289,8 +287,9 @@ describe("ReportsGalleryClient (#241)", () => {
       fireEvent.click(screen.getByTestId("report-card-menu-tpl-1"));
 
     openMenu();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit with AI" }));
-    expect(onOpenBuilder).toHaveBeenCalledWith(tpl);
+    expect(screen.queryByRole("menuitem", { name: "Open" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Edit with AI" })).toBeNull();
+    openMenu();
 
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ data: tpl }))

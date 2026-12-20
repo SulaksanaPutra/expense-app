@@ -11,6 +11,7 @@ import type { ReportSpecResource } from "@/dto/report-templates";
 import { cn } from "@/utils/cn";
 import {
   formatGroupingSummary,
+  formatSyncedTimestamp,
   formatTimeWindowLabel,
 } from "@/app/(app)/reports/utils/report-viewer-helpers";
 
@@ -21,6 +22,9 @@ const STARTER_PROMPTS = [
 ];
 
 export interface AiBuilderChatPaneProps {
+  title: string;
+  isMock: boolean;
+  lastSyncedAt?: string | null;
   messages: Array<{
     id: string;
     role: "user" | "assistant";
@@ -33,17 +37,22 @@ export interface AiBuilderChatPaneProps {
   chatLoading: boolean;
   aiError: { title: string; message: string } | null;
   visibleOnMobile: boolean;
+  onTitleChange: (value: string) => void;
   onChatInputChange: (value: string) => void;
   onSendMessage: (overridePrompt?: string) => void;
   onDismissAiError: () => void;
 }
 
 export function AiBuilderChatPane({
+  title,
+  isMock,
+  lastSyncedAt,
   messages,
   chatInput,
   chatLoading,
   aiError,
   visibleOnMobile,
+  onTitleChange,
   onChatInputChange,
   onSendMessage,
   onDismissAiError,
@@ -53,16 +62,65 @@ export function AiBuilderChatPane({
       aria-label="AI report chat"
       data-testid="ai-builder-chat-pane"
       className={cn(
-        "flex min-w-0 flex-col justify-between rounded-panel border border-hairline bg-surface-pearl lg:col-span-2 lg:flex",
+        "min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-pearl lg:flex lg:w-2/5 lg:flex-none",
         visibleOnMobile ? "flex" : "hidden",
       )}
     >
+      <div className="shrink-0 space-y-2.5 border-b border-divider-soft bg-canvas px-4 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor="ai-builder-title-input"
+            className="text-xs font-semibold text-on-surface"
+          >
+            Report Title
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5" aria-live="polite">
+            {isMock ? (
+              <Badge
+                tone="warning"
+                size="sm"
+                data-testid="ai-builder-sample-badge"
+              >
+                Sample Data Preview
+              </Badge>
+            ) : (
+              <>
+                <Badge
+                  tone="success"
+                  size="sm"
+                  data-testid="ai-builder-live-badge"
+                >
+                  Live Data
+                </Badge>
+                {lastSyncedAt && (
+                  <span
+                    data-testid="ai-builder-last-synced"
+                    className="text-xs text-outline tabular-nums"
+                  >
+                    {formatSyncedTimestamp(lastSyncedAt)}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+        <Input
+          id="ai-builder-title-input"
+          data-testid="ai-builder-title-input"
+          aria-label="Report Title"
+          placeholder="Untitled Report"
+          maxLength={120}
+          value={title}
+          onChange={(e) => onTitleChange(e.target.value)}
+        />
+      </div>
+
       <div
         id="ai-builder-chat-log"
         role="log"
         aria-live="polite"
         aria-label="AI report chat messages"
-        className="flex flex-1 flex-col gap-4 overflow-y-auto p-4"
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4"
       >
         {aiError && (
           <AlertBanner
@@ -237,7 +295,7 @@ export function AiBuilderChatPane({
           e.preventDefault();
           onSendMessage();
         }}
-        className="flex items-center gap-2 border-t border-hairline bg-canvas p-3"
+        className="flex shrink-0 items-center gap-2 border-t border-divider-soft bg-canvas p-3"
       >
         <Input
           id="ai-builder-chat-input"

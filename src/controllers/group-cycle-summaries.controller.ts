@@ -7,9 +7,7 @@ import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { parseInput } from "@/lib/validation";
 import { groupCycleSummariesService } from "@/services/group-cycle-summaries.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { authSession } from "@/lib/auth/session";
-import { GROUP_STATUS, MEMBER_STATUS } from "@/types";
 
 async function list(
   rawInput: unknown = {},
@@ -34,16 +32,8 @@ async function list(
     });
   } else {
     const userId = await authSession.getUserId();
-    const memberships = await groupMembersService.listByUser(userId);
-    const memberGroupIds = memberships
-      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-      .map((m) => m.group_id);
     const activeGroupIds =
-      memberGroupIds.length > 0
-        ? (await groupsService.listByIds(memberGroupIds))
-            .filter((g) => g.status === GROUP_STATUS.ACTIVE)
-            .map((g) => g.id)
-        : [];
+      await groupMembersService.listActiveGroupIdsByUser(userId);
 
     if (activeGroupIds.length === 0) {
       return {

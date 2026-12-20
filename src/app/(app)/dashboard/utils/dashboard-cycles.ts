@@ -1,4 +1,4 @@
-import { formatShortMonth, formatShortMonthYear, formatUtcDate } from "@/utils/date";
+import { formatShortMonth, formatUtcDate } from "@/utils/date";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import { clampAnchorDay, parseCycleParam } from "@/utils/cycles";
@@ -97,7 +97,7 @@ export function formatShortCycleLabel(cycleSlug: string): string {
   if (!Number.isFinite(year) || !Number.isFinite(monthIdx)) {
     return cycleSlug;
   }
-  return formatShortMonthYear(new Date(Date.UTC(year, monthIdx, 1)));
+  return formatUtcDate(new Date(Date.UTC(year, monthIdx, 1)), { month: "short", year: "numeric" });
 }
 
 export function formatCycleRangePill(cycleSlug: string, anchorDay = 1): string {

@@ -13,7 +13,7 @@ import {
   getCachedRemindersList,
   getCachedSettlementsList,
   getCachedShellContext,
-} from "@/lib/server/cached-loaders";
+} from "@/app/(app)/utils/cached-loaders";
 import { GROUP_STATUS } from "@/types";
 import {
   getCurrentCycleSlug,
@@ -96,7 +96,6 @@ async function loadDashboardSsrData(options?: {
       ? loadOrEmptyList(() =>
           groupMembersController.list({
             groupIds: activeGroupIds,
-            currentUserId: user.id,
           }),
         )
       : Promise.resolve({ data: [] }),

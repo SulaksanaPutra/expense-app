@@ -13,9 +13,7 @@ import {
 import { parseInput } from "@/lib/validation";
 import { groupBalancesService } from "@/services/group-balances.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { usersService } from "@/services/users.service";
-import { GROUP_STATUS, MEMBER_STATUS } from "@/types";
 
 async function list(
   rawInput: unknown = {},
@@ -36,27 +34,12 @@ async function list(
     );
     balances = await groupBalancesService.listByGroup(targetGroupId);
   } else {
-    const userId = await authSession.getUserId();
-    const memberships = await groupMembersService.listByUser(userId);
-    const memberGroupIds = memberships
-      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-      .map((m) => m.group_id);
-    const activeGroupIds =
-      memberGroupIds.length > 0
-        ? (await groupsService.listByIds(memberGroupIds))
-            .filter((g) => g.status === GROUP_STATUS.ACTIVE)
-            .map((g) => g.id)
-        : [];
-
+    const activeGroupIds = await groupMembersService.listActiveGroupIdsByUser(
+      await authSession.getUserId(),
+    );
     if (activeGroupIds.length === 0) {
-      return {
-        data: [],
-        meta: {
-          totalCount: 0,
-        },
-      };
+      return { data: [], meta: { totalCount: 0 } };
     }
-
     balances = await groupBalancesService.listByGroups(activeGroupIds);
   }
 

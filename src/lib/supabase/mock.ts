@@ -117,6 +117,14 @@ class MockQueryBuilder implements PromiseLike<{
   }
 
   eq(column: string, value: unknown): this {
+    if (column === "groups.status" && this.table === "group_members") {
+      this.filters.push((row) =>
+        (this.db.tables.groups ?? []).some(
+          (g) => g.id === row.group_id && g.status === value,
+        ),
+      );
+      return this;
+    }
     this.filters.push((row) => row[column] === value);
     return this;
   }

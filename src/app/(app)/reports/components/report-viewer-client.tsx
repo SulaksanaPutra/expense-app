@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { Download, RefreshCw, Sparkles } from "lucide-react";
 import { useActiveGroup } from "@/components/shell/active-group-context";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
@@ -40,7 +39,7 @@ export function ReportViewerClient({
   onExportCsv,
   onRefresh,
 }: ReportViewerClientProps) {
-  const { activeGroupId, activeGroup, groups, cycle, buildNavHref } = useActiveGroup();
+  const { activeGroupId, activeGroup, groups, cycle } = useActiveGroup();
   const [editModalOpen, setEditModalOpen] = React.useState(false);
 
   const state = useReportViewerState({
@@ -88,30 +87,6 @@ export function ReportViewerClient({
       </div>
 
       <section className="space-y-2">
-        <nav aria-label="Breadcrumb" className="min-w-0 text-body-sm">
-          <ol className="flex min-w-0 items-center gap-1.5">
-            <li className="shrink-0">
-              <Link
-                id="report-viewer-breadcrumb-reports"
-                data-testid="report-viewer-breadcrumb-reports"
-                href={buildNavHref("/reports")}
-                className="font-medium text-outline transition-colors hover:text-primary"
-              >
-                Reports
-              </Link>
-            </li>
-            <li aria-hidden="true" className="shrink-0 text-outline">
-              /
-            </li>
-            <li
-              aria-current="page"
-              className="min-w-0 truncate font-medium text-ink"
-            >
-              {template.name}
-            </li>
-          </ol>
-        </nav>
-
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div className="min-w-0 space-y-1">
             <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
@@ -119,14 +94,35 @@ export function ReportViewerClient({
             </h1>
             <p
               data-testid="report-viewer-subtitle"
-              className="text-sm text-outline tabular-nums"
+              className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-outline tabular-nums"
             >
-              {formatGroupingSummary(template.spec.groupBy)} ·{" "}
-              {activeGroup?.name ?? "All Groups"} · {formatCycleLabel(cycle)} (
-              {formatTimeWindowLabel(template.spec.timeWindow)}) ·{" "}
-              <span data-testid="report-viewer-last-synced">
-                {formatSyncedTimestamp(state.execution?.meta?.lastSyncedAt)}
+              <span className="whitespace-nowrap">
+                {formatGroupingSummary(template.spec.groupBy).replace(
+                  /^Grouped by /i,
+                  "By ",
+                )}
               </span>
+              <span aria-hidden="true">·</span>
+              <span className="whitespace-nowrap">
+                {activeGroup?.name ?? "All Groups"}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="whitespace-nowrap">
+                {template.spec.timeWindow === "SINGLE_CYCLE"
+                  ? formatCycleLabel(cycle)
+                  : `${formatCycleLabel(cycle)} · ${formatTimeWindowLabel(template.spec.timeWindow)}`}
+              </span>
+              {state.execution?.meta?.lastSyncedAt && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    data-testid="report-viewer-last-synced"
+                    className="whitespace-nowrap"
+                  >
+                    {formatSyncedTimestamp(state.execution.meta.lastSyncedAt)}
+                  </span>
+                </>
+              )}
             </p>
           </div>
 

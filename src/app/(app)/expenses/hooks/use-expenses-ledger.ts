@@ -1,5 +1,4 @@
 "use client";
-import { expenseKeys } from "@/lib/query/expense-keys";
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
@@ -16,9 +15,10 @@ import type { SettlementResource } from "@/dto/settlements";
 import { useDashboardFxRates } from "@/components/shared/hooks/use-fx-rates";
 import { resolveScopedGroups } from "@/components/shared/hooks/use-group-queries";
 import {
+  expenseKeys,
   invalidateGroupDomain,
   normalizeGroupScopeKey,
-} from "@/lib/query/group-keys";
+} from "@/utils/query-keys";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { mergeExpensesGroups } from "@/app/(app)/expenses/utils/expenses-group-scope";
 import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";

@@ -8,7 +8,7 @@ import type { ToastItemProps } from "@/components/ui/toast";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementResource } from "@/dto/settlements";
-import { invalidateGroupDomain } from "@/lib/query/group-keys";
+import { invalidateGroupDomain } from "@/utils/query-keys";
 import { downloadExpensesReport } from "@/utils/export";
 import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";

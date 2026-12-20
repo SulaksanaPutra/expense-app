@@ -333,12 +333,6 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     expect(liveStatus).toHaveAttribute("aria-live", "polite");
     expect(liveStatus).toHaveTextContent("Showing 3 of 24 rows.");
 
-    const breadcrumb = screen.getByTestId("report-viewer-breadcrumb-reports");
-    expect(breadcrumb).toHaveAttribute(
-      "href",
-      "/reports?group=all&cycle=2026-11",
-    );
-
     expect(screen.getByTestId("report-viewer-last-synced")).toHaveTextContent(
       /Last synced Nov 26/i,
     );

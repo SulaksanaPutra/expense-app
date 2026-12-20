@@ -14,7 +14,7 @@ import {
   getCachedGroupsList,
   getCachedRemindersList,
   getCachedShellContext,
-} from "@/lib/server/cached-loaders";
+} from "@/app/(app)/utils/cached-loaders";
 import { GROUP_STATUS } from "@/types";
 import { parseCycleParam } from "@/utils/url-state";
 import { SplitGroupsClient } from "./components/split-groups-client";
@@ -67,7 +67,6 @@ async function loadSplitGroupsSsrData(
       ? loadOrEmptyList(() =>
           groupMembersController.list({
             groupIds: allGroupIds,
-            currentUserId: user.id,
           }),
         )
       : Promise.resolve({ data: [] }),

@@ -7,6 +7,7 @@ export function computeFloatingMenuPosition(
     align = "left",
     minWidth,
     minSpaceBelow = 260,
+    maxHeight = 240,
     requireTopSpaceForFlip = false,
     zIndex = 60,
     offset = 6,
@@ -15,6 +16,7 @@ export function computeFloatingMenuPosition(
     align?: "left" | "right";
     minWidth?: number;
     minSpaceBelow?: number;
+    maxHeight?: number;
     requireTopSpaceForFlip?: boolean;
     zIndex?: number;
     offset?: number;
@@ -40,7 +42,7 @@ export function computeFloatingMenuPosition(
   const nextStyle: React.CSSProperties = {
     position: "fixed",
     zIndex,
-    maxHeight: Math.max(120, Math.min(240, availableSpace)),
+    maxHeight: Math.max(120, Math.min(maxHeight, availableSpace)),
   };
 
   if (openUpward) {

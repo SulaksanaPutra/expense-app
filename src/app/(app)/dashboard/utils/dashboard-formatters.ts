@@ -1,4 +1,4 @@
-import { formatShortMonthDay, formatUtcDate, formatUtcTime } from "@/utils/date";
+import { formatShortMonthDay, formatUtcDate } from "@/utils/date";
 import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -121,6 +121,6 @@ export function formatDateParts(isoDate: string): {
       year: "numeric",
     }),
     shortDate: formatShortMonthDay(parsed),
-    time: formatUtcTime(parsed),
+    time: formatUtcDate(parsed, { hour: "numeric", minute: "2-digit" }),
   };
 }

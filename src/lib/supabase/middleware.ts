@@ -29,17 +29,6 @@ function getInternalAuthHeaderSecret(): string {
   return store[SECRET_SYMBOL];
 }
 
-function signVerifiedUserPayload(
-  userId: string,
-  nowMs = Date.now(),
-): { payload: string; signature: string } {
-  const payload = `${userId}.${nowMs}`;
-  const signature = createHmac("sha256", getInternalAuthHeaderSecret())
-    .update(payload)
-    .digest("base64url");
-  return { payload, signature };
-}
-
 export function verifyVerifiedUserHeaders(
   payload: string | null,
   signature: string | null,
@@ -99,7 +88,6 @@ function applyResponseCookies(
 export async function updateSession(
   request: NextRequest,
 ): Promise<NextResponse> {
-  // Always strip untrusted inbound internal auth headers to prevent spoofing.
   request.headers.delete(VERIFIED_USER_HEADER);
   request.headers.delete(VERIFIED_USER_SIG_HEADER);
 
@@ -192,7 +180,10 @@ export async function updateSession(
 
   if (user?.id) {
     const requestHeaders = new Headers(request.headers);
-    const { payload, signature } = signVerifiedUserPayload(user.id);
+    const payload = `${user.id}.${Date.now()}`;
+    const signature = createHmac("sha256", getInternalAuthHeaderSecret())
+      .update(payload)
+      .digest("base64url");
     requestHeaders.set(VERIFIED_USER_HEADER, payload);
     requestHeaders.set(VERIFIED_USER_SIG_HEADER, signature);
     const verifiedResponse = NextResponse.next({

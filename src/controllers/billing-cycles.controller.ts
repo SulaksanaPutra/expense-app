@@ -14,13 +14,8 @@ import { authSession } from "@/lib/auth/session";
 import { parseInput } from "@/lib/validation";
 import { billingCyclesService } from "@/services/billing-cycles.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { transactionsService } from "@/services/transactions.service";
-import {
-  GROUP_MEMBER_ERROR_CODES,
-  GROUP_STATUS,
-  MEMBER_STATUS,
-} from "@/types";
+import { GROUP_MEMBER_ERROR_CODES } from "@/types";
 import { clampAnchorDay, parseCycleParam } from "@/utils/cycles";
 
 async function list(
@@ -43,28 +38,21 @@ async function list(
     return {
       data: BillingCycleResource.fromMany(billingCycles),
     };
+  } else {
+    const userId = await authSession.getUserId();
+    const activeGroupIds =
+      await groupMembersService.listActiveGroupIdsByUser(userId);
+
+    if (activeGroupIds.length === 0) {
+      return { data: [] };
+    }
+
+    const billingCycles =
+      await billingCyclesService.listByGroups(activeGroupIds);
+    return {
+      data: BillingCycleResource.fromMany(billingCycles),
+    };
   }
-
-  const userId = await authSession.getUserId();
-  const memberships = await groupMembersService.listByUser(userId);
-  const memberGroupIds = memberships
-    .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-    .map((m) => m.group_id);
-  const activeGroupIds =
-    memberGroupIds.length > 0
-      ? (await groupsService.listByIds(memberGroupIds))
-          .filter((g) => g.status === GROUP_STATUS.ACTIVE)
-          .map((g) => g.id)
-      : [];
-
-  if (activeGroupIds.length === 0) {
-    return { data: [] };
-  }
-
-  const billingCycles = await billingCyclesService.listByGroups(activeGroupIds);
-  return {
-    data: BillingCycleResource.fromMany(billingCycles),
-  };
 }
 
 async function close(rawInput: unknown): Promise<CloseBillingCycleResponse> {

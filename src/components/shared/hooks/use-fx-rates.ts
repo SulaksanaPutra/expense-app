@@ -1,6 +1,6 @@
 "use client";
 
-import { fxKeys } from "@/lib/query/fx-keys";
+import { fxKeys } from "@/utils/query-keys";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { GetFxRateResponse } from "@/dto/fx";

@@ -1,4 +1,4 @@
-import { resolveCurrencyNarrowSymbol } from "@/utils/money";
+import { getCurrencySymbol } from "@/utils/money";
 import type { ToastItemProps } from "@/components/ui/toast";
 import type { SignOutResource } from "@/dto/auth";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
@@ -27,13 +27,9 @@ export function formatCurrencyBadge(currencyCode?: string | null): string {
   if (CURRENCY_SYMBOLS[code]) {
     return `${code} (${CURRENCY_SYMBOLS[code]})`;
   }
-  try {
-    const symbol = resolveCurrencyNarrowSymbol(code);
-    if (symbol) {
-      return `${code} (${symbol})`;
-    }
-  } catch (err) {
-    console.warn("[account-menu] Unsupported currency code:", code, err);
+  const symbol = getCurrencySymbol(code);
+  if (symbol && symbol !== code) {
+    return `${code} (${symbol})`;
   }
   return code;
 }

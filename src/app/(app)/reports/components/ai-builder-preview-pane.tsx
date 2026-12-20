@@ -3,15 +3,11 @@
 import * as React from "react";
 import { Download, Play } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ReportSpecRequest } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import { cn } from "@/utils/cn";
-import {
-  DEFAULT_REPORT_CATEGORIES,
-  formatSyncedTimestamp,
-} from "@/app/(app)/reports/utils/report-viewer-helpers";
+import { DEFAULT_REPORT_CATEGORIES } from "@/app/(app)/reports/utils/report-viewer-helpers";
 import { ReportDataTable } from "@/app/(app)/reports/components/report-data-table";
 import { ReportFilterBar } from "@/app/(app)/reports/components/report-filter-bar";
 import { ReportKpiStrip } from "@/app/(app)/reports/components/report-kpi-strip";
@@ -101,140 +97,117 @@ export function AiBuilderPreviewPane({
       aria-label="Report preview"
       data-testid="ai-builder-preview-pane"
       className={cn(
-        "flex min-w-0 flex-col gap-4 lg:col-span-3 lg:flex",
-        visibleOnMobile ? "flex" : "hidden",
+        "min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-canvas p-4 sm:p-5 lg:block lg:w-3/5 lg:flex-none",
+        visibleOnMobile ? "block" : "hidden",
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-pearl px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          {isMock ? (
-            <Badge
-              tone="warning"
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-outline">
+            Report Preview
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              id="ai-builder-test-live-btn"
+              data-testid="ai-builder-test-live-btn"
+              type="button"
+              variant="secondary"
               size="sm"
-              data-testid="ai-builder-sample-badge"
+              leftIcon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
+              loading={previewLoading}
+              onClick={() => onTestLiveData(1)}
             >
-              Sample Data Preview
-            </Badge>
-          ) : (
-            <>
-              <Badge
-                tone="success"
-                size="sm"
-                data-testid="ai-builder-live-badge"
-              >
-                Live Data
-              </Badge>
-              <span
-                data-testid="ai-builder-last-synced"
-                className="text-xs text-outline tabular-nums"
-              >
-                {formatSyncedTimestamp(preview?.meta?.lastSyncedAt)}
-              </span>
-            </>
-          )}
+              Test with Live Data
+            </Button>
+            <Button
+              id="ai-builder-export-csv-btn"
+              data-testid="ai-builder-export-csv-btn"
+              type="button"
+              variant="secondary"
+              size="sm"
+              leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+              disabled={isMock || previewLoading}
+              onClick={onExportCsv}
+            >
+              Export CSV
+            </Button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            id="ai-builder-test-live-btn"
-            data-testid="ai-builder-test-live-btn"
-            type="button"
-            variant="secondary"
-            size="sm"
-            leftIcon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
-            loading={previewLoading}
-            onClick={() => onTestLiveData(1)}
-          >
-            Test with Live Data
-          </Button>
-          <Button
-            id="ai-builder-export-csv-btn"
-            data-testid="ai-builder-export-csv-btn"
-            type="button"
-            variant="secondary"
-            size="sm"
-            leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
-            disabled={isMock || previewLoading}
-            onClick={onExportCsv}
-          >
-            Export CSV
-          </Button>
-        </div>
+        {previewError && (
+          <AlertBanner
+            id="ai-builder-preview-error"
+            data-testid="ai-builder-preview-error"
+            tone="error"
+            title="Live preview failed"
+            description={previewError}
+            onDismiss={onDismissPreviewError}
+          />
+        )}
+
+        {preview?.meta?.truncated && (
+          <AlertBanner
+            id="ai-builder-preview-truncated"
+            data-testid="ai-builder-preview-truncated"
+            tone="warning"
+            title="Preview results truncated"
+            description="This preview exceeded the display row cap. Narrow your filters or active group to inspect all entries."
+          />
+        )}
+
+        <ReportFilterBar
+          categories={categories}
+          availableCategories={availableCategories}
+          paidById={paidById}
+          availablePayers={availablePayers}
+          splitMethod={splitMethod}
+          isLocked={isLocked}
+          searchQuery={searchQuery}
+          hasActiveOverrides={hasFilters}
+          disabled={previewLoading}
+          onCategoriesChange={(next) =>
+            onUpdateFilters({ categories: next.length > 0 ? next : undefined })
+          }
+          onPaidByChange={(next) =>
+            onUpdateFilters({ paidByIds: next ? [next] : undefined })
+          }
+          onSplitMethodChange={(next) =>
+            onUpdateFilters({
+              splitMethods: next
+                ? [next as NonNullable<ReportSpecRequest["filters"]["splitMethods"]>[number]]
+                : undefined,
+            })
+          }
+          onIsLockedChange={(next) => onUpdateFilters({ isLocked: next })}
+          onSearchChange={(next) =>
+            onUpdateFilters({ search: next || undefined })
+          }
+          onReset={onResetFilters}
+        />
+
+        <ReportKpiStrip
+          summary={summary}
+          entities={entities}
+          totalCount={totalCount}
+        />
+
+        <ReportDataTable
+          columns={columns}
+          rows={rows}
+          entities={entities}
+          sortField={spec.sort.field}
+          sortDirection={spec.sort.direction}
+          onSortChange={onSortChange}
+          currentPage={page}
+          totalPages={totalPages}
+          totalCount={totalCount}
+          pageSize={pageSize}
+          onPageChange={onPageChange}
+          loading={previewLoading}
+          emptyTitle="No preview rows yet"
+          emptyDescription="Send a prompt on the left or click Test with Live Data to inspect matching expenses."
+        />
       </div>
-
-      {previewError && (
-        <AlertBanner
-          id="ai-builder-preview-error"
-          data-testid="ai-builder-preview-error"
-          tone="error"
-          title="Live preview failed"
-          description={previewError}
-          onDismiss={onDismissPreviewError}
-        />
-      )}
-
-      {preview?.meta?.truncated && (
-        <AlertBanner
-          id="ai-builder-preview-truncated"
-          data-testid="ai-builder-preview-truncated"
-          tone="warning"
-          title="Preview results truncated"
-          description="This preview exceeded the display row cap. Narrow your filters or active group to inspect all entries."
-        />
-      )}
-
-      <ReportFilterBar
-        categories={categories}
-        availableCategories={availableCategories}
-        paidById={paidById}
-        availablePayers={availablePayers}
-        splitMethod={splitMethod}
-        isLocked={isLocked}
-        searchQuery={searchQuery}
-        hasActiveOverrides={hasFilters}
-        disabled={previewLoading}
-        onCategoriesChange={(next) =>
-          onUpdateFilters({ categories: next.length > 0 ? next : undefined })
-        }
-        onPaidByChange={(next) =>
-          onUpdateFilters({ paidByIds: next ? [next] : undefined })
-        }
-        onSplitMethodChange={(next) =>
-          onUpdateFilters({
-            splitMethods: next
-              ? [next as NonNullable<ReportSpecRequest["filters"]["splitMethods"]>[number]]
-              : undefined,
-          })
-        }
-        onIsLockedChange={(next) => onUpdateFilters({ isLocked: next })}
-        onSearchChange={(next) =>
-          onUpdateFilters({ search: next || undefined })
-        }
-        onReset={onResetFilters}
-      />
-
-      <ReportKpiStrip
-        summary={summary}
-        entities={entities}
-        totalCount={totalCount}
-      />
-
-      <ReportDataTable
-        columns={columns}
-        rows={rows}
-        entities={entities}
-        sortField={spec.sort.field}
-        sortDirection={spec.sort.direction}
-        onSortChange={onSortChange}
-        currentPage={page}
-        totalPages={totalPages}
-        totalCount={totalCount}
-        pageSize={pageSize}
-        onPageChange={onPageChange}
-        loading={previewLoading}
-        emptyTitle="No preview rows yet"
-        emptyDescription="Send a prompt on the left or click Test with Live Data to inspect matching expenses."
-      />
     </section>
   );
 }

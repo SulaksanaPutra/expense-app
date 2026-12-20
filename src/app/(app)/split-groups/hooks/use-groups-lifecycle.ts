@@ -7,7 +7,7 @@ import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOptionalGroupState } from "@/components/shared/group-state-provider";
 import type { ArchiveGroupResource, GroupResource } from "@/dto/groups";
-import { invalidateGroupDomain } from "@/lib/query/group-keys";
+import { invalidateGroupDomain } from "@/utils/query-keys";
 import { toShellGroupSummary } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 import { parseJsonSafe, fetchResponse} from "@/utils/http";
 

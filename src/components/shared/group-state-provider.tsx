@@ -2,26 +2,63 @@
 
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { groupKeys, invalidateGroupDomain } from "@/lib/query/group-keys";
+import { groupKeys, invalidateGroupDomain } from "@/utils/query-keys";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
-import {
-  useGroupsListQuery,
-  type GroupWithMeta,
-} from "./hooks/use-group-queries";
+import type { GroupResource } from "@/dto/groups";
+import type { ShellMembershipResource } from "@/dto/shell";
+
+import { useGroupsListQuery } from "./hooks/use-group-queries";
 
 export interface GroupStateContextValue {
-  groups: GroupWithMeta[];
-  activeGroups: GroupWithMeta[];
+  groups: Array<{
+  id: string;
+  name: string;
+  status: GroupResource["status"];
+  groupType: GroupResource["groupType"];
+  baseCurrency: string;
+  slug?: string;
+  category?: GroupResource["category"];
+  splitMode?: GroupResource["splitMode"];
+  currentUserRole?: GroupResource["currentUserRole"];
+  operationalBudgetCents?: number | null;
+  billingCycleAnchorDay?: number;
+  cycleResetDay?: number;
+  tripAutoArchiveEnabled?: boolean;
+  tripAutoArchiveDays?: number;
+  residentialLeasePromptEnabled?: boolean;
+  zeroBalanceSince?: string | null;
+  leasePromptSnoozedUntil?: string | null;
+  archivedAt?: string | null;
+  archivedBy?: string | null;
+  inviteToken?: string;
+  inviteTokenVersion?: number;
+  createdBy?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  currentUserStatus?: ShellMembershipResource["status"] | null;
+  activeSplitCount?: number;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+}>;
+  activeGroups: GroupStateContextValue["groups"];
   archivedGroupIds: string[];
   activeGroupId: string;
-  activeGroup: GroupWithMeta | null;
+  activeGroup: GroupStateContextValue["groups"][number] | null;
   isLoading: boolean;
   isFetching: boolean;
   error: Error | null;
   setActiveGroup: (groupId: string) => void;
-  mergeGroupPatch: (groupId: string, patch: Partial<GroupWithMeta>) => void;
+  mergeGroupPatch: (groupId: string, patch: Partial<GroupStateContextValue["groups"][number]>) => void;
   upsertGroupInCache: (
-    group: GroupWithMeta,
+    group: GroupStateContextValue["groups"][number],
     options?: { activate?: boolean },
   ) => void;
   removeGroupFromCache: (groupId: string) => void;
@@ -34,7 +71,7 @@ const GroupStateContext = React.createContext<GroupStateContextValue | null>(
 );
 
 export interface GroupStateProviderProps {
-  initialGroups: GroupWithMeta[];
+  initialGroups: GroupStateContextValue["groups"];
   userId?: string;
   activeGroupId?: string;
   onActiveGroupChange?: (groupId: string) => void;
@@ -68,12 +105,12 @@ export function GroupStateProvider({
     [onActiveGroupChange],
   );
 
-  const groups = React.useMemo<GroupWithMeta[]>(
+  const groups = React.useMemo<GroupStateContextValue["groups"]>(
     () => listQuery.data ?? initialGroups,
     [initialGroups, listQuery.data],
   );
 
-  const activeGroups = React.useMemo<GroupWithMeta[]>(
+  const activeGroups = React.useMemo<GroupStateContextValue["groups"]>(
     () => groups.filter((group) => group.status !== "ARCHIVED"),
     [groups],
   );
@@ -86,7 +123,7 @@ export function GroupStateProvider({
     [groups],
   );
 
-  const activeGroup = React.useMemo<GroupWithMeta | null>(() => {
+  const activeGroup = React.useMemo<GroupStateContextValue["groups"][number] | null>(() => {
     if (!activeGroupId || activeGroupId === ALL_GROUPS_VALUE) return null;
     return activeGroups.find((group) => group.id === activeGroupId) ?? null;
   }, [activeGroupId, activeGroups]);
@@ -94,9 +131,9 @@ export function GroupStateProvider({
   const listQueryKey = React.useMemo(() => groupKeys.list(userId), [userId]);
 
   const mergeGroupPatch = React.useCallback(
-    (groupId: string, patch: Partial<GroupWithMeta>) => {
+    (groupId: string, patch: Partial<GroupStateContextValue["groups"][number]>) => {
       if (!groupId) return;
-      queryClient.setQueryData<GroupWithMeta[]>(listQueryKey, (prev) => {
+      queryClient.setQueryData<GroupStateContextValue["groups"]>(listQueryKey, (prev) => {
         const current = prev ?? initialGroups;
         return current.map((group) =>
           group.id === groupId ? { ...group, ...patch } : group,
@@ -107,9 +144,9 @@ export function GroupStateProvider({
   );
 
   const upsertGroupInCache = React.useCallback(
-    (group: GroupWithMeta, options?: { activate?: boolean }) => {
+    (group: GroupStateContextValue["groups"][number], options?: { activate?: boolean }) => {
       if (!group?.id) return;
-      queryClient.setQueryData<GroupWithMeta[]>(listQueryKey, (prev) => {
+      queryClient.setQueryData<GroupStateContextValue["groups"]>(listQueryKey, (prev) => {
         const current = prev ?? initialGroups;
         const idx = current.findIndex((item) => item.id === group.id);
         if (idx === -1) {
@@ -129,7 +166,7 @@ export function GroupStateProvider({
   const removeGroupFromCache = React.useCallback(
     (groupId: string) => {
       if (!groupId) return;
-      queryClient.setQueryData<GroupWithMeta[]>(listQueryKey, (prev) => {
+      queryClient.setQueryData<GroupStateContextValue["groups"]>(listQueryKey, (prev) => {
         const current = prev ?? initialGroups;
         return current.filter((group) => group.id !== groupId);
       });

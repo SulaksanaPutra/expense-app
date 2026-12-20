@@ -226,7 +226,7 @@ export function formatMinorUnitsDecimal(
 export function formatMinorUnits(
   minorUnits: number | bigint,
   currency = "USD",
-  options: { showPlus?: boolean; absolute?: boolean } = {},
+  options: { showPlus?: boolean; absolute?: boolean; compact?: boolean } = {},
 ): string {
   const zero = BigInt(0);
   const safeUnits = toSafeBigIntMinorUnits(minorUnits);
@@ -246,12 +246,24 @@ export function formatMinorUnits(
 
   let formatted: string;
   try {
-    formatted = new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: normalizedCurrency,
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    }).format(unsignedDecimal as unknown as number);
+    if (options.compact) {
+      const absUnits = safeUnits < zero ? -safeUnits : safeUnits;
+      const majorAbs = Number(absUnits) / 10 ** digits;
+      formatted = new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: normalizedCurrency,
+        notation: "compact",
+        compactDisplay: "short",
+        maximumFractionDigits: 1,
+      }).format(majorAbs);
+    } else {
+      formatted = new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: normalizedCurrency,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(unsignedDecimal as unknown as number);
+    }
   } catch {
     formatted = `$${unsignedDecimal}`;
   }
@@ -317,27 +329,3 @@ export function formatNumberEnUs(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
-export function formatCompactCurrencyMajor(
-  majorAbs: number,
-  currencyCode: string,
-): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: currencyCode,
-    notation: "compact",
-    compactDisplay: "short",
-    maximumFractionDigits: 1,
-  }).format(majorAbs);
-}
-
-export function resolveCurrencyNarrowSymbol(
-  currencyCode: string,
-): string | null {
-  const parts = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: currencyCode,
-    currencyDisplay: "narrowSymbol",
-  }).formatToParts(0);
-  const symbol = parts.find((p) => p.type === "currency")?.value;
-  return symbol && symbol !== currencyCode ? symbol : null;
-}

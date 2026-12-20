@@ -1,5 +1,4 @@
 "use client";
-import { formatCompactCurrencyMajor } from "@/utils/money";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { GroupResource } from "@/dto/groups";
@@ -23,11 +22,7 @@ import { Card } from "@/components/ui/card";
 import { Dropdown } from "@/components/ui/select";
 import type { DropdownItemProps } from "@/components/ui/select";
 import { cn } from "@/utils/cn";
-import {
-  formatMinorUnits,
-  getCurrencyMinorDigits,
-  isValidCurrencyCode,
-} from "@/utils/money";
+import { formatMinorUnits, getCurrencyMinorDigits } from "@/utils/money";
 import { resolveGroupCategory } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 
 function formatCompactMinorUnits(
@@ -35,32 +30,7 @@ function formatCompactMinorUnits(
   currency = "USD",
   options: { showPlus?: boolean; absolute?: boolean } = {},
 ): string {
-  const normalizedCurrency = isValidCurrencyCode(currency.toUpperCase())
-    ? currency.toUpperCase()
-    : "USD";
-  const digits = getCurrencyMinorDigits(normalizedCurrency);
-  const safeUnits = Number.isFinite(minorUnits) ? Math.trunc(minorUnits) : 0;
-  const isNegative = safeUnits < 0 && !options.absolute;
-  const majorAbs = Math.abs(safeUnits) / 10 ** digits;
-
-  let formatted: string;
-  try {
-    formatted = formatCompactCurrencyMajor(majorAbs, normalizedCurrency);
-  } catch (err) {
-    console.warn(
-      "(split-group-card:formatCompactMinorUnits) Failed to format compact currency:",
-      err,
-    );
-    formatted = `$${majorAbs.toFixed(1)}`;
-  }
-
-  if (isNegative) {
-    return `-${formatted}`;
-  }
-  if (options.showPlus && safeUnits > 0) {
-    return `+${formatted}`;
-  }
-  return formatted;
+  return formatMinorUnits(minorUnits, currency, { ...options, compact: true });
 }
 
 export const GROUP_CATEGORY_LABELS: Record<

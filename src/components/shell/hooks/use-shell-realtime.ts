@@ -7,7 +7,7 @@ import { normalizeRealtimeNotificationPayload } from "../utils/shell-storage";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { NotificationResource } from "@/dto/notifications";
 import type { SettlementResource } from "@/dto/settlements";
-import { groupKeys, invalidateGroupDomain } from "@/lib/query/group-keys";
+import { groupKeys, invalidateGroupDomain } from "@/utils/query-keys";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 

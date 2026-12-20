@@ -1,6 +1,6 @@
 "use client";
 
-import { reportKeys } from "@/lib/query/report-keys";
+import { reportKeys } from "@/utils/query-keys";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PaginationResponse } from "@/dto/common";
@@ -18,12 +18,6 @@ import {
 
 const SEARCH_DEBOUNCE_MS = 300;
 const getNoopSnapshot = () => 0;
-
-interface GalleryQueryData {
-  templates: ReportTemplateResource[];
-  pagination: PaginationResponse;
-  totalCount: number;
-}
 
 export function useReportsGallery({
   initialTemplates,
@@ -136,7 +130,7 @@ export function useReportsGallery({
 
   const isInitialQuery = currentKeyString === initialKeyString;
 
-  const templatesQuery = useQuery<GalleryQueryData>({
+  const templatesQuery = useQuery<{ templates: ReportTemplateResource[]; pagination: PaginationResponse; totalCount: number }>({
     queryKey: galleryQueryKey,
     initialData: isInitialQuery ? initialQueryParams : undefined,
     staleTime: 30_000,
@@ -182,8 +176,8 @@ export function useReportsGallery({
       : null);
 
   const updateCurrentCache = React.useCallback(
-    (updater: (prev: GalleryQueryData) => GalleryQueryData) => {
-      queryClient.setQueryData<GalleryQueryData>(galleryQueryKey, (prev) =>
+    (updater: (prev: { templates: ReportTemplateResource[]; pagination: PaginationResponse; totalCount: number }) => { templates: ReportTemplateResource[]; pagination: PaginationResponse; totalCount: number }) => {
+      queryClient.setQueryData<{ templates: ReportTemplateResource[]; pagination: PaginationResponse; totalCount: number }>(galleryQueryKey, (prev) =>
         updater(prev ?? initialQueryParams),
       );
     },

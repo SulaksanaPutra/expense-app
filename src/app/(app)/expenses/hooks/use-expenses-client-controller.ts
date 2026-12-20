@@ -14,7 +14,7 @@ import type { ExpenseResource } from "@/dto/expenses";
 import type { ListExpensesRequest } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
-import { invalidateGroupDomain } from "@/lib/query/group-keys";
+import { invalidateGroupDomain } from "@/utils/query-keys";
 import { formatMinorUnits } from "@/utils/money";
 import { formatCycleLabel } from "@/utils/url-state";
 import {

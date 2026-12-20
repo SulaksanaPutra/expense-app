@@ -2,6 +2,7 @@ import type { PaginationRequest } from "@/dto/common";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { authSession } from "@/lib/auth/session";
 import {
+  GROUP_STATUS,
   MEMBER_ROLE,
   MEMBER_STATUS,
   type GroupMember,
@@ -47,6 +48,17 @@ async function listByUser(userId: string): Promise<GroupMember[]> {
     .select("*")
     .eq("user_id", userId)
     .order("joined_at", { ascending: true });
+}
+
+async function listActiveGroupIdsByUser(userId: string): Promise<string[]> {
+  const supabase = await authSession.getClient();
+  const rows = await supabase
+    .from("group_members")
+    .select("group_id, groups!inner(status)")
+    .eq("user_id", userId)
+    .eq("status", MEMBER_STATUS.ACTIVE)
+    .eq("groups.status", GROUP_STATUS.ACTIVE);
+  return Array.from(new Set(rows.map((row) => row.group_id)));
 }
 
 async function listByUserAndGroups(
@@ -135,6 +147,7 @@ export const groupMembersService = {
   listByGroup,
   listByGroups,
   listByUser,
+  listActiveGroupIdsByUser,
   listByUserAndGroups,
   getByGroupAndUser,
   add,

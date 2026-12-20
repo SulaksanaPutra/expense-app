@@ -226,7 +226,7 @@ export function SplitGroupsClient({
       currentUserRole: state.selectedGroup?.currentUserRole ?? null,
       cycleSlug: cycle,
       currency: snapshotCurrency,
-      isCycleLocked: Boolean(state.selectedGroup?.isCurrentCycleClosed),
+      isCycleLocked: Boolean(state.selectedGroup && "isCurrentCycleClosed" in state.selectedGroup && state.selectedGroup.isCurrentCycleClosed),
       visibleKpis,
       activeFilterSummary: `View: ${viewTab === "archived" ? "Archived" : "Active"} · Tab: ${spotlightTab === "rules" ? "Split Rules & Invite" : "Members & Balances"}`,
       groups: state.allGroups

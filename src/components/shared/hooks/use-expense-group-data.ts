@@ -1,6 +1,6 @@
 "use client";
 
-import { groupKeys } from "@/lib/query/group-keys";
+import { groupKeys } from "@/utils/query-keys";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ShellMembershipResource } from "@/dto/shell";
@@ -10,20 +10,6 @@ import type { GetGroupSettingsResponse } from "@/dto/group-settings";
 import { fetchJsonOrEmptyList, fetchJsonOrNull } from "@/utils/http";
 
 const GROUP_DATA_STALE_TIME_MS = 60 * 1000;
-
-type ExpenseGroupMember = {
-  id: string;
-  fullName: string;
-  email?: string;
-  avatarUrl?: string | null;
-  sharePercentage?: number;
-  shareUnits?: number;
-};
-
-type ExpenseGroupSettings = {
-  allowAnyMemberAddExpense: boolean;
-  requireReceiptOver100: boolean;
-};
 
 export function useExpenseGroupData(
   open: boolean,
@@ -41,7 +27,7 @@ export function useExpenseGroupData(
           currentUserStatus?: ShellMembershipResource["status"] | null;
           activeSplitCount: number;
         }) & {
-        members?: ExpenseGroupMember[];
+        members?: { id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }[];
         allowAnyMemberAddExpense?: boolean;
         requireReceiptOver100?: boolean;
       })
@@ -59,7 +45,7 @@ export function useExpenseGroupData(
   const shouldFetchMembers = canFetch && !hasProvidedMembers;
   const shouldFetchSettings = canFetch && !hasProvidedSettings;
 
-  const membersQuery = useQuery<ExpenseGroupMember[]>({
+  const membersQuery = useQuery<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }[]>({
     queryKey: groupKeys.members(groupId),
     enabled: shouldFetchMembers,
     staleTime: GROUP_DATA_STALE_TIME_MS,
@@ -90,7 +76,7 @@ export function useExpenseGroupData(
     },
   });
 
-  const settingsQuery = useQuery<ExpenseGroupSettings>({
+  const settingsQuery = useQuery<{ allowAnyMemberAddExpense: boolean; requireReceiptOver100: boolean }>({
     queryKey: groupKeys.settings(groupId),
     enabled: shouldFetchSettings,
     staleTime: GROUP_DATA_STALE_TIME_MS,

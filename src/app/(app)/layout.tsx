@@ -8,7 +8,7 @@ import {
   getCachedNotificationsList,
   getCachedShellContext,
   getCachedUserSettings,
-} from "@/lib/server/cached-loaders";
+} from "@/app/(app)/utils/cached-loaders";
 
 async function resolveOptionalGroupsList() {
   try {

@@ -1,5 +1,5 @@
 "use client";
-import { groupKeys } from "@/lib/query/group-keys";
+import { groupKeys } from "@/utils/query-keys";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { ListGroupAuditLogsRequest } from "@/dto/audit-logs";
 
