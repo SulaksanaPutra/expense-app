@@ -20,6 +20,7 @@ import {
   TableBody,
   TableCell,
   TableEmpty,
+  TableLoading,
   TableHead,
   TableHeader,
   TableRow,
@@ -35,6 +36,7 @@ import { getUserShareCents } from "@/app/(app)/dashboard/utils/dashboard-rollup"
 
 export interface DashboardRecentTransactionsCardProps {
   isDesktop?: boolean;
+  isLoading?: boolean;
   recentExpenses: ExpenseResource[];
   groups?: ReadonlyArray<{ id: string; name: string }>;
   totalCycleExpensesCount: number;
@@ -75,6 +77,7 @@ function getCategoryIconMeta(category: string) {
 
 export function DashboardRecentTransactionsCard({
   isDesktop = true,
+  isLoading = false,
   recentExpenses,
   groups = [],
   totalCycleExpensesCount,
@@ -213,7 +216,22 @@ export function DashboardRecentTransactionsCard({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {recentExpenses.length === 0 ? (
+            {isLoading ? (
+              <TableLoading
+                colSpan={7}
+                rows={5}
+                label="Loading recent transactions..."
+                columns={[
+                  { widthClass: "w-16" },
+                  { widthClass: "w-32" },
+                  { widthClass: "w-20" },
+                  { widthClass: "w-24" },
+                  { widthClass: "w-16" },
+                  { align: "right", widthClass: "w-16" },
+                  { align: "center", widthClass: "w-16" },
+                ]}
+              />
+            ) : recentExpenses.length === 0 ? (
               <TableEmpty
                 colSpan={7}
                 title="No shared transactions in this period"

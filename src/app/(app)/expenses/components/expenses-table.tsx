@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
-  TableCell,
   TableEmpty,
+  TableLoading,
   TableHead,
   TableHeader,
   TableRow,
@@ -133,41 +133,22 @@ export function ExpensesTable({
         </TableHeader>
         <TableBody className="motion-table-swap text-body-sm">
           {isLoading ? (
-            [0, 1, 2, 3, 4].map((idx) => (
-              <TableRow
-                key={idx}
-                data-testid={idx === 0 ? "expenses-table-loading" : undefined}
-                aria-hidden={idx > 0 ? true : undefined}
-              >
-                <TableCell className="py-3.5 pl-3.5 pr-2">
-                  <div className="h-4 w-16 animate-pulse rounded-full bg-hairline/70" />
-                </TableCell>
-                <TableCell className="px-2 py-3.5">
-                  <div className="space-y-1.5">
-                    <div className="h-4 w-36 animate-pulse rounded-full bg-hairline" />
-                    <div className="h-3 w-24 animate-pulse rounded-full bg-hairline/70" />
-                  </div>
-                </TableCell>
-                <TableCell className="px-2 py-3.5">
-                  <div className="h-6 w-20 animate-pulse rounded-full bg-surface-container-low" />
-                </TableCell>
-                <TableCell className="px-2 py-3.5">
-                  <div className="h-4 w-24 animate-pulse rounded-full bg-hairline/70" />
-                </TableCell>
-                <TableCell className="px-2 py-3.5">
-                  <div className="h-4 w-16 animate-pulse rounded-full bg-hairline/70" />
-                </TableCell>
-                <TableCell className="px-2 py-3.5 text-right">
-                  <div className="ml-auto h-4 w-16 animate-pulse rounded-full bg-hairline" />
-                </TableCell>
-                <TableCell className="px-2 py-3.5 text-center">
-                  <div className="mx-auto h-5 w-16 animate-pulse rounded-full bg-surface-container-low" />
-                </TableCell>
-                <TableCell className="py-3.5 pl-1.5 pr-3 text-center">
-                  <div className="mx-auto h-6 w-6 animate-pulse rounded-full bg-surface-container-low" />
-                </TableCell>
-              </TableRow>
-            ))
+            <TableLoading
+              colSpan={8}
+              rows={5}
+              label="Loading expenses..."
+              data-testid="expenses-table-loading"
+              columns={[
+                { widthClass: "w-16" },
+                { widthClass: "w-36" },
+                { widthClass: "w-20" },
+                { widthClass: "w-24" },
+                { widthClass: "w-16" },
+                { align: "right", widthClass: "w-16" },
+                { align: "center", widthClass: "w-16" },
+                { align: "center", widthClass: "w-6" },
+              ]}
+            />
           ) : paginatedExpenses.length === 0 ? (
             loadError ? (
               <TableEmpty

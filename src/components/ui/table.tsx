@@ -3,7 +3,14 @@ import { cn } from "@/utils/cn";
 
 export { TableBody, TableRow } from "./table-body";
 export { TableHead, type TableHeadProps } from "./table-head";
-export { TableCell, TableEmpty, type TableEmptyProps } from "./table-cell";
+export {
+  TableCell,
+  TableEmpty,
+  TableLoading,
+  type TableEmptyProps,
+  type TableLoadingColumn,
+  type TableLoadingProps,
+} from "./table-cell";
 
 export interface TableProps extends React.TableHTMLAttributes<HTMLTableElement> {
   wrapperClassName?: string;

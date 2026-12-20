@@ -9,6 +9,7 @@ import {
   TableBody,
   TableCell,
   TableEmpty,
+  TableLoading,
   TableHead,
   TableHeader,
   TableRow,
@@ -122,13 +123,19 @@ export function ReportDataTable({
 
         <TableBody>
           {loading ? (
-            <TableRow>
-              <TableCell colSpan={colSpan} className="py-10 text-center">
-                <span className="text-body-sm text-outline">
-                  Loading report data...
-                </span>
-              </TableCell>
-            </TableRow>
+            <TableLoading
+              colSpan={colSpan}
+              rows={5}
+              label="Loading report data..."
+              data-testid="report-data-table-loading"
+              columns={columns.map((column, colIdx) => ({
+                align:
+                  getReportColumnAlignClass(column) === "text-right"
+                    ? "right"
+                    : "left",
+                widthClass: colIdx === 0 ? "w-32 max-w-full" : "w-16",
+              }))}
+            />
           ) : rows.length === 0 ? (
             <TableEmpty
               id="report-data-table-empty"

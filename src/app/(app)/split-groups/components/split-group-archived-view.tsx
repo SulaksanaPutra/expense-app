@@ -13,6 +13,8 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableEmpty,
+  TableLoading,
   TableHead,
   TableHeader,
   TableRow,
@@ -25,6 +27,7 @@ import {
 import { formatSplitRuleLabel } from "@/app/(app)/split-groups/components/split-group-card";
 
 export interface SplitGroupArchivedViewProps {
+  isLoading?: boolean;
   archivedGroups: (ReturnType<typeof composeSplitGroupViewModel> & {
     isCurrentCycleClosed?: boolean;
     auditLogs?: GroupAuditLogResource[];
@@ -57,6 +60,7 @@ export interface SplitGroupArchivedViewProps {
 }
 
 export function SplitGroupArchivedView({
+  isLoading = false,
   archivedGroups,
   restoringGroupId,
   onViewFinalLedger,
@@ -136,7 +140,28 @@ export function SplitGroupArchivedView({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {archivedGroups.map((archived) => {
+                {isLoading ? (
+                  <TableLoading
+                    colSpan={6}
+                    rows={4}
+                    label="Loading archived groups..."
+                    columns={[
+                      { widthClass: "w-36" },
+                      { widthClass: "w-24" },
+                      { widthClass: "w-20" },
+                      { widthClass: "w-20" },
+                      { widthClass: "w-20" },
+                      { align: "right", widthClass: "w-20" },
+                    ]}
+                  />
+                ) : archivedGroups.length === 0 ? (
+                  <TableEmpty
+                    colSpan={6}
+                    title="No archived groups"
+                    description="Archived groups will appear here once closed."
+                  />
+                ) : (
+                  archivedGroups.map((archived) => {
                   const archivedDateLabel = formatArchivedDate(
                     archived.archivedAt,
                   );
@@ -231,7 +256,8 @@ export function SplitGroupArchivedView({
                       </TableCell>
                     </TableRow>
                   );
-                })}
+                })
+                )}
               </TableBody>
             </Table>
           </Card>

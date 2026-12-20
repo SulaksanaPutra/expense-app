@@ -9,6 +9,8 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableEmpty,
+  TableLoading,
   TableHead,
   TableHeader,
   TableRow,
@@ -25,6 +27,7 @@ import { ReportCellRenderer } from "@/app/(app)/reports/components/report-cell-r
 
 export interface QuickReportAnswerCardProps {
   turnId: string;
+  isLoading?: boolean;
   data: AiQuickChatDataResource;
   meta?: {
     truncated?: boolean;
@@ -42,6 +45,7 @@ export interface QuickReportAnswerCardProps {
 
 export function QuickReportAnswerCard({
   turnId,
+  isLoading = false,
   data,
   meta = null,
   cycleSlug,
@@ -156,7 +160,19 @@ export function QuickReportAnswerCard({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {previewRows.map((row) => (
+              {isLoading ? (
+                <TableLoading
+                  colSpan={Math.max(1, data.columns.length)}
+                  rows={3}
+                  label="Loading quick report results..."
+                />
+              ) : previewRows.length === 0 ? (
+                <TableEmpty
+                  colSpan={Math.max(1, data.columns.length)}
+                  title="No matching rows"
+                />
+              ) : (
+                previewRows.map((row) => (
                 <TableRow key={row.rowKey}>
                   {data.columns.map((column) => (
                     <TableCell
@@ -174,7 +190,8 @@ export function QuickReportAnswerCard({
                     </TableCell>
                   ))}
                 </TableRow>
-              ))}
+              ))
+              )}
             </TableBody>
           </Table>
         </div>
