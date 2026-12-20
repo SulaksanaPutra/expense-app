@@ -10,7 +10,7 @@ import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementResource } from "@/dto/settlements";
 import { invalidateGroupDomain } from "@/lib/query/group-keys";
 import { downloadExpensesReport } from "@/utils/export";
-import { fetchJsonOrEmptyList } from "@/utils/http";
+import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 
@@ -267,7 +267,7 @@ export function useDashboardActions({
     setIsDeletingExpense(true);
 
     try {
-      const res = await fetch(
+      const res = await fetchResponse(
         `/api/expenses/${encodeURIComponent(deletingExpense.id)}?groupId=${encodeURIComponent(deletingExpense.groupId)}`,
         {
           method: "DELETE",

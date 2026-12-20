@@ -1,5 +1,6 @@
 "use client";
 
+import { searchKeys } from "@/lib/query/search-keys";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -73,7 +74,7 @@ export function GlobalSearchDialog() {
   const trimmedSearchQuery = searchQuery.trim();
 
   const searchResultQuery = useQuery({
-    queryKey: ["global-search", debouncedQuery],
+    queryKey: searchKeys.query(debouncedQuery),
     enabled:
       searchOpen && debouncedQuery.length > 0 && typeof fetch === "function",
     retry: false,

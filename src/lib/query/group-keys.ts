@@ -13,6 +13,11 @@ export const groupKeys = {
     [...groupKeys.detail(groupId), "invites"] as const,
   balances: (scopeKey: string) =>
     [...groupKeys.all, "balances", scopeKey] as const,
+  balancesBundle: (scopeKey: string, cycle: string) =>
+    [...groupKeys.balances(scopeKey), "bundle", cycle] as const,
+  auditLogs: (groupId: string) =>
+    [...groupKeys.detail(groupId), "audit-logs"] as const,
+  remindersClock: () => [...groupKeys.all, "reminders-clock"] as const,
   debts: (scopeKey: string) => [...groupKeys.all, "debts", scopeKey] as const,
   cycleSummaries: (scopeKey: string, cycle: string) =>
     [...groupKeys.all, "cycle-summaries", scopeKey, cycle] as const,

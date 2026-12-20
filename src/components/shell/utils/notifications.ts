@@ -1,3 +1,4 @@
+import { formatUtcMonthDayTime } from "@/utils/date";
 import type { NotificationResource } from "@/dto/notifications";
 
 export const REALTIME_LEDGER_CHANGE_EVENT = "ledgersplit:realtime-change";
@@ -5,13 +6,7 @@ export const REALTIME_LEDGER_CHANGE_EVENT = "ledgersplit:realtime-change";
 export function formatNotificationTimestamp(isoString: string): string {
   const parsed = new Date(isoString);
   if (Number.isNaN(parsed.getTime())) return isoString;
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "UTC",
-  }).format(parsed);
+  return formatUtcMonthDayTime(parsed, isoString);
 }
 
 export function getNotificationTypeLabel(

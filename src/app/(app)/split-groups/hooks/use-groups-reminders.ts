@@ -1,4 +1,5 @@
 "use client";
+import { groupKeys } from "@/lib/query/group-keys";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
@@ -14,7 +15,7 @@ import {
   getReminderCooldownKey,
   REMINDER_COOLDOWN_MS,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import { parseJsonSafe } from "@/utils/http";
+import { parseJsonSafe, fetchResponse} from "@/utils/http";
 
 export function useGroupsReminders({
   initialReminderCooldowns,
@@ -50,7 +51,7 @@ export function useGroupsReminders({
   }, [cooldownOverrides, initialReminderCooldowns]);
 
   const { data: nowTickMs } = useQuery<number>({
-    queryKey: ["groups-reminders-clock"],
+    queryKey: groupKeys.remindersClock(),
     queryFn: () => Date.now(),
     initialData: initialNowMs,
     refetchInterval: (query) => {
@@ -105,7 +106,7 @@ export function useGroupsReminders({
       inFlightReminderKeysRef.current.add(key);
       setSendingReminderKeys((prev) => ({ ...prev, [key]: true }));
       try {
-        const response = await fetch("/api/reminders", {
+        const response = await fetchResponse("/api/reminders", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -184,7 +185,7 @@ export function useGroupsReminders({
           remainingHours: 24,
         };
         setCooldownOverrides((prev) => ({ ...prev, [key]: cooldown }));
-        queryClient.setQueryData(["groups-reminders-clock"], Date.now());
+        queryClient.setQueryData(groupKeys.remindersClock(), Date.now());
 
         const viaSms = reminderData.channel === "SMS";
         pushToast({

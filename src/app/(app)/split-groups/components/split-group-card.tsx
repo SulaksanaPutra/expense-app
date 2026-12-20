@@ -1,4 +1,5 @@
 "use client";
+import { formatCompactCurrencyMajor } from "@/utils/money";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { GroupResource } from "@/dto/groups";
@@ -44,13 +45,7 @@ function formatCompactMinorUnits(
 
   let formatted: string;
   try {
-    formatted = new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: normalizedCurrency,
-      notation: "compact",
-      compactDisplay: "short",
-      maximumFractionDigits: 1,
-    }).format(majorAbs);
+    formatted = formatCompactCurrencyMajor(majorAbs, normalizedCurrency);
   } catch (err) {
     console.warn(
       "(split-group-card:formatCompactMinorUnits) Failed to format compact currency:",

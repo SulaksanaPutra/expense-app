@@ -1,3 +1,4 @@
+import { fetchResponse } from "@/utils/http";
 import type {
   CreateExpenseAdjustmentRequest,
   CreateExpenseAdjustmentResponse,
@@ -23,7 +24,7 @@ export async function uploadReceiptFile(
   formData.append("groupId", groupId);
 
   try {
-    const res = await fetch("/api/receipts", {
+    const res = await fetchResponse("/api/receipts", {
       method: "POST",
       body: formData,
     });
@@ -84,7 +85,7 @@ export async function submitExpenseAdjustment(params: {
     splitMethod: params.splitMethod,
     splitBreakdown: params.splitBreakdown,
   };
-  const response = await fetch(
+  const response = await fetchResponse(
     `/api/expenses/${encodeURIComponent(params.expenseId)}/adjustments`,
     {
       method: "POST",
@@ -170,7 +171,7 @@ export async function submitExpenseMutation(params: {
           receiptUrl: params.receiptUrl,
         };
 
-  const response = await fetch(endpoint, {
+  const response = await fetchResponse(endpoint, {
     method: params.isEditMode ? "PATCH" : "POST",
     headers,
     body: JSON.stringify(body),

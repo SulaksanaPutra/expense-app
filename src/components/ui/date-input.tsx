@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLongMonthYear } from "@/utils/date";
 import * as React from "react";
 import { Calendar } from "lucide-react";
 import { cn } from "@/utils/cn";
@@ -206,10 +207,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
       .join(" ");
 
     const monthLabel = React.useMemo(() => {
-      return new Intl.DateTimeFormat("en-US", {
-        month: "long",
-        year: "numeric",
-      }).format(new Date(viewMonth.year, viewMonth.month, 1));
+      return formatLongMonthYear(viewMonth.year, viewMonth.month);
     }, [viewMonth.year, viewMonth.month]);
 
     const calendarDays = React.useMemo(() => {

@@ -8,7 +8,7 @@ import type {
   ListExpensesRequest,
 } from "@/dto/expenses";
 import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
-import { fetchJsonOrEmptyList } from "@/utils/http";
+import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 async function parseJsonResponse<T>(res: Response): Promise<T | null> {
@@ -28,7 +28,7 @@ export async function deleteExpenseApi(
   groupId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const res = await fetch(
+    const res = await fetchResponse(
       `/api/expenses/${encodeURIComponent(expenseId)}?groupId=${encodeURIComponent(groupId)}`,
       {
         method: "DELETE",
@@ -65,7 +65,7 @@ export async function closeBillingCycleApi(
   | { ok: false; error: string }
 > {
   try {
-    const response = await fetch("/api/billing-cycles/close", {
+    const response = await fetchResponse("/api/billing-cycles/close", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ groupId, cycleSlug }),

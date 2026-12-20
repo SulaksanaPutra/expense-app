@@ -1,5 +1,6 @@
 "use client";
 
+import { groupKeys } from "@/lib/query/group-keys";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ShellMembershipResource } from "@/dto/shell";
@@ -59,7 +60,7 @@ export function useExpenseGroupData(
   const shouldFetchSettings = canFetch && !hasProvidedSettings;
 
   const membersQuery = useQuery<ExpenseGroupMember[]>({
-    queryKey: ["group-members", groupId],
+    queryKey: groupKeys.members(groupId),
     enabled: shouldFetchMembers,
     staleTime: GROUP_DATA_STALE_TIME_MS,
     queryFn: async ({ signal }) => {
@@ -90,7 +91,7 @@ export function useExpenseGroupData(
   });
 
   const settingsQuery = useQuery<ExpenseGroupSettings>({
-    queryKey: ["group-settings", groupId],
+    queryKey: groupKeys.settings(groupId),
     enabled: shouldFetchSettings,
     staleTime: GROUP_DATA_STALE_TIME_MS,
     queryFn: async ({ signal }) => {

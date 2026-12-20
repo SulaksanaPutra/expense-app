@@ -1,5 +1,6 @@
 "use client";
 
+import { fxKeys } from "@/lib/query/fx-keys";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { GetFxRateResponse } from "@/dto/fx";
@@ -47,7 +48,7 @@ export function useFxRate({
   const canFetch = enabled && isForeign && typeof fetch === "function";
 
   const { data, isLoading } = useQuery<number>({
-    queryKey: ["fx-rate", fromCurrency, toCurrency],
+    queryKey: fxKeys.pair(fromCurrency, toCurrency),
     enabled: canFetch,
     staleTime: FX_RATE_STALE_TIME_MS,
     queryFn: async ({ signal }) => {
@@ -127,11 +128,7 @@ export function useDashboardFxRates(
   const canFetch = Boolean(foreignCurrenciesKey) && typeof fetch === "function";
 
   const { data } = useQuery<Record<string, number> | null>({
-    queryKey: [
-      "dashboard-fx-rates",
-      effectiveDisplayCurrency,
-      foreignCurrenciesKey,
-    ],
+    queryKey: fxKeys.dashboardBatch(effectiveDisplayCurrency, foreignCurrenciesKey),
     enabled: canFetch,
     staleTime: FX_RATE_STALE_TIME_MS,
     initialData: seededInitialData,

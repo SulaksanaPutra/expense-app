@@ -1,5 +1,6 @@
 "use client";
 
+import { formatShortMonthDay } from "@/utils/date";
 import * as React from "react";
 import Link from "next/link";
 import {
@@ -113,10 +114,7 @@ function formatLastRunMeta(
     } else if (diffDays < 30) {
       relative = `${diffDays}d ago`;
     } else {
-      relative = new Intl.DateTimeFormat("en-US", {
-        month: "short",
-        day: "numeric",
-      }).format(new Date(parsed));
+      relative = formatShortMonthDay(new Date(parsed));
     }
   }
 

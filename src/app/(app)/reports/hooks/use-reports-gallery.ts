@@ -1,5 +1,6 @@
 "use client";
 
+import { reportKeys } from "@/lib/query/report-keys";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PaginationResponse } from "@/dto/common";
@@ -123,16 +124,13 @@ export function useReportsGallery({
 
   const galleryQueryKey = React.useMemo(
     () =>
-      [
-        "report-templates",
-        {
-          page,
-          pageSize,
-          sort,
-          search: debouncedSearch,
-          pinnedOnly: tab === "pinned",
-        },
-      ] as const,
+      reportKeys.templatesList({
+        page,
+        pageSize,
+        sort,
+        search: debouncedSearch,
+        pinnedOnly: tab === "pinned",
+      }),
     [debouncedSearch, page, pageSize, sort, tab],
   );
 
@@ -214,7 +212,7 @@ export function useReportsGallery({
 
   const refresh = React.useCallback(() => {
     setBanner(null);
-    void queryClient.invalidateQueries({ queryKey: ["report-templates"] });
+    void queryClient.invalidateQueries({ queryKey: reportKeys.templatesAll });
   }, [queryClient]);
 
   const handleRunTemplate = React.useCallback(
@@ -315,7 +313,7 @@ export function useReportsGallery({
           showError("Unable to duplicate template", result.errorMessage ?? `Could not duplicate "${template.name}".`);
           return;
         }
-        await queryClient.invalidateQueries({ queryKey: ["report-templates"] });
+        await queryClient.invalidateQueries({ queryKey: reportKeys.templatesAll });
         setBanner({ tone: "success", title: `Duplicated "${template.name}"` });
       } catch {
         showError("Unable to duplicate template", "Network error while duplicating template.");
@@ -381,7 +379,7 @@ export function useReportsGallery({
       if (nextPage !== page) {
         setPage(nextPage);
       } else {
-        await queryClient.invalidateQueries({ queryKey: ["report-templates"] });
+        await queryClient.invalidateQueries({ queryKey: reportKeys.templatesAll });
       }
       setBanner({ tone: "success", title: `Deleted "${deletedName}"` });
     } catch {

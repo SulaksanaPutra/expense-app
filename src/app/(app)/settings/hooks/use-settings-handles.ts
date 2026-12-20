@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchResponse } from "@/utils/http";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { ToastItemProps } from "@/components/ui/toast";
@@ -103,7 +104,7 @@ export function useSettingsHandles(
       isHandleActionBusyRef.current = true;
       setBusyHandleId(item.id);
       try {
-        const response = await fetch(
+        const response = await fetchResponse(
           `/api/settings/handles/${encodeURIComponent(item.id)}/default`,
           { method: "POST" },
         );
@@ -157,7 +158,7 @@ export function useSettingsHandles(
       isHandleActionBusyRef.current = true;
       setBusyHandleId(item.id);
       try {
-        const response = await fetch(
+        const response = await fetchResponse(
           `/api/settings/handles/${encodeURIComponent(item.id)}`,
           { method: "DELETE" },
         );

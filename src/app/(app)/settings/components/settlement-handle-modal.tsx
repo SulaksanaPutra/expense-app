@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchResponse } from "@/utils/http";
 import * as React from "react";
 import { Trash2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
@@ -113,7 +114,7 @@ function SettlementHandleModalContent({
           : "/api/settings/handles";
       const method = mode === "edit" ? "PATCH" : "POST";
 
-      const response = await fetch(endpoint, {
+      const response = await fetchResponse(endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -166,7 +167,7 @@ function SettlementHandleModalContent({
     setIsDeleting(true);
 
     try {
-      const response = await fetch(
+      const response = await fetchResponse(
         `/api/settings/handles/${encodeURIComponent(initialHandle.id)}`,
         { method: "DELETE" },
       );

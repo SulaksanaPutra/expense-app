@@ -13,7 +13,7 @@ import {
   validateCustomRatios,
   validateShareUnits,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import { parseJsonSafe } from "@/utils/http";
+import { parseJsonSafe, fetchResponse} from "@/utils/http";
 
 const BASE_CYCLE_RESET_OPTIONS: Array<{
   value: string;
@@ -261,7 +261,7 @@ export function useGroupsRulesForm({
     try {
       const encodedId = encodeURIComponent(group.id);
       const [groupRes, settingsRes] = await Promise.all([
-        fetch(`/api/groups/${encodedId}`, {
+        fetchResponse(`/api/groups/${encodedId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -270,7 +270,7 @@ export function useGroupsRulesForm({
             cycleResetDay,
           }),
         }),
-        fetch(`/api/groups/${encodedId}/settings`, {
+        fetchResponse(`/api/groups/${encodedId}/settings`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

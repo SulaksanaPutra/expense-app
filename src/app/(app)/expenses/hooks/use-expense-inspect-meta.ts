@@ -1,5 +1,6 @@
 "use client";
 
+import { expenseKeys } from "@/lib/query/expense-keys";
 import { useQuery } from "@tanstack/react-query";
 import type {
   ExpenseAdjustmentResource,
@@ -24,7 +25,7 @@ export function useExpenseInspectMeta(
   const hasIds = Boolean(inspectExpenseId && inspectGroupId);
 
   const query = useQuery<ExpenseInspectMetaResult>({
-    queryKey: ["expense-inspect-meta", inspectExpenseId, inspectGroupId],
+    queryKey: expenseKeys.inspectMeta(inspectExpenseId, inspectGroupId),
     enabled: hasIds,
     staleTime: 30_000,
     queryFn: async ({ signal }) => {

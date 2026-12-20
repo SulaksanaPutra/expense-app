@@ -1,5 +1,5 @@
 import type { PaginationResponse } from "@/dto/common";
-import { fetchJsonOrEmptyList, HttpRequestError } from "@/utils/http";
+import { fetchJsonOrEmptyList, HttpRequestError, fetchResponse} from "@/utils/http";
 import type {
   ListReportTemplatesRequest,
   ReportTemplateResource,
@@ -137,7 +137,7 @@ export async function runReportTemplateApi(
   errorMessage: string | null;
 }> {
   const encodedId = encodeURIComponent(templateId);
-  const templateRes = await fetch(`/api/report-templates/${encodedId}`, {
+  const templateRes = await fetchResponse(`/api/report-templates/${encodedId}`, {
     method: "GET",
   });
   const templatePayload = await parseJsonResponse(templateRes);
@@ -162,7 +162,7 @@ export async function runReportTemplateApi(
     };
   }
 
-  const execRes = await fetch("/api/reports/execute", {
+  const execRes = await fetchResponse("/api/reports/execute", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -244,7 +244,7 @@ export async function patchReportTemplateApi(
   data: ReportTemplateResource | null;
   errorMessage: string | null;
 }> {
-  const res = await fetch(`/api/report-templates/${encodeURIComponent(templateId)}`, {
+  const res = await fetchResponse(`/api/report-templates/${encodeURIComponent(templateId)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patch),
@@ -273,7 +273,7 @@ export async function duplicateReportTemplateApi(
   data: ReportTemplateResource | null;
   errorMessage: string | null;
 }> {
-  const res = await fetch(`/api/report-templates/${encodeURIComponent(templateId)}/duplicate`, {
+  const res = await fetchResponse(`/api/report-templates/${encodeURIComponent(templateId)}/duplicate`, {
     method: "POST",
   });
   const payload = await parseJsonResponse(res);
@@ -305,7 +305,7 @@ export async function deleteReportTemplateApi(
   data: { deletedTemplateId: string } | null;
   errorMessage: string | null;
 }> {
-  const res = await fetch(`/api/report-templates/${encodeURIComponent(templateId)}`, {
+  const res = await fetchResponse(`/api/report-templates/${encodeURIComponent(templateId)}`, {
     method: "DELETE",
   });
   const payload = await parseJsonResponse(res);

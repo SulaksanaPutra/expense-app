@@ -1,4 +1,5 @@
 "use client";
+import { groupKeys } from "@/lib/query/group-keys";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { ListGroupAuditLogsRequest } from "@/dto/audit-logs";
 
@@ -79,7 +80,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
     React.useState<NonNullable<ListGroupAuditLogsRequest["filter"]>>("ALL");
   const [searchQuery, setSearchQuery] = React.useState("");
   const auditLogsQuery = useQuery({
-    queryKey: ["audit-logs", group.id],
+    queryKey: groupKeys.auditLogs(group.id),
     queryFn: async ({ signal }) => {
       const payload = await fetchJsonOrEmptyList<{
         data: GroupAuditLogResource[];

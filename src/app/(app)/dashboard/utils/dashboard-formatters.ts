@@ -1,3 +1,4 @@
+import { formatShortMonthDay, formatUtcDate, formatUtcTime } from "@/utils/date";
 import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -114,21 +115,12 @@ export function formatDateParts(isoDate: string): {
     return { date: isoDate, shortDate: isoDate, time: "" };
   }
   return {
-    date: new Intl.DateTimeFormat("en-US", {
+    date: formatUtcDate(parsed, {
       month: "short",
       day: "numeric",
       year: "numeric",
-      timeZone: "UTC",
-    }).format(parsed),
-    shortDate: new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    }).format(parsed),
-    time: new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: "UTC",
-    }).format(parsed),
+    }),
+    shortDate: formatShortMonthDay(parsed),
+    time: formatUtcTime(parsed),
   };
 }

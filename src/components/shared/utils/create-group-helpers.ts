@@ -1,3 +1,4 @@
+import { fetchResponse } from "@/utils/http";
 import type { ShellMembershipResource } from "@/dto/shell";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type {
@@ -116,7 +117,7 @@ export async function dispatchGroupInvites(
 ): Promise<string[]> {
   const invited: string[] = [];
   for (const email of emails) {
-    const res = await fetch("/api/group-invites", {
+    const res = await fetchResponse("/api/group-invites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ groupId, email }),
@@ -134,7 +135,7 @@ export async function dispatchMemberRemovals(
 ): Promise<string[]> {
   const removed: string[] = [];
   for (const userId of memberIds) {
-    const res = await fetch(
+    const res = await fetchResponse(
       `/api/group-members/${encodeURIComponent(userId)}?groupId=${encodeURIComponent(groupId)}`,
       { method: "DELETE" },
     );
@@ -166,7 +167,7 @@ export async function submitCreateGroup(params: {
       ? { guestNames: params.addedGuests }
       : {}),
   };
-  const response = await fetch("/api/groups", {
+  const response = await fetchResponse("/api/groups", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -212,7 +213,7 @@ export async function submitUpdateGroup(params: {
     splitMode: params.splitMode,
     baseCurrency: params.baseCurrency,
   };
-  const response = await fetch(
+  const response = await fetchResponse(
     `/api/groups/${encodeURIComponent(params.groupId)}`,
     {
       method: "PATCH",

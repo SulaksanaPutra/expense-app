@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { fetchJsonOrNull, parseJsonSafe } from "@/utils/http";
+import { fetchJsonOrNull, parseJsonSafe, fetchResponse} from "@/utils/http";
 import type { ApiResponse } from "@/dto/common";
 import type { GroupInvitePreviewStatusResource } from "@/dto/group-invites";
 import {
@@ -56,7 +56,7 @@ export function useJoinGroupActions({
     setIsJoining(true);
 
     try {
-      const response = await fetch("/api/group-invites/accept", {
+      const response = await fetchResponse("/api/group-invites/accept", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ slug, token }),
@@ -103,7 +103,7 @@ export function useJoinGroupActions({
     setJoinError(null);
     setIsSendingGoogle(true);
     try {
-      const response = await fetch("/api/auth/oauth/google", {
+      const response = await fetchResponse("/api/auth/oauth/google", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ redirectTo: joinPath }),
@@ -157,7 +157,7 @@ export function useJoinGroupActions({
     setIsSendingMagicLink(true);
     setMagicLinkSentTo(null);
     try {
-      const response = await fetch("/api/auth/magic-link", {
+      const response = await fetchResponse("/api/auth/magic-link", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -209,7 +209,7 @@ export function useJoinGroupActions({
       const endpoint = isAuthenticated
         ? "/api/auth/passkey/register"
         : "/api/auth/passkey/sign-in";
-      const response = await fetch(endpoint, {
+      const response = await fetchResponse(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(

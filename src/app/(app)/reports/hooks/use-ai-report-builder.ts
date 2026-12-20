@@ -1,5 +1,6 @@
 "use client";
 
+import { reportKeys } from "@/lib/query/report-keys";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -294,7 +295,7 @@ export function useAiReportBuilder(params: {
         groupIds: resolvedGroupIds,
         cycle,
       });
-      await queryClient.invalidateQueries({ queryKey: ["report-templates"] });
+      await queryClient.invalidateQueries({ queryKey: reportKeys.templatesAll });
       onSaved?.(saved.data);
       onClose();
       if (mode === "edit") router.refresh();

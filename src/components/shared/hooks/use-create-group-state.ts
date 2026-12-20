@@ -1,5 +1,6 @@
 "use client";
 
+import { groupKeys } from "@/lib/query/group-keys";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import type {
@@ -125,7 +126,7 @@ export function useCreateGroupState({
   const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
 
   const { data: queriedMembers } = useQuery({
-    queryKey: ["group-members", groupId],
+    queryKey: groupKeys.members(groupId ?? ""),
     queryFn: async ({ signal }) => {
       const payload = await fetchJsonOrEmptyList<ListGroupMembersResponse>(
         `/api/group-members?groupId=${encodeURIComponent(groupId!)}`,

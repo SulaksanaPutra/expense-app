@@ -1,5 +1,6 @@
 "use client";
 
+import { formatNumberEnUs } from "@/utils/money";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { ToastItemProps } from "@/components/ui/toast";
@@ -14,7 +15,7 @@ import type {
   UserSettingResource,
 } from "@/dto/user-settings";
 import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
-import { fetchJsonOrEmptyList } from "@/utils/http";
+import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
 import { useSettingsHandles } from "./use-settings-handles";
 
 export function useSettings({
@@ -113,7 +114,7 @@ export function useSettings({
       };
 
       try {
-        const response = await fetch("/api/settings/user", {
+        const response = await fetchResponse("/api/settings/user", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(requestBody),
@@ -205,7 +206,7 @@ export function useSettings({
           tone: "success",
           title: `${format.toUpperCase()} export started`,
           description: payload.meta?.truncated
-            ? `Downloaded the latest ${payload.meta.limit.toLocaleString()} ledger entries across all split groups.`
+            ? `Downloaded the latest ${formatNumberEnUs(payload.meta.limit)} ledger entries across all split groups.`
             : "Downloading full ledger history across all split groups.",
         });
       } catch (err) {

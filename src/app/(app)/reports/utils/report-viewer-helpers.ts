@@ -1,4 +1,6 @@
-import { fetchJsonOrNull, HttpRequestError } from "@/utils/http";
+import { formatNumberEnUs } from "@/utils/money";
+import { formatUtcDate, formatUtcMonthDayTime } from "@/utils/date";
+import { fetchJsonOrNull, HttpRequestError, fetchResponse} from "@/utils/http";
 import type {
   ReportSpecRequest,
   ReportSpecResource,
@@ -126,7 +128,7 @@ export async function recordTemplateRunMetadata(
   metadata: { lastRunAt: string; lastRunRowCount: number },
   signal?: AbortSignal,
 ): Promise<void> {
-  await fetch(`/api/report-templates/${encodeURIComponent(templateId)}`, {
+  await fetchResponse(`/api/report-templates/${encodeURIComponent(templateId)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(metadata),
@@ -180,17 +182,16 @@ export function formatReportDateCell(raw: unknown): string {
   if (typeof raw !== "string" || !raw.trim()) return "—";
   const parsed = new Date(raw);
   if (Number.isNaN(parsed.getTime())) return raw;
-  return new Intl.DateTimeFormat("en-US", {
+  return formatUtcDate(parsed, {
     month: "short",
     day: "numeric",
     year: "numeric",
-    timeZone: "UTC",
-  }).format(parsed);
+  });
 }
 
 export function formatReportNumberCell(raw: unknown): string {
   if (typeof raw !== "number" || !Number.isFinite(raw)) return "—";
-  return new Intl.NumberFormat("en-US").format(raw);
+  return formatNumberEnUs(raw);
 }
 
 export function getReportColumnAlignClass(
@@ -219,13 +220,7 @@ export function formatSyncedTimestamp(iso: string | null | undefined): string {
   if (!iso) return "Sync pending";
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return "Sync pending";
-  const formatted = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "UTC",
-  }).format(parsed);
+  const formatted = formatUtcMonthDayTime(parsed);
   return `Last synced ${formatted} UTC`;
 }
 

@@ -8,7 +8,7 @@ import {
   computeEqualSharePercentages,
   validateShareUnits,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import { parseJsonSafe } from "@/utils/http";
+import { parseJsonSafe, fetchResponse} from "@/utils/http";
 
 export function useGroupsRatiosForm({
   group,
@@ -183,7 +183,7 @@ export function useGroupsRatiosForm({
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const response = await fetch(
+      const response = await fetchResponse(
         `/api/groups/${encodeURIComponent(group.id)}`,
         {
           method: "PATCH",

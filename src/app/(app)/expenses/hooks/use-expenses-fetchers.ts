@@ -1,5 +1,6 @@
 "use client";
 
+import { expenseKeys } from "@/lib/query/expense-keys";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import type {
@@ -89,9 +90,7 @@ export function useExpensesListFetch(params: {
     scopeKey: string;
     groupCycleKey: string;
   }>({
-    queryKey: [
-      "expenses",
-      "list",
+    queryKey: expenseKeys.list({
       activeGroupId,
       cycle,
       selectedCategory,
@@ -101,7 +100,7 @@ export function useExpensesListFetch(params: {
       sortBy,
       currentPage,
       pageSize,
-    ],
+    }),
     staleTime: GROUP_QUERY_STALE_TIME_MS,
     retry: false,
     placeholderData: (previousData) => previousData,

@@ -10,7 +10,7 @@ import type {
   CloseBillingCycleResource,
 } from "@/dto/billing-cycles";
 import { invalidateGroupDomain } from "@/lib/query/group-keys";
-import { parseJsonSafe } from "@/utils/http";
+import { parseJsonSafe, fetchResponse} from "@/utils/http";
 import { formatCycleLabel } from "@/utils/url-state";
 
 export function useGroupsMembership({
@@ -120,7 +120,7 @@ export function useGroupsMembership({
     lockRef.current = true;
     setMembershipLoading(true);
     try {
-      const response = await fetch(
+      const response = await fetchResponse(
         `/api/group-members/${encodeURIComponent(selfUserId)}?groupId=${encodeURIComponent(leaveTargetGroup.id)}`,
         { method: "DELETE" },
       );
@@ -183,7 +183,7 @@ export function useGroupsMembership({
     lockRef.current = true;
     setMembershipLoading(true);
     try {
-      const response = await fetch(
+      const response = await fetchResponse(
         `/api/group-members/${encodeURIComponent(member.userId)}?groupId=${encodeURIComponent(group.id)}`,
         { method: "DELETE" },
       );
@@ -273,7 +273,7 @@ export function useGroupsMembership({
         cycleSlug: cycle,
         billingCycleAnchorDay: closeCycleTargetGroup.billingCycleAnchorDay,
       };
-      const response = await fetch("/api/billing-cycles/close", {
+      const response = await fetchResponse("/api/billing-cycles/close", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody),

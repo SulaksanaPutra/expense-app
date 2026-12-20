@@ -1,5 +1,6 @@
 "use client";
 
+import { reportKeys } from "@/lib/query/report-keys";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOptionalGroupState } from "@/components/shared/group-state-provider";
@@ -277,7 +278,7 @@ export function useReportViewerState(params: {
   );
 
   const reportQueryKey = React.useMemo(
-    () => ["report-execution", currentSpecKey, resetVersion] as const,
+    () => reportKeys.execution(currentSpecKey, resetVersion),
     [currentSpecKey, resetVersion],
   );
 

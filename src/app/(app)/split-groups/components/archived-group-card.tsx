@@ -1,4 +1,5 @@
 "use client";
+import { formatUtcDate } from "@/utils/date";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
@@ -23,12 +24,11 @@ export function formatArchivedDate(
   if (!iso) return null;
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return null;
-  return new Intl.DateTimeFormat("en-US", {
+  return formatUtcDate(new Date(ms), {
     month: "short",
     day: "numeric",
     year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(ms));
+  });
 }
 
 export interface ArchivedGroupCardProps {

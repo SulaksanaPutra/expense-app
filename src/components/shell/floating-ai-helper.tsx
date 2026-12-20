@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchResponse } from "@/utils/http";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -171,7 +172,7 @@ export function FloatingAiHelper() {
       setIsSending(true);
 
       try {
-        const response = await fetch("/api/ai-helper/chat", {
+        const response = await fetchResponse("/api/ai-helper/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

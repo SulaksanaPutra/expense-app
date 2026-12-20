@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchResponse } from "@/utils/http";
 import * as React from "react";
 import type { SelectOptionProps } from "@/components/ui/select";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -253,7 +254,7 @@ export function useRecordSettlementState({
         paymentRail: effectivePaymentRail,
         ...(activeHandle ? { settlementHandleId: activeHandle.id } : {}),
       };
-      const response = await fetch("/api/settlements", {
+      const response = await fetchResponse("/api/settlements", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

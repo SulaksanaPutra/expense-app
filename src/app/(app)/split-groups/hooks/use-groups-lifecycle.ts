@@ -9,7 +9,7 @@ import { useOptionalGroupState } from "@/components/shared/group-state-provider"
 import type { ArchiveGroupResource, GroupResource } from "@/dto/groups";
 import { invalidateGroupDomain } from "@/lib/query/group-keys";
 import { toShellGroupSummary } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import { parseJsonSafe } from "@/utils/http";
+import { parseJsonSafe, fetchResponse} from "@/utils/http";
 
 export function useGroupsLifecycle({
   inspectedArchivedId,
@@ -101,7 +101,7 @@ export function useGroupsLifecycle({
     lockRef.current = true;
     setLifecycleLoading(true);
     try {
-      const response = await fetch(
+      const response = await fetchResponse(
         `/api/groups/${encodeURIComponent(archiveTargetGroup.id)}/archive`,
         {
           method: "POST",
@@ -190,7 +190,7 @@ export function useGroupsLifecycle({
       restoringLockRef.current = true;
       setRestoringGroupId(group.id);
       try {
-        const response = await fetch(
+        const response = await fetchResponse(
           `/api/groups/${encodeURIComponent(group.id)}/restore`,
           { method: "POST" },
         );
@@ -266,7 +266,7 @@ export function useGroupsLifecycle({
     lockRef.current = true;
     setLifecycleLoading(true);
     try {
-      const response = await fetch(
+      const response = await fetchResponse(
         `/api/groups/${encodeURIComponent(deleteTargetGroup.id)}`,
         { method: "DELETE" },
       );

@@ -312,3 +312,32 @@ export function parseSignedCurrencyInputToMinorUnits(
   if (minor === 0) return 0;
   return isNegative ? -minor : minor;
 }
+
+export function formatNumberEnUs(value: number): string {
+  return new Intl.NumberFormat("en-US").format(value);
+}
+
+export function formatCompactCurrencyMajor(
+  majorAbs: number,
+  currencyCode: string,
+): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: currencyCode,
+    notation: "compact",
+    compactDisplay: "short",
+    maximumFractionDigits: 1,
+  }).format(majorAbs);
+}
+
+export function resolveCurrencyNarrowSymbol(
+  currencyCode: string,
+): string | null {
+  const parts = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: currencyCode,
+    currencyDisplay: "narrowSymbol",
+  }).formatToParts(0);
+  const symbol = parts.find((p) => p.type === "currency")?.value;
+  return symbol && symbol !== currencyCode ? symbol : null;
+}

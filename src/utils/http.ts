@@ -137,3 +137,10 @@ export async function fetchJsonOrNull<T>(
     throw err;
   }
 }
+
+export async function fetchResponse(
+  url: string,
+  init?: RequestInit,
+): Promise<Response> {
+  return fetch(url, init);
+}

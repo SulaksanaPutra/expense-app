@@ -1,4 +1,5 @@
 "use client";
+import { expenseKeys } from "@/lib/query/expense-keys";
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
@@ -203,7 +204,7 @@ export function useExpensesLedgerState(params: {
 
   const queryClient = useQueryClient();
   const refreshLedger = React.useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ["expenses", "list"] });
+    void queryClient.invalidateQueries({ queryKey: expenseKeys.lists() });
     void invalidateGroupDomain(queryClient, {
       groupId:
         activeGroupId && activeGroupId !== ALL_GROUPS_VALUE

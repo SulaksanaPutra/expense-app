@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchResponse } from "@/utils/http";
 import * as React from "react";
 import type { ToastItemProps } from "@/components/ui/toast";
 import type {
@@ -189,7 +190,7 @@ export function useDashboardMobileActions({
       sendingReminderRefs.current.add(key);
       setSendingReminderKeys((prev) => ({ ...prev, [key]: true }));
       try {
-        const response = await fetch("/api/reminders", {
+        const response = await fetchResponse("/api/reminders", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -296,7 +297,7 @@ export function useDashboardMobileActions({
           action === "confirm"
             ? `/api/settlements/${encodedId}/confirm`
             : `/api/settlements/${encodedId}?groupId=${encodedGroupId}`;
-        const response = await fetch(url, {
+        const response = await fetchResponse(url, {
           method: action === "confirm" ? "POST" : "DELETE",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ groupId: settlement.groupId }),

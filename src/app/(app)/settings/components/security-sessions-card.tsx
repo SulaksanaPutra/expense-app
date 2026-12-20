@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchResponse } from "@/utils/http";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -80,7 +81,7 @@ export function SecuritySessionsCard({
     const fallbackName = defaultPasskeyName();
 
     try {
-      const res = await fetch("/api/auth/passkey/register", {
+      const res = await fetchResponse("/api/auth/passkey/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ friendlyName: fallbackName }),
@@ -155,7 +156,7 @@ export function SecuritySessionsCard({
     setSecurityError(null);
     setRevokingSessionId(session.id);
     try {
-      const res = await fetch("/api/settings/sessions/revoke", {
+      const res = await fetchResponse("/api/settings/sessions/revoke", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: session.id }),
@@ -197,7 +198,7 @@ export function SecuritySessionsCard({
     setSecurityError(null);
     setRevokingOtherSessions(true);
     try {
-      const res = await fetch("/api/settings/sessions/revoke-others", {
+      const res = await fetchResponse("/api/settings/sessions/revoke-others", {
         method: "POST",
       });
       const payload = await parseJsonResponse<

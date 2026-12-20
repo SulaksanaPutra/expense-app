@@ -1,3 +1,4 @@
+import { formatShortMonth, formatShortMonthYear, formatUtcDate } from "@/utils/date";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import { clampAnchorDay, parseCycleParam } from "@/utils/cycles";
@@ -96,11 +97,7 @@ export function formatShortCycleLabel(cycleSlug: string): string {
   if (!Number.isFinite(year) || !Number.isFinite(monthIdx)) {
     return cycleSlug;
   }
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, monthIdx, 1)));
+  return formatShortMonthYear(new Date(Date.UTC(year, monthIdx, 1)));
 }
 
 export function formatCycleRangePill(cycleSlug: string, anchorDay = 1): string {
@@ -113,12 +110,8 @@ export function formatCycleRangePill(cycleSlug: string, anchorDay = 1): string {
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
     return `Cycle: ${formatShortCycleLabel(cycleSlug)}`;
   }
-  const monthFmt = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    timeZone: "UTC",
-  });
-  const startMonth = monthFmt.format(start);
-  const endMonth = monthFmt.format(end);
+  const startMonth = formatShortMonth(start);
+  const endMonth = formatShortMonth(end);
   const startDay = start.getUTCDate();
   const endDay = end.getUTCDate();
   if (startMonth === endMonth) {
@@ -143,11 +136,10 @@ export function getNextSettlementDate(
   );
   return {
     iso: nextDate.toISOString().slice(0, 10),
-    label: new Intl.DateTimeFormat("en-US", {
+    label: formatUtcDate(nextDate, {
       month: "short",
       day: "numeric",
       year: "numeric",
-      timeZone: "UTC",
-    }).format(nextDate),
+    }),
   };
 }

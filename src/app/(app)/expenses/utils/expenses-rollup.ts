@@ -1,3 +1,4 @@
+import { formatUtcDate } from "@/utils/date";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 import type { GroupBalanceResource } from "@/dto/group-balances";
@@ -30,12 +31,11 @@ function getNextSettlementDate(cycleSlug: string, anchorDay = 1) {
   );
   return {
     iso: nextMonth.toISOString().slice(0, 10),
-    label: new Intl.DateTimeFormat("en-US", {
+    label: formatUtcDate(nextMonth, {
       month: "short",
       day: "numeric",
       year: "numeric",
-      timeZone: "UTC",
-    }).format(nextMonth),
+    }),
   };
 }
 

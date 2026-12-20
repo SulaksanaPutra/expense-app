@@ -1,5 +1,6 @@
 "use client";
 
+import { formatShortMonth } from "@/utils/date";
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -69,10 +70,7 @@ function formatCompactCycleLabel(cycle: string): string {
   const year = Number.parseInt(yearStr, 10);
   const monthIdx = Number.parseInt(monthStr, 10) - 1;
   const date = new Date(Date.UTC(year, monthIdx, 1));
-  const month = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    timeZone: "UTC",
-  }).format(date);
+  const month = formatShortMonth(date);
   return `${month} '${String(year).slice(-2)}`;
 }
 

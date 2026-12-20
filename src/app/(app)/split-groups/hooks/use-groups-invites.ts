@@ -6,7 +6,7 @@ import { buildInviteJoinPath } from "@/app/(app)/split-groups/utils/group-ui-hel
 import { GROUP_QUERY_STALE_TIME_MS } from "@/components/shared/hooks/use-group-queries";
 import type { EmailInviteResource } from "@/dto/group-invites";
 import { groupKeys, invalidateGroupDomain } from "@/lib/query/group-keys";
-import { fetchJsonOrEmptyList, parseJsonSafe } from "@/utils/http";
+import { fetchJsonOrEmptyList, parseJsonSafe, fetchResponse} from "@/utils/http";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -90,7 +90,7 @@ export function useGroupsInvites({
     setSendingInvite(true);
 
     try {
-      const response = await fetch("/api/group-invites", {
+      const response = await fetchResponse("/api/group-invites", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ groupId, email: trimmed }),
@@ -158,7 +158,7 @@ export function useGroupsInvites({
     if (!canEdit || revokingInviteId) return;
     setRevokingInviteId(invite.id);
     try {
-      const res = await fetch(
+      const res = await fetchResponse(
         `/api/group-invites/${encodeURIComponent(invite.id)}?groupId=${encodeURIComponent(groupId)}`,
         { method: "DELETE" },
       );

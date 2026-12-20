@@ -1,3 +1,4 @@
+import { fetchResponse } from "@/utils/http";
 import type {
   AiBuilderChatRequest,
   AiBuilderChatResponse,
@@ -141,7 +142,7 @@ export async function postBuilderChat(
   },
   signal?: AbortSignal,
 ): Promise<AiBuilderChatResponse> {
-  const response = await fetch("/api/ai/reports/builder", {
+  const response = await fetchResponse("/api/ai/reports/builder", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -177,7 +178,7 @@ export async function postLivePreview(
   },
   signal?: AbortSignal,
 ): Promise<ReportExecutionResponse> {
-  const response = await fetch("/api/ai/reports/preview", {
+  const response = await fetchResponse("/api/ai/reports/preview", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -218,7 +219,7 @@ export async function saveAndRunReportTemplate(params: {
   const endpoint = isEdit
     ? `/api/report-templates/${encodeURIComponent(params.templateId!)}`
     : "/api/report-templates";
-  const response = await fetch(endpoint, {
+  const response = await fetchResponse(endpoint, {
     method: isEdit ? "PATCH" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -239,7 +240,7 @@ export async function saveAndRunReportTemplate(params: {
   const hasSpecificGroup =
     Boolean(params.activeGroupId) && params.activeGroupId !== ALL_GROUPS_VALUE;
   try {
-    const execRes = await fetch("/api/reports/execute", {
+    const execRes = await fetchResponse("/api/reports/execute", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -263,7 +264,7 @@ export async function saveAndRunReportTemplate(params: {
           : Array.isArray(execPayload.data?.rows)
             ? execPayload.data.rows.length
             : 0;
-      await fetch(`/api/report-templates/${encodeURIComponent(saved.data.id)}`, {
+      await fetchResponse(`/api/report-templates/${encodeURIComponent(saved.data.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

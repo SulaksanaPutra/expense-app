@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchResponse } from "@/utils/http";
 import * as React from "react";
 import type {
   AiQuickChatDataResource,
@@ -118,7 +119,7 @@ export function useQuickReportChat({
       setIsSubmitting(true);
 
       try {
-        const res = await fetch("/api/ai/reports/quick-chat", {
+        const res = await fetchResponse("/api/ai/reports/quick-chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -236,7 +237,7 @@ export function useQuickReportChat({
       };
 
       try {
-        const res = await fetch("/api/report-templates", {
+        const res = await fetchResponse("/api/report-templates", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(normalizedRequest),

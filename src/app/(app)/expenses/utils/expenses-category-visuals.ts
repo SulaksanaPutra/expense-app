@@ -1,3 +1,4 @@
+import { formatShortDatePaddedDay, formatShortMonthDay } from "@/utils/date";
 import type * as React from "react";
 import {
   Film,
@@ -58,12 +59,6 @@ export const SORT_OPTIONS: SelectOptionProps[] = [
   { value: "amount-asc", label: "Amount (Lowest)" },
   { value: "share-desc", label: "Your Share (Highest)" },
 ];
-
-const MOBILE_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
 
 export function getExpenseCategoryVisual(category: string): {
   Icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
@@ -135,12 +130,7 @@ export function formatShortDate(isoDate: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return isoDate;
   }
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(parsed);
+  return formatShortDatePaddedDay(parsed, isoDate);
 }
 
 export function formatMobileDate(isoDate: string): string {
@@ -148,7 +138,7 @@ export function formatMobileDate(isoDate: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return isoDate;
   }
-  return MOBILE_DATE_FORMATTER.format(parsed);
+  return formatShortMonthDay(parsed, isoDate);
 }
 
 export function formatSplitLabel(

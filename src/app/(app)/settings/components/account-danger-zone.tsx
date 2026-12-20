@@ -16,7 +16,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { DeleteAccountResponse } from "@/dto/account";
 import type { ListGroupBalancesResponse } from "@/dto/group-balances";
 import type { ListGroupsResponse } from "@/dto/groups";
-import { fetchJsonOrEmptyList } from "@/utils/http";
+import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
 import {
   computeAccountBalances,
@@ -104,7 +104,7 @@ export function AccountDangerZone({
     setIsDeleting(true);
 
     try {
-      const response = await fetch("/api/account", {
+      const response = await fetchResponse("/api/account", {
         method: "DELETE",
       });
       const payload = await parseJsonResponse<

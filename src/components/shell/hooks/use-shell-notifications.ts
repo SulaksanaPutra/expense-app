@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchResponse } from "@/utils/http";
 import * as React from "react";
 import type { NotificationResource } from "@/dto/notifications";
 
@@ -105,7 +106,7 @@ export function useShellNotifications(
           return next;
         });
       };
-      void fetch("/api/notifications", {
+      void fetchResponse("/api/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: [id] }),
@@ -143,7 +144,7 @@ export function useShellNotifications(
           return next;
         });
       };
-      void fetch("/api/notifications", {
+      void fetchResponse("/api/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),

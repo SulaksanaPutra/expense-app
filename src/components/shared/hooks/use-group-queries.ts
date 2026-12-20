@@ -160,7 +160,7 @@ export function useGroupMetricsQuery({
   }, [cycle, initialData, isInitialScope, scopeKey]);
 
   return useQuery<GroupMetricsData, Error>({
-    queryKey: [...groupKeys.balances(scopeKey), "bundle", cycle] as const,
+    queryKey: groupKeys.balancesBundle(scopeKey, cycle),
     enabled: enabled && hasExplicitGroupIds,
     staleTime: GROUP_QUERY_STALE_TIME_MS,
     gcTime: GROUP_QUERY_GC_TIME_MS,

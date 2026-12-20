@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { isPasskeyDisabledError } from "@/utils/auth-errors";
-import { parseJsonSafe } from "@/utils/http";
+import { parseJsonSafe, fetchResponse} from "@/utils/http";
 import { DEFAULT_AUTH_REDIRECT, sanitizeRedirectPath } from "@/utils/url-state";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -104,7 +104,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     setMagicLinkSentTo(undefined);
 
     try {
-      const response = await fetch("/api/auth/magic-link", {
+      const response = await fetchResponse("/api/auth/magic-link", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -148,7 +148,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     setIsSendingGoogle(true);
 
     try {
-      const response = await fetch("/api/auth/oauth/google", {
+      const response = await fetchResponse("/api/auth/oauth/google", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ redirectTo: safeNext }),
@@ -197,7 +197,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     isSigningInPasskeyRef.current = true;
     setIsSigningInPasskey(true);
     try {
-      const response = await fetch("/api/auth/passkey/sign-in", {
+      const response = await fetchResponse("/api/auth/passkey/sign-in", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ redirectTo: safeNext }),

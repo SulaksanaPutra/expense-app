@@ -1,8 +1,9 @@
+import { resolveCurrencyNarrowSymbol } from "@/utils/money";
 import type { ToastItemProps } from "@/components/ui/toast";
 import type { SignOutResource } from "@/dto/auth";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
-import { fetchJsonOrEmptyList } from "@/utils/http";
+import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
 import {
   ALL_GROUPS_VALUE,
   formatCycleLabel,
@@ -27,13 +28,8 @@ export function formatCurrencyBadge(currencyCode?: string | null): string {
     return `${code} (${CURRENCY_SYMBOLS[code]})`;
   }
   try {
-    const parts = new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: code,
-      currencyDisplay: "narrowSymbol",
-    }).formatToParts(0);
-    const symbol = parts.find((p) => p.type === "currency")?.value;
-    if (symbol && symbol !== code) {
+    const symbol = resolveCurrencyNarrowSymbol(code);
+    if (symbol) {
       return `${code} (${symbol})`;
     }
   } catch (err) {
@@ -46,7 +42,7 @@ export async function signOutAccount(
   onPushToast: (toast: Omit<ToastItemProps, "id">) => void,
 ): Promise<void> {
   try {
-    const res = await fetch("/api/auth/sign-out", {
+    const res = await fetchResponse("/api/auth/sign-out", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
