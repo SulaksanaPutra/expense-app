@@ -7,6 +7,11 @@ import {
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import type { ReportSpecRequest } from "@/dto/report-templates";
 import type { InterpretReportPromptRequest } from "@/dto/service-internals";
+import {
+  isRetryableGeminiStatus,
+  markModelCooldown,
+  selectModelOrder,
+} from "@/lib/api/gemini-model-router";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import { REPORT_DATASET_REGISTRY } from "@/lib/transform/report-dataset-registry";
 import {
@@ -20,6 +25,7 @@ import {
   AI_SERVICE_ERROR_REASON,
   AI_TOOL_NAME,
   AI_TOOL_PARAM,
+  GEMINI_ROTATION_CONFIG,
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
@@ -149,8 +155,6 @@ async function interpretReportPrompt(
         reason: AI_SERVICE_ERROR_REASON.MISSING_API_KEY,
       });
 
-    const model =
-      trimNonEmpty(process.env.GEMINI_MODEL) ?? AI_GEMINI_CONFIG.DEFAULT_MODEL;
     const deadlineMs =
       Date.now() + (input.timeoutMs ?? AI_GEMINI_CONFIG.DEFAULT_TIMEOUT_MS);
     const controller = new AbortController();
@@ -219,44 +223,83 @@ async function interpretReportPrompt(
         });
       }
       const isFinalSynthesisTurn = round === AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS;
-      let response;
-      let modelTimer: ReturnType<typeof setTimeout> | null = null;
-      try {
-        const timeoutPromise = new Promise<never>((_, reject) => {
-          modelTimer = setTimeout(() => {
-            controller.abort();
-            reject(
-              new AiServiceUnavailableError({
-                reason: AI_SERVICE_ERROR_REASON.TIMEOUT,
-              }),
-            );
-          }, remainingForModel);
-        });
-        response = await Promise.race([
-          client.models.generateContent({
-            model,
-            contents,
-            config: isFinalSynthesisTurn
-              ? {
-                  systemInstruction,
-                  responseMimeType: AI_GEMINI_CONFIG.RESPONSE_MIME_TYPE_JSON,
-                  abortSignal: controller.signal,
-                }
-              : {
-                  systemInstruction,
-                  tools: [{ functionDeclarations: [RESOLVE_ENTITIES_TOOL] }],
-                  abortSignal: controller.signal,
-                },
-          }),
-          timeoutPromise,
-        ]);
-      } catch (err) {
-        if (err instanceof AiServiceUnavailableError) throw err;
+      const candidateModels = selectModelOrder();
+      let response: Awaited<ReturnType<typeof client.models.generateContent>> | undefined;
+      for (let i = 0; i < candidateModels.length; i++) {
+        const candidateModel = candidateModels[i];
+        if (!candidateModel) continue;
+        const remainingForAttempt = Math.max(0, deadlineMs - Date.now());
+        if (remainingForAttempt === 0) {
+          controller.abort();
+          throw new AiServiceUnavailableError({
+            reason: AI_SERVICE_ERROR_REASON.TIMEOUT,
+          });
+        }
+        let modelTimer: ReturnType<typeof setTimeout> | null = null;
+        try {
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            modelTimer = setTimeout(() => {
+              controller.abort();
+              reject(
+                new AiServiceUnavailableError({
+                  reason: AI_SERVICE_ERROR_REASON.TIMEOUT,
+                }),
+              );
+            }, remainingForAttempt);
+          });
+          response = await Promise.race([
+            client.models.generateContent({
+              model: candidateModel,
+              contents,
+              config: isFinalSynthesisTurn
+                ? {
+                    systemInstruction,
+                    responseMimeType: AI_GEMINI_CONFIG.RESPONSE_MIME_TYPE_JSON,
+                    abortSignal: controller.signal,
+                  }
+                : {
+                    systemInstruction,
+                    tools: [{ functionDeclarations: [RESOLVE_ENTITIES_TOOL] }],
+                    abortSignal: controller.signal,
+                  },
+            }),
+            timeoutPromise,
+          ]);
+          break;
+        } catch (err) {
+          if (err instanceof AiServiceUnavailableError) throw err;
+          const record =
+            err && typeof err === "object"
+              ? (err as { status?: unknown; code?: unknown; message?: unknown })
+              : null;
+          const isRetryable =
+            record !== null &&
+            ((typeof record.status === "number" &&
+              isRetryableGeminiStatus(record.status)) ||
+              (typeof record.code === "number" &&
+                isRetryableGeminiStatus(record.code)) ||
+              (typeof record.message === "string" &&
+                (record.message.includes(
+                  String(GEMINI_ROTATION_CONFIG.HTTP_TOO_MANY_REQUESTS),
+                ) ||
+                  record.message.includes(
+                    GEMINI_ROTATION_CONFIG.RESOURCE_EXHAUSTED_TOKEN,
+                  ))));
+          if (isRetryable) {
+            markModelCooldown(candidateModel);
+            if (i < candidateModels.length - 1) continue;
+          }
+          throw new AiServiceUnavailableError({
+            reason: AI_SERVICE_ERROR_REASON.UPSTREAM_ERROR,
+          });
+        } finally {
+          if (modelTimer !== null) clearTimeout(modelTimer);
+        }
+      }
+      if (!response) {
         throw new AiServiceUnavailableError({
           reason: AI_SERVICE_ERROR_REASON.UPSTREAM_ERROR,
         });
-      } finally {
-        if (modelTimer !== null) clearTimeout(modelTimer);
       }
 
       if (response.usageMetadata) usage = response.usageMetadata;

@@ -7,6 +7,7 @@ export * from "./expense-reports";
 export * from "./expense-revisions";
 export * from "./expenses";
 export * from "./fx";
+export * from "./gemini-rotation";
 export * from "./group-balances";
 export * from "./group-cycle-summaries";
 export * from "./group-debts";

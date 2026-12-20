@@ -33,6 +33,7 @@ describe("aiReportsService (#239)", () => {
     vi.clearAllMocks();
     process.env.GEMINI_API_KEY = "test-gemini-key";
     delete process.env.GEMINI_MODEL;
+    delete process.env.GEMINI_MODELS;
   });
 
   afterEach(() => {
@@ -589,5 +590,37 @@ describe("aiReportsService (#239)", () => {
     await vi.advanceTimersByTimeAsync(15_000);
     await assertion;
     expect(capturedSignal?.aborted).toBe(true);
+  });
+
+  it("rotates across GEMINI_MODELS and falls back to the next model on 429", async () => {
+    process.env.GEMINI_MODELS = "model-primary:15,model-secondary:5";
+    const triedModels: string[] = [];
+
+    mockGenerateContent.mockImplementation(async (req: { model: string }) => {
+      triedModels.push(req.model);
+      if (triedModels.length === 1) {
+        throw Object.assign(new Error("429 RESOURCE_EXHAUSTED"), {
+          status: 429,
+        });
+      }
+      return {
+        text: JSON.stringify({
+          status: "UNSUPPORTED",
+          assistantMessage: "Handled on fallback model.",
+          suggestedName: null,
+          suggestedDescription: null,
+          spec: null,
+          scopeOverride: null,
+        }),
+      };
+    });
+
+    const result = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Show net balances" }],
+      resolveEntities: vi.fn(),
+    });
+
+    expect(triedModels).toEqual(["model-primary", "model-secondary"]);
+    expect(result.assistantMessage).toBe("Handled on fallback model.");
   });
 });
