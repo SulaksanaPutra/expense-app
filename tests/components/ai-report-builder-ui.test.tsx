@@ -224,7 +224,7 @@ describe("AiReportBuilderModal", () => {
     const liveSwitch = screen.getByTestId("ai-builder-test-live-btn");
     expect(liveSwitch.getAttribute("role")).toBe("switch");
     expect(liveSwitch.getAttribute("aria-checked")).toBe("false");
-    expect(liveSwitch.textContent).toContain("Use Live Data");
+    expect(document.getElementById(liveSwitch.getAttribute("aria-labelledby") ?? "")?.textContent).toContain("Use Live Data");
 
     expect(screen.queryByLabelText(/^Group$/i)).toBeNull();
     expect(screen.queryByLabelText(/^Cycle$/i)).toBeNull();
@@ -251,7 +251,7 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(() => {
       expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
-      expect(liveSwitch.textContent).toContain("Live Data");
+      expect(document.getElementById(liveSwitch.getAttribute("aria-labelledby") ?? "")?.textContent).toContain("Live Data");
     });
 
     const previewCallBody = JSON.parse(
@@ -265,7 +265,7 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(() => {
       expect(liveSwitch.getAttribute("aria-checked")).toBe("false");
-      expect(liveSwitch.textContent).toContain("Use Live Data");
+      expect(document.getElementById(liveSwitch.getAttribute("aria-labelledby") ?? "")?.textContent).toContain("Use Live Data");
     });
   });
 
@@ -432,7 +432,7 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(() => {
       expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
-      expect(liveSwitch.textContent).toContain("Live Data");
+      expect(document.getElementById(liveSwitch.getAttribute("aria-labelledby") ?? "")?.textContent).toContain("Live Data");
     });
 
     fireEvent.click(screen.getByTestId("ai-builder-save-btn"));

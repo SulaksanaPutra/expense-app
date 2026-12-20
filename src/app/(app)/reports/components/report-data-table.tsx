@@ -38,6 +38,7 @@ export interface ReportDataTableProps {
   emptyTitle?: string;
   emptyDescription?: string;
   onResetFilters?: () => void;
+  scrollable?: boolean;
   className?: string;
 }
 
@@ -57,6 +58,7 @@ export function ReportDataTable({
   emptyTitle = "No matching report rows",
   emptyDescription = "Try adjusting your inline filters or switching the active group or billing cycle.",
   onResetFilters,
+  scrollable = false,
   className,
 }: ReportDataTableProps) {
   const entityMap = React.useMemo(
@@ -70,15 +72,24 @@ export function ReportDataTable({
       variant="section"
       padding="none"
       data-testid="report-data-table-card"
-      className={cn("overflow-hidden", className)}
+      className={cn(
+        "overflow-hidden",
+        scrollable && "flex min-h-0 flex-1 flex-col",
+        className,
+      )}
     >
       <Table
         id="report-data-table"
         aria-label="Report data table"
         bordered={false}
         data-testid="report-data-table"
+        wrapperClassName={
+          scrollable
+            ? "min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            : undefined
+        }
       >
-        <TableHeader>
+        <TableHeader className={scrollable ? "sticky top-0 z-10" : undefined}>
           <TableRow className="hover:bg-transparent">
             {columns.map((column) => {
               const targetSort = resolveReportSortField(column.key);
@@ -165,7 +176,7 @@ export function ReportDataTable({
       </Table>
 
       {(totalCount > 0 || totalPages > 1) && (
-        <div className="border-t border-divider-soft px-4 pb-4">
+        <div className="shrink-0 border-t border-divider-soft px-4 pb-4">
           <Pagination
             id="report-data-table-pagination"
             currentPage={currentPage}

@@ -86,8 +86,11 @@ export function ReportViewerClient({
 
       <section className="space-y-2">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="min-w-0 space-y-1">
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h1
+              title={template.name}
+              className="truncate font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl"
+            >
               {template.name}
             </h1>
             <p
@@ -124,7 +127,7 @@ export function ReportViewerClient({
             </p>
           </div>
 
-          <div data-tour="report-viewer-actions" className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
+          <div data-tour="report-viewer-actions" className="flex flex-wrap items-center gap-2.5 lg:shrink-0 lg:flex-nowrap">
             <Button
               id="report-viewer-edit-ai-btn"
               data-testid="report-viewer-edit-ai-btn"

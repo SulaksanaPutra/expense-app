@@ -4,6 +4,7 @@ import * as React from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits, getCurrencyMinorDigits } from "@/utils/money";
 import type { ExpenseResource } from "@/dto/expenses";
@@ -127,48 +128,50 @@ export function ExpenseCustomAllocationRow({
 
       <div className="shrink-0">
         {splitMethod === "PERCENTAGE" && (
-          <div className="flex h-8 w-24 items-center rounded-pill border border-hairline bg-surface-container-low px-2.5 focus-within:border-primary-focus focus-within:bg-canvas">
-            <input
-              id={`expense-modal-member-pct-${member.id}`}
-              aria-label={`${member.fullName} percentage`}
-              aria-invalid={isAllocationInvalid ? true : undefined}
-              aria-describedby={
-                hasSelectedGroup ? "split-balance-bar" : undefined
-              }
-              type="text"
-              inputMode="decimal"
-              disabled={isFieldDisabled}
-              value={isIncluded ? percentageValue : "0"}
-              onChange={(e) => onPercentageChange(member.id, e.target.value)}
-              className="w-full min-w-0 bg-transparent text-right text-xs font-semibold text-on-surface tabular-nums focus:outline-none disabled:cursor-not-allowed"
-            />
-            <span className="ml-1 text-label-sm text-outline">%</span>
-          </div>
+          <Input
+            id={`expense-modal-member-pct-${member.id}`}
+            aria-label={`${member.fullName} percentage`}
+            aria-invalid={isAllocationInvalid ? true : undefined}
+            aria-describedby={
+              hasSelectedGroup ? "split-balance-bar" : undefined
+            }
+            type="text"
+            inputMode="decimal"
+            disabled={isFieldDisabled}
+            value={isIncluded ? percentageValue : "0"}
+            onChange={(e) => onPercentageChange(member.id, e.target.value)}
+            suffix={<span className="text-label-sm text-outline">%</span>}
+            containerClassName="w-24"
+            fieldClassName="h-8 gap-1 bg-surface-container-low px-2.5 focus-within:bg-canvas"
+            className="text-right text-xs font-semibold tabular-nums"
+          />
         )}
 
         {splitMethod === "EXACT" && (
-          <div className="flex h-8 w-28 items-center rounded-pill border border-hairline bg-surface-container-low px-2.5 focus-within:border-primary-focus focus-within:bg-canvas">
-            <span className="mr-1 text-label-sm text-outline">
-              {baseCurrencySymbol}
-            </span>
-            <input
-              id={`expense-modal-member-exact-${member.id}`}
-              aria-label={`${member.fullName} exact amount`}
-              aria-invalid={isAllocationInvalid ? true : undefined}
-              aria-describedby={
-                hasSelectedGroup ? "split-balance-bar" : undefined
-              }
-              type="text"
-              inputMode="decimal"
-              placeholder={
-                getCurrencyMinorDigits(baseCurrency) === 0 ? "0" : "0.00"
-              }
-              disabled={isFieldDisabled}
-              value={isIncluded ? exactValue : ""}
-              onChange={(e) => onExactChange(member.id, e.target.value)}
-              className="w-full min-w-0 bg-transparent text-right text-xs font-semibold text-on-surface tabular-nums focus:outline-none disabled:cursor-not-allowed"
-            />
-          </div>
+          <Input
+            id={`expense-modal-member-exact-${member.id}`}
+            aria-label={`${member.fullName} exact amount`}
+            aria-invalid={isAllocationInvalid ? true : undefined}
+            aria-describedby={
+              hasSelectedGroup ? "split-balance-bar" : undefined
+            }
+            type="text"
+            inputMode="decimal"
+            placeholder={
+              getCurrencyMinorDigits(baseCurrency) === 0 ? "0" : "0.00"
+            }
+            disabled={isFieldDisabled}
+            value={isIncluded ? exactValue : ""}
+            onChange={(e) => onExactChange(member.id, e.target.value)}
+            prefix={
+              <span className="text-label-sm text-outline">
+                {baseCurrencySymbol}
+              </span>
+            }
+            containerClassName="w-28"
+            fieldClassName="h-8 gap-1 bg-surface-container-low px-2.5 focus-within:bg-canvas"
+            className="text-right text-xs font-semibold tabular-nums"
+          />
         )}
 
         {splitMethod === "SHARES" && (
@@ -188,7 +191,7 @@ export function ExpenseCustomAllocationRow({
             >
               −
             </Button>
-            <input
+            <Input
               id={`expense-modal-member-shares-${member.id}`}
               aria-label={`${member.fullName} shares`}
               aria-invalid={isAllocationInvalid ? true : undefined}
@@ -200,7 +203,9 @@ export function ExpenseCustomAllocationRow({
               disabled={isFieldDisabled}
               value={isIncluded ? shareValue : "0"}
               onChange={(e) => onShareChange(member.id, e.target.value)}
-              className="w-9 bg-transparent text-center text-xs font-semibold text-on-surface tabular-nums focus:outline-none disabled:cursor-not-allowed"
+              containerClassName="w-9"
+              fieldClassName="h-8 border-transparent bg-transparent px-0 shadow-none"
+              className="text-center text-xs font-semibold tabular-nums"
             />
             <Button
               id={`expense-modal-member-shares-inc-${member.id}`}

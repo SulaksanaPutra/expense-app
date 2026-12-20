@@ -873,13 +873,17 @@ button[role="switch"]:not(:disabled):active .motion-switch-thumb-checked {
 
 @media (min-width: 1024px) {
   .dialog-split-preview-pane {
-    flex: 7 1 0%;
+    flex: 1 1 0%;
     min-width: 0;
   }
 
   .dialog-split-chat-pane {
-    flex: 3 1 0%;
-    min-width: 21.5rem;
+    flex: 0 0 420px;
+    width: 420px;
+  }
+
+  .chat-drawer-width {
+    max-width: 420px;
   }
 }
 

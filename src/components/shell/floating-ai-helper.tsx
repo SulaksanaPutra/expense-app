@@ -303,15 +303,15 @@ export function FloatingAiHelper() {
           id="floating-ai-helper-send"
           data-testid="floating-ai-helper-send"
           type="submit"
-          variant="icon-circle"
+          variant="primary-icon-circle"
           size="lg"
           aria-label="Send message"
           loading={isSending}
           disabled={isSending || !draft.trim()}
-          className="shrink-0 border-transparent bg-primary !text-on-primary shadow-xs hover:bg-primary-focus"
+          className="shrink-0"
         >
           {!isSending ? (
-            <Send className="h-4 w-4 shrink-0 text-on-primary" aria-hidden="true" />
+            <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
           ) : null}
         </Button>
       </form>

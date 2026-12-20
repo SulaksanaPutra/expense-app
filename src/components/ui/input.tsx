@@ -15,6 +15,7 @@ export interface InputProps extends Omit<
   suffix?: React.ReactNode;
   shape?: "default" | "pill";
   containerClassName?: string;
+  fieldClassName?: string;
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
@@ -29,6 +30,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       id,
       className,
       containerClassName,
+      fieldClassName,
       disabled,
       required,
       "aria-describedby": ariaDescribedBy,
@@ -86,6 +88,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             disabled &&
               "bg-surface-container-low opacity-65 cursor-not-allowed",
             shaking && "motion-input-shake",
+            fieldClassName,
           )}
         >
           {prefix && (

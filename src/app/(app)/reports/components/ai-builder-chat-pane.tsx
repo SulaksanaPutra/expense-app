@@ -289,15 +289,15 @@ export function AiBuilderChatPane({
           id="ai-builder-chat-send-btn"
           data-testid="ai-builder-chat-send-btn"
           type="submit"
-          variant="icon-circle"
-          size="md"
+          variant="primary-icon-circle"
+          size="lg"
           aria-label="Send message"
           loading={chatLoading}
           disabled={!chatInput.trim() || chatLoading}
-          className="shrink-0 border-transparent bg-primary !text-on-primary shadow-xs hover:bg-primary-focus"
+          className="shrink-0"
         >
           {!chatLoading ? (
-            <ArrowUp className="h-4 w-4 shrink-0 text-on-primary" aria-hidden="true" />
+            <ArrowUp className="h-4 w-4 shrink-0" aria-hidden="true" />
           ) : null}
         </Button>
       </form>

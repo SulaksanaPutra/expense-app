@@ -209,7 +209,7 @@ export function SplitGroupMembersTab({
                         <Button
                           id={`spotlight-remove-member-${member.userId}`}
                           type="button"
-                          variant="ghost"
+                          variant="danger-ghost"
                           size="sm"
                           aria-label={`Remove ${member.user.fullName}`}
                           leftIcon={
@@ -219,7 +219,7 @@ export function SplitGroupMembersTab({
                             />
                           }
                           onClick={() => onRemoveMember(group, member)}
-                          className="h-7 px-2 text-label-sm text-danger hover:bg-red-50"
+                          className="h-7 px-2 text-label-sm"
                         >
                           Remove
                         </Button>

@@ -5,6 +5,8 @@ import type {
   ReportDataset,
   ReportEntityType,
   ReportGroupBy,
+  ReportIcon,
+  ReportIconColor,
   ReportMetric,
   ReportSortDirection,
   ReportSortField,
@@ -92,6 +94,8 @@ export interface AiBuilderChatDataResource {
     filterSearch: string | null;
     sortField: ReportSortField;
     sortDirection: ReportSortDirection;
+    icon?: ReportIcon;
+    iconColor?: ReportIconColor;
   } | null;
   resolvedEntities: Array<{
     entityType: ReportEntityType;
@@ -127,6 +131,8 @@ export interface AiQuickChatDataResource {
     filterSearch: string | null;
     sortField: ReportSortField;
     sortDirection: ReportSortDirection;
+    icon?: ReportIcon;
+    iconColor?: ReportIconColor;
   } | null;
   scopeOverride: { groupId?: string; cycleSlug?: string } | null;
   resolvedEntities: Array<{

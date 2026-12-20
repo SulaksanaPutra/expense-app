@@ -23,6 +23,8 @@ import {
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
+  REPORT_ICON,
+  REPORT_ICON_COLOR,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -32,6 +34,8 @@ import {
   type AiChatStatus,
   type ReportEntityType,
   type ReportGroupBy,
+  type ReportIcon,
+  type ReportIconColor,
   type ReportMetric,
   type ReportSortDirection,
   type ReportSortField,
@@ -52,6 +56,9 @@ const VALID_SORT_DIRECTIONS: readonly string[] = Object.values(
 );
 const VALID_SPLIT_METHODS: readonly string[] = Object.values(SPLIT_METHOD);
 const VALID_STATUSES: readonly string[] = Object.values(AI_CHAT_STATUS);
+const VALID_REPORT_ICONS: readonly string[] = Object.values(REPORT_ICON);
+const VALID_REPORT_ICON_COLORS: readonly string[] =
+  Object.values(REPORT_ICON_COLOR);
 const GROUPED_SORT_FIELDS: readonly string[] = [
   REPORT_SORT_FIELD.SUM_AMOUNT,
   REPORT_SORT_FIELD.COUNT,
@@ -163,6 +170,8 @@ async function interpretReportPrompt(
         allowedSortFields: dataset.allowedSortFields,
         sortDirections: Object.values(REPORT_SORT_DIRECTION),
         splitMethods: Object.values(SPLIT_METHOD),
+        allowedIcons: Object.values(REPORT_ICON),
+        allowedIconColors: Object.values(REPORT_ICON_COLOR),
         filters: dataset.filters.map((f) => ({
           key: f.key,
           control: f.control,
@@ -507,6 +516,16 @@ async function interpretReportPrompt(
                   ? (rawSort.direction as ReportSortDirection)
                   : REPORT_SORT_DIRECTION.DESC,
             },
+            icon:
+              typeof rawSpec.icon === "string" &&
+              VALID_REPORT_ICONS.includes(rawSpec.icon)
+                ? (rawSpec.icon as ReportIcon)
+                : REPORT_ICON.BAR_CHART,
+            iconColor:
+              typeof rawSpec.iconColor === "string" &&
+              VALID_REPORT_ICON_COLORS.includes(rawSpec.iconColor)
+                ? (rawSpec.iconColor as ReportIconColor)
+                : REPORT_ICON_COLOR.BLUE,
           };
         }
       }

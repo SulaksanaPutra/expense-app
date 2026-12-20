@@ -4,6 +4,7 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import type { ReportSpecRequest } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import { cn } from "@/utils/cn";
@@ -120,52 +121,27 @@ export function AiBuilderPreviewPane({
         <h2 className="font-display text-headline-md font-semibold leading-snug tracking-tight text-on-surface">
           {dialogTitle}
         </h2>
-        <button
-          id="ai-builder-test-live-btn"
-          data-testid="ai-builder-test-live-btn"
-          type="button"
-          role="switch"
-          aria-checked={isLiveData}
-          aria-label={
-            isLiveData
-              ? "Live Data enabled, click to switch to Sample Data"
-              : "Use Live Data"
-          }
-          disabled={previewLoading}
-          onClick={onToggleLiveData}
-          className={cn(
-            "inline-flex items-center gap-2.5 rounded-pill border px-3.5 py-1.5 text-sm font-medium motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
-            isLiveData
-              ? "border-primary/30 bg-primary/10 text-primary"
-              : "border-hairline bg-canvas text-on-surface hover:bg-surface-pearl",
-            previewLoading ? "cursor-wait opacity-70" : "cursor-pointer",
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className={cn(
-              "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors",
-              isLiveData ? "bg-primary" : "bg-surface-container-high",
-            )}
-          >
-            <span
-              className={cn(
-                "inline-block h-4 w-4 rounded-full bg-canvas shadow-xs transition-transform",
-                isLiveData ? "translate-x-4" : "translate-x-0",
-              )}
-            />
-          </span>
+        <div className="flex shrink-0 items-center gap-2">
           {previewLoading ? (
             <Loader2
-              className="h-3.5 w-3.5 shrink-0 animate-spin"
+              className="h-3.5 w-3.5 shrink-0 animate-spin text-primary"
               aria-hidden="true"
             />
           ) : null}
-          <span>{isLiveData ? "Live Data" : "Use Live Data"}</span>
-        </button>
+          <Switch
+            id="ai-builder-test-live-btn"
+            data-testid="ai-builder-test-live-btn"
+            checked={isLiveData}
+            onCheckedChange={() => onToggleLiveData()}
+            label={isLiveData ? "Live Data" : "Use Live Data"}
+            tone="primary"
+            size="sm"
+            disabled={previewLoading}
+          />
+        </div>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-4 sm:p-5">
         {confirmingDiscard && (
           <AlertBanner
             id="ai-builder-discard-guard"
@@ -272,6 +248,7 @@ export function AiBuilderPreviewPane({
         />
 
         <ReportDataTable
+          scrollable
           columns={columns}
           rows={rows}
           entities={entities}

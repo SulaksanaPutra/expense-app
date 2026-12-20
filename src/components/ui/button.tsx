@@ -10,8 +10,10 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
     | "secondary"
     | "danger-soft"
     | "danger"
+    | "danger-ghost"
     | "ghost"
-    | "icon-circle";
+    | "icon-circle"
+    | "primary-icon-circle";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   leftIcon?: React.ReactNode;
@@ -28,10 +30,14 @@ const VARIANT_CLASSES: Record<NonNullable<ButtonProps["variant"]>, string> = {
     "rounded-pill bg-red-50 text-red-700 border border-red-200 hover:bg-red-100",
   danger:
     "rounded-pill bg-danger text-on-error border border-transparent hover:bg-red-700",
+  "danger-ghost":
+    "rounded-pill bg-transparent text-on-surface-variant border border-transparent hover:bg-red-50 hover:text-danger",
   ghost:
     "rounded-pill bg-transparent text-on-surface-variant border border-transparent hover:bg-surface-container-low hover:text-on-surface",
   "icon-circle":
     "rounded-full bg-canvas text-on-surface border border-hairline hover:bg-surface-container-low p-0",
+  "primary-icon-circle":
+    "rounded-full bg-primary text-on-primary border border-transparent shadow-xs hover:bg-primary-focus p-0",
 };
 
 const SIZE_CLASSES: Record<NonNullable<ButtonProps["size"]>, string> = {
@@ -81,7 +87,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           !isDisabled && "cursor-pointer",
           isDisabled && "opacity-50 cursor-not-allowed",
           VARIANT_CLASSES[variant],
-          variant === "icon-circle"
+          variant === "icon-circle" || variant === "primary-icon-circle"
             ? ICON_CIRCLE_SIZE_CLASSES[size]
             : SIZE_CLASSES[size],
           fullWidth && "w-full",

@@ -77,6 +77,7 @@ export function QuickReportChatDrawer({
       title="Quick Report Chat"
       aria-label="Quick Report Chat"
       description="Ask a question about your expenses"
+      className="chat-drawer-width"
       headerIcon={
         <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -140,15 +141,15 @@ export function QuickReportChatDrawer({
               id="quick-chat-send-btn"
               data-testid="quick-chat-send-btn"
               type="submit"
-              variant="icon-circle"
+              variant="primary-icon-circle"
               size="lg"
               aria-label="Send question"
               loading={chat.isSubmitting}
               disabled={chat.isSubmitting || chat.inputValue.trim().length === 0}
-              className="shrink-0 border-transparent bg-primary !text-on-primary shadow-xs hover:bg-primary-focus"
+              className="shrink-0"
             >
               {!chat.isSubmitting ? (
-                <Send className="h-4 w-4 shrink-0 text-on-primary" aria-hidden="true" />
+                <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
               ) : null}
             </Button>
           </form>

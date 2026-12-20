@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import { formatMinorUnits } from "@/utils/money";
-import { formatSplitRuleLabel } from "@/app/(app)/split-groups/components/split-group-card";
 
 export interface SplitGroupSpotlightHeaderProps {
   group: ReturnType<typeof composeSplitGroupViewModel> & {
@@ -44,13 +43,6 @@ export function SplitGroupSpotlightHeader({
           <h2 className="truncate font-display text-xl font-semibold tracking-tight text-on-surface">
             {group.name}
           </h2>
-          <Badge
-            tone="neutral"
-            size="sm"
-            className="shrink-0 whitespace-nowrap border-outline-variant/60 bg-surface-container-low text-on-surface-variant"
-          >
-            {formatSplitRuleLabel(group)}
-          </Badge>
           {group.currentUserRole !== "ADMIN" && (
             <Badge tone="neutral" size="sm">
               View-only

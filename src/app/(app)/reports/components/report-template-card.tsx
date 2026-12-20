@@ -23,6 +23,7 @@ import {
   REPORT_SPLIT_METHOD_LABELS,
   REPORT_TIME_WINDOW_LABELS,
 } from "@/app/(app)/reports/utils/report-labels";
+import { ReportIconBadge } from "@/app/(app)/reports/utils/report-icon";
 
 export interface ReportTemplateCardProps {
   template: ReportTemplateResource;
@@ -213,13 +214,20 @@ export function ReportTemplateCard({
       >
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <h2
-                title={template.name}
-                className="pt-0.5 text-base font-semibold leading-snug tracking-tight text-on-surface line-clamp-2"
-              >
-                {template.name}
-              </h2>
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <ReportIconBadge
+                  icon={template.spec.icon}
+                  color={template.spec.iconColor}
+                  testId={`report-card-icon-${template.id}`}
+                />
+                <h2
+                  title={template.name}
+                  className="pt-0.5 text-base font-semibold leading-snug tracking-tight text-on-surface line-clamp-2"
+                >
+                  {template.name}
+                </h2>
+              </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {template.isPinned && (
                   <Badge

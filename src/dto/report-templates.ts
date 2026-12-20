@@ -1,14 +1,18 @@
 import { assertPresentKey, createTransformer } from "@/lib/transform";
-import type {
-  ReportDataset,
-  ReportGroupBy,
-  ReportMetric,
-  ReportSortDirection,
-  ReportSortField,
-  ReportTemplate,
-  ReportTemplateSort,
-  ReportTimeWindow,
-  SplitMethod,
+import {
+  REPORT_ICON,
+  REPORT_ICON_COLOR,
+  type ReportDataset,
+  type ReportGroupBy,
+  type ReportIcon,
+  type ReportIconColor,
+  type ReportMetric,
+  type ReportSortDirection,
+  type ReportSortField,
+  type ReportTemplate,
+  type ReportTemplateSort,
+  type ReportTimeWindow,
+  type SplitMethod,
 } from "@/types";
 import type {
   ApiResponse,
@@ -44,6 +48,8 @@ export interface ReportSpecRequest {
   metrics: ReportMetric[];
   filters: ReportSpecFiltersRequest;
   sort: ReportSpecSortRequest;
+  icon?: ReportIcon;
+  iconColor?: ReportIconColor;
 }
 
 export interface ListReportTemplatesRequest extends PaginationRequest {
@@ -87,6 +93,8 @@ export interface ReportSpecResource {
   filterSearch: string | null;
   sortField: ReportSortField;
   sortDirection: ReportSortDirection;
+  icon?: ReportIcon;
+  iconColor?: ReportIconColor;
 }
 
 export const ReportSpecResource = createTransformer<
@@ -107,6 +115,8 @@ export const ReportSpecResource = createTransformer<
     src.filters.search === undefined ? null : src.filters.search,
   sortField: (src) => src.sort.field,
   sortDirection: (src) => src.sort.direction,
+  icon: (src) => src.icon ?? REPORT_ICON.BAR_CHART,
+  iconColor: (src) => src.iconColor ?? REPORT_ICON_COLOR.BLUE,
 });
 
 export interface ReportTemplateResource {

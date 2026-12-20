@@ -56,6 +56,8 @@ export function toReportSpecRequest(
       search: spec.filterSearch ?? undefined,
     },
     sort: { field: spec.sortField, direction: spec.sortDirection },
+    icon: spec.icon,
+    iconColor: spec.iconColor,
   };
 }
 

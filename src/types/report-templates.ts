@@ -4,6 +4,37 @@ export const REPORT_DATASET = {
   EXPENSE_REPORTS: "EXPENSE_REPORTS",
 } as const;
 
+export const REPORT_ICON = {
+  BAR_CHART: "BAR_CHART",
+  PIE_CHART: "PIE_CHART",
+  TRENDING_UP: "TRENDING_UP",
+  RECEIPT: "RECEIPT",
+  WALLET: "WALLET",
+  HOME: "HOME",
+  PLANE: "PLANE",
+  UTENSILS: "UTENSILS",
+  SHOPPING_BAG: "SHOPPING_BAG",
+  ZAP: "ZAP",
+  USERS: "USERS",
+  CALENDAR: "CALENDAR",
+} as const;
+
+export type ReportIcon = (typeof REPORT_ICON)[keyof typeof REPORT_ICON];
+
+export const REPORT_ICON_COLOR = {
+  BLUE: "BLUE",
+  EMERALD: "EMERALD",
+  AMBER: "AMBER",
+  VIOLET: "VIOLET",
+  ROSE: "ROSE",
+  TEAL: "TEAL",
+  INDIGO: "INDIGO",
+  SLATE: "SLATE",
+} as const;
+
+export type ReportIconColor =
+  (typeof REPORT_ICON_COLOR)[keyof typeof REPORT_ICON_COLOR];
+
 export type ReportDataset =
   (typeof REPORT_DATASET)[keyof typeof REPORT_DATASET];
 
@@ -203,7 +234,7 @@ export const AI_GEMINI_CONFIG = {
   TOOL_DESCRIPTION:
     "Search the caller's accessible groups or group members by name to obtain immutable UUIDs.",
   SYSTEM_INSTRUCTION_PREFIX:
-    "You are LedgerSplit's AI Reports interpreter.\nRules:\n1. Only answer questions supported by EXPENSE_REPORTS (base expenses, categories, payers, groups, cycles, split methods, lock status). For unsupported requests (net balances, settlements, personal split shares, receipt links), return status UNSUPPORTED with a polite explanation of v1 expense reporting capabilities.\n2. Whenever the user names a person or group, call resolve_entities before producing a spec. Never invent or guess UUIDs.\n3. If resolve_entities returns 0 matches or more than 1 ambiguous match, return status CLARIFY with a concise question instead of guessing.\n4. Respond with strictly valid JSON matching { status: 'READY'|'CLARIFY'|'UNSUPPORTED', assistantMessage: string, suggestedName: string|null, suggestedDescription: string|null, spec: ReportSpec|null, scopeOverride: { groupId?: string, cycleSlug?: string }|null }.",
+    "You are LedgerSplit's AI Reports interpreter.\nRules:\n1. Only answer questions supported by EXPENSE_REPORTS (base expenses, categories, payers, groups, cycles, split methods, lock status). For unsupported requests (net balances, settlements, personal split shares, receipt links), return status UNSUPPORTED with a polite explanation of v1 expense reporting capabilities.\n2. Whenever the user names a person or group, call resolve_entities before producing a spec. Never invent or guess UUIDs.\n3. If resolve_entities returns 0 matches or more than 1 ambiguous match, return status CLARIFY with a concise question instead of guessing.\n4. Respond with strictly valid JSON matching { status: 'READY'|'CLARIFY'|'UNSUPPORTED', assistantMessage: string, suggestedName: string|null, suggestedDescription: string|null, spec: ReportSpec|null, scopeOverride: { groupId?: string, cycleSlug?: string }|null }.\n5. When status is READY, always choose spec.icon strictly from allowedIcons and spec.iconColor strictly from allowedIconColors in Capabilities JSON to match the report context (purely aesthetic; never invent icons or colors outside those lists).",
   MODE_LABEL: "Mode: ",
   CAPABILITIES_LABEL: "Capabilities JSON: ",
   ANCHOR_CYCLE_LABEL: "Current anchor cycle: ",
@@ -284,6 +315,8 @@ export interface ReportTemplate {
       field: ReportSortField;
       direction: ReportSortDirection;
     };
+    icon?: ReportIcon;
+    iconColor?: ReportIconColor;
   };
   is_pinned: boolean;
   last_run_at: string | null;
