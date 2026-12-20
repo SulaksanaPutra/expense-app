@@ -446,4 +446,89 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
       page.getByTestId("floating-ai-helper-mode-banner"),
     ).toHaveCount(0);
   });
+
+  test("7. runs guided internal CREATE_EXPENSE flow offline without clipping drawer header and writes zero storage", async ({
+    page,
+    errorGuard,
+  }) => {
+    await authenticateE2EUser(page, "seeded");
+    await suppressDemoOnboarding(page, userId);
+
+    errorGuard.allowUrl(/\/api\/ai-helper\/chat/);
+    errorGuard.allowStatus(503);
+    errorGuard.allowConsole(/net::ERR_FAILED|Failed to load resource/i);
+
+    await page.route("**/api/ai-helper/chat", async (route) => {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "AI_SERVICE_UNAVAILABLE",
+          error: "Service unavailable",
+        }),
+      });
+    });
+
+    await page.goto(`/expenses?group=${seededGroupId}&cycle=2026-11`, {
+      waitUntil: "networkidle",
+    });
+    await page.getByTestId("floating-ai-helper-launcher").click();
+    await page
+      .getByTestId("floating-ai-helper-input")
+      .fill("Add a shared expense");
+    await page.getByTestId("floating-ai-helper-send").click();
+
+    await expect(page.getByText(/Step 1 of 3/i)).toBeVisible();
+    const panelBox = await page
+      .getByTestId("floating-ai-helper-panel")
+      .boundingBox();
+    expect(panelBox).not.toBeNull();
+    if (panelBox) {
+      expect(panelBox.y).toBeGreaterThanOrEqual(0);
+    }
+
+    await page.getByTestId("floating-ai-helper-input").fill("Sushi Bar");
+    await page.getByTestId("floating-ai-helper-send").click();
+    await expect(page.getByText(/Step 2 of 3/i)).toBeVisible();
+
+    await page.getByTestId("floating-ai-helper-input").fill("invalid");
+    await page.getByTestId("floating-ai-helper-send").click();
+    await expect(
+      page.getByText(/couldn't understand that input for Amount \*/i),
+    ).toBeVisible();
+
+    await page.getByTestId("floating-ai-helper-input").fill("45.50");
+    await page.getByTestId("floating-ai-helper-send").click();
+    await expect(page.getByText(/Step 3 of 3/i)).toBeVisible();
+
+    await page
+      .getByTestId("floating-ai-helper-guided-option")
+      .filter({ hasText: "Dining & Social" })
+      .click();
+
+    const previewCard = page.getByTestId("action-preview-card").last();
+    await expect(previewCard).toBeVisible();
+    await expect(previewCard).toContainText("Sushi Bar");
+    await expect(previewCard).toContainText("Dining & Social");
+    await expect(previewCard).toContainText("45.50");
+
+    const finalPanelBox = await page
+      .getByTestId("floating-ai-helper-panel")
+      .boundingBox();
+    expect(finalPanelBox).not.toBeNull();
+    if (finalPanelBox) {
+      expect(finalPanelBox.y).toBeGreaterThanOrEqual(0);
+    }
+
+    const helperStorageKeys = await page.evaluate(() => {
+      const localKeys = Object.keys(window.localStorage).filter((k) =>
+        /helper/i.test(k),
+      );
+      const sessionKeys = Object.keys(window.sessionStorage).filter((k) =>
+        /helper/i.test(k),
+      );
+      return [...localKeys, ...sessionKeys];
+    });
+    expect(helperStorageKeys).toEqual([]);
+  });
 });

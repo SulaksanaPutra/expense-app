@@ -49,6 +49,8 @@ import type {
 } from "@/dto/ai-helper";
 import type { ShellUserResource } from "@/dto/shell";
 
+const UUID_GROUP_ID = "11111111-1111-4111-8111-111111111111";
+
 const TEST_GROUPS: ReturnType<typeof composeShellState>["groups"][number][] = [
   {
     id: "grp-apt4b",
@@ -489,6 +491,107 @@ describe("FloatingAiHelper", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("floating-ai-helper-internal-badge"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("completes multi-turn guided CREATE_EXPENSE flow offline with validation re-ask and option buttons", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/expenses";
+    mockSearchParams = new URLSearchParams(`group=${UUID_GROUP_ID}&cycle=2026-11`);
+    setNavigatorOnLine(false);
+    installChatFetchMock([]);
+
+    const snapshot: HelperPageSnapshotRequest = {
+      pageId: "expenses",
+      pathname: "/expenses",
+      activeGroupId: UUID_GROUP_ID,
+      activeGroupName: "Apt 4B Roommates",
+      activeGroupStatus: "ACTIVE",
+      currentUserRole: "ADMIN",
+      cycleSlug: "2026-11",
+      currency: "USD",
+      isCycleLocked: false,
+      visibleKpis: [],
+      activeFilterSummary: null,
+    };
+
+    renderHelper({ initialGroupId: UUID_GROUP_ID, snapshot });
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.type(
+      screen.getByTestId("floating-ai-helper-input"),
+      "Add a shared expense",
+    );
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+
+    expect(await screen.findByText(/Step 1 of 3/i)).toBeInTheDocument();
+    expect(
+      screen.getByTestId("floating-ai-helper-cancel-flow"),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByTestId("floating-ai-helper-input"), "Sushi Bar");
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+    expect(await screen.findByText(/Step 2 of 3/i)).toBeInTheDocument();
+
+    await user.type(screen.getByTestId("floating-ai-helper-input"), "nope");
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+    expect(
+      await screen.findByText(/couldn't understand that input for Amount \*/i),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByTestId("floating-ai-helper-input"), "45.50");
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+    expect(await screen.findByText(/Step 3 of 3/i)).toBeInTheDocument();
+
+    const options = await screen.findAllByTestId(
+      "floating-ai-helper-guided-option",
+    );
+    const diningOption = options.find((el) =>
+      el.textContent?.includes("Dining & Social"),
+    );
+    expect(diningOption).toBeDefined();
+    await user.click(diningOption!);
+
+    const card = await screen.findByTestId("action-preview-card");
+    expect(card).toHaveTextContent("Sushi Bar");
+    expect(card).toHaveTextContent("Dining & Social");
+    expect(card).toHaveTextContent("45.50");
+  });
+
+  it("exits guided flow cleanly when clicking Cancel button", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/expenses";
+    mockSearchParams = new URLSearchParams(`group=${UUID_GROUP_ID}&cycle=2026-11`);
+    setNavigatorOnLine(false);
+    installChatFetchMock([]);
+
+    const snapshot: HelperPageSnapshotRequest = {
+      pageId: "expenses",
+      pathname: "/expenses",
+      activeGroupId: UUID_GROUP_ID,
+      activeGroupName: "Apt 4B Roommates",
+      activeGroupStatus: "ACTIVE",
+      currentUserRole: "ADMIN",
+      cycleSlug: "2026-11",
+      currency: "USD",
+      isCycleLocked: false,
+      visibleKpis: [],
+      activeFilterSummary: null,
+    };
+
+    renderHelper({ initialGroupId: UUID_GROUP_ID, snapshot });
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-1"));
+
+    const cancelBtn = await screen.findByTestId(
+      "floating-ai-helper-cancel-flow",
+    );
+    await user.click(cancelBtn);
+
+    expect(
+      await screen.findByText(/Cancelled\. What would you like to do next\?/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("floating-ai-helper-cancel-flow"),
     ).not.toBeInTheDocument();
   });
 

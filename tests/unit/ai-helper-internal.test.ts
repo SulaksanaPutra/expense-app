@@ -21,7 +21,10 @@ import {
   sendHelperChatMessage,
   type HelperCooldownState,
 } from "@/components/shell/utils/ai-helper-client";
-import { generateInternalHelperReply } from "@/components/shell/utils/ai-helper-internal";
+import {
+  generateInternalHelperReply,
+  generateInternalHelperTurn,
+} from "@/components/shell/utils/ai-helper-internal";
 
 const GROUP_ID = "11111111-1111-4111-8111-111111111111";
 const SETTLEMENT_ID_1 = "44444444-4444-4444-8444-444444444444";
@@ -131,6 +134,16 @@ describe("generateInternalHelperReply", () => {
 
       expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
       expect(reply.message).toContain("All groups");
+    });
+
+    it("returns strict unrecognized message for unknown top-level prompts instead of page overview", () => {
+      const reply = generateInternalHelperReply(
+        makeRequest("blargh fizzbuzz unknown query"),
+      );
+
+      expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(reply.message.toLowerCase()).toContain("couldn't understand");
+      expect(reply.actionProposal).toBeNull();
     });
   });
 
@@ -274,7 +287,21 @@ describe("generateInternalHelperReply", () => {
     });
   });
 
-  describe("structured action proposals and amount/category parsing", () => {
+  describe("structured action proposals and guided flow entry", () => {
+    it("starts Step 1 of CREATE_EXPENSE guided flow when user enters 'Add a shared expense'", () => {
+      const turn = generateInternalHelperTurn(
+        makeRequest("Add a shared expense", {
+          pageId: HELPER_PAGE_ID.EXPENSES,
+          pathname: "/expenses",
+        }),
+      );
+
+      expect(turn.nextSession?.action).toBe("CREATE_EXPENSE");
+      expect(turn.nextSession?.stepIndex).toBe(0);
+      expect(turn.promptMeta?.fieldLabel).toBe("Merchant / Description *");
+      expect(turn.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    });
+
     it("proposes CREATE_EXPENSE on /expenses with $45 integer dollars and dining category", () => {
       const reply = generateInternalHelperReply(
         makeRequest('Add expense "Team dinner" $45', {
@@ -327,26 +354,28 @@ describe("generateInternalHelperReply", () => {
       expect(payload.category).toBe("Travel & Fuel");
     });
 
-    it("guides instead of inventing amounts when amount is zero or missing", () => {
-      const zeroReply = generateInternalHelperReply(
+    it("enters guided CREATE_EXPENSE flow instead of inventing amounts when amount is zero or missing", () => {
+      const zeroTurn = generateInternalHelperTurn(
         makeRequest('Add expense "Coffee" $0', {
           pageId: HELPER_PAGE_ID.EXPENSES,
           pathname: "/expenses",
         }),
       );
-      expect(zeroReply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(zeroReply.actionProposal).toBeNull();
-      expect(zeroReply.message).toContain("explicit amount");
+      expect(zeroTurn.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(zeroTurn.reply.actionProposal).toBeNull();
+      expect(zeroTurn.nextSession?.action).toBe("CREATE_EXPENSE");
+      expect(zeroTurn.promptMeta?.fieldLabel).toBe("Merchant / Description *");
 
-      const missingReply = generateInternalHelperReply(
+      const missingTurn = generateInternalHelperTurn(
         makeRequest('Add expense "Coffee"', {
           pageId: HELPER_PAGE_ID.EXPENSES,
           pathname: "/expenses",
         }),
       );
-      expect(missingReply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(missingReply.actionProposal).toBeNull();
-      expect(missingReply.message).toContain("explicit amount");
+      expect(missingTurn.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(missingTurn.reply.actionProposal).toBeNull();
+      expect(missingTurn.nextSession?.action).toBe("CREATE_EXPENSE");
+      expect(missingTurn.promptMeta?.fieldLabel).toBe("Merchant / Description *");
     });
 
     it("guides instead of inventing UUIDs when no active group is selected", () => {
@@ -374,10 +403,10 @@ describe("generateInternalHelperReply", () => {
       );
 
       expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(reply.message).toBe(HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE);
+      expect(reply.message).toContain("locked");
     });
 
-    it("proposes CREATE_GROUP on /split-groups and guides when fields are missing", () => {
+    it("proposes CREATE_GROUP on /split-groups and starts guided flow when fields are missing", () => {
       const valid = generateInternalHelperReply(
         makeRequest('Create group "Bali Trip" USD anchor 1 equal trip', {
           pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
@@ -398,18 +427,19 @@ describe("generateInternalHelperReply", () => {
         },
       );
 
-      const incomplete = generateInternalHelperReply(
+      const incomplete = generateInternalHelperTurn(
         makeRequest("Create a group", {
           pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
           pathname: "/split-groups",
         }),
       );
-      expect(incomplete.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(incomplete.actionProposal).toBeNull();
-      expect(incomplete.message).toContain("anchor day");
+      expect(incomplete.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(incomplete.reply.actionProposal).toBeNull();
+      expect(incomplete.nextSession?.action).toBe("CREATE_GROUP");
+      expect(incomplete.promptMeta?.fieldLabel).toBe("Group Name *");
     });
 
-    it("proposes ADD_SETTLEMENT_HANDLE on /settings and guides when incomplete", () => {
+    it("proposes ADD_SETTLEMENT_HANDLE on /settings and starts guided flow when incomplete", () => {
       const valid = generateInternalHelperReply(
         makeRequest("Add Venmo handle @alex-smith default", {
           pageId: HELPER_PAGE_ID.SETTINGS,
@@ -426,14 +456,16 @@ describe("generateInternalHelperReply", () => {
         isDefault: true,
       });
 
-      const incomplete = generateInternalHelperReply(
+      const incomplete = generateInternalHelperTurn(
         makeRequest("Add payout handle", {
           pageId: HELPER_PAGE_ID.SETTINGS,
           pathname: "/settings",
         }),
       );
-      expect(incomplete.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(incomplete.actionProposal).toBeNull();
+      expect(incomplete.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(incomplete.reply.actionProposal).toBeNull();
+      expect(incomplete.nextSession?.action).toBe("ADD_SETTLEMENT_HANDLE");
+      expect(incomplete.promptMeta?.fieldLabel).toBe("Provider *");
     });
 
     it("proposes UPDATE_USER_SETTINGS on /settings for toggles and default split method", () => {
@@ -486,8 +518,8 @@ describe("generateInternalHelperReply", () => {
       );
     });
 
-    it("guides when CONFIRM_SETTLEMENT matches zero or multiple pending settlements", () => {
-      const reply = generateInternalHelperReply(
+    it("starts guided CONFIRM_SETTLEMENT flow when multiple pending settlements exist", () => {
+      const turn = generateInternalHelperTurn(
         makeRequest("Confirm the settlement", {
           pageId: HELPER_PAGE_ID.DASHBOARD,
           pathname: "/dashboard",
@@ -508,9 +540,10 @@ describe("generateInternalHelperReply", () => {
         }),
       );
 
-      expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(reply.actionProposal).toBeNull();
-      expect(reply.message).toContain("Found 2 matching pending settlement(s)");
+      expect(turn.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(turn.reply.actionProposal).toBeNull();
+      expect(turn.nextSession?.action).toBe("CONFIRM_SETTLEMENT");
+      expect(turn.promptMeta?.options).toHaveLength(2);
     });
   });
 
