@@ -1,14 +1,17 @@
 import { z } from "zod";
-import type {
-  AiBuilderChatRequest,
-  AiBuilderChatResponse,
-  AiLivePreviewRequest,
-  AiQuickChatRequest,
-  AiQuickChatResponse,
+import {
+  AiReportStatusResource,
+  type AiBuilderChatRequest,
+  type AiBuilderChatResponse,
+  type AiLivePreviewRequest,
+  type AiQuickChatRequest,
+  type AiQuickChatResponse,
+  type AiReportStatusResponse,
 } from "@/dto/ai-reports";
 import { ReportSpecResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import type { DispatchContext } from "@/lib/api/dispatch";
+import { getRouterHealthSnapshot } from "@/lib/api/gemini-model-router";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
@@ -27,6 +30,7 @@ import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
   AI_REPORT_LIMITS,
+  AI_REPORT_STATUS_REASON,
   GROUP_MEMBER_ERROR_CODES,
   GROUP_STATUS,
   MEMBER_STATUS,
@@ -702,8 +706,37 @@ async function quickChat(
   };
 }
 
+async function status(): Promise<AiReportStatusResponse> {
+  await authSession.getUserId();
+  const hasKey = Boolean(process.env.GEMINI_API_KEY?.trim());
+  if (!hasKey) {
+    return {
+      data: AiReportStatusResource.from({
+        liveAvailable: false,
+        reason: AI_REPORT_STATUS_REASON.MISSING_API_KEY,
+      }),
+    };
+  }
+  const health = getRouterHealthSnapshot();
+  if (!health.isAnyModelAvailable) {
+    return {
+      data: AiReportStatusResource.from({
+        liveAvailable: false,
+        reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+      }),
+    };
+  }
+  return {
+    data: AiReportStatusResource.from({
+      liveAvailable: true,
+      reason: AI_REPORT_STATUS_REASON.OK,
+    }),
+  };
+}
+
 export const aiReportsController = {
   createChatTurn,
   createLivePreview,
   quickChat,
+  status,
 };

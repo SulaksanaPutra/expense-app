@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiReportsController } from "@/controllers/ai-reports.controller";
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import {
+  markModelCooldown,
+  resetGeminiRouterForTests,
+} from "@/lib/api/gemini-model-router";
+import {
   AccessDeniedError,
   AiServiceUnavailableError,
   RecordNotFoundError,
@@ -13,6 +17,7 @@ import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
   AI_REPORT_LIMITS,
+  AI_REPORT_STATUS_REASON,
   EXPENSE_CATEGORY,
   GROUP_CATEGORY,
   GROUP_STATUS,
@@ -983,5 +988,81 @@ describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () =
 
     expect(err).toBeInstanceOf(AiServiceUnavailableError);
     expect(mapDomainErrorToHttp(err).status).toBe(503);
+  });
+});
+
+describe("aiReportsController.status (GET /api/ai/reports/status)", () => {
+  const originalGeminiApiKey = process.env.GEMINI_API_KEY;
+  const originalGeminiModels = process.env.GEMINI_MODELS;
+
+  beforeEach(() => {
+    resetGeminiRouterForTests();
+  });
+
+  afterEach(() => {
+    resetGeminiRouterForTests();
+    if (originalGeminiApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalGeminiApiKey;
+    }
+    if (originalGeminiModels === undefined) {
+      delete process.env.GEMINI_MODELS;
+    } else {
+      process.env.GEMINI_MODELS = originalGeminiModels;
+    }
+  });
+
+  it("returns MISSING_API_KEY when GEMINI_API_KEY is absent", async () => {
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    delete process.env.GEMINI_API_KEY;
+
+    const result = await aiReportsController.status();
+
+    expect(result).toEqual({
+      data: {
+        liveAvailable: false,
+        reason: AI_REPORT_STATUS_REASON.MISSING_API_KEY,
+      },
+    });
+  });
+
+  it("returns ALL_MODELS_COOLING_DOWN when every configured model is in cooldown", async () => {
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    process.env.GEMINI_API_KEY = "test-key";
+    process.env.GEMINI_MODELS = "gemini-2.5-flash,gemini-2.0-flash";
+    markModelCooldown("gemini-2.5-flash");
+    markModelCooldown("gemini-2.0-flash");
+
+    const result = await aiReportsController.status();
+
+    expect(result).toEqual({
+      data: {
+        liveAvailable: false,
+        reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+      },
+    });
+  });
+
+  it("returns OK when a model is available and rejects unauthenticated callers with HTTP 401", async () => {
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    process.env.GEMINI_API_KEY = "test-key";
+    process.env.GEMINI_MODELS = "gemini-2.5-flash,gemini-2.0-flash";
+    markModelCooldown("gemini-2.5-flash");
+
+    const okResult = await aiReportsController.status();
+    expect(okResult).toEqual({
+      data: {
+        liveAvailable: true,
+        reason: AI_REPORT_STATUS_REASON.OK,
+      },
+    });
+
+    serviceMocks.getUserId.mockRejectedValueOnce(new UnauthenticatedError());
+    const err = await aiReportsController
+      .status()
+      .catch((caught: unknown) => caught);
+    expect(err).toBeInstanceOf(UnauthenticatedError);
+    expect(mapDomainErrorToHttp(err).status).toBe(401);
   });
 });

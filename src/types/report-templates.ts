@@ -208,6 +208,15 @@ export const AI_CHAT_STATUS = {
 
 export type AiChatStatus = (typeof AI_CHAT_STATUS)[keyof typeof AI_CHAT_STATUS];
 
+export const AI_REPORT_STATUS_REASON = {
+  OK: "OK",
+  MISSING_API_KEY: "MISSING_API_KEY",
+  ALL_MODELS_COOLING_DOWN: "ALL_MODELS_COOLING_DOWN",
+} as const;
+
+export type AiReportStatusReason =
+  (typeof AI_REPORT_STATUS_REASON)[keyof typeof AI_REPORT_STATUS_REASON];
+
 export const AI_TOOL_NAME = {
   RESOLVE_ENTITIES: "resolve_entities",
 } as const;
