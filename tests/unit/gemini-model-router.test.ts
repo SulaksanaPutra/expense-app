@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createAttemptSignal,
+  getRouterHealthSnapshot,
+  isModelInCooldown,
   isRetryableGeminiStatus,
   markModelCooldown,
+  resetGeminiRouterForTests,
   selectModelOrder,
 } from "@/lib/api/gemini-model-router";
 
@@ -13,6 +16,7 @@ describe("gemini-model-router", () => {
   beforeEach(() => {
     delete process.env.GEMINI_MODELS;
     delete process.env.GEMINI_MODEL;
+    resetGeminiRouterForTests();
   });
 
   afterEach(() => {
@@ -26,6 +30,7 @@ describe("gemini-model-router", () => {
     } else {
       process.env.GEMINI_MODEL = originalModel;
     }
+    resetGeminiRouterForTests();
   });
 
   it("falls back to GEMINI_MODEL and default model when GEMINI_MODELS is unset", () => {
@@ -118,6 +123,120 @@ describe("gemini-model-router", () => {
       expect(signal.aborted).toBe(false);
       await new Promise((resolve) => setTimeout(resolve, 60));
       expect(signal.aborted).toBe(true);
+    });
+  });
+
+  describe("isModelInCooldown", () => {
+    it("returns false when model has not been cooled down", () => {
+      expect(isModelInCooldown("health-a", 1_000)).toBe(false);
+    });
+
+    it("returns true during cooldown and false at/after expiry", () => {
+      markModelCooldown("health-a", 1_000);
+      expect(isModelInCooldown("health-a", 1_000)).toBe(true);
+      expect(isModelInCooldown("health-a", 60_999)).toBe(true);
+      expect(isModelInCooldown("health-a", 61_000)).toBe(false);
+      expect(isModelInCooldown("health-a", 65_000)).toBe(false);
+    });
+  });
+
+  describe("getRouterHealthSnapshot", () => {
+    it("reports full health when no models are in cooldown", () => {
+      process.env.GEMINI_MODELS = "health-a:10,health-b:5";
+      expect(getRouterHealthSnapshot(1_000)).toEqual({
+        totalModels: 2,
+        availableModels: 2,
+        coolingDownModels: 0,
+        isAnyModelAvailable: true,
+        nextAvailableInMs: 0,
+        models: [
+          { model: "health-a", inCooldown: false, cooldownRemainingMs: 0 },
+          { model: "health-b", inCooldown: false, cooldownRemainingMs: 0 },
+        ],
+      });
+    });
+
+    it("reports partial cooldown with nextAvailableInMs of 0", () => {
+      process.env.GEMINI_MODELS = "health-a:10,health-b:5";
+      markModelCooldown("health-a", 1_000);
+
+      expect(getRouterHealthSnapshot(31_000)).toEqual({
+        totalModels: 2,
+        availableModels: 1,
+        coolingDownModels: 1,
+        isAnyModelAvailable: true,
+        nextAvailableInMs: 0,
+        models: [
+          { model: "health-a", inCooldown: true, cooldownRemainingMs: 30_000 },
+          { model: "health-b", inCooldown: false, cooldownRemainingMs: 0 },
+        ],
+      });
+    });
+
+    it("reports total cooldown with smallest remaining cooldown as nextAvailableInMs", () => {
+      process.env.GEMINI_MODELS = "health-a:10,health-b:5";
+      markModelCooldown("health-a", 2_000);
+      markModelCooldown("health-b", 1_000);
+
+      expect(getRouterHealthSnapshot(5_000)).toEqual({
+        totalModels: 2,
+        availableModels: 0,
+        coolingDownModels: 2,
+        isAnyModelAvailable: false,
+        nextAvailableInMs: 56_000,
+        models: [
+          { model: "health-a", inCooldown: true, cooldownRemainingMs: 57_000 },
+          { model: "health-b", inCooldown: true, cooldownRemainingMs: 56_000 },
+        ],
+      });
+    });
+
+    it("recovers availability once cooldown expires", () => {
+      process.env.GEMINI_MODELS = "health-a:10,health-b:5";
+      markModelCooldown("health-a", 2_000);
+      markModelCooldown("health-b", 1_000);
+
+      expect(getRouterHealthSnapshot(61_000)).toEqual({
+        totalModels: 2,
+        availableModels: 1,
+        coolingDownModels: 1,
+        isAnyModelAvailable: true,
+        nextAvailableInMs: 0,
+        models: [
+          { model: "health-a", inCooldown: true, cooldownRemainingMs: 1_000 },
+          { model: "health-b", inCooldown: false, cooldownRemainingMs: 0 },
+        ],
+      });
+    });
+
+    it("is side-effect free and does not mutate weighted selection state", () => {
+      process.env.GEMINI_MODELS = "health-a:10,health-b:5";
+      const firstBefore = selectModelOrder(1_000)[0];
+      expect(firstBefore).toBe("health-a");
+
+      getRouterHealthSnapshot(1_001);
+      getRouterHealthSnapshot(1_002);
+
+      // Next selection should follow normal weighted progression (a, b, a).
+      const second = selectModelOrder(1_003)[0];
+      expect(second).toBe("health-b");
+      const third = selectModelOrder(1_004)[0];
+      expect(third).toBe("health-a");
+    });
+  });
+
+  describe("resetGeminiRouterForTests", () => {
+    it("clears cooldowns and weight rotation state", () => {
+      process.env.GEMINI_MODELS = "reset-a:10,reset-b:5";
+      markModelCooldown("reset-a", 1_000);
+      expect(isModelInCooldown("reset-a", 5_000)).toBe(true);
+      selectModelOrder(5_000);
+
+      resetGeminiRouterForTests();
+
+      expect(isModelInCooldown("reset-a", 5_000)).toBe(false);
+      expect(getRouterHealthSnapshot(5_000).isAnyModelAvailable).toBe(true);
+      expect(selectModelOrder(5_000)[0]).toBe("reset-a");
     });
   });
 });

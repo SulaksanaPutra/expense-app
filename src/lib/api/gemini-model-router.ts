@@ -1,10 +1,25 @@
 import { GEMINI_ROTATION_CONFIG } from "@/types";
 
+export interface GeminiModelHealthEntry {
+  model: string;
+  inCooldown: boolean;
+  cooldownRemainingMs: number;
+}
+
+export interface GeminiRouterHealthSnapshot {
+  totalModels: number;
+  availableModels: number;
+  coolingDownModels: number;
+  isAnyModelAvailable: boolean;
+  nextAvailableInMs: number;
+  models: GeminiModelHealthEntry[];
+}
+
 const currentWeights = new Map<string, number>();
 const cooldownUntilByModel = new Map<string, number>();
 let lastPoolSignature = "";
 
-export function selectModelOrder(now: number = Date.now()): string[] {
+function resolveModelPool(): Array<{ model: string; weight: number }> {
   const rawModels = process.env[GEMINI_ROTATION_CONFIG.MODELS_ENV];
   const fallbackModel = process.env[GEMINI_ROTATION_CONFIG.MODEL_ENV];
 
@@ -55,6 +70,12 @@ export function selectModelOrder(now: number = Date.now()): string[] {
     });
   }
 
+  return pool;
+}
+
+export function selectModelOrder(now: number = Date.now()): string[] {
+  const pool = resolveModelPool();
+
   const signature = pool.map((e) => `${e.model}:${e.weight}`).join(",");
   if (signature !== lastPoolSignature) {
     currentWeights.clear();
@@ -62,7 +83,7 @@ export function selectModelOrder(now: number = Date.now()): string[] {
   }
 
   const available = pool.filter(
-    (entry) => (cooldownUntilByModel.get(entry.model) ?? 0) <= now,
+    (entry) => !isModelInCooldown(entry.model, now),
   );
 
   if (available.length > 0) {
@@ -107,6 +128,56 @@ export function markModelCooldown(
   now: number = Date.now(),
 ): void {
   cooldownUntilByModel.set(model, now + GEMINI_ROTATION_CONFIG.COOLDOWN_MS);
+}
+
+export function isModelInCooldown(
+  model: string,
+  now: number = Date.now(),
+): boolean {
+  return (cooldownUntilByModel.get(model) ?? 0) > now;
+}
+
+export function getRouterHealthSnapshot(
+  now: number = Date.now(),
+): GeminiRouterHealthSnapshot {
+  const pool = resolveModelPool();
+  const models: GeminiModelHealthEntry[] = pool.map((entry) => {
+    const cooldownUntil = cooldownUntilByModel.get(entry.model) ?? 0;
+    const cooldownRemainingMs = Math.max(0, cooldownUntil - now);
+    return {
+      model: entry.model,
+      inCooldown: cooldownRemainingMs > 0,
+      cooldownRemainingMs,
+    };
+  });
+
+  const coolingDownModels = models.filter((entry) => entry.inCooldown).length;
+  const availableModels = models.length - coolingDownModels;
+  const isAnyModelAvailable = availableModels > 0;
+  const nextAvailableInMs = isAnyModelAvailable
+    ? 0
+    : models.reduce(
+        (min, entry) =>
+          entry.cooldownRemainingMs < min ? entry.cooldownRemainingMs : min,
+        Number.POSITIVE_INFINITY,
+      );
+
+  return {
+    totalModels: models.length,
+    availableModels,
+    coolingDownModels,
+    isAnyModelAvailable,
+    nextAvailableInMs: Number.isFinite(nextAvailableInMs)
+      ? nextAvailableInMs
+      : 0,
+    models,
+  };
+}
+
+export function resetGeminiRouterForTests(): void {
+  currentWeights.clear();
+  cooldownUntilByModel.clear();
+  lastPoolSignature = "";
 }
 
 export function isRetryableGeminiStatus(status: number): boolean {
