@@ -11,7 +11,10 @@ import {
 import type { AiQuickChatDataResource } from "@/dto/ai-reports";
 import * as exportUtils from "@/utils/export";
 import { QuickReportChatDrawer } from "@/app/(app)/reports/components/quick-report-chat-drawer";
-import { resetReportLiveCooldown } from "@/app/(app)/reports/utils/ai-report-client";
+import {
+  resetReportLiveCooldown,
+  sendQuickReportChatMessage,
+} from "@/app/(app)/reports/utils/ai-report-client";
 import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -408,5 +411,78 @@ describe("QuickReportChatDrawer (#246)", () => {
     await waitFor(() => {
       expect(screen.getByText("Showing 3 of 42 rows")).toBeTruthy();
     });
+  });
+
+  it("surfaces explicit error banners without mock rows when deterministic live execution fails (500, invalid JSON, network, offline)", async () => {
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={vi.fn()}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+      />,
+    );
+
+    // 1. HTTP 500 error from /api/reports/execute
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: "Database execution failed." }, 500),
+    );
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Top food spend by member this month" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      const banner = screen.getByTestId("quick-chat-banner");
+      expect(banner.textContent).toContain("Unable to run Quick Report Chat");
+      expect(banner.textContent).toContain("Database execution failed.");
+    });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText(/Sample/i)).toBeNull();
+
+    // 2. Invalid/empty JSON payload (missing data) from /api/reports/execute
+    fetchMock.mockResolvedValueOnce(jsonResponse({}, 200));
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Top food spend by member this month" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      const banner = screen.getByTestId("quick-chat-banner");
+      expect(banner.textContent).toContain("Unable to run Quick Report Chat");
+      expect(banner.textContent).toContain("invalid response");
+    });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText(/Sample/i)).toBeNull();
+
+    // 3. Network failure on /api/reports/execute
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Top food spend by member this month" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      const banner = screen.getByTestId("quick-chat-banner");
+      expect(banner.textContent).toContain("Unable to run Quick Report Chat");
+      expect(banner.textContent).toContain("Something went wrong");
+    });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText(/Sample/i)).toBeNull();
+
+    // 4. Offline deterministic execution returns warning error (status: 0) with no mock rows
+    const offlineResult = await sendQuickReportChatMessage({
+      messages: [
+        { role: "user", content: "Top food spend by member this month" },
+      ],
+      activeGroupId: "grp-1",
+      anchorCycleSlug: "2026-04",
+      isOnline: () => false,
+    });
+    expect(offlineResult.ok).toBe(false);
+    if (!offlineResult.ok) {
+      expect(offlineResult.status).toBe(0);
+      expect(offlineResult.tone).toBe("warning");
+      expect(offlineResult.title).toContain("Unable to run Quick Report Chat");
+      expect(offlineResult.description).toContain("offline");
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

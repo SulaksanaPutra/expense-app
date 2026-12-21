@@ -656,6 +656,10 @@ export async function sendReportBuilderMessage(
   }
 }
 
+type DeterministicQuickExecResult =
+  | { ok: true; payload: ReportExecutionResponse }
+  | { ok: false; error: ReportClientErrorResult };
+
 async function executeDeterministicQuickSpec(params: {
   spec: ReportSpecRequest;
   groupId?: string | null;
@@ -664,10 +668,20 @@ async function executeDeterministicQuickSpec(params: {
   isOnline: () => boolean;
   timeoutMs: number;
   signal?: AbortSignal;
-}): Promise<ReportExecutionResponse> {
+}): Promise<DeterministicQuickExecResult> {
   const effectiveCycleSlug = params.cycleSlug || "";
   if (isReportClientOffline(params.isOnline)) {
-    return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+    return {
+      ok: false,
+      error: {
+        ok: false,
+        status: 0,
+        tone: "warning",
+        title: "Unable to run Quick Report Chat",
+        description:
+          "You appear to be offline. Reconnect to the internet to load live report data.",
+      },
+    };
   }
 
   const hasSpecificGroup =
@@ -696,7 +710,24 @@ async function executeDeterministicQuickSpec(params: {
       signal: controller.signal,
     });
     if (!response.ok) {
-      return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+      const errorPayload = await parseJsonSafe<Partial<ApiErrorResponse> | null>(
+        response,
+        null,
+        "reports-execute-quick-error",
+      );
+      return {
+        ok: false,
+        error: mapHardHttpError(
+          response.status,
+          typeof errorPayload?.code === "string"
+            ? errorPayload.code
+            : undefined,
+          typeof errorPayload?.error === "string"
+            ? errorPayload.error
+            : undefined,
+          "Quick Report Chat",
+        ),
+      };
     }
     const payload = await parseJsonSafe<ReportExecutionResponse | null>(
       response,
@@ -704,14 +735,34 @@ async function executeDeterministicQuickSpec(params: {
       "reports-execute-quick",
     );
     if (!payload?.data) {
-      return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+      return {
+        ok: false,
+        error: {
+          ok: false,
+          status: 500,
+          tone: "error",
+          title: "Unable to run Quick Report Chat",
+          description:
+            "Received an invalid response while loading live report data. Please try again.",
+        },
+      };
     }
-    return payload;
+    return { ok: true, payload };
   } catch (err) {
     if (params.signal?.aborted) {
       throw err;
     }
-    return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+    return {
+      ok: false,
+      error: {
+        ok: false,
+        status: 500,
+        tone: "error",
+        title: "Unable to run Quick Report Chat",
+        description:
+          "Something went wrong while loading live report data. Please try again.",
+      },
+    };
   } finally {
     cleanup();
   }
@@ -745,18 +796,22 @@ export async function sendQuickReportChatMessage(
       internalTurn.outcome === "CLARIFY"
     ) {
       const nextSpec = internalTurn.spec ?? currentSpec;
-      const execution =
-        internalTurn.outcome === "HANDLED"
-          ? await executeDeterministicQuickSpec({
-              spec: nextSpec,
-              groupId: params.activeGroupId,
-              cycleSlug: effectiveCycleSlug,
-              groups: params.groups,
-              isOnline: () => !isReportClientOffline(params.isOnline),
-              timeoutMs,
-              signal: params.signal,
-            })
-          : null;
+      let execution: ReportExecutionResponse | null = null;
+      if (internalTurn.outcome === "HANDLED") {
+        const execResult = await executeDeterministicQuickSpec({
+          spec: nextSpec,
+          groupId: params.activeGroupId,
+          cycleSlug: effectiveCycleSlug,
+          groups: params.groups,
+          isOnline: () => !isReportClientOffline(params.isOnline),
+          timeoutMs,
+          signal: params.signal,
+        });
+        if (!execResult.ok) {
+          return execResult.error;
+        }
+        execution = execResult.payload;
+      }
       const emptyPreview = execution?.data ?? buildEmptyPreview();
 
       const data: AiQuickChatDataResource = {
