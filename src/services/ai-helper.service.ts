@@ -86,6 +86,16 @@ async function generateReply(
     query: HelperEntityLookupRequest,
   ) => Promise<HelperEntityLookupOutput>,
 ): Promise<HelperChatOutput> {
+  const parentSignal = input.signal;
+  const throwIfClientAborted = (): void => {
+    if (parentSignal?.aborted) {
+      throw new AiServiceUnavailableError({
+        cause: parentSignal.reason ?? "AbortError",
+      });
+    }
+  };
+  throwIfClientAborted();
+
   const apiKey = process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim();
   if (!apiKey) throw new AiServiceUnavailableError();
 
@@ -171,6 +181,7 @@ async function generateReply(
     contents: Content[],
     round: number,
   ): Promise<HelperChatOutput> => {
+    throwIfClientAborted();
     if (round > HELPER_LIMITS.MAX_TOOL_ROUNDS) {
       return makeExplanation(HELPER_MESSAGES.TOOL_LOOP_LIMIT_FALLBACK);
     }
@@ -196,6 +207,7 @@ async function generateReply(
     let lastStatus = 0;
 
     for (let attempt = 0; attempt < totalAttempts; attempt++) {
+      throwIfClientAborted();
       const remainingMs = deadlineMs - Date.now();
       if (remainingMs <= 0) {
         throw new AiServiceUnavailableError({
@@ -218,7 +230,7 @@ async function generateReply(
         HELPER_LIMITS.GEMINI_TIMEOUT_MS,
         remainingMs,
       );
-      const attemptSignal = createAttemptSignal(attemptTimeoutMs);
+      const attemptSignal = createAttemptSignal(attemptTimeoutMs, parentSignal);
 
       try {
         response = await client.models.generateContent({
@@ -239,6 +251,13 @@ async function generateReply(
         break;
       } catch (err) {
         response = undefined;
+        if (parentSignal?.aborted) {
+          throw new AiServiceUnavailableError({
+            cause:
+              parentSignal.reason ??
+              (err instanceof Error ? err.name : String(err)),
+          });
+        }
         const status = extractUpstreamStatus(err);
         lastStatus = status;
         lastErrorName = err instanceof Error ? err.name : String(err);

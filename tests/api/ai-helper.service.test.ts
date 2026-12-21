@@ -4,6 +4,7 @@ import type {
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
 import {
+  isModelInCooldown,
   markModelCooldown,
   resetGeminiRouterForTests,
 } from "@/lib/api/gemini-model-router";
@@ -960,5 +961,98 @@ describe("aiHelperService — @google/genai client, tool loop & registry enforce
     ).rejects.toBeInstanceOf(AiServiceUnavailableError);
 
     expect(mockGenerateContent).toHaveBeenCalledTimes(0);
+  });
+
+  it("short-circuits immediately with zero Gemini calls when parentSignal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort("client-disconnected");
+
+    await expect(
+      aiHelperService.generateReply(
+        {
+          request: {
+            message: "Hello",
+            pageSnapshot: buildSnapshot(),
+            history: [],
+          },
+          signal: controller.signal,
+        },
+        async () => ({ entityKind: HELPER_ENTITY_KIND.GROUPS, items: [] }),
+      ),
+    ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+
+    expect(mockGoogleGenAIConstructor).not.toHaveBeenCalled();
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+  });
+
+  it("aborts in-flight Gemini call on parentSignal abort without retrying fallback models or cooling down healthy models", async () => {
+    process.env.GEMINI_MODELS = "model-a:10,model-b:10";
+    const controller = new AbortController();
+    let capturedSignal: AbortSignal | undefined;
+
+    mockGenerateContent.mockImplementationOnce(
+      async (params: { config?: { abortSignal?: AbortSignal } }) => {
+        capturedSignal = params.config?.abortSignal;
+        controller.abort("client-disconnected");
+        const err = new Error("Request aborted");
+        err.name = "AbortError";
+        throw err;
+      },
+    );
+
+    await expect(
+      aiHelperService.generateReply(
+        {
+          request: {
+            message: "Hello",
+            pageSnapshot: buildSnapshot(),
+            history: [],
+          },
+          signal: controller.signal,
+        },
+        async () => ({ entityKind: HELPER_ENTITY_KIND.GROUPS, items: [] }),
+      ),
+    ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    expect(isModelInCooldown("model-a")).toBe(false);
+    expect(isModelInCooldown("model-b")).toBe(false);
+  });
+
+  it("stops before starting the next tool round if parentSignal aborts during resolveEntities", async () => {
+    const controller = new AbortController();
+
+    mockGenerateContent.mockResolvedValueOnce(
+      makeGeminiToolCallResponse({
+        entityKind: HELPER_ENTITY_KIND.GROUPS,
+      }),
+    );
+
+    const resolveEntities = vi.fn(async () => {
+      controller.abort("client-disconnected");
+      return {
+        entityKind: HELPER_ENTITY_KIND.GROUPS,
+        items: [{ id: GROUP_ID, label: "Apartment 4B", detail: "ACTIVE" }],
+      };
+    });
+
+    await expect(
+      aiHelperService.generateReply(
+        {
+          request: {
+            message: "Check my groups",
+            pageSnapshot: buildSnapshot(),
+            history: [],
+          },
+          signal: controller.signal,
+        },
+        resolveEntities,
+      ),
+    ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+
+    expect(resolveEntities).toHaveBeenCalledTimes(1);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
   });
 });

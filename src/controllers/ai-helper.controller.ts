@@ -9,6 +9,7 @@ import {
   type HelperRedirectProposalResource,
   type HelperStatusResponse,
 } from "@/dto/ai-helper";
+import type { DispatchContext } from "@/lib/api/dispatch";
 import { getRouterHealthSnapshot } from "@/lib/api/gemini-model-router";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
@@ -96,7 +97,10 @@ async function status(): Promise<HelperStatusResponse> {
   };
 }
 
-async function chat(rawInput: unknown): Promise<HelperChatResponse> {
+async function chat(
+  rawInput: unknown,
+  context?: DispatchContext,
+): Promise<HelperChatResponse> {
   const userId = await authSession.getUserId();
 
   const helperChatRequestSchema = z
@@ -417,6 +421,7 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
         ...request,
         pageSnapshot: serverVerifiedSnapshot,
       },
+      ...(context?.signal ? { signal: context.signal } : {}),
     },
     async (
       query: HelperEntityLookupRequest,

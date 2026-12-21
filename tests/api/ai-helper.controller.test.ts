@@ -1121,6 +1121,45 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(forwardedInput.request.handoffContext).toEqual(handoffContext);
   });
 
+  it("forwards DispatchContext.signal to aiHelperService.generateReply and omits it when absent", async () => {
+    const controller = new AbortController();
+    generateReplyMock.mockResolvedValue({
+      kind: HELPER_RESPONSE_KIND.EXPLANATION,
+      message: "Explained.",
+      capabilities: [],
+      followUpChips: [],
+      actionProposal: null,
+      actionPreviewFields: [],
+      redirectProposal: null,
+    });
+
+    await aiHelperController.chat(
+      {
+        message: "Explain my balances",
+        pageSnapshot: buildSnapshot(),
+        history: [],
+      },
+      { signal: controller.signal },
+    );
+
+    const withSignalInput = generateReplyMock.mock.calls[0]?.[0] as {
+      signal?: AbortSignal;
+    };
+    expect(withSignalInput.signal).toBe(controller.signal);
+
+    await aiHelperController.chat({
+      message: "Explain my balances",
+      pageSnapshot: buildSnapshot(),
+      history: [],
+    });
+
+    const withoutSignalInput = generateReplyMock.mock.calls[1]?.[0] as {
+      signal?: AbortSignal;
+    };
+    expect(withoutSignalInput.signal).toBeUndefined();
+    expect("signal" in withoutSignalInput).toBe(false);
+  });
+
   it("rejects unknown keys and oversized fields in handoffContext with ValidationError", async () => {
     const baseInput = {
       message: "Change the amount to $25",
