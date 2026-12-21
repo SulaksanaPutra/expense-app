@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   getUserIdMock,
@@ -43,16 +43,24 @@ import { aiHelperController } from "@/controllers/ai-helper.controller";
 import type {
   HelperEntityLookupOutput,
   HelperEntityLookupRequest,
+  HelperHandoffContextRequest,
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
-import { RecordNotFoundError } from "@/lib/errors";
+import {
+  RecordNotFoundError,
+  UnauthenticatedError,
+  ValidationDomainError,
+} from "@/lib/errors";
 import {
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
   HELPER_ENTITY_KIND,
   HELPER_HTTP_METHOD,
+  HELPER_LIMITS,
   HELPER_PAGE_ID,
   HELPER_RESPONSE_KIND,
+  HELPER_RESPONSE_SOURCE,
+  HELPER_STATUS_REASON,
   MEMBER_ROLE,
   MEMBER_STATUS,
   SETTLEMENT_HANDLE_PROVIDER,
@@ -87,6 +95,8 @@ function buildSnapshot(
 }
 
 describe("aiHelperController — membership guard, proactive pre-checks & entity resolution", () => {
+  const originalGeminiKey = process.env.GEMINI_API_KEY;
+
   beforeEach(() => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(USER_ID);
@@ -98,6 +108,14 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     });
     listByGroupMock.mockResolvedValue({ members: [], totalCount: 0 });
     listUsersByIdsMock.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    if (originalGeminiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalGeminiKey;
+    }
   });
 
   it("enforces active group membership guard when activeGroupId is present", async () => {
@@ -398,5 +416,174 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
       OTHER_GROUP_ID,
       USER_ID,
     );
+  });
+
+  it("accepts a valid handoffContext and forwards it to aiHelperService.generateReply", async () => {
+    const handoffContext: HelperHandoffContextRequest = {
+      lastInspectedElement: {
+        label: "Cycle Total",
+        kind: "kpi",
+        sectionTitle: "Summary",
+        textSnippet: "$320.00",
+        explanation: "Sum of all shared expenses in this billing cycle.",
+      },
+      activeProposal: {
+        actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+        title: "Add Shared Expense",
+        payloadJson: JSON.stringify({
+          groupId: GROUP_ID,
+          description: "Dinner",
+          amountCents: 3000,
+        }),
+        previewFields: [{ label: "Amount", value: "$30.00" }],
+        source: HELPER_RESPONSE_SOURCE.INTERNAL,
+      },
+      lastDeterministicSummary: "Prepared a $30.00 Dinner expense proposal.",
+    };
+
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.EXPLANATION,
+      message: "Updated based on your proposal.",
+      capabilities: ["Add a new shared expense"],
+      followUpChips: [],
+      actionProposal: null,
+      actionPreviewFields: [],
+      redirectProposal: null,
+      guidedFormHandoff: null,
+    });
+
+    const res = await aiHelperController.chat({
+      message: "Change the amount to $25",
+      pageSnapshot: buildSnapshot(),
+      history: [],
+      handoffContext,
+    });
+
+    expect(res.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(generateReplyMock).toHaveBeenCalledTimes(1);
+    const forwardedInput = generateReplyMock.mock.calls[0]?.[0] as {
+      request: { handoffContext?: HelperHandoffContextRequest };
+    };
+    expect(forwardedInput.request.handoffContext).toEqual(handoffContext);
+  });
+
+  it("rejects unknown keys and oversized fields in handoffContext with ValidationDomainError", async () => {
+    const baseInput = {
+      message: "Change the amount to $25",
+      pageSnapshot: buildSnapshot(),
+      history: [],
+    };
+
+    await expect(
+      aiHelperController.chat({
+        ...baseInput,
+        handoffContext: {
+          extraKey: "not allowed",
+        },
+      }),
+    ).rejects.toBeInstanceOf(ValidationDomainError);
+
+    await expect(
+      aiHelperController.chat({
+        ...baseInput,
+        handoffContext: {
+          lastInspectedElement: {
+            label: "Cycle Total",
+            kind: "kpi",
+            unexpected: true,
+          },
+        },
+      }),
+    ).rejects.toBeInstanceOf(ValidationDomainError);
+
+    await expect(
+      aiHelperController.chat({
+        ...baseInput,
+        handoffContext: {
+          activeProposal: {
+            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+            title: "Add Expense",
+            payloadJson: "x".repeat(
+              HELPER_LIMITS.MAX_HANDOFF_PAYLOAD_JSON_LENGTH + 1,
+            ),
+            previewFields: [],
+          },
+        },
+      }),
+    ).rejects.toBeInstanceOf(ValidationDomainError);
+
+    await expect(
+      aiHelperController.chat({
+        ...baseInput,
+        handoffContext: {
+          activeProposal: {
+            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+            title: "Add Expense",
+            payloadJson: "{}",
+            previewFields: Array.from(
+              { length: HELPER_LIMITS.MAX_HANDOFF_PREVIEW_FIELDS + 1 },
+              (_, idx) => ({ label: `Field ${idx}`, value: "val" }),
+            ),
+          },
+        },
+      }),
+    ).rejects.toBeInstanceOf(ValidationDomainError);
+
+    await expect(
+      aiHelperController.chat({
+        ...baseInput,
+        handoffContext: {
+          lastDeterministicSummary: "s".repeat(
+            HELPER_LIMITS.MAX_HANDOFF_EXPLANATION_LENGTH + 1,
+          ),
+        },
+      }),
+    ).rejects.toBeInstanceOf(ValidationDomainError);
+
+    expect(generateReplyMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects unauthenticated callers on status", async () => {
+    getUserIdMock.mockRejectedValueOnce(new UnauthenticatedError());
+
+    await expect(aiHelperController.status()).rejects.toBeInstanceOf(
+      UnauthenticatedError,
+    );
+    expect(generateReplyMock).not.toHaveBeenCalled();
+  });
+
+  it("reports status based on GEMINI_API_KEY without calling LLM or DB", async () => {
+    process.env.GEMINI_API_KEY = "configured-key";
+    const available = await aiHelperController.status();
+    expect(available).toEqual({
+      data: {
+        liveAvailable: true,
+        reason: HELPER_STATUS_REASON.OK,
+      },
+    });
+
+    delete process.env.GEMINI_API_KEY;
+    const missing = await aiHelperController.status();
+    expect(missing).toEqual({
+      data: {
+        liveAvailable: false,
+        reason: HELPER_STATUS_REASON.MISSING_API_KEY,
+      },
+    });
+
+    process.env.GEMINI_API_KEY = "   ";
+    const blank = await aiHelperController.status();
+    expect(blank).toEqual({
+      data: {
+        liveAvailable: false,
+        reason: HELPER_STATUS_REASON.MISSING_API_KEY,
+      },
+    });
+
+    expect(generateReplyMock).not.toHaveBeenCalled();
+    expect(getUserIdMock).toHaveBeenCalledTimes(3);
+    expect(getByGroupAndUserMock).not.toHaveBeenCalled();
+    expect(listByGroupMock).not.toHaveBeenCalled();
+    expect(listUsersByIdsMock).not.toHaveBeenCalled();
   });
 });

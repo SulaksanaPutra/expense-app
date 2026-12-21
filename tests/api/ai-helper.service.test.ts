@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import type {
+  HelperHandoffContextRequest,
+  HelperPageSnapshotRequest,
+} from "@/dto/ai-helper";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import { aiHelperService } from "@/services/ai-helper.service";
 import {
@@ -7,8 +10,10 @@ import {
   HELPER_ACTION_TYPE,
   HELPER_ENTITY_KIND,
   HELPER_HTTP_METHOD,
+  HELPER_LIMITS,
   HELPER_PAGE_ID,
   HELPER_RESPONSE_KIND,
+  HELPER_RESPONSE_SOURCE,
   MEMBER_ROLE,
 } from "@/types";
 
@@ -186,6 +191,7 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
       "Add a shared expense",
       "Explain equal split",
     ]);
+    expect(explanation.guidedFormHandoff).toBeNull();
 
     const proposal = await aiHelperService.generateReply(
       {
@@ -217,6 +223,7 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
     expect(proposal.actionProposal?.targetMethod).toBe(HELPER_HTTP_METHOD.POST);
     expect(proposal.actionProposal?.targetEndpoint).toBe("/api/expenses");
     expect(proposal.actionPreviewFields).toHaveLength(2);
+    expect(proposal.guidedFormHandoff).toBeNull();
 
     const offPage = await aiHelperService.generateReply(
       {
@@ -246,6 +253,7 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
     expect(offPage.redirectProposal?.targetPath).toBe(
       `/dashboard?group=${GROUP_ID}&cycle=2026-12`,
     );
+    expect(offPage.guidedFormHandoff).toBeNull();
   });
 
   it("executes resolve_entities tool loop with LIMIT 10 slicing and caps at 3 rounds", async () => {
@@ -334,6 +342,216 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
     expect(loopResolver).toHaveBeenCalledTimes(3);
     expect(capped.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(capped.actionProposal).toBeNull();
+  });
+
+  it("serializes populated handoffContext into Gemini systemInstruction and omits it when empty", async () => {
+    const emptyResolver = async () => ({
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+      items: [],
+    });
+    const handoffContext: HelperHandoffContextRequest = {
+      lastInspectedElement: {
+        label: "Cycle Total",
+        kind: "kpi",
+        explanation: "Total spent this cycle.",
+      },
+      activeProposal: {
+        actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+        title: "Add Shared Expense",
+        payloadJson: JSON.stringify({
+          groupId: GROUP_ID,
+          description: "Dinner",
+          amountCents: 3000,
+        }),
+        previewFields: [{ label: "Amount", value: "$30.00" }],
+        source: HELPER_RESPONSE_SOURCE.INTERNAL,
+      },
+      lastDeterministicSummary: "Prepared Dinner expense proposal.",
+    };
+
+    const fetcher = vi.fn<
+      (url: string, init?: RequestInit) => Promise<Response>
+    >(async () =>
+      makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.EXPLANATION,
+        message: "Updated the details.",
+      }),
+    );
+
+    await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Make it $25 instead",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+          handoffContext,
+        },
+      },
+      emptyResolver,
+      fetcher,
+    );
+
+    const populatedBody = JSON.parse(
+      String(fetcher.mock.calls[0]?.[1]?.body),
+    ) as {
+      systemInstruction: { parts: Array<{ text: string }> };
+    };
+    const populatedPrompt = populatedBody.systemInstruction.parts[0]?.text ?? "";
+    expect(populatedPrompt).toContain(
+      `HANDOFF_CONTEXT: ${JSON.stringify(handoffContext)}`,
+    );
+
+    await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Explain equal splits",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+          handoffContext: {
+            lastInspectedElement: null,
+            activeProposal: null,
+            lastDeterministicSummary: "   ",
+          },
+        },
+      },
+      emptyResolver,
+      fetcher,
+    );
+
+    const emptyBody = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body)) as {
+      systemInstruction: { parts: Array<{ text: string }> };
+    };
+    const emptyPrompt = emptyBody.systemInstruction.parts[0]?.text ?? "";
+    expect(emptyPrompt).not.toContain("HANDOFF_CONTEXT:");
+  });
+
+  it("sanitizes valid guidedFormHandoff on EXPLANATION replies and drops malformed or unknown-action handoffs", async () => {
+    const emptyResolver = async () => ({
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+      items: [],
+    });
+
+    const validRes = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Add a dinner expense",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      emptyResolver,
+      async () =>
+        makeGeminiTextResponse({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "I captured the description and amount — fill in the rest.",
+          guidedFormHandoff: {
+            action: "CREATE_EXPENSE",
+            values: {
+              description: "  Dinner  ",
+              amountCents: 4500,
+              confirmed: true,
+              ignoredNull: null,
+              ignoredBlank: "   ",
+              ignoredObj: { nested: true },
+            },
+          },
+        }),
+    );
+    expect(validRes.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(validRes.guidedFormHandoff).toEqual({
+      action: "CREATE_EXPENSE",
+      valuesJson: JSON.stringify({
+        description: "Dinner",
+        amountCents: "4500",
+        confirmed: "true",
+      }),
+    });
+
+    const unknownActionRes = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Delete everything",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      emptyResolver,
+      async () =>
+        makeGeminiTextResponse({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Cannot do that.",
+          guidedFormHandoff: {
+            action: "DELETE_ACCOUNT",
+            values: { reason: "oops" },
+          },
+        }),
+    );
+    expect(unknownActionRes.guidedFormHandoff).toBeNull();
+
+    const oversizedValues: Record<string, string> = {};
+    for (let i = 0; i < HELPER_LIMITS.MAX_HANDOFF_FORM_VALUES + 5; i += 1) {
+      oversizedValues[`field${i}`] = "a".repeat(
+        HELPER_LIMITS.MAX_HANDOFF_TEXT_LENGTH + 50,
+      );
+    }
+    const oversizedRes = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Edit an expense",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      emptyResolver,
+      async () =>
+        makeGeminiTextResponse({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Truncated handoff.",
+          guidedFormHandoff: {
+            action: "EDIT_EXPENSE",
+            values: oversizedValues,
+          },
+        }),
+    );
+    expect(oversizedRes.guidedFormHandoff).not.toBeNull();
+    const sanitizedValues = JSON.parse(
+      oversizedRes.guidedFormHandoff?.valuesJson ?? "{}",
+    ) as Record<string, string>;
+    expect(Object.keys(sanitizedValues)).toHaveLength(
+      HELPER_LIMITS.MAX_HANDOFF_FORM_VALUES,
+    );
+    expect(sanitizedValues.field0).toHaveLength(
+      HELPER_LIMITS.MAX_HANDOFF_TEXT_LENGTH,
+    );
+
+    const malformedHandoffs: unknown[] = [
+      null,
+      [],
+      { action: "CREATE_EXPENSE", values: {} },
+      {
+        action: "CREATE_EXPENSE",
+        values: { empty: "   ", badNum: Number.NaN },
+      },
+    ];
+    for (const guidedFormHandoff of malformedHandoffs) {
+      const malformedRes = await aiHelperService.generateReply(
+        {
+          request: {
+            message: "Malformed handoff",
+            pageSnapshot: buildSnapshot(),
+            history: [],
+          },
+        },
+        emptyResolver,
+        async () =>
+          makeGeminiTextResponse({
+            kind: HELPER_RESPONSE_KIND.EXPLANATION,
+            message: "Fallback explanation.",
+            guidedFormHandoff,
+          }),
+      );
+      expect(malformedRes.guidedFormHandoff).toBeNull();
+    }
   });
 
   it("rotates across GEMINI_MODELS proactively and falls back on 429", async () => {

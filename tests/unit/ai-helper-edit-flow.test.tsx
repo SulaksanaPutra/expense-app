@@ -10,6 +10,7 @@ import {
 import {
   advanceEditFlow,
   detectEditFlowIntent,
+  hydrateEditFlow,
   searchTopExpenses,
   searchTopGroups,
   searchTopHandles,
@@ -30,6 +31,9 @@ const HANDLE_1 = "55555555-5555-4555-8555-555555555551";
 const HANDLE_2 = "55555555-5555-4555-8555-555555555552";
 const HANDLE_3 = "55555555-5555-4555-8555-555555555553";
 const HANDLE_4 = "55555555-5555-4555-8555-555555555554";
+
+const EXIT_PROMPT_FRAGMENT =
+  'Would you like to exit this guided form? Click Cancel or type "exit" to return to chat.';
 
 function makeSnapshot(
   overrides: Partial<HelperPageSnapshotRequest> = {},
@@ -159,7 +163,7 @@ describe("startEditFlow guards", () => {
 });
 
 describe("advanceEditFlow", () => {
-  it("completes EDIT_EXPENSE search -> select row -> select field -> value -> ACTION_PROPOSAL", () => {
+  it("completes EDIT_EXPENSE search -> select row -> select field -> value -> ACTION_PROPOSAL and shows strict exit prompt on invalid input", () => {
     const snapshot = makeSnapshot();
     const s0 = startEditFlow("EDIT_EXPENSE", snapshot);
     expect(s0.promptMeta?.inputKind).toBe("text");
@@ -168,8 +172,16 @@ describe("advanceEditFlow", () => {
     expect(s1.promptMeta?.inputKind).toBe("select");
     expect(s1.promptMeta?.options).toHaveLength(1);
 
+    const invalidPick = advanceEditFlow(s1.nextSession!, "not-an-option", snapshot);
+    expect(invalidPick.nextSession?.stepIndex).toBe(1);
+    expect(invalidPick.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
+
     const s2 = advanceEditFlow(s1.nextSession!, EXP_2, snapshot);
     expect(s2.promptMeta?.inputKind).toBe("select");
+
+    const invalidField = advanceEditFlow(s2.nextSession!, "unknownField", snapshot);
+    expect(invalidField.nextSession?.stepIndex).toBe(2);
+    expect(invalidField.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
 
     const s3 = advanceEditFlow(s2.nextSession!, "amountCents", snapshot);
     expect(s3.promptMeta?.inputKind).toBe("amount");
@@ -177,6 +189,7 @@ describe("advanceEditFlow", () => {
     const invalid = advanceEditFlow(s3.nextSession!, "-10", snapshot);
     expect(invalid.nextSession?.stepIndex).toBe(3);
     expect(invalid.reply.message.toLowerCase()).toContain("positive amount");
+    expect(invalid.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
 
     const done = advanceEditFlow(s3.nextSession!, "72.25", snapshot);
     expect(done.nextSession).toBeNull();
@@ -190,7 +203,7 @@ describe("advanceEditFlow", () => {
     });
   });
 
-  it("completes EDIT_GROUP search -> select row -> select field -> value -> ACTION_PROPOSAL", () => {
+  it("completes EDIT_GROUP search -> select row -> select field -> value -> ACTION_PROPOSAL with strict exit prompt", () => {
     const snapshot = makeSnapshot({
       pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
       pathname: "/split-groups",
@@ -210,6 +223,7 @@ describe("advanceEditFlow", () => {
     const invalid = advanceEditFlow(s3.nextSession!, "31", snapshot);
     expect(invalid.nextSession?.stepIndex).toBe(3);
     expect(invalid.reply.message).toContain("1 and 28");
+    expect(invalid.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
 
     const done = advanceEditFlow(s3.nextSession!, "15", snapshot);
     expect(done.nextSession).toBeNull();
@@ -228,5 +242,80 @@ describe("advanceEditFlow", () => {
     expect(cancelled.nextSession).toBeNull();
     expect(cancelled.promptMeta).toBeNull();
     expect(cancelled.reply.message).toContain("Cancelled");
+  });
+});
+
+describe("hydrateEditFlow", () => {
+  it("pre-fills known expenseId without field and jumps to step 2 (Field to update)", () => {
+    const snapshot = makeSnapshot();
+    const res = hydrateEditFlow("EDIT_EXPENSE", { expenseId: EXP_2 }, snapshot);
+    expect(res.nextSession?.stepIndex).toBe(2);
+    expect(res.nextSession?.values).toMatchObject({ expenseId: EXP_2 });
+    expect(res.promptMeta?.fieldLabel).toBe("Field to update");
+    expect(res.promptMeta?.inputKind).toBe("select");
+  });
+
+  it("pre-fills expenseId + amountCents and jumps to step 3 with formatted defaultValue", () => {
+    const snapshot = makeSnapshot();
+    const res = hydrateEditFlow(
+      "EDIT_EXPENSE",
+      { expenseId: EXP_2, field: "amountCents", amountCents: "6550" },
+      snapshot,
+    );
+    expect(res.nextSession?.stepIndex).toBe(3);
+    expect(res.promptMeta?.fieldLabel).toBe("New amount");
+    expect(res.promptMeta?.inputKind).toBe("amount");
+    expect(res.promptMeta?.defaultValue).toBe("65.50");
+  });
+
+  it("pre-fills groupId + field + value and jumps to step 3", () => {
+    const snapshot = makeSnapshot({
+      pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+      pathname: "/split-groups",
+    });
+    const res = hydrateEditFlow(
+      "EDIT_GROUP",
+      { groupId: GROUP_ID_2, field: "cycleResetDay", cycleResetDay: "12" },
+      snapshot,
+    );
+    expect(res.nextSession?.stepIndex).toBe(3);
+    expect(res.promptMeta?.fieldLabel).toBe("New cycle reset day");
+    expect(res.promptMeta?.defaultValue).toBe("12");
+  });
+
+  it("pre-fills handleId without field and jumps to step 2", () => {
+    const snapshot = makeSnapshot({
+      pageId: HELPER_PAGE_ID.SETTINGS,
+      pathname: "/settings",
+    });
+    const res = hydrateEditFlow(
+      "EDIT_SETTLEMENT_HANDLE",
+      { handleId: HANDLE_3 },
+      snapshot,
+    );
+    expect(res.nextSession?.stepIndex).toBe(2);
+    expect(res.nextSession?.values).toMatchObject({ handleId: HANDLE_3 });
+    expect(res.promptMeta?.fieldLabel).toBe("Field to update");
+  });
+
+  it("falls back to step 0 when entity ID is not found in snapshot", () => {
+    const res = hydrateEditFlow(
+      "EDIT_EXPENSE",
+      { expenseId: "99999999-9999-4999-8999-999999999999" },
+      makeSnapshot(),
+    );
+    expect(res.nextSession?.stepIndex).toBe(0);
+    expect(res.promptMeta?.fieldLabel).toBe("Search expense");
+  });
+
+  it("respects locked cycle precondition guard", () => {
+    const res = hydrateEditFlow(
+      "EDIT_EXPENSE",
+      { expenseId: EXP_2 },
+      makeSnapshot({ isCycleLocked: true }),
+    );
+    expect(res.nextSession).toBeNull();
+    expect(res.promptMeta).toBeNull();
+    expect(res.reply.message.toLowerCase()).toContain("locked");
   });
 });

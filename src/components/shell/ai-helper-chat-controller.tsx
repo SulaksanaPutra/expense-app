@@ -26,6 +26,8 @@ export interface AiHelperChatControllerProps {
   confirmFailed: boolean;
   onConfirmAction: () => void;
   onCancelAction: () => void;
+  onEditInForm?: () => void;
+  canEditInForm?: boolean;
 }
 
 export function AiHelperChatController({
@@ -42,6 +44,8 @@ export function AiHelperChatController({
   confirmFailed,
   onConfirmAction,
   onCancelAction,
+  onEditInForm,
+  canEditInForm,
 }: AiHelperChatControllerProps) {
   const stepKey = guidedPromptMeta
     ? `${guidedPromptMeta.action}-${guidedPromptMeta.stepIndex}`
@@ -69,39 +73,6 @@ export function AiHelperChatController({
     } else {
       setFormValue("");
     }
-  }
-
-  if (mode === "CONFIRMATION") {
-    return (
-      <div
-        data-testid="ai-helper-controller-confirmation"
-        className="flex shrink-0 items-center justify-end gap-2"
-      >
-        <Button
-          id="floating-ai-helper-cancel-action"
-          data-testid="floating-ai-helper-cancel-action"
-          aria-label="Cancel action"
-          variant="secondary"
-          size="sm"
-          disabled={isConfirmingAction}
-          onClick={onCancelAction}
-        >
-          Cancel
-        </Button>
-        <Button
-          id="floating-ai-helper-confirm-action"
-          data-testid="floating-ai-helper-confirm-action"
-          aria-label={confirmFailed ? "Retry action" : "Confirm action"}
-          variant="primary"
-          size="sm"
-          loading={isConfirmingAction}
-          disabled={isConfirmingAction}
-          onClick={onConfirmAction}
-        >
-          {confirmFailed ? "Retry" : "Confirm"}
-        </Button>
-      </div>
-    );
   }
 
   if (mode === "GUIDED_FORM" && guidedPromptMeta) {
@@ -245,12 +216,56 @@ export function AiHelperChatController({
     );
   }
 
+  const isConfirmation = mode === "CONFIRMATION";
+  const isChatBusy = isConfirmation ? isSending || isConfirmingAction : isSending;
+  const containerTestId = isConfirmation
+    ? "ai-helper-controller-confirmation"
+    : mode === "STARTER"
+      ? "ai-helper-controller-starter"
+      : "ai-helper-controller-chat";
+
   return (
-    <div
-      data-testid={mode === "STARTER" ? "ai-helper-controller-starter" : "ai-helper-controller-chat"}
-      className="flex shrink-0 flex-col gap-2.5"
-    >
-      {quickChips.length > 0 ? (
+    <div data-testid={containerTestId} className="flex shrink-0 flex-col gap-2.5">
+      {isConfirmation ? (
+        <div className="flex items-center justify-end gap-2">
+          {canEditInForm && onEditInForm ? (
+            <Button
+              id="floating-ai-helper-edit-in-form"
+              data-testid="floating-ai-helper-edit-in-form"
+              aria-label="Edit in form"
+              variant="secondary"
+              size="sm"
+              disabled={isConfirmingAction}
+              onClick={onEditInForm}
+            >
+              Edit in form
+            </Button>
+          ) : null}
+          <Button
+            id="floating-ai-helper-cancel-action"
+            data-testid="floating-ai-helper-cancel-action"
+            aria-label="Cancel action"
+            variant="secondary"
+            size="sm"
+            disabled={isConfirmingAction}
+            onClick={onCancelAction}
+          >
+            Cancel
+          </Button>
+          <Button
+            id="floating-ai-helper-confirm-action"
+            data-testid="floating-ai-helper-confirm-action"
+            aria-label={confirmFailed ? "Retry action" : "Confirm action"}
+            variant="primary"
+            size="sm"
+            loading={isConfirmingAction}
+            disabled={isConfirmingAction}
+            onClick={onConfirmAction}
+          >
+            {confirmFailed ? "Retry" : "Confirm"}
+          </Button>
+        </div>
+      ) : quickChips.length > 0 ? (
         <div data-testid="floating-ai-helper-quick-chips" className="flex flex-wrap gap-1.5">
           {quickChips.map((chip, index) => (
             <Button
@@ -276,6 +291,7 @@ export function AiHelperChatController({
         className="flex items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
+          if (isChatBusy || (isConfirmation && !draft.trim())) return;
           onSendMessage(draft);
         }}
       >
@@ -284,10 +300,14 @@ export function AiHelperChatController({
           id="floating-ai-helper-input"
           data-testid="floating-ai-helper-input"
           aria-label="Ask LedgerSplit Helper"
-          placeholder="Ask about this page or type an action"
+          placeholder={
+            isConfirmation
+              ? "Request a change (e.g. change amount to $25)"
+              : "Ask about this page or type an action"
+          }
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}
-          disabled={isSending}
+          disabled={isChatBusy}
           containerClassName="min-w-0 flex-1"
         />
         <Button
@@ -298,7 +318,7 @@ export function AiHelperChatController({
           size="lg"
           aria-label="Send message"
           loading={isSending}
-          disabled={isSending || !draft.trim()}
+          disabled={isChatBusy || !draft.trim()}
           className="shrink-0"
         >
           {!isSending ? <Send className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}

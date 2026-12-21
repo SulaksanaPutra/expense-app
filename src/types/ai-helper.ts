@@ -54,6 +54,23 @@ export const HELPER_RESPONSE_SOURCE = {
 export type HelperResponseSource =
   (typeof HELPER_RESPONSE_SOURCE)[keyof typeof HELPER_RESPONSE_SOURCE];
 
+export const HELPER_INTERNAL_TURN_STATUS = {
+  HANDLED: "HANDLED",
+  UNRECOGNIZED: "UNRECOGNIZED",
+  OUT_OF_SCOPE: "OUT_OF_SCOPE",
+} as const;
+
+export type HelperInternalTurnStatus =
+  (typeof HELPER_INTERNAL_TURN_STATUS)[keyof typeof HELPER_INTERNAL_TURN_STATUS];
+
+export const HELPER_STATUS_REASON = {
+  OK: "OK",
+  MISSING_API_KEY: "MISSING_API_KEY",
+} as const;
+
+export type HelperStatusReason =
+  (typeof HELPER_STATUS_REASON)[keyof typeof HELPER_STATUS_REASON];
+
 export const HELPER_FALLBACK_REASON = {
   OFFLINE: "OFFLINE",
   NETWORK_ERROR: "NETWORK_ERROR",
@@ -134,6 +151,11 @@ export const HELPER_LIMITS = {
   MAX_FOLLOW_UP_CHIPS: 4,
   MAX_HISTORY_TURNS: 10,
   MAX_MESSAGE_LENGTH: 1000,
+  MAX_HANDOFF_TEXT_LENGTH: 200,
+  MAX_HANDOFF_EXPLANATION_LENGTH: 1000,
+  MAX_HANDOFF_PREVIEW_FIELDS: 12,
+  MAX_HANDOFF_FORM_VALUES: 12,
+  MAX_HANDOFF_PAYLOAD_JSON_LENGTH: 4000,
   DEFAULT_TEMPERATURE: 0.2,
 } as const;
 
@@ -156,13 +178,26 @@ export const HELPER_GEMINI_CONFIG = {
     "Read-only RLS-scoped lookup returning up to 10 matching groups, members, expenses, settlements, or payout handles.",
   SYSTEM_PROMPT_INTRO: "You are the LedgerSplit Floating AI Helper.",
   SYSTEM_PROMPT_RULES:
-    'Use resolve_entities when you need real UUIDs before proposing an action. Never invent UUIDs or propose destructive deletes/session revocations. Reply with a single JSON object: {"kind":"EXPLANATION"|"ACTION_PROPOSAL"|"REDIRECT_PROPOSAL","message":"concise reply","followUpChips":["chip1","chip2"],"actionType":"optional","payload":{},"previewFields":[{"label":"Field","value":"Value"}],"redirectPageId":"optional","redirectReason":"optional"}.',
+    'Use resolve_entities when you need real UUIDs before proposing an action. Never invent UUIDs or propose destructive deletes/session revocations. When a [HANDOFF_CONTEXT] block is present, use it to update the active ACTION_PROPOSAL during chat-to-retweak requests or to answer follow-ups about the last inspected element or deterministic turn. Reply with a single JSON object: {"kind":"EXPLANATION"|"ACTION_PROPOSAL"|"REDIRECT_PROPOSAL","message":"concise reply","followUpChips":["chip1","chip2"],"actionType":"optional","payload":{},"previewFields":[{"label":"Field","value":"Value"}],"redirectPageId":"optional","redirectReason":"optional","guidedFormHandoff":{"action":"CREATE_EXPENSE|CREATE_EXPENSE_ADJUSTMENT|CREATE_GROUP|ADD_SETTLEMENT_HANDLE|UPDATE_USER_SETTINGS|CONFIRM_SETTLEMENT|EDIT_EXPENSE|EDIT_GROUP|EDIT_SETTLEMENT_HANDLE","values":{}}}. Include optional "guidedFormHandoff" only on EXPLANATION replies when you extract partial fields for a structured flow but are missing required details.',
   LIST_SEPARATOR: ", ",
   LINE_SEPARATOR: "\n",
   OPEN_BRACE: "{",
   CLOSE_BRACE: "}",
   EMPTY_STRING: "",
+  HANDOFF_CONTEXT_PREFIX: "HANDOFF_CONTEXT: ",
 } as const;
+
+export const HELPER_GUIDED_FLOW_ACTIONS = [
+  "CREATE_EXPENSE",
+  "CREATE_EXPENSE_ADJUSTMENT",
+  "CREATE_GROUP",
+  "ADD_SETTLEMENT_HANDLE",
+  "UPDATE_USER_SETTINGS",
+  "CONFIRM_SETTLEMENT",
+  "EDIT_EXPENSE",
+  "EDIT_GROUP",
+  "EDIT_SETTLEMENT_HANDLE",
+] as const;
 
 export const HELPER_MESSAGES = {
   DANGER_ZONE_DECLINE:

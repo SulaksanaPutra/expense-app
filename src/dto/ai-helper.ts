@@ -8,6 +8,8 @@ import type {
   HelperOperationalPageId,
   HelperPageId,
   HelperResponseKind,
+  HelperResponseSource,
+  HelperStatusReason,
   MemberRole,
   SettlementHandleProvider,
   SettlementStatus,
@@ -30,6 +32,44 @@ export interface HelperRedirectProposalResource {
   label: string;
   reason: string;
 }
+
+export interface HelperHandoffContextRequest {
+  lastInspectedElement?: {
+    label: string;
+    kind: string;
+    sectionTitle?: string;
+    textSnippet?: string;
+    explanation?: string;
+  } | null;
+  activeProposal?: {
+    actionType: HelperActionType;
+    title: string;
+    payloadJson: string;
+    previewFields: Array<{ label: string; value: string }>;
+    source?: HelperResponseSource;
+  } | null;
+  lastDeterministicSummary?: string | null;
+}
+
+export interface HelperStatusOutput {
+  liveAvailable: boolean;
+  reason: HelperStatusReason;
+}
+
+export interface HelperStatusResource {
+  liveAvailable: boolean;
+  reason: HelperStatusReason;
+}
+
+export const HelperStatusResource = createTransformer<
+  HelperStatusOutput,
+  HelperStatusResource
+>("HelperStatusResource", {
+  liveAvailable: "liveAvailable",
+  reason: "reason",
+});
+
+export type HelperStatusResponse = ApiResponse<HelperStatusResource>;
 
 export interface HelperPageSnapshotRequest {
   pageId: HelperOperationalPageId;
@@ -72,6 +112,7 @@ export interface HelperChatRequest {
   message: string;
   pageSnapshot: HelperPageSnapshotRequest;
   history: HelperChatTurnRequest[];
+  handoffContext?: HelperHandoffContextRequest;
 }
 
 export interface HelperEntityLookupRequest {
@@ -109,6 +150,7 @@ export interface HelperChatOutput {
     label: string;
     reason: string;
   } | null;
+  guidedFormHandoff?: { action: string; valuesJson: string } | null;
 }
 
 export interface HelperChatResource {
@@ -131,6 +173,7 @@ export interface HelperChatResource {
     label: string;
     reason: string;
   } | null;
+  guidedFormHandoff?: { action: string; valuesJson: string } | null;
 }
 
 export const HelperChatResource = createTransformer<
@@ -164,6 +207,13 @@ export const HelperChatResource = createTransformer<
           targetPath: src.redirectProposal.targetPath,
           label: src.redirectProposal.label,
           reason: src.redirectProposal.reason,
+        }
+      : null,
+  guidedFormHandoff: (src) =>
+    src.guidedFormHandoff
+      ? {
+          action: src.guidedFormHandoff.action,
+          valuesJson: src.guidedFormHandoff.valuesJson,
         }
       : null,
 });
