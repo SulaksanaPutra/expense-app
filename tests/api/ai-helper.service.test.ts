@@ -373,6 +373,214 @@ describe("aiHelperService — @google/genai client, tool loop & registry enforce
     expect(capped.actionProposal).toBeNull();
   });
 
+  it("executes multiple parallel resolve_entities calls in a single round and pairs them 1:1", async () => {
+    const resolveEntities = vi.fn(async (query: { entityKind: string; search?: string }) => ({
+      entityKind: query.entityKind as (typeof HELPER_ENTITY_KIND)[keyof typeof HELPER_ENTITY_KIND],
+      items: [
+        {
+          id: query.entityKind === HELPER_ENTITY_KIND.GROUPS ? GROUP_ID : OTHER_USER_ID,
+          label: query.search ?? "match",
+          detail: "ok",
+        },
+      ],
+    }));
+
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+            args: { entityKind: HELPER_ENTITY_KIND.GROUPS, search: "Apartment" },
+          },
+          {
+            name: "ignored_unknown_tool",
+            args: { entityKind: HELPER_ENTITY_KIND.EXPENSES },
+          },
+          {
+            name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+            args: {
+              entityKind: HELPER_ENTITY_KIND.MEMBERS,
+              groupId: GROUP_ID,
+              search: "Sam",
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce(
+        makeGeminiTextResponse({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Resolved both group and member in one round.",
+        }),
+      );
+
+    const output = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Find Apartment and Sam",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      resolveEntities,
+    );
+
+    expect(resolveEntities).toHaveBeenCalledTimes(2);
+    expect(resolveEntities).toHaveBeenNthCalledWith(1, {
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+      search: "Apartment",
+    });
+    expect(resolveEntities).toHaveBeenNthCalledWith(2, {
+      entityKind: HELPER_ENTITY_KIND.MEMBERS,
+      groupId: GROUP_ID,
+      search: "Sam",
+    });
+
+    const round2Request = mockGenerateContent.mock.calls[1]?.[0] as {
+      contents: Array<{
+        role: string;
+        parts: Array<{
+          functionCall?: { name: string; args: Record<string, unknown> };
+          functionResponse?: {
+            name: string;
+            response: { entityKind: string; items: unknown[] };
+          };
+        }>;
+      }>;
+    };
+    const echoedModelTurn = round2Request.contents[1];
+    const functionResponseTurn = round2Request.contents[2];
+    expect(echoedModelTurn?.role).toBe(HELPER_GEMINI_CONFIG.ROLE_MODEL);
+    expect(echoedModelTurn?.parts).toHaveLength(2);
+    expect(echoedModelTurn?.parts[0]?.functionCall?.name).toBe(
+      HELPER_GEMINI_CONFIG.TOOL_NAME,
+    );
+    expect(echoedModelTurn?.parts[1]?.functionCall?.name).toBe(
+      HELPER_GEMINI_CONFIG.TOOL_NAME,
+    );
+    expect(functionResponseTurn?.role).toBe(HELPER_GEMINI_CONFIG.ROLE_USER);
+    expect(functionResponseTurn?.parts).toHaveLength(2);
+    expect(functionResponseTurn?.parts[0]?.functionResponse?.response.entityKind).toBe(
+      HELPER_ENTITY_KIND.GROUPS,
+    );
+    expect(functionResponseTurn?.parts[1]?.functionResponse?.response.entityKind).toBe(
+      HELPER_ENTITY_KIND.MEMBERS,
+    );
+    expect(output.message).toBe("Resolved both group and member in one round.");
+  });
+
+  it("caps parallel functionCalls per round at MAX_TOOL_CALLS_PER_ROUND (5)", async () => {
+    const resolveEntities = vi.fn(async (query: { search?: string }) => ({
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+      items: [{ id: GROUP_ID, label: query.search ?? "group", detail: "ACTIVE" }],
+    }));
+
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: Array.from({ length: 7 }, (_, idx) => ({
+          name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+          args: {
+            entityKind: HELPER_ENTITY_KIND.GROUPS,
+            search: `group-${idx}`,
+          },
+        })),
+      })
+      .mockResolvedValueOnce(
+        makeGeminiTextResponse({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Capped at 5 tool calls.",
+        }),
+      );
+
+    const output = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Search 7 groups at once",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      resolveEntities,
+    );
+
+    expect(HELPER_LIMITS.MAX_TOOL_CALLS_PER_ROUND).toBe(5);
+    expect(resolveEntities).toHaveBeenCalledTimes(
+      HELPER_LIMITS.MAX_TOOL_CALLS_PER_ROUND,
+    );
+
+    const round2Request = mockGenerateContent.mock.calls[1]?.[0] as {
+      contents: Array<{
+        parts: Array<{
+          functionCall?: { name: string };
+          functionResponse?: { name: string };
+        }>;
+      }>;
+    };
+    expect(round2Request.contents[1]?.parts).toHaveLength(
+      HELPER_LIMITS.MAX_TOOL_CALLS_PER_ROUND,
+    );
+    expect(round2Request.contents[2]?.parts).toHaveLength(
+      HELPER_LIMITS.MAX_TOOL_CALLS_PER_ROUND,
+    );
+    expect(output.message).toBe("Capped at 5 tool calls.");
+  });
+
+  it("drops non-UUID groupId and caps search length before calling resolveEntities", async () => {
+    const resolveEntities = vi.fn(async () => ({
+      entityKind: HELPER_ENTITY_KIND.MEMBERS,
+      items: [],
+    }));
+    const longSearch = `  ${"a".repeat(260)}  `;
+
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+            args: {
+              entityKind: HELPER_ENTITY_KIND.MEMBERS,
+              groupId: "not-a-valid-uuid",
+              search: longSearch,
+            },
+          },
+          {
+            name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+            args: {
+              entityKind: HELPER_ENTITY_KIND.MEMBERS,
+              groupId: `  ${GROUP_ID}  `,
+              search: "   ",
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce(
+        makeGeminiTextResponse({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Validated tool args.",
+        }),
+      );
+
+    await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Validate tool arguments",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      resolveEntities,
+    );
+
+    expect(resolveEntities).toHaveBeenCalledTimes(2);
+    expect(resolveEntities).toHaveBeenNthCalledWith(1, {
+      entityKind: HELPER_ENTITY_KIND.MEMBERS,
+      search: "a".repeat(200),
+    });
+    expect(resolveEntities).toHaveBeenNthCalledWith(2, {
+      entityKind: HELPER_ENTITY_KIND.MEMBERS,
+      groupId: GROUP_ID,
+    });
+  });
+
   it("enforces responseMimeType JSON without tools on final synthesis turn (round === MAX_TOOL_ROUNDS)", async () => {
     const loopResolver = vi.fn(async () => ({
       entityKind: HELPER_ENTITY_KIND.GROUPS,

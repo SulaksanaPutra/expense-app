@@ -47,6 +47,9 @@ import {
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 
 const GUIDED_FLOW_ACTION_ALLOWLIST = new Set<string>(HELPER_GUIDED_FLOW_ACTIONS);
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_TOOL_SEARCH_LENGTH = 200;
 
 const RESOLVE_ENTITIES_TOOL: FunctionDeclaration = {
   name: HELPER_GEMINI_CONFIG.TOOL_NAME,
@@ -296,51 +299,68 @@ async function generateReply(
     }
 
     const functionCalls = response.functionCalls ?? [];
-    const toolCall = functionCalls.find(
-      (call) => call.name === HELPER_GEMINI_CONFIG.TOOL_NAME,
-    );
-    if (toolCall) {
-      const args = (toolCall.args ?? {}) as Record<string, unknown>;
-      const rawKind =
-        typeof args.entityKind === "string"
-          ? args.entityKind
-          : HELPER_GEMINI_CONFIG.EMPTY_STRING;
-      const entityKind: HelperEntityLookupKind = entityKinds.has(rawKind)
-        ? (rawKind as HelperEntityLookupKind)
-        : HELPER_ENTITY_KIND.GROUPS;
-      const query: HelperEntityLookupRequest = {
-        entityKind,
-        ...(typeof args.groupId === "string" && args.groupId.trim().length > 0
-          ? { groupId: args.groupId.trim() }
-          : {}),
-        ...(typeof args.search === "string" && args.search.trim().length > 0
-          ? { search: args.search.trim() }
-          : {}),
-      };
-      const lookupResult = await resolveEntities(query);
+    const validToolCalls = functionCalls
+      .filter((call) => call.name === HELPER_GEMINI_CONFIG.TOOL_NAME)
+      .slice(0, HELPER_LIMITS.MAX_TOOL_CALLS_PER_ROUND);
+    if (validToolCalls.length > 0) {
+      const preparedCalls = validToolCalls.map((toolCall) => {
+        const args = (toolCall.args ?? {}) as Record<string, unknown>;
+        const rawKind =
+          typeof args.entityKind === "string"
+            ? args.entityKind
+            : HELPER_GEMINI_CONFIG.EMPTY_STRING;
+        const entityKind: HelperEntityLookupKind = entityKinds.has(rawKind)
+          ? (rawKind as HelperEntityLookupKind)
+          : HELPER_ENTITY_KIND.GROUPS;
+        const trimmedGroupId =
+          typeof args.groupId === "string" ? args.groupId.trim() : "";
+        const validGroupId =
+          trimmedGroupId.length > 0 && UUID_REGEX.test(trimmedGroupId)
+            ? trimmedGroupId
+            : undefined;
+        const trimmedSearch =
+          typeof args.search === "string"
+            ? args.search.trim().slice(0, MAX_TOOL_SEARCH_LENGTH)
+            : "";
+        const query: HelperEntityLookupRequest = {
+          entityKind,
+          ...(validGroupId ? { groupId: validGroupId } : {}),
+          ...(trimmedSearch.length > 0 ? { search: trimmedSearch } : {}),
+        };
+        return {
+          name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+          args,
+          query,
+        };
+      });
+
+      const lookupResults = await Promise.all(
+        preparedCalls.map((call) => resolveEntities(call.query)),
+      );
+
       return runRound(
         [
           ...contents,
           {
             role: HELPER_GEMINI_CONFIG.ROLE_MODEL,
-            parts: [{ functionCall: { name: toolCall.name, args } }],
+            parts: preparedCalls.map((call) => ({
+              functionCall: { name: call.name, args: call.args },
+            })),
           },
           {
             role: HELPER_GEMINI_CONFIG.ROLE_USER,
-            parts: [
-              {
-                functionResponse: {
-                  name: HELPER_GEMINI_CONFIG.TOOL_NAME,
-                  response: {
-                    entityKind: lookupResult.entityKind,
-                    items: lookupResult.items.slice(
-                      0,
-                      HELPER_LIMITS.ENTITY_LIMIT,
-                    ),
-                  },
+            parts: lookupResults.map((lookupResult) => ({
+              functionResponse: {
+                name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+                response: {
+                  entityKind: lookupResult.entityKind,
+                  items: lookupResult.items.slice(
+                    0,
+                    HELPER_LIMITS.ENTITY_LIMIT,
+                  ),
                 },
               },
-            ],
+            })),
           },
         ],
         round + 1,
