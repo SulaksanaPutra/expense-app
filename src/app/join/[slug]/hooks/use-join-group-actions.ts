@@ -223,17 +223,20 @@ export function useJoinGroupActions({
         data?: { ok?: boolean };
         error?: string;
         code?: string;
+        details?: { code?: string };
       }>(response, {}, "use-join-group-actions:passkey");
 
       if (!response.ok) {
         const errInfo = {
           status: response.status,
-          code: payload.code,
+          code: payload.details?.code ?? payload.code,
           message: payload.error,
         };
         setJoinError(
           isPasskeyDisabledError(errInfo)
-            ? payload.error || PASSKEY_DISABLED_ONBOARDING_MESSAGE
+            ? isPasskeyDisabledError(payload.error)
+              ? payload.error || PASSKEY_DISABLED_ONBOARDING_MESSAGE
+              : PASSKEY_DISABLED_ONBOARDING_MESSAGE
             : payload.error ||
                 (isAuthenticated
                   ? "Unable to register passkey."

@@ -147,7 +147,7 @@ describe("LoginForm", () => {
       new Response(
         JSON.stringify({
           data: {
-            redirectUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=1",
+            url: "https://accounts.google.com/o/oauth2/v2/auth?state=1",
           },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
@@ -201,16 +201,16 @@ describe("LoginForm", () => {
     });
   });
 
-  it("maps 501 PASSKEY_UNSUPPORTED BFF response to friendly sign-in message", async () => {
+  it("maps 409 DOMAIN_CONFLICT with PASSKEY_UNSUPPORTED details to friendly sign-in message", async () => {
     const user = userEvent.setup();
     const fetchSpy = spyOnFetch().mockResolvedValueOnce(
       new Response(
         JSON.stringify({
-          error:
-            "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
-          code: "PASSKEY_UNSUPPORTED",
+          error: "Operation conflicts with current domain state.",
+          code: "DOMAIN_CONFLICT",
+          details: { code: "PASSKEY_UNSUPPORTED" },
         }),
-        { status: 501, headers: { "Content-Type": "application/json" } },
+        { status: 409, headers: { "Content-Type": "application/json" } },
       ),
     );
 

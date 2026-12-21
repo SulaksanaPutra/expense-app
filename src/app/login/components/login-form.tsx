@@ -155,11 +155,12 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       });
 
       const payload = await parseJsonSafe<{
-        data?: { redirectUrl?: string };
+        data?: { url?: string; redirectUrl?: string };
         error?: string;
       }>(response, {}, "login-form:googleSignIn");
 
-      if (!response.ok || !payload.data?.redirectUrl) {
+      const targetUrl = payload.data?.url ?? payload.data?.redirectUrl;
+      if (!response.ok || !targetUrl) {
         setAuthError(
           payload.error || "Unable to start Google sign-in. Please try again.",
         );
@@ -167,7 +168,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         return;
       }
 
-      window.location.assign(payload.data.redirectUrl);
+      window.location.assign(targetUrl);
     } catch (error) {
       setAuthError(
         error instanceof Error
@@ -207,17 +208,20 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         data?: { redirectUrl?: string };
         error?: string;
         code?: string;
+        details?: { code?: string };
       }>(response, {}, "login-form:passkeySignIn");
 
       if (!response.ok) {
         const errInfo = {
           status: response.status,
-          code: payload.code,
+          code: payload.details?.code ?? payload.code,
           message: payload.error,
         };
         setAuthError(
           isPasskeyDisabledError(errInfo)
-            ? payload.error || PASSKEY_DISABLED_SIGNIN_MESSAGE
+            ? isPasskeyDisabledError(payload.error)
+              ? payload.error || PASSKEY_DISABLED_SIGNIN_MESSAGE
+              : PASSKEY_DISABLED_SIGNIN_MESSAGE
             : payload.error || "Passkey sign-in failed. Please try again.",
         );
         setIsSigningInPasskey(false);

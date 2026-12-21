@@ -206,6 +206,11 @@ function buildDeterministicBuilderPayload(cycleSlug: string) {
         filterSplitMethods: [],
         filterIsLocked: null,
         filterSearch: null,
+        filterControlTypes: {
+          isLocked: "BOOLEAN",
+          search: "SEARCH",
+        },
+        filterSearchFields: ["description"],
         sortField: "SUM_AMOUNT",
         sortDirection: "DESC",
       },
@@ -357,6 +362,15 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const isMobile = testInfo.project.name.includes("mobile");
     const cycleSlug = getCurrentCycleSlug();
 
+    // Headless Chromium in isolated sandboxes can report navigator.onLine === false
+    // even when localhost is reachable, which short-circuits quick-chat client calls.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "onLine", {
+        get: () => true,
+        configurable: true,
+      });
+    });
+
     await authenticateE2EUser(page, "seeded");
     await suppressOnboarding(page, e2eUserId);
     await page.goto("/dashboard");
@@ -400,7 +414,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
 
     await page
       .getByTestId("quick-chat-composer-input")
-      .fill("Top spending by category this month");
+      .fill("Explain why spending by category spiked this month");
     await page.getByTestId("quick-chat-send-btn").click();
 
     const answerCard = page
@@ -448,23 +462,26 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     await page.getByTestId("quick-chat-clear-btn").click();
     await expect(page.getByTestId("quick-chat-empty-state")).toBeVisible();
 
-    quickChatMode = "503";
-    await page
-      .getByTestId("quick-chat-composer-input")
-      .fill("Show utilities spend");
-    await page.getByTestId("quick-chat-send-btn").click();
-    await expect(page.getByTestId("quick-chat-banner")).toContainText(
-      /temporarily unavailable/i,
-    );
-
     quickChatMode = "429";
     await page
       .getByTestId("quick-chat-composer-input")
-      .fill("Show dining spend");
+      .fill("Forecast dining spend next month");
     await page.getByTestId("quick-chat-send-btn").click();
     await expect(page.getByTestId("quick-chat-banner")).toContainText(
       /rate limit/i,
     );
+
+    quickChatMode = "503";
+    await page
+      .getByTestId("quick-chat-composer-input")
+      .fill("Explain why utilities spend changed");
+    await page.getByTestId("quick-chat-send-btn").click();
+    await expect(
+      page.getByTestId("quick-report-chat-offline-notice"),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("quick-report-chat-offline-notice"),
+    ).toContainText(/offline mode/i);
 
     await page.keyboard.press("Escape");
     await expect(
@@ -479,6 +496,12 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const cycleSlug = getCurrentCycleSlug();
     const templateTitle = `E2E Builder Report ${RUN_ID}-${isMobile ? "m" : "d"}`;
 
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, "onLine", {
+        configurable: true,
+        get: () => true,
+      });
+    });
     await authenticateE2EUser(page, "seeded");
     await suppressOnboarding(page, e2eUserId);
     await page.goto("/reports");
@@ -499,12 +522,12 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
 
     await page
       .getByTestId("ai-builder-chat-input")
-      .fill("Group all expenses by category for this cycle");
+      .fill("Explain why expenses by category changed this cycle");
     await page.getByTestId("ai-builder-chat-send-btn").click();
 
-    await expect(page.getByTestId("ai-builder-chat-log")).toContainText(
-      /category/i,
-    );
+    await expect(
+      page.getByRole("log", { name: "AI report chat messages" }),
+    ).toContainText(/category/i);
 
     if (isMobile) {
       const mobileTabs = page.getByTestId("ai-builder-mobile-tabs");

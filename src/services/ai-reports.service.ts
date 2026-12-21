@@ -212,7 +212,7 @@ async function interpretReportPrompt(
               reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT }));
             }, attemptTimeoutMs);
             if (input.signal) {
-              onParentAbort = () => {
+              onParentAbort = (): void => {
                 attemptController.abort();
                 reject(
                   new AiServiceUnavailableError({

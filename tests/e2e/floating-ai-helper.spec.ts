@@ -8,6 +8,7 @@ import {
 } from "./helpers/error-guard";
 import {
   createGroupViaApi,
+  createExpenseViaApi,
   deleteGroupViaApi,
   authenticateE2EUser,
   suppressOnboarding as suppressDemoOnboarding,
@@ -24,6 +25,19 @@ async function assertNoHorizontalOverflow(page: Page) {
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
 }
 
+async function forceNavigatorOnline(page: Page) {
+  await page.addInitScript(() => {
+    try {
+      Object.defineProperty(Navigator.prototype, "onLine", {
+        get: () => true,
+        configurable: true,
+      });
+    } catch {
+      // Fallback if prototype property is non-configurable in this browser build
+    }
+  });
+}
+
 test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overlay, Merged Offline Welcome & A11y", () => {
   let userId = "";
   let seededGroupId = "";
@@ -37,6 +51,14 @@ test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overl
       operationalBudgetCents: 250000,
     });
     seededGroupId = group.id;
+    await createExpenseViaApi(page, {
+      groupId: seededGroupId,
+      description: `${E2E_PREFIX} Seeded Expense`,
+      category: "Groceries",
+      expenseDate: "2026-11-10",
+      amountCents: 4500,
+      currency: "USD",
+    });
     await context.close();
   });
 
@@ -137,6 +159,7 @@ test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overl
   test("3. supports Revert icon and RedirectProposal preserving query params", async ({
     page,
   }) => {
+    await forceNavigatorOnline(page);
     await authenticateE2EUser(page, "seeded");
     await suppressDemoOnboarding(page, userId);
 
@@ -191,6 +214,7 @@ test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overl
   test("4. executes flat single-use ActionProposal with no Ready badge and restores quick chips after Cancel and Confirm", async ({
     page,
   }) => {
+    await forceNavigatorOnline(page);
     await authenticateE2EUser(page, "seeded");
     await suppressDemoOnboarding(page, userId);
 
@@ -235,7 +259,8 @@ test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overl
         waitUntil: "networkidle",
       });
       await page.getByTestId("floating-ai-helper-launcher").click();
-      await page.getByTestId("floating-ai-helper-input").fill("Create a group");
+      // Phrase avoids deterministic-first CREATE_GROUP_RE so the mocked /api/ai-helper/chat ACTION_PROPOSAL path is exercised.
+      await page.getByTestId("floating-ai-helper-input").fill("Spin up a shared ledger");
       await page.getByTestId("floating-ai-helper-send").click();
 
       await expect(page.getByTestId("ai-helper-controller-confirmation")).toBeVisible();
@@ -247,7 +272,7 @@ test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overl
       await expect(page.getByTestId("action-preview-card-cancelled").last()).toBeVisible();
       await expect(page.getByTestId("floating-ai-helper-quick-chip-0")).toBeVisible();
 
-      await page.getByTestId("floating-ai-helper-input").fill("Create a group again");
+      await page.getByTestId("floating-ai-helper-input").fill("Spin up a shared ledger again");
       await page.getByTestId("floating-ai-helper-send").click();
       await expect(page.getByTestId("ai-helper-controller-confirmation")).toBeVisible();
 
@@ -331,10 +356,11 @@ test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overl
     page,
     errorGuard,
   }) => {
+    await forceNavigatorOnline(page);
     await authenticateE2EUser(page, "seeded");
     await suppressDemoOnboarding(page, userId);
 
-    errorGuard.allowUrl(/\/api\/ai-helper\/chat/);
+    errorGuard.allowUrl(/\/api\/ai-helper\/(chat|status)/);
     errorGuard.allowStatus(503);
     errorGuard.allowConsole(/net::ERR_FAILED|Failed to load resource/i);
 
@@ -361,11 +387,32 @@ test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overl
       });
     });
 
+    await page.route("**/api/ai-helper/status", async (route) => {
+      if (!liveAvailable) {
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: { liveAvailable: false, reason: "UPSTREAM_UNAVAILABLE" },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: { liveAvailable: true, reason: "OK" },
+        }),
+      });
+    });
+
     await page.goto(`/expenses?group=${seededGroupId}&cycle=2026-11`, {
       waitUntil: "networkidle",
     });
     await page.getByTestId("floating-ai-helper-launcher").click();
-    await page.getByTestId("floating-ai-helper-input").fill('Add expense "Dinner" $45');
+    // OUT_OF_SCOPE prompt bypasses deterministic-first routing so the /api/ai-helper/chat failure triggers offline fallback.
+    await page.getByTestId("floating-ai-helper-input").fill("Compare my spending month over month");
     await page.getByTestId("floating-ai-helper-send").click();
 
     await expect(page.getByTestId("floating-ai-helper-mode-banner")).toHaveCount(0);
@@ -390,6 +437,7 @@ test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overl
     page,
     errorGuard,
   }) => {
+    await forceNavigatorOnline(page);
     await authenticateE2EUser(page, "seeded");
     await suppressDemoOnboarding(page, userId);
 
@@ -409,10 +457,19 @@ test.describe("Floating AI Helper — Wave 4 Controller, Spotlight Inspect Overl
       waitUntil: "networkidle",
     });
     await page.getByTestId("floating-ai-helper-launcher").click();
-    await page.getByTestId("floating-ai-helper-input").fill("Edit an expense");
+    // First trigger a 503 via an OUT_OF_SCOPE prompt so the helper transitions into offline fallback mode.
+    await page.getByTestId("floating-ai-helper-input").fill("Compare my spending month over month");
     await page.getByTestId("floating-ai-helper-send").click();
 
     await expect(page.getByTestId("floating-ai-helper-panel")).toBeVisible();
+    await expect(page.getByTestId("floating-ai-helper-welcome")).toContainText(
+      "Live AI is currently offline.",
+    );
+
+    // Then verify the guided edit-row flow runs locally while offline.
+    await page.getByTestId("floating-ai-helper-input").fill("Edit an expense");
+    await page.getByTestId("floating-ai-helper-send").click();
+    await expect(page.getByTestId("ai-helper-controller-guided")).toBeVisible();
     await expect(page.getByTestId("floating-ai-helper-welcome")).toContainText(
       "Live AI is currently offline.",
     );
