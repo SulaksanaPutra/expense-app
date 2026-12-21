@@ -240,7 +240,7 @@ export function Dialog({
       id={id}
       data-testid={dataTestId}
       aria-modal="true"
-      aria-label={ariaLabel ?? (bare ? title : undefined)}
+      aria-label={bare ? (ariaLabel ?? title) : undefined}
       aria-labelledby={bare ? undefined : titleId}
       aria-describedby={
         ariaDescribedBy ?? (description ? descriptionId : undefined)

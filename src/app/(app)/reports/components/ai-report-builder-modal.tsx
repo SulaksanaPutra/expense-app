@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useActiveGroup } from "@/components/shell/active-group-context";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import {
   SegmentedControl,
@@ -12,14 +11,9 @@ import type {
   ReportSpecRequest,
   ReportTemplateResource,
 } from "@/dto/report-templates";
-import {
-  AI_REPORT_INSPECT_TARGET_ID,
-  AI_REPORT_PENDING_ACTION,
-} from "@/utils/ai-report-ui-types";
 import { useAiReportBuilder } from "@/app/(app)/reports/hooks/use-ai-report-builder";
 import { AiBuilderChatPane } from "@/app/(app)/reports/components/ai-builder-chat-pane";
 import { AiBuilderPreviewPane } from "@/app/(app)/reports/components/ai-builder-preview-pane";
-import { AiReportInspectOverlay } from "./ai-report-inspect-overlay";
 
 export interface AiReportBuilderModalProps {
   open: boolean;
@@ -95,30 +89,16 @@ function AiReportBuilderModalBody({
   const isLiveData = Boolean(builder.preview && !builder.preview.meta?.isMock);
 
   return (
-    <>
-      <Dialog
-        open={open}
-        onClose={handleRequestClose}
-        title={dialogTitle}
-        aria-label="Report Template Builder"
-        size="wide"
-        bare
-        id="ai-report-builder-modal"
-        data-testid="ai-report-builder-modal"
-      >
-      <AiReportInspectOverlay
-        active={builder.isInspecting}
-        allowedTargetIds={
-          builder.pendingAction === AI_REPORT_PENDING_ACTION.ADD_FILTER ||
-          builder.pendingAction === AI_REPORT_PENDING_ACTION.REMOVE_COLUMN
-            ? [AI_REPORT_INSPECT_TARGET_ID.TABLE_COLUMNS_SORT]
-            : builder.pendingAction === AI_REPORT_PENDING_ACTION.REMOVE_FILTER
-              ? [AI_REPORT_INSPECT_TARGET_ID.FILTER_BAR]
-              : undefined
-        }
-        onSelect={builder.handleSelectInspectTarget}
-        onCancel={builder.handleCancelInspect}
-      />
+    <Dialog
+      open={open}
+      onClose={handleRequestClose}
+      title={dialogTitle}
+      aria-label={dialogTitle}
+      size="wide"
+      bare
+      id="ai-report-builder-modal"
+      data-testid="ai-report-builder-modal"
+    >
       <div
         data-dialog-backdrop="true"
         className="dialog-panel-split-h flex w-full flex-col gap-3 lg:flex-row lg:gap-6"
@@ -146,21 +126,25 @@ function AiReportBuilderModalBody({
           previewError={builder.previewError}
           saving={builder.saving}
           saveError={builder.saveError}
+          confirmingDiscard={confirmingDiscard && builder.messages.length > 0}
           page={builder.page}
           visibleOnMobile={builder.mobilePane === "preview"}
-          allowedSortFields={builder.enabledSortFields}
           onToggleLiveData={() => void builder.handleToggleLiveData()}
           onCancel={handleRequestClose}
           onSave={() => {
             setConfirmingDiscard(false);
             void builder.handleSave();
           }}
+          onKeepEditing={() => setConfirmingDiscard(false)}
+          onDiscardDraft={() => {
+            setConfirmingDiscard(false);
+            onClose();
+          }}
           onDismissSaveError={() => builder.setSaveError(null)}
           onDismissPreviewError={() => builder.setPreviewError(null)}
           onUpdateFilters={builder.updateFilters}
           onResetFilters={builder.handleResetFilters}
           onSortChange={builder.handleSortChange}
-          onReorderColumns={builder.handleReorderColumns}
           onPageChange={(nextPage) => {
             builder.setPage(nextPage);
             if (isLiveData) {
@@ -175,18 +159,6 @@ function AiReportBuilderModalBody({
           chatInput={builder.chatInput}
           chatLoading={builder.chatLoading}
           aiError={builder.aiError}
-          fallbackReason={builder.fallbackReason}
-          isReconnecting={builder.isReconnecting}
-          reconnectFeedback={builder.reconnectFeedback}
-          isInspecting={builder.isInspecting}
-          selectedTarget={builder.selectedTarget}
-          pendingAction={builder.pendingAction}
-          contextualChips={builder.contextualChips}
-          defaultBehaviorMode={builder.defaultBehaviorMode}
-          onCancelSubflow={builder.handleCancelSubflow}
-          defaultBehaviorColumns={builder.preview?.data.columns ?? []}
-          enabledSortFields={builder.enabledSortFields}
-          defaultFilterCategories={builder.spec.filters.categories ?? []}
           visibleOnMobile={builder.mobilePane === "chat"}
           onClose={handleRequestClose}
           onTitleChange={(nextTitle) => {
@@ -196,30 +168,9 @@ function AiReportBuilderModalBody({
           onChatInputChange={builder.setChatInput}
           onSendMessage={(prompt) => void builder.handleSendMessage(prompt)}
           onDismissAiError={() => builder.setAiError(null)}
-          onStartInspect={builder.handleStartInspect}
-          onCancelDefaultBehavior={builder.handleCancelDefaultBehavior}
-          onSubmitDefaultSort={builder.handleSubmitDefaultSort}
-          onSubmitDefaultFilters={builder.handleSubmitDefaultFilters}
-          onReconnect={() => void builder.handleReconnect()}
         />
       </div>
-      </Dialog>
-
-      <ConfirmDialog
-        id="ai-builder-discard-guard"
-        open={confirmingDiscard && builder.messages.length > 0}
-        onClose={() => setConfirmingDiscard(false)}
-        onConfirm={() => {
-          setConfirmingDiscard(false);
-          onClose();
-        }}
-        title="Discard unsaved AI draft?"
-        description="Closing now will lose your current AI conversation and unsaved report draft."
-        confirmLabel="Discard Draft"
-        cancelLabel="Keep Editing"
-        variant="danger"
-      />
-    </>
+    </Dialog>
   );
 }
 

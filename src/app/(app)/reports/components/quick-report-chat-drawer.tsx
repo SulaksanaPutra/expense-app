@@ -1,18 +1,13 @@
 "use client";
 
 import * as React from "react";
-import {
-  RefreshCw,
-  Send,
-  Sparkles,
-} from "lucide-react";
+import { Send, Sparkles } from "lucide-react";
 import { useOptionalActiveGroup } from "@/components/shell/active-group-context";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import type { ReportSpecResource } from "@/dto/report-templates";
-import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
 import { useQuickReportChat } from "@/app/(app)/reports/hooks/use-quick-report-chat";
 import { QuickReportAnswerCard } from "@/app/(app)/reports/components/quick-report-answer-card";
 
@@ -80,7 +75,6 @@ export function QuickReportChatDrawer({
       id="quick-report-chat-drawer"
       data-testid="quick-report-chat-drawer"
       title="Quick Report Chat"
-      aria-label="Quick Report Chat"
       description="Ask a question about your expenses"
       className="chat-drawer-width"
       headerIcon={
@@ -168,52 +162,6 @@ export function QuickReportChatDrawer({
         aria-label="Quick report chat messages"
         className="flex flex-col gap-5"
       >
-        {chat.fallbackReason && (
-          <div
-            data-testid="quick-report-chat-offline-notice"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
-          >
-            <div className="flex items-center gap-2">
-              <span className="font-medium">
-                {AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL}
-              </span>
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                {AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE}
-              </span>
-              {chat.reconnectFeedback && (
-                <span
-                  data-testid="quick-report-chat-reconnect-feedback"
-                  className="text-amber-800"
-                >
-                  {chat.reconnectFeedback}
-                </span>
-              )}
-            </div>
-            <Button
-              id="quick-report-chat-retry-live"
-              data-testid="quick-report-chat-retry-live"
-              type="button"
-              variant="secondary"
-              size="sm"
-              aria-label={
-                chat.isReconnecting
-                  ? AI_REPORT_CLIENT_MESSAGES.RECONNECTING_LABEL
-                  : AI_REPORT_CLIENT_MESSAGES.RECONNECT_LABEL
-              }
-              loading={chat.isReconnecting}
-              disabled={chat.isReconnecting}
-              onClick={() => void chat.handleReconnect()}
-            >
-              {!chat.isReconnecting && (
-                <RefreshCw className="mr-1 h-3 w-3" aria-hidden="true" />
-              )}
-              {chat.isReconnecting
-                ? AI_REPORT_CLIENT_MESSAGES.RECONNECTING_LABEL
-                : AI_REPORT_CLIENT_MESSAGES.RECONNECT_LABEL}
-            </Button>
-          </div>
-        )}
-
         {chat.banner && (
           <AlertBanner
             id="quick-chat-banner"
@@ -259,13 +207,8 @@ export function QuickReportChatDrawer({
                   <span className="text-xs font-semibold text-on-surface">
                     LedgerSplit AI
                   </span>
-                  {turn.responseSource === "INTERNAL" && (
-                    <span className="rounded-full bg-surface-pearl px-2 py-0.5 text-xs font-medium text-on-surface-variant">
-                      {AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE}
-                    </span>
-                  )}
                 </div>
-                {turn.data ? (
+                {turn.data && (
                   <QuickReportAnswerCard
                     turnId={turn.id}
                     isLoading={false}
@@ -280,10 +223,6 @@ export function QuickReportChatDrawer({
                     }
                     onOpenInBuilder={handleOpenInBuilder}
                   />
-                ) : (
-                  <div className="rounded-2xl border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-on-surface">
-                    {turn.content}
-                  </div>
                 )}
               </div>
             ),

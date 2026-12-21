@@ -128,6 +128,7 @@ export function ExpensesFilterBar({
         id={`expenses-ownership-filter-select${idSuffix}`}
         aria-label="Ownership"
         variant="pill-select"
+        size="sm"
         options={OWNERSHIP_OPTIONS}
         value={ownershipFilter}
         onChange={onOwnershipChange}
@@ -139,7 +140,7 @@ export function ExpensesFilterBar({
             </span>
           </span>
         }
-        className="!h-8 whitespace-nowrap !px-3 text-xs motion-transition-interactive motion-press-pill"
+        className="whitespace-nowrap text-xs motion-transition-interactive motion-press-pill"
         containerClassName={fullWidth ? "w-full" : "shrink-0"}
       />
 
@@ -147,6 +148,7 @@ export function ExpensesFilterBar({
         id={`expenses-status-filter-select${idSuffix}`}
         aria-label="Status"
         variant="pill-select"
+        size="sm"
         options={STATUS_OPTIONS}
         value={statusFilter}
         onChange={onStatusChange}
@@ -156,7 +158,7 @@ export function ExpensesFilterBar({
             <span className="font-semibold text-on-surface">{statusLabel}</span>
           </span>
         }
-        className="!h-8 whitespace-nowrap !px-3 text-xs motion-transition-interactive motion-press-pill"
+        className="whitespace-nowrap text-xs motion-transition-interactive motion-press-pill"
         containerClassName={fullWidth ? "w-full" : "shrink-0"}
       />
 
@@ -164,6 +166,7 @@ export function ExpensesFilterBar({
         id={`expenses-sort-filter-select${idSuffix}`}
         aria-label="Sort"
         variant="pill-select"
+        size="sm"
         options={SORT_OPTIONS}
         value={sortBy}
         onChange={onSortChange}
@@ -173,7 +176,7 @@ export function ExpensesFilterBar({
             <span className="font-semibold text-on-surface">{sortLabel}</span>
           </span>
         }
-        className="!h-8 whitespace-nowrap !px-3 text-xs motion-transition-interactive motion-press-pill"
+        className="whitespace-nowrap text-xs motion-transition-interactive motion-press-pill"
         containerClassName={fullWidth ? "w-full" : "shrink-0"}
       />
     </>

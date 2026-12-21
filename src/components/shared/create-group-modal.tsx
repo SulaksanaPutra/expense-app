@@ -136,7 +136,6 @@ function CreateGroupModalInner({
       open={open}
       onClose={state.handleClose}
       title={modalTitle}
-      aria-label={modalTitle}
       description={
         isEdit
           ? "Update group name and category."

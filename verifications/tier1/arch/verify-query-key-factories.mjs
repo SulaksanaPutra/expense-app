@@ -5,9 +5,10 @@
  * Deterministic Tier 1 AST guard enforcing centralized TanStack Query key
  * factories under `src/utils/query-keys.ts`:
  *
- *  - `no-inline-query-key`: Object literals with `queryKey: [...]` are banned
- *    outside `src/utils/query-keys.ts`. Use typed key factories (e.g., `groupKeys`,
- *    `expenseKeys`, `reportKeys`, `fxKeys`, `searchKeys`).
+ *  - `no-inline-query-key`: Object literals with `queryKey: [...]` or
+ *    `queryKey: <localConstArray>` are banned outside `src/utils/query-keys.ts`.
+ *    Use typed key factories (e.g., `groupKeys`, `expenseKeys`, `reportKeys`,
+ *    `fxKeys`, `searchKeys`).
  *  - `no-inline-query-client-key`: Positional inline array literals passed as
  *    the query key to `setQueryData([...])`, `getQueryData([...])`,
  *    `getQueryState([...])`, or `ensureQueryData([...])` are banned outside
@@ -122,18 +123,49 @@ function checkFile(absPath, relPath, addViolation) {
     addViolation(ruleId, relPath, line, column, getSnippet(sourceLines, line), message);
   };
 
+  // Pass 1: collect local `const <name> = [...]` array literal declarations.
+  const localConstArrays = new Set();
+  const collectLocalArrays = (node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      ts.isVariableDeclarationList(node.parent) &&
+      (node.parent.flags & ts.NodeFlags.Const) !== 0 &&
+      isInlineArrayLiteral(node.initializer)
+    ) {
+      localConstArrays.add(node.name.text);
+    }
+    ts.forEachChild(node, collectLocalArrays);
+  };
+  collectLocalArrays(sf);
+
+  // Pass 2: flag inline array literals and local const array identifiers in queryKey / query client methods.
   const walk = (node) => {
     if (ts.isPropertyAssignment(node)) {
       const propName =
         ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)
           ? node.name.text
           : null;
-      if (propName === "queryKey" && isInlineArrayLiteral(node.initializer)) {
-        record(
-          "no-inline-query-key",
-          node,
-          'Inline array literal in "queryKey" is banned outside src/utils/query-keys.ts. Use a typed key factory from @/utils/query-keys.',
-        );
+      if (propName === "queryKey") {
+        const unwrapped = unwrapExpression(node.initializer);
+        if (isInlineArrayLiteral(node.initializer)) {
+          record(
+            "no-inline-query-key",
+            node,
+            'Inline array literal in "queryKey" is banned outside src/utils/query-keys.ts. Use a typed key factory from @/utils/query-keys.',
+          );
+        } else if (
+          unwrapped &&
+          ts.isIdentifier(unwrapped) &&
+          localConstArrays.has(unwrapped.text)
+        ) {
+          record(
+            "no-inline-query-key",
+            node,
+            `Local array literal "${unwrapped.text}" passed to "queryKey" is banned outside src/utils/query-keys.ts. Use a typed key factory from @/utils/query-keys.`,
+          );
+        }
       }
     }
 
@@ -163,6 +195,10 @@ export function auditQueryKeyFactories(rootDir = process.cwd()) {
     path.join(resolvedRoot, "src", "app"),
     path.join(resolvedRoot, "src", "components"),
   ];
+  const hooksDir = path.join(resolvedRoot, "src", "hooks");
+  if (fs.existsSync(hooksDir)) {
+    scanDirs.push(hooksDir);
+  }
   const targetFiles = scanDirs.flatMap((dir) => walkSourceFiles(dir)).sort();
 
   const violations = [];

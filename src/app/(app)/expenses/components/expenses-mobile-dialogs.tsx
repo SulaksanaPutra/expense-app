@@ -162,7 +162,6 @@ export function ExpensesMobileDialogs({
         id="expenses-mobile-action-dialog"
         open={actionExpense !== null}
         onClose={onCloseActionDialog}
-        aria-label="Expense Actions"
         title={retainedActionExpense?.description ?? "Expense Actions"}
         description={
           retainedActionExpense

@@ -1,5 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+export const dashboardKeys = {
+  all: ["dashboard-ledger"] as const,
+  ledger: (
+    activeGroupId: string,
+    cycle: string,
+    scopedGroupIdsKey: string,
+  ) => [...dashboardKeys.all, activeGroupId, cycle, scopedGroupIdsKey] as const,
+};
+
 export const expenseKeys = {
   all: ["expenses"] as const,
   lists: () => [...expenseKeys.all, "list"] as const,

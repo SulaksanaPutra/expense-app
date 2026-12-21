@@ -83,11 +83,11 @@ export function MobileBottomNav() {
         <Button
           id="mobile-bottom-nav-add-expense-button"
           type="button"
-          variant="primary"
+          variant="primary-icon-circle"
           size="lg"
           aria-label="Add Expense"
           onClick={openAddExpense}
-          className="-mt-5 flex h-11 w-11 items-center justify-center rounded-pill bg-primary-container !px-0 text-on-primary shadow-sm ring-4 ring-surface-container-lowest"
+          className="-mt-5 bg-primary-container ring-4 ring-surface-container-lowest"
         >
           <Plus
             className="h-5 w-5 shrink-0"

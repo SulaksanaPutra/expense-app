@@ -84,7 +84,6 @@ export function ExpenseInspectModal({
       id="expenses-inspect-dialog"
       open={inspectExpense !== null}
       onClose={onCloseInspect}
-      aria-label="Expense Details"
       title={retainedExpense?.description ?? "Expense Details"}
       description={
         retainedExpense

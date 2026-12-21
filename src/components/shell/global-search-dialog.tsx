@@ -12,6 +12,7 @@ import { SearchInput } from "@/components/ui/input";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { GroupResource, ListGroupsResponse } from "@/dto/groups";
 import { clampAnchorDay, getCurrentCycleSlug } from "@/utils/cycles";
+import { formatShortDate } from "@/utils/date";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
 import { buildShellHref } from "@/utils/url-state";
@@ -307,7 +308,7 @@ export function GlobalSearchDialog() {
                         </span>
                         <span className="block truncate text-label-sm text-outline">
                           {exp.groupName} · {exp.category} ·{" "}
-                          {exp.expenseDate.slice(0, 10)}
+                          {formatShortDate(exp.expenseDate)}
                         </span>
                       </span>
                       <span className="shrink-0 text-xs font-semibold text-on-surface tabular-nums">
