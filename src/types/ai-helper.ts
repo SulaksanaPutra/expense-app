@@ -114,6 +114,18 @@ export const HELPER_PROPOSAL_REJECT_REASON = {
 export type HelperProposalRejectReason =
   (typeof HELPER_PROPOSAL_REJECT_REASON)[keyof typeof HELPER_PROPOSAL_REJECT_REASON];
 
+export const HELPER_ERROR_REASON = {
+  MISSING_API_KEY: "missing_api_key",
+  DEADLINE_EXCEEDED: "deadline_exceeded",
+  NETWORK_ERROR: "network_error",
+  UPSTREAM_UNAVAILABLE: "upstream_unavailable",
+  UPSTREAM_ERROR: "upstream_error",
+  INVALID_JSON: "invalid_json",
+  EMPTY_CANDIDATES: "empty_candidates",
+  EMPTY_PARTS: "empty_parts",
+  EMPTY_TEXT: "empty_text",
+} as const;
+
 export const HELPER_ENTITY_KIND = {
   GROUPS: "groups",
   MEMBERS: "members",
@@ -129,7 +141,8 @@ export const HELPER_LIMITS = {
   ENTITY_LIMIT: 10,
   MAX_TOOL_ROUNDS: 3,
   GEMINI_TIMEOUT_MS: 15_000,
-  CLIENT_TIMEOUT_MS: 20_000,
+  TOTAL_DEADLINE_MS: 35_000,
+  CLIENT_TIMEOUT_MS: 45_000,
   FALLBACK_COOLDOWN_MS: 60_000,
   MAX_FOLLOW_UP_CHIPS: 4,
   MAX_HISTORY_TURNS: 10,
@@ -139,6 +152,10 @@ export const HELPER_LIMITS = {
 
 export const HELPER_GEMINI_CONFIG = {
   DEFAULT_MODEL: "gemini-2.5-flash",
+  THINKING_MODEL_PREFIX: "gemini-2.5",
+  PING_PROMPT: "ping",
+  ERROR_CODE_FIELD: "code",
+  TELEMETRY_EVENT: "ai_helper_error",
   API_KEY_ENV: "GEMINI_API_KEY",
   MODEL_ENV: "GEMINI_MODEL",
   API_BASE: "https://generativelanguage.googleapis.com/v1beta/models",
@@ -165,6 +182,7 @@ export const HELPER_GEMINI_CONFIG = {
 } as const;
 
 export const HELPER_MESSAGES = {
+  LIVE_AI_REACHABLE: "Live AI is reachable.",
   DANGER_ZONE_DECLINE:
     "Destructive danger-zone operations (deleting accounts, groups, or expenses, removing members, or revoking sessions) cannot be run through the AI helper. Use the dedicated controls in the app instead.",
   REPORTS_REDIRECT_REASON:

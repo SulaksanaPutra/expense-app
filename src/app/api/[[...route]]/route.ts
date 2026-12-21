@@ -40,6 +40,8 @@ import {
 } from "@/lib/auth/redirects";
 import { authSession } from "@/lib/auth/session";
 
+export const maxDuration = 60;
+
 export const app = new Hono().basePath("/api");
 
 app.notFound((c) => {

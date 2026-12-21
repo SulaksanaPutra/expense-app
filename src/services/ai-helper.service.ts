@@ -6,9 +6,11 @@ import type {
 } from "@/dto/ai-helper";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import {
+  AI_SERVICE_ERROR_REASON,
   GROUP_STATUS,
   HELPER_CHAT_ROLE,
   HELPER_ENTITY_KIND,
+  HELPER_ERROR_REASON,
   HELPER_GEMINI_CONFIG,
   HELPER_HTTP_METHOD,
   HELPER_INTENT_PATTERN_SOURCE,
@@ -32,6 +34,42 @@ import {
 } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 
+const RETRYABLE_UPSTREAM_STATUSES = new Set([429, 500, 502, 503, 504]);
+const RETRY_BASE_DELAYS_MS = [300, 800] as const;
+const RETRY_JITTER_MS = 120;
+
+function extractErrorCause(err: unknown): Record<string, unknown> | null {
+  if (!(err instanceof Error)) {
+    return err === undefined ? null : { message: String(err) };
+  }
+  const nestedCause = (err as Error & { cause?: unknown }).cause;
+  const code =
+    nestedCause &&
+    typeof nestedCause === "object" &&
+    HELPER_GEMINI_CONFIG.ERROR_CODE_FIELD in nestedCause &&
+    typeof (nestedCause as { code?: unknown }).code === "string"
+      ? (nestedCause as { code: string }).code
+      : undefined;
+  return {
+    name: err.name,
+    message: err.message,
+    ...(code ? { code } : {}),
+  };
+}
+
+function logAiHelperError(entry: Record<string, unknown>): void {
+  console.error(
+    JSON.stringify({
+      event: HELPER_GEMINI_CONFIG.TELEMETRY_EVENT,
+      ...entry,
+    }),
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function generateReply(
   input: HelperGenerateReplyRequest,
   resolveEntities: (
@@ -39,8 +77,19 @@ async function generateReply(
   ) => Promise<HelperEntityLookupOutput>,
   fetcher?: (url: string, init?: RequestInit) => Promise<Response>,
 ): Promise<HelperChatOutput> {
+  const startMs = Date.now();
+  const deadlineMs = startMs + HELPER_LIMITS.TOTAL_DEADLINE_MS;
   const apiKey = process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim();
-  if (!apiKey) throw new AiServiceUnavailableError();
+  if (!apiKey) {
+    logAiHelperError({
+      reason: HELPER_ERROR_REASON.MISSING_API_KEY,
+      status: null,
+      round: 0,
+      durationMs: Date.now() - startMs,
+      cause: null,
+    });
+    throw new AiServiceUnavailableError();
+  }
 
   const model =
     process.env[HELPER_GEMINI_CONFIG.MODEL_ENV]?.trim() ||
@@ -83,6 +132,13 @@ async function generateReply(
   );
   const entityKinds = new Set<string>(Object.values(HELPER_ENTITY_KIND));
   const pageIds = new Set<string>(Object.values(HELPER_PAGE_ID));
+
+  const generationConfig: Record<string, unknown> = {
+    temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE,
+    ...(model.startsWith(HELPER_GEMINI_CONFIG.THINKING_MODEL_PREFIX)
+      ? { thinkingConfig: { thinkingBudget: 0 } }
+      : {}),
+  };
 
   const makeExplanation = (
     message: string,
@@ -144,29 +200,103 @@ async function generateReply(
           ],
         },
       ],
-      generationConfig: { temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE },
+      generationConfig,
     });
 
-    let response: Response;
-    const fetchInit: RequestInit = {
-      method: HELPER_HTTP_METHOD.POST,
-      headers,
-      body: requestBody,
-      signal: AbortSignal.timeout(HELPER_LIMITS.GEMINI_TIMEOUT_MS),
-    };
-    try {
-      response = fetcher
-        ? await fetcher(endpointUrl, fetchInit)
-        : await fetch(endpointUrl, fetchInit);
-    } catch (err) {
+    let response: Response | null = null;
+    for (let attempt = 0; attempt <= RETRY_BASE_DELAYS_MS.length; attempt++) {
+      const remainingMs = deadlineMs - Date.now();
+      if (remainingMs <= 0) {
+        logAiHelperError({
+          reason: HELPER_ERROR_REASON.DEADLINE_EXCEEDED,
+          status: null,
+          round,
+          durationMs: Date.now() - startMs,
+          cause: null,
+        });
+        throw new AiServiceUnavailableError({
+          reason: AI_SERVICE_ERROR_REASON.TIMEOUT,
+        });
+      }
+
+      const roundTimeout = Math.min(
+        HELPER_LIMITS.GEMINI_TIMEOUT_MS,
+        remainingMs,
+      );
+      const fetchInit: RequestInit = {
+        method: HELPER_HTTP_METHOD.POST,
+        headers,
+        body: requestBody,
+        signal: AbortSignal.timeout(roundTimeout),
+      };
+
+      try {
+        response = fetcher
+          ? await fetcher(endpointUrl, fetchInit)
+          : await fetch(endpointUrl, fetchInit);
+      } catch (err) {
+        const canRetry = attempt < RETRY_BASE_DELAYS_MS.length;
+        if (canRetry) {
+          const jitter = Math.floor(Math.random() * RETRY_JITTER_MS);
+          const delayMs = RETRY_BASE_DELAYS_MS[attempt] + jitter;
+          if (deadlineMs - Date.now() > delayMs) {
+            await sleep(delayMs);
+            continue;
+          }
+        }
+        logAiHelperError({
+          reason: HELPER_ERROR_REASON.NETWORK_ERROR,
+          status: null,
+          round,
+          durationMs: Date.now() - startMs,
+          cause: extractErrorCause(err),
+        });
+        throw new AiServiceUnavailableError({
+          cause: err instanceof Error ? err.name : String(err),
+        });
+      }
+
+      if (response && response.ok) {
+        break;
+      }
+
+      const status = response ? response.status : 0;
+      const isRetryable =
+        status === 0 || RETRYABLE_UPSTREAM_STATUSES.has(status);
+      if (isRetryable && attempt < RETRY_BASE_DELAYS_MS.length) {
+        const jitter = Math.floor(Math.random() * RETRY_JITTER_MS);
+        const delayMs = RETRY_BASE_DELAYS_MS[attempt] + jitter;
+        if (deadlineMs - Date.now() > delayMs) {
+          await sleep(delayMs);
+          continue;
+        }
+      }
+
+      logAiHelperError({
+        reason: isRetryable
+          ? HELPER_ERROR_REASON.UPSTREAM_UNAVAILABLE
+          : HELPER_ERROR_REASON.UPSTREAM_ERROR,
+        status,
+        round,
+        durationMs: Date.now() - startMs,
+        cause: null,
+      });
       throw new AiServiceUnavailableError({
-        cause: err instanceof Error ? err.name : String(err),
+        upstreamStatus: status,
       });
     }
 
     if (!response || !response.ok) {
+      const status = response ? response.status : 0;
+      logAiHelperError({
+        reason: HELPER_ERROR_REASON.UPSTREAM_UNAVAILABLE,
+        status,
+        round,
+        durationMs: Date.now() - startMs,
+        cause: null,
+      });
       throw new AiServiceUnavailableError({
-        upstreamStatus: response ? response.status : 0,
+        upstreamStatus: status,
       });
     }
 
@@ -174,6 +304,13 @@ async function generateReply(
     try {
       rawJson = await response.json();
     } catch (err) {
+      logAiHelperError({
+        reason: HELPER_ERROR_REASON.INVALID_JSON,
+        status: response.status,
+        round,
+        durationMs: Date.now() - startMs,
+        cause: extractErrorCause(err),
+      });
       throw new AiServiceUnavailableError({
         cause: err instanceof Error ? err.name : String(err),
       });
@@ -183,8 +320,16 @@ async function generateReply(
       rawJson && typeof rawJson === "object"
         ? (rawJson as { candidates?: unknown }).candidates
         : undefined;
-    if (!Array.isArray(candidates) || candidates.length === 0)
+    if (!Array.isArray(candidates) || candidates.length === 0) {
+      logAiHelperError({
+        reason: HELPER_ERROR_REASON.EMPTY_CANDIDATES,
+        status: response.status,
+        round,
+        durationMs: Date.now() - startMs,
+        cause: null,
+      });
       throw new AiServiceUnavailableError();
+    }
 
     const firstCandidate = candidates[0] as { content?: { parts?: unknown } };
     const parts = Array.isArray(firstCandidate?.content?.parts)
@@ -193,7 +338,16 @@ async function generateReply(
           functionCall?: { name: string; args?: Record<string, unknown> };
         }>)
       : [];
-    if (parts.length === 0) throw new AiServiceUnavailableError();
+    if (parts.length === 0) {
+      logAiHelperError({
+        reason: HELPER_ERROR_REASON.EMPTY_PARTS,
+        status: response.status,
+        round,
+        durationMs: Date.now() - startMs,
+        cause: null,
+      });
+      throw new AiServiceUnavailableError();
+    }
 
     const toolPart = parts.find(
       (part) => part.functionCall?.name === HELPER_GEMINI_CONFIG.TOOL_NAME,
@@ -249,7 +403,16 @@ async function generateReply(
       )
       .join(HELPER_GEMINI_CONFIG.EMPTY_STRING)
       .trim();
-    if (text.length === 0) throw new AiServiceUnavailableError();
+    if (text.length === 0) {
+      logAiHelperError({
+        reason: HELPER_ERROR_REASON.EMPTY_TEXT,
+        status: response.status,
+        round,
+        durationMs: Date.now() - startMs,
+        cause: null,
+      });
+      throw new AiServiceUnavailableError();
+    }
 
     const fenced = text.match(fencePattern);
     const jsonCandidate = fenced ? fenced[1].trim() : text;

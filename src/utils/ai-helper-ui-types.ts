@@ -24,6 +24,7 @@ export type HelperFallbackReason =
 export interface HelperCooldownState {
   untilMs: number;
   reason: HelperFallbackReason | null;
+  consecutiveFailures?: number;
 }
 
 export type GuidedInputKind =
@@ -133,6 +134,7 @@ export interface SendHelperChatMessageOptions {
   cooldownState?: HelperCooldownState;
   now?: () => number;
   isOnline?: () => boolean;
+  signal?: AbortSignal;
 }
 
 export type HelperChatClientResult =

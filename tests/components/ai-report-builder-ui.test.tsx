@@ -9,6 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery as render } from "../helpers/query-wrapper";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
+import {
+  BuilderApiError,
+  createDefaultReportSpec,
+  isAbortError,
+  postBuilderChat,
+} from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 import type { AiBuilderChatResponse } from "@/dto/ai-reports";
 import type {
   ReportSpecRequest,
@@ -550,6 +556,44 @@ describe("AiReportBuilderModal", () => {
     expect(
       (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
     ).toBe("Food Spend by Member");
+  });
+});
+
+describe("ai-report-builder-helpers error handling", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("recognizes both DOMException and Error AbortError instances", () => {
+    expect(isAbortError(new DOMException("Aborted", "AbortError"))).toBe(true);
+    const err = new Error("Aborted");
+    err.name = "AbortError";
+    expect(isAbortError(err)).toBe(true);
+    expect(isAbortError(new Error("Other"))).toBe(false);
+    expect(isAbortError(null)).toBe(false);
+  });
+
+  it("throws BuilderApiError instead of SyntaxError when postBuilderChat receives malformed or empty JSON", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    fetchMock.mockResolvedValueOnce(new Response("<html>502</html>", { status: 200 }));
+    await expect(
+      postBuilderChat({
+        messages: [{ role: "user", content: "Hi" }],
+        currentSpec: createDefaultReportSpec(),
+        anchorCycleSlug: "2026-08",
+      }),
+    ).rejects.toBeInstanceOf(BuilderApiError);
+
+    fetchMock.mockResolvedValueOnce(new Response("   ", { status: 200 }));
+    await expect(
+      postBuilderChat({
+        messages: [{ role: "user", content: "Hi" }],
+        currentSpec: createDefaultReportSpec(),
+        anchorCycleSlug: "2026-08",
+      }),
+    ).rejects.toBeInstanceOf(BuilderApiError);
   });
 });
 

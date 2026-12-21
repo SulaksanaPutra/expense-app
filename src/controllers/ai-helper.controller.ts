@@ -9,6 +9,7 @@ import {
 } from "@/dto/ai-helper";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
+import { AiServiceUnavailableError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { aiHelperService } from "@/services/ai-helper.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -17,6 +18,7 @@ import {
   GROUP_STATUS,
   HELPER_CHAT_ROLE,
   HELPER_ENTITY_KIND,
+  HELPER_GEMINI_CONFIG,
   HELPER_INTENT_PATTERN_SOURCE,
   HELPER_LIMITS,
   HELPER_MESSAGES,
@@ -198,6 +200,22 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
   const pageEntry = HELPER_PAGE_REGISTRY[request.pageSnapshot.pageId];
   const message = request.message.trim();
   const snapshot = request.pageSnapshot;
+
+  if (
+    message.toLowerCase() === HELPER_GEMINI_CONFIG.PING_PROMPT &&
+    (!request.history || request.history.length === 0)
+  ) {
+    const isConfigured = Boolean(
+      process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim(),
+    );
+    if (!isConfigured) {
+      throw new AiServiceUnavailableError();
+    }
+    return buildExplanationResponse(
+      pageEntry,
+      HELPER_MESSAGES.LIVE_AI_REACHABLE,
+    );
+  }
 
   const dangerPattern = new RegExp(
     HELPER_INTENT_PATTERN_SOURCE.DANGER_ZONE,

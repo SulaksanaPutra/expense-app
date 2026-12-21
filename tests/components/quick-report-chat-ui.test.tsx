@@ -2,6 +2,7 @@
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -136,6 +137,7 @@ describe("QuickReportChatDrawer (#246)", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -308,6 +310,7 @@ describe("QuickReportChatDrawer (#246)", () => {
         "AI rate limit reached",
       );
     });
+    expect(screen.queryByText("Rate limited query")).toBeNull();
 
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ error: "AI service unavailable." }, 503),
@@ -321,6 +324,7 @@ describe("QuickReportChatDrawer (#246)", () => {
         "AI assistant temporarily unavailable",
       );
     });
+    expect(screen.queryByText("Unavailable query")).toBeNull();
 
     fetchMock.mockReset();
     for (let i = 0; i < 6; i++) {
@@ -342,6 +346,67 @@ describe("QuickReportChatDrawer (#246)", () => {
       (fetchMock.mock.calls.at(-1)?.[1] as { body: string }).body,
     );
     expect(lastCallBody.messages.length).toBeLessThanOrEqual(10);
+  });
+
+  it("rolls back optimistic user turn and shows distinct messages for 500 server errors, network errors, and 45s timeout", async () => {
+    render(
+      <QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />,
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: "Internal failure" }, 500),
+    );
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Server boom query" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      const banner = screen.getByTestId("quick-chat-banner");
+      expect(banner.textContent).toContain("Server error");
+      expect(banner.textContent).toContain("Internal failure");
+    });
+    expect(screen.queryByText("Server boom query")).toBeNull();
+
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Offline query" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      const banner = screen.getByTestId("quick-chat-banner");
+      expect(banner.textContent).toContain("Network error");
+      expect(banner.textContent).toContain(
+        "Could not reach the server. Please try again.",
+      );
+    });
+    expect(screen.queryByText("Offline query")).toBeNull();
+
+    vi.useFakeTimers();
+    fetchMock.mockImplementationOnce(
+      (_url: string, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Timed out query" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    expect(screen.getByText("Timed out query")).toBeTruthy();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45_000);
+    });
+
+    const timeoutBanner = screen.getByTestId("quick-chat-banner");
+    expect(timeoutBanner.textContent).toContain("Request timed out");
+    expect(timeoutBanner.textContent).toContain(
+      "The AI request timed out. Please try again.",
+    );
+    expect(screen.queryByText("Timed out query")).toBeNull();
   });
 
   it("displays a truncation notice badge when Quick Chat returns truncated meta or more total rows", async () => {

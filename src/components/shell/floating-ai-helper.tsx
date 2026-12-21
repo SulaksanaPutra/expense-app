@@ -84,6 +84,8 @@ export function FloatingAiHelper() {
   } | null>(null);
 
   const requestSequenceRef = React.useRef(0);
+  const reconnectSequenceRef = React.useRef(0);
+  const activeRequestControllerRef = React.useRef<AbortController | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   if (trackedContextKey !== contextKey) {
@@ -120,6 +122,9 @@ export function FloatingAiHelper() {
       void contextKey;
       if (!node) return;
       requestSequenceRef.current += 1;
+      reconnectSequenceRef.current += 1;
+      activeRequestControllerRef.current?.abort();
+      activeRequestControllerRef.current = null;
     },
     [contextKey],
   );
@@ -177,12 +182,16 @@ export function FloatingAiHelper() {
 
   const handleClose = React.useCallback(() => {
     requestSequenceRef.current += 1;
+    reconnectSequenceRef.current += 1;
+    activeRequestControllerRef.current?.abort();
+    activeRequestControllerRef.current = null;
     setIsOpen(false);
     setIsInspecting(false);
     setMessages([]);
     setErrorBanner(null);
     setDraft("");
     setIsSending(false);
+    setIsReconnecting(false);
     setGuidedSession(null);
     setGuidedPromptMeta(null);
     setReconnectFeedback(null);
@@ -270,6 +279,10 @@ export function FloatingAiHelper() {
         return;
       }
 
+      activeRequestControllerRef.current?.abort();
+      const requestController = new AbortController();
+      activeRequestControllerRef.current = requestController;
+
       const reqSeq = ++requestSequenceRef.current;
       const history: HelperChatTurnRequest[] = messages
         .map<HelperChatTurnRequest>((entry) =>
@@ -292,6 +305,7 @@ export function FloatingAiHelper() {
         const result = await sendHelperChatMessage({
           request: { message: trimmed, pageSnapshot: effectiveSnapshot, history },
           guidedSession,
+          signal: requestController.signal,
         });
         if (reqSeq !== requestSequenceRef.current) return;
         if (!result.ok) {
@@ -319,6 +333,9 @@ export function FloatingAiHelper() {
           },
         ]);
       } finally {
+        if (activeRequestControllerRef.current === requestController) {
+          activeRequestControllerRef.current = null;
+        }
         if (reqSeq === requestSequenceRef.current) setIsSending(false);
       }
     },
@@ -331,6 +348,8 @@ export function FloatingAiHelper() {
       if (idx < 0) return;
       const target = messages[idx] as UserChatEntry;
       requestSequenceRef.current += 1;
+      activeRequestControllerRef.current?.abort();
+      activeRequestControllerRef.current = null;
       setIsSending(false);
       setErrorBanner(null);
       setMessages(messages.slice(0, idx));
@@ -344,11 +363,13 @@ export function FloatingAiHelper() {
 
   const handleReconnect = React.useCallback(async () => {
     if (!effectiveSnapshot || isReconnecting) return;
+    const reconnectSeq = ++reconnectSequenceRef.current;
     setIsReconnecting(true);
     setReconnectFeedback(null);
     resetHelperLiveCooldown();
     try {
       const probe = await probeLiveAi(effectiveSnapshot);
+      if (reconnectSeq !== reconnectSequenceRef.current) return;
       if (probe.ok) {
         setFallbackReason(null);
         setReconnectFeedback(null);
@@ -357,7 +378,9 @@ export function FloatingAiHelper() {
         setReconnectFeedback(HELPER_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
       }
     } finally {
-      setIsReconnecting(false);
+      if (reconnectSeq === reconnectSequenceRef.current) {
+        setIsReconnecting(false);
+      }
     }
   }, [effectiveSnapshot, isReconnecting]);
 
@@ -451,12 +474,11 @@ export function FloatingAiHelper() {
               <span className="text-xs font-semibold text-on-surface-variant">LedgerSplit Helper</span>
               <div
                 data-testid="floating-ai-helper-welcome"
-                title={fallbackReason ? getFallbackNotice(fallbackReason) : undefined}
                 className="w-fit max-w-xs self-start space-y-2 rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface"
               >
                 <p className="leading-relaxed">
                   {fallbackReason
-                    ? `Welcome to ${pageConfig.displayName}. ${HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL}`
+                    ? `Welcome to ${pageConfig.displayName}. ${HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL} ${getFallbackNotice(fallbackReason)}`
                     : `Ask about any section of ${pageConfig.displayName} or choose a quick action below to get started.`}
                 </p>
                 {fallbackReason ? (

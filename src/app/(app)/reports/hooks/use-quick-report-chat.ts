@@ -10,10 +10,13 @@ import type { CreateReportTemplateRequest } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import {
+  isAbortError,
   MAX_CHAT_HISTORY_TURNS,
   toReportSpecRequest,
 } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 import { extractErrorMessage, parseJsonResponse } from "@/app/(app)/reports/utils/reports-gallery-api";
+
+export const QUICK_CHAT_TIMEOUT_MS = 45_000;
 
 function extractTurnMeta(
   payload: unknown,
@@ -104,6 +107,9 @@ export function useQuickReportChat({
         role: "user" as const,
         content: trimmed,
       };
+      const rollbackUserTurn = () => {
+        setTurns((prev) => prev.filter((item) => item.id !== userTurn.id));
+      };
       const updatedHistory: AiQuickChatRequest["messages"] = [
         ...turns.map((t): AiQuickChatRequest["messages"][number] => ({
           role: t.role,
@@ -117,6 +123,12 @@ export function useQuickReportChat({
       setBanner(null);
       submittingRef.current = true;
       setIsSubmitting(true);
+
+      let timedOut = false;
+      const timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, QUICK_CHAT_TIMEOUT_MS);
 
       try {
         const res = await fetchResponse("/api/ai/reports/quick-chat", {
@@ -132,14 +144,31 @@ export function useQuickReportChat({
           signal: controller.signal,
         });
         if (controller.signal.aborted || epoch !== sessionEpochRef.current) {
+          if (timedOut && epoch === sessionEpochRef.current) {
+            rollbackUserTurn();
+            setBanner({
+              tone: "error",
+              title: "Request timed out",
+              description: "The AI request timed out. Please try again.",
+            });
+          }
           return;
         }
         const payload = await parseJsonResponse(res);
         if (controller.signal.aborted || epoch !== sessionEpochRef.current) {
+          if (timedOut && epoch === sessionEpochRef.current) {
+            rollbackUserTurn();
+            setBanner({
+              tone: "error",
+              title: "Request timed out",
+              description: "The AI request timed out. Please try again.",
+            });
+          }
           return;
         }
 
         if (res.status === 429) {
+          rollbackUserTurn();
           setBanner({
             tone: "warning",
             title: "AI rate limit reached",
@@ -151,6 +180,7 @@ export function useQuickReportChat({
           return;
         }
         if (res.status === 503) {
+          rollbackUserTurn();
           setBanner({
             tone: "warning",
             title: "AI assistant temporarily unavailable",
@@ -161,7 +191,20 @@ export function useQuickReportChat({
           });
           return;
         }
+        if (res.status >= 500) {
+          rollbackUserTurn();
+          setBanner({
+            tone: "error",
+            title: "Server error",
+            description: extractErrorMessage(
+              payload,
+              "The server encountered an error while running Quick Report Chat. Please try again.",
+            ),
+          });
+          return;
+        }
         if (!res.ok) {
+          rollbackUserTurn();
           setBanner({
             tone: "error",
             title: "Unable to run Quick Report Chat",
@@ -178,6 +221,7 @@ export function useQuickReportChat({
             ? (payload.data as AiQuickChatDataResource | null)
             : null;
         if (!data) {
+          rollbackUserTurn();
           setBanner({
             tone: "error",
             title: "Invalid response",
@@ -199,19 +243,27 @@ export function useQuickReportChat({
           },
         ]);
       } catch (err: unknown) {
-        if (
-          controller.signal.aborted ||
-          epoch !== sessionEpochRef.current ||
-          (err instanceof DOMException && err.name === "AbortError")
-        ) {
+        if (epoch !== sessionEpochRef.current) return;
+        if (timedOut) {
+          rollbackUserTurn();
+          setBanner({
+            tone: "error",
+            title: "Request timed out",
+            description: "The AI request timed out. Please try again.",
+          });
           return;
         }
+        if (controller.signal.aborted || isAbortError(err)) {
+          return;
+        }
+        rollbackUserTurn();
         setBanner({
           tone: "error",
           title: "Network error",
           description: "Could not reach the server. Please try again.",
         });
       } finally {
+        clearTimeout(timeoutId);
         if (epoch === sessionEpochRef.current) {
           submittingRef.current = false;
           setIsSubmitting(false);

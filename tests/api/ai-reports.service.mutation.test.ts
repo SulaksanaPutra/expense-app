@@ -835,19 +835,26 @@ describe("aiReportsService mutation coverage", () => {
     });
     expect(clarifyOverride.scopeOverride).toBeNull();
 
-    // Prefixed or suffixed markdown fence is not treated as valid JSON
-    for (const badFence of [
+    for (const wrappedFence of [
       'prefix ```json\n{"status":"CLARIFY","assistantMessage":"x"}\n```',
       '```json\n{"status":"CLARIFY","assistantMessage":"x"}\n``` suffix',
     ]) {
-      mockGenerateContent.mockResolvedValueOnce({ text: badFence });
-      await expect(
-        aiReportsService.interpretBuilderPrompt({
-          messages: [{ role: "user", content: "test" }],
-          resolveEntities: vi.fn(),
-        }),
-      ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+      mockGenerateContent.mockResolvedValueOnce({ text: wrappedFence });
+      const recovered = await aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "test" }],
+        resolveEntities: vi.fn(),
+      });
+      expect(recovered.status).toBe("CLARIFY");
+      expect(recovered.assistantMessage).toBe("x");
     }
+
+    mockGenerateContent.mockResolvedValueOnce({ text: "prefix without json suffix" });
+    await expect(
+      aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "test" }],
+        resolveEntities: vi.fn(),
+      }),
+    ).rejects.toBeInstanceOf(AiServiceUnavailableError);
   });
 
   it("covers tool-budget exhaustion (remainingForTool=0), exact positive durationMs, grouped sort allowlist, and UNSUPPORTED clearing candidates", async () => {

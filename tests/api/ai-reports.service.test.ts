@@ -91,7 +91,12 @@ describe("aiReportsService (#239)", () => {
     expect(result.spec?.groupBy).toEqual(["category"]);
     expect(result.spec?.filters.categories).toEqual(["Food"]);
     expect(mockGenerateContent).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "gemini-2.5-flash" }),
+      expect.objectContaining({
+        model: "gemini-2.5-flash",
+        config: expect.objectContaining({
+          thinkingConfig: { thinkingBudget: 0 },
+        }),
+      }),
     );
 
     process.env.GEMINI_MODEL = "gemini-2.5-pro";
@@ -100,8 +105,25 @@ describe("aiReportsService (#239)", () => {
       resolveEntities: vi.fn(),
     });
     expect(mockGenerateContent).toHaveBeenLastCalledWith(
-      expect.objectContaining({ model: "gemini-2.5-pro" }),
+      expect.objectContaining({
+        model: "gemini-2.5-pro",
+        config: expect.objectContaining({
+          thinkingConfig: { thinkingBudget: 0 },
+        }),
+      }),
     );
+
+    process.env.GEMINI_MODEL = "gemini-2.0-flash";
+    await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Food spend by category" }],
+      resolveEntities: vi.fn(),
+    });
+    const lastCallConfig = (
+      mockGenerateContent.mock.calls.at(-1)?.[0] as {
+        config?: Record<string, unknown>;
+      }
+    )?.config;
+    expect(lastCallConfig?.thinkingConfig).toBeUndefined();
   });
 
   it("runs a bounded resolve_entities loop and attaches verified entity UUIDs", async () => {
@@ -545,7 +567,11 @@ describe("aiReportsService (#239)", () => {
     expect(typeof parsed.durationMs).toBe("number");
 
     stdoutSpy.mockClear();
-    mockGenerateContent.mockRejectedValueOnce(new Error("upstream down"));
+    const upstreamErr = Object.assign(
+      new Error("upstream down key=test-gemini-key"),
+      { status: 400, cause: { code: "BAD_REQ" } },
+    );
+    mockGenerateContent.mockRejectedValueOnce(upstreamErr);
     await expect(
       aiReportsService.interpretQuickChatPrompt({
         messages: [{ role: "user", content: "Sensitive query text" }],
@@ -556,10 +582,15 @@ describe("aiReportsService (#239)", () => {
     expect(stdoutSpy).toHaveBeenCalledTimes(1);
     const errorLog = String(stdoutSpy.mock.calls[0]?.[0] ?? "").trim();
     expect(errorLog).not.toContain("Sensitive query text");
+    expect(errorLog).not.toContain("test-gemini-key");
     expect(JSON.parse(errorLog)).toMatchObject({
       event: "ai_report_interpretation",
       mode: "QUICK_CHAT",
       status: "ERROR",
+      reason: "UPSTREAM_ERROR",
+      upstreamStatus: 400,
+      causeCode: "BAD_REQ",
+      errorMessage: "upstream down key=[REDACTED]",
       toolRounds: 0,
       promptTokens: null,
       candidateTokens: null,
@@ -568,7 +599,159 @@ describe("aiReportsService (#239)", () => {
     stdoutSpy.mockRestore();
   });
 
-  it("aborts and throws AiServiceUnavailableError when the 15s timeout is exceeded", async () => {
+  it("extracts balanced JSON object from surrounding prose on non-JSON-mode rounds", async () => {
+    const payload = {
+      status: "CLARIFY",
+      assistantMessage: "Here is my reply {with braces} for you.",
+      suggestedName: null,
+      suggestedDescription: null,
+      spec: null,
+      scopeOverride: null,
+    };
+    mockGenerateContent.mockResolvedValueOnce({
+      text: `Sure! Here is the structured response:\n${JSON.stringify(payload)}\nLet me know if you need changes.`,
+    });
+
+    const result = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Help me build a report" }],
+      resolveEntities: vi.fn(),
+    });
+
+    expect(result.status).toBe("CLARIFY");
+    expect(result.assistantMessage).toBe(
+      "Here is my reply {with braces} for you.",
+    );
+  });
+
+  it("parallelizes resolveEntities tool calls within a round and synthesizes missing model turn to guard orphaned functionResponse", async () => {
+    let startedCount = 0;
+    let releaseBoth!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseBoth = resolve;
+    });
+
+    const resolveEntities = vi.fn(
+      async ({ entityType }: { entityType: string }) => {
+        startedCount += 1;
+        if (startedCount === 2) {
+          releaseBoth();
+        }
+        await gate;
+        return entityType === "USER"
+          ? [{ id: ALICE_UUID, name: "Alice Chen" }]
+          : [{ id: GROUP_UUID, name: "Apt 4B" }];
+      },
+    );
+
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: "resolve_entities",
+            args: { entityType: "USER", query: "Alice" },
+          },
+          {
+            name: "resolve_entities",
+            args: { entityType: "GROUP", query: "Apt 4B" },
+          },
+        ],
+        // Intentionally omit candidates[0].content to test orphaned functionResponse guard
+      })
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          status: "READY",
+          assistantMessage: "Found both entities.",
+          suggestedName: "Alice in Apt 4B",
+          suggestedDescription: null,
+          spec: {
+            schemaVersion: 1,
+            dataset: "EXPENSE_REPORTS",
+            timeWindow: "SINGLE_CYCLE",
+            groupBy: ["category"],
+            metrics: ["SUM_AMOUNT"],
+            filters: { paidByIds: [ALICE_UUID] },
+            sort: { field: "SUM_AMOUNT", direction: "DESC" },
+          },
+          scopeOverride: { groupId: GROUP_UUID },
+        }),
+      });
+
+    const result = await aiReportsService.interpretQuickChatPrompt({
+      messages: [{ role: "user", content: "Alice in Apt 4B" }],
+      resolveEntities,
+    });
+
+    expect(startedCount).toBe(2);
+    expect(resolveEntities).toHaveBeenCalledTimes(2);
+    expect(result.status).toBe("READY");
+
+    const secondCallContents = (
+      mockGenerateContent.mock.calls[1]?.[0] as {
+        contents: Array<{
+          role: string;
+          parts: Array<Record<string, unknown>>;
+        }>;
+      }
+    ).contents;
+    // Expected: [user prompt, synthesized model functionCall turn, user functionResponse turn]
+    expect(secondCallContents[1]?.role).toBe("model");
+    expect(secondCallContents[1]?.parts).toHaveLength(2);
+    expect(secondCallContents[1]?.parts[0]).toHaveProperty("functionCall");
+    expect(secondCallContents[2]?.role).toBe("user");
+    expect(secondCallContents[2]?.parts).toHaveLength(2);
+    expect(secondCallContents[2]?.parts[0]).toHaveProperty("functionResponse");
+  });
+
+  it("retries transient 503/429 errors with backoff and never retries 400 errors", async () => {
+    vi.useFakeTimers();
+    const transient503 = Object.assign(new Error("Service unavailable"), {
+      status: 503,
+    });
+    const transient429 = Object.assign(new Error("Too many requests"), {
+      status: 429,
+    });
+
+    mockGenerateContent
+      .mockRejectedValueOnce(transient503)
+      .mockRejectedValueOnce(transient429)
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          status: "UNSUPPORTED",
+          assistantMessage: "Recovered after retries.",
+          suggestedName: null,
+          suggestedDescription: null,
+          spec: null,
+          scopeOverride: null,
+        }),
+      });
+
+    const pending = aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Retry test" }],
+      resolveEntities: vi.fn(),
+    });
+    await vi.runAllTimersAsync();
+    const recovered = await pending;
+
+    expect(recovered.status).toBe("UNSUPPORTED");
+    expect(recovered.assistantMessage).toBe("Recovered after retries.");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(3);
+
+    mockGenerateContent.mockClear();
+    const nonRetryable400 = Object.assign(new Error("Invalid argument"), {
+      status: 400,
+    });
+    mockGenerateContent.mockRejectedValueOnce(nonRetryable400);
+
+    await expect(
+      aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "Bad request test" }],
+        resolveEntities: vi.fn(),
+      }),
+    ).rejects.toThrow(AiServiceUnavailableError);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborts and throws AiServiceUnavailableError when the 35s timeout is exceeded", async () => {
     vi.useFakeTimers();
     let capturedSignal: AbortSignal | undefined;
     mockGenerateContent.mockImplementationOnce(
@@ -586,7 +769,7 @@ describe("aiReportsService (#239)", () => {
     const assertion = expect(pending).rejects.toThrow(
       AiServiceUnavailableError,
     );
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(35_000);
     await assertion;
     expect(capturedSignal?.aborted).toBe(true);
   });

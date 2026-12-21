@@ -17,7 +17,10 @@ import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 export const MAX_CHAT_HISTORY_TURNS = 10;
 
 export function isAbortError(err: unknown): boolean {
-  return err instanceof DOMException && err.name === "AbortError";
+  return (
+    (err instanceof DOMException || err instanceof Error) &&
+    err.name === "AbortError"
+  );
 }
 
 export function createDefaultReportSpec(): ReportSpecRequest {
@@ -163,7 +166,21 @@ export async function postBuilderChat(
       response.status,
     );
   }
-  return (await response.json()) as AiBuilderChatResponse;
+  const rawText = await response.text();
+  if (!rawText.trim()) {
+    throw new BuilderApiError(
+      "Received an empty response from the AI assistant. Please try again.",
+      response.status,
+    );
+  }
+  try {
+    return JSON.parse(rawText) as AiBuilderChatResponse;
+  } catch {
+    throw new BuilderApiError(
+      "Received an invalid response from the AI assistant. Please try again.",
+      response.status,
+    );
+  }
 }
 
 export async function postLivePreview(

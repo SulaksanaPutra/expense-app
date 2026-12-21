@@ -85,6 +85,7 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     if (originalGeminiKey === undefined) {
       delete process.env.GEMINI_API_KEY;
     } else {
@@ -97,8 +98,96 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
     }
   });
 
+  it("sets thinkingConfig.thinkingBudget = 0 for gemini-2.5 models", async () => {
+    const emptyResolver = async () => ({
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+      items: [],
+    });
+    const fetcher = vi.fn<
+      (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+    >(async () =>
+      makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.EXPLANATION,
+        message: "Ready.",
+      }),
+    );
+
+    await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Hello",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      emptyResolver,
+      fetcher,
+    );
+
+    const reqBody = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body)) as {
+      generationConfig?: { thinkingConfig?: { thinkingBudget?: number } };
+    };
+    expect(reqBody.generationConfig?.thinkingConfig?.thinkingBudget).toBe(0);
+  });
+
+  it("retries transient 503 once and does not retry non-retryable 400", async () => {
+    const emptyResolver = async () => ({
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+      items: [],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const transientFetcher = vi
+      .fn()
+      .mockResolvedValueOnce(makeJsonResponse({ error: "busy" }, 503))
+      .mockResolvedValueOnce(
+        makeGeminiTextResponse({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Recovered on retry.",
+        }),
+      );
+
+    const recovered = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Secret user text",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      emptyResolver,
+      transientFetcher,
+    );
+    expect(recovered.message).toBe("Recovered on retry.");
+    expect(transientFetcher).toHaveBeenCalledTimes(2);
+
+    const badRequestFetcher = vi.fn(async () =>
+      makeJsonResponse({ error: "bad request" }, 400),
+    );
+    await expect(
+      aiHelperService.generateReply(
+        {
+          request: {
+            message: "Secret user text",
+            pageSnapshot: buildSnapshot(),
+            history: [],
+          },
+        },
+        emptyResolver,
+        badRequestFetcher,
+      ),
+    ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+    expect(badRequestFetcher).toHaveBeenCalledTimes(1);
+
+    const logged = String(errorSpy.mock.calls[0]?.[0] ?? "");
+    expect(logged).toContain('"event":"ai_helper_error"');
+    expect(logged).not.toContain("test-gemini-api-key");
+    expect(logged).not.toContain("Secret user text");
+  });
+
   it("throws AiServiceUnavailableError when GEMINI_API_KEY is missing or upstream fails", async () => {
     delete process.env.GEMINI_API_KEY;
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const emptyResolver = async () => ({
       entityKind: HELPER_ENTITY_KIND.GROUPS,
@@ -149,6 +238,8 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       ),
     ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+
+    expect(errorSpy).toHaveBeenCalled();
   });
 
   it("returns explanation, valid same-page ACTION_PROPOSAL, and off-page REDIRECT_PROPOSAL", async () => {

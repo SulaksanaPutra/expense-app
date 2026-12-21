@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   getUserIdMock,
@@ -45,7 +45,7 @@ import type {
   HelperEntityLookupRequest,
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
-import { RecordNotFoundError } from "@/lib/errors";
+import { AiServiceUnavailableError, RecordNotFoundError } from "@/lib/errors";
 import {
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
@@ -87,6 +87,8 @@ function buildSnapshot(
 }
 
 describe("aiHelperController — membership guard, proactive pre-checks & entity resolution", () => {
+  const originalGeminiKey = process.env.GEMINI_API_KEY;
+
   beforeEach(() => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(USER_ID);
@@ -98,6 +100,37 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     });
     listByGroupMock.mockResolvedValue({ members: [], totalCount: 0 });
     listUsersByIdsMock.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    if (originalGeminiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalGeminiKey;
+    }
+  });
+
+  it("short-circuits ping health checks without calling Gemini when configured, and throws when missing key", async () => {
+    process.env.GEMINI_API_KEY = "configured-key";
+    const okRes = await aiHelperController.chat({
+      message: "ping",
+      pageSnapshot: buildSnapshot(),
+      history: [],
+    });
+    expect(okRes.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(okRes.data.message).toBe("Live AI is reachable.");
+    expect(okRes.data.actionProposal).toBeNull();
+    expect(generateReplyMock).not.toHaveBeenCalled();
+
+    delete process.env.GEMINI_API_KEY;
+    await expect(
+      aiHelperController.chat({
+        message: "PING",
+        pageSnapshot: buildSnapshot(),
+        history: [],
+      }),
+    ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+    expect(generateReplyMock).not.toHaveBeenCalled();
   });
 
   it("enforces active group membership guard when activeGroupId is present", async () => {
