@@ -577,6 +577,14 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
       return {
         data: HelperChatResource.from({
           ...output,
+          actionProposal: {
+            actionType: validatedProposal.actionType,
+            title: validatedProposal.title,
+            targetMethod: validatedProposal.targetMethod,
+            targetEndpoint: validatedProposal.targetEndpoint,
+            confirmLabel: validatedProposal.confirmLabel,
+            payloadJson: validatedProposal.payloadJson,
+          },
           actionPreviewFields: validatedProposal.previewFields,
         }),
       };

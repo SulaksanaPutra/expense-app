@@ -486,6 +486,54 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     ]);
   });
 
+  it("reassigns canonical validatedProposal fields onto output.actionProposal", async () => {
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      message: "Ready to remind Sam Rivera.",
+      capabilities: ["Send a payment reminder to a debtor"],
+      followUpChips: [],
+      actionProposal: {
+        actionType: HELPER_ACTION_TYPE.SEND_REMINDER,
+        title: "Spoofed Title",
+        targetMethod: HELPER_HTTP_METHOD.PATCH,
+        targetEndpoint: "/api/evil/endpoint",
+        confirmLabel: "Spoofed Confirm",
+        payloadJson: JSON.stringify({
+          groupId: GROUP_ID,
+          debtorId: OTHER_USER_ID,
+          injectedField: "should-be-stripped",
+        }),
+      },
+      actionPreviewFields: [{ label: "  Debtor  ", value: "  Sam Rivera  " }],
+      redirectProposal: null,
+    });
+
+    const res = await aiHelperController.chat({
+      message: "Remind Sam about the rent balance",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.DASHBOARD,
+        pathname: "/dashboard",
+      }),
+      history: [],
+    });
+
+    expect(res.data.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+    expect(res.data.actionProposal).toEqual({
+      actionType: HELPER_ACTION_TYPE.SEND_REMINDER,
+      title: "Send Payment Reminder",
+      targetMethod: HELPER_HTTP_METHOD.POST,
+      targetEndpoint: "/api/reminders",
+      confirmLabel: "Send Reminder",
+      payloadJson: JSON.stringify({
+        groupId: GROUP_ID,
+        debtorId: OTHER_USER_ID,
+      }),
+    });
+    expect(res.data.actionPreviewFields).toEqual([
+      { label: "Debtor", value: "Sam Rivera" },
+    ]);
+  });
+
   it("resolves groups, expenses, settlements, and settlementHandles from pageSnapshot without cross-domain service calls", async () => {
     generateReplyMock.mockImplementationOnce(
       async (
