@@ -124,6 +124,9 @@ function rateLimit(
       windowSeconds,
       backend: isReadOnlyGlobalBucket ? "memory" : "supabase",
     });
+    if (result.degraded && process.env.NODE_ENV !== "production") {
+      c.header("X-RateLimit-Backend", "memory-degraded");
+    }
     if (!result.allowed) {
       throw new RateLimitExceededError({
         retryAfterSeconds: result.retryAfterSeconds,

@@ -1,13 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryTimeoutError } from "@/lib/errors";
 
-const { hasSupabaseAdminEnvMock, createAdminClientMock, rpcMock } = vi.hoisted(
-  () => ({
-    hasSupabaseAdminEnvMock: vi.fn(),
-    createAdminClientMock: vi.fn(),
-    rpcMock: vi.fn(),
-  }),
-);
+const {
+  hasSupabaseAdminEnvMock,
+  createAdminClientMock,
+  rpcMock,
+  captureMessageMock,
+} = vi.hoisted(() => ({
+  hasSupabaseAdminEnvMock: vi.fn(),
+  createAdminClientMock: vi.fn(),
+  rpcMock: vi.fn(),
+  captureMessageMock: vi.fn(),
+}));
+
+vi.mock("@sentry/nextjs", () => ({
+  captureMessage: captureMessageMock,
+}));
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: hasSupabaseAdminEnvMock,
@@ -27,6 +35,7 @@ describe("rate-limit mutation coverage", () => {
     hasSupabaseAdminEnvMock.mockReset();
     createAdminClientMock.mockReset();
     rpcMock.mockReset();
+    captureMessageMock.mockReset();
     hasSupabaseAdminEnvMock.mockReturnValue(false);
     createAdminClientMock.mockReturnValue({ rpc: rpcMock });
   });
@@ -122,6 +131,7 @@ describe("rate-limit mutation coverage", () => {
       remaining: 9,
       retryAfterSeconds: 0,
       backend: "supabase",
+      degraded: false,
     });
     expect(rpcMock).toHaveBeenCalledWith("consume_rate_limit", {
       p_bucket_key: "api:user@example.com",
@@ -129,6 +139,7 @@ describe("rate-limit mutation coverage", () => {
       p_window_seconds: 60,
     });
     expect(clearTimeoutSpy).toHaveBeenCalled();
+    expect(captureMessageMock).not.toHaveBeenCalled();
   });
 
   it("supports non-array Supabase RPC row responses and treats NaN nowMs as no custom timestamp", async () => {
@@ -151,11 +162,13 @@ describe("rate-limit mutation coverage", () => {
       remaining: 0,
       retryAfterSeconds: 17,
       backend: "supabase",
+      degraded: false,
     });
     expect(createAdminClientMock).toHaveBeenCalledTimes(1);
+    expect(captureMessageMock).not.toHaveBeenCalled();
   });
 
-  it("skips Supabase RPC when custom finite nowMs is passed, NODE_ENV is test, or admin env is missing", async () => {
+  it("skips Supabase RPC when custom finite nowMs is passed, NODE_ENV is test, admin env is missing, or backend is memory", async () => {
     vi.stubEnv("NODE_ENV", "production");
     hasSupabaseAdminEnvMock.mockReturnValue(true);
 
@@ -166,6 +179,17 @@ describe("rate-limit mutation coverage", () => {
       nowMs: 5_000,
     });
     expect(withNowMs.backend).toBe("memory");
+    expect(withNowMs.degraded).toBe(false);
+    expect(createAdminClientMock).not.toHaveBeenCalled();
+
+    const explicitMemory = await checkRateLimit({
+      key: "api:read-only",
+      limit: 5,
+      windowSeconds: 60,
+      backend: "memory",
+    });
+    expect(explicitMemory.backend).toBe("memory");
+    expect(explicitMemory.degraded).toBe(false);
     expect(createAdminClientMock).not.toHaveBeenCalled();
 
     vi.stubEnv("NODE_ENV", "test");
@@ -175,6 +199,7 @@ describe("rate-limit mutation coverage", () => {
       windowSeconds: 60,
     });
     expect(inTestEnv.backend).toBe("memory");
+    expect(inTestEnv.degraded).toBe(false);
     expect(createAdminClientMock).not.toHaveBeenCalled();
 
     vi.stubEnv("NODE_ENV", "production");
@@ -185,47 +210,78 @@ describe("rate-limit mutation coverage", () => {
       windowSeconds: 60,
     });
     expect(noAdminEnv.backend).toBe("memory");
+    expect(noAdminEnv.degraded).toBe(false);
     expect(createAdminClientMock).not.toHaveBeenCalled();
+    expect(captureMessageMock).not.toHaveBeenCalled();
   });
 
-  it("falls back to memory when Supabase RPC returns an error, null data, or malformed row", async () => {
+  it("falls back to memory and reports Sentry warning when Supabase RPC returns an error, null data, or malformed row", async () => {
     vi.stubEnv("NODE_ENV", "production");
     hasSupabaseAdminEnvMock.mockReturnValue(true);
+    const warnSpy = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
 
     const badResponses = [
       {
-        data: [{ allowed: true, remaining: 1, retry_after_seconds: 0 }],
-        error: { message: "rpc error" },
+        response: {
+          data: [{ allowed: true, remaining: 1, retry_after_seconds: 0 }],
+          error: { message: "rpc error" },
+        },
+        reason: "rpc_error",
       },
-      { data: null, error: null },
-      { data: [], error: null },
+      { response: { data: null, error: null }, reason: "invalid_rpc_payload" },
+      { response: { data: [], error: null }, reason: "invalid_rpc_payload" },
       {
-        data: [{ allowed: "yes", remaining: 1, retry_after_seconds: 0 }],
-        error: null,
+        response: {
+          data: [{ allowed: "yes", remaining: 1, retry_after_seconds: 0 }],
+          error: null,
+        },
+        reason: "invalid_rpc_payload",
       },
       {
-        data: [{ allowed: true, remaining: "1", retry_after_seconds: 0 }],
-        error: null,
+        response: {
+          data: [{ allowed: true, remaining: "1", retry_after_seconds: 0 }],
+          error: null,
+        },
+        reason: "invalid_rpc_payload",
       },
       {
-        data: [{ allowed: true, remaining: 1, retry_after_seconds: "0" }],
-        error: null,
+        response: {
+          data: [{ allowed: true, remaining: 1, retry_after_seconds: "0" }],
+          error: null,
+        },
+        reason: "invalid_rpc_payload",
       },
     ];
 
     for (let i = 0; i < badResponses.length; i += 1) {
-      rpcMock.mockResolvedValueOnce(badResponses[i]);
+      captureMessageMock.mockClear();
+      warnSpy.mockClear();
+      rpcMock.mockResolvedValueOnce(badResponses[i].response);
       const res = await checkRateLimit({
-        key: `fallback-case-${i}`,
+        key: `fallback-case-${i}:user@example.com`,
         limit: 5,
         windowSeconds: 60,
       });
       expect(res.backend).toBe("memory");
+      expect(res.degraded).toBe(true);
       expect(res.allowed).toBe(true);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(captureMessageMock).toHaveBeenCalledWith(
+        "rate_limit_memory_fallback",
+        {
+          level: "warning",
+          extra: {
+            bucket: `fallback-case-${i}`,
+            reason: badResponses[i].reason,
+          },
+        },
+      );
     }
   });
 
-  it("warns and falls back to memory when Supabase RPC rejects or times out", async () => {
+  it("warns, reports Sentry warning, and falls back to memory when Supabase RPC rejects or times out", async () => {
     vi.stubEnv("NODE_ENV", "production");
     hasSupabaseAdminEnvMock.mockReturnValue(true);
     const warnSpy = vi
@@ -235,14 +291,26 @@ describe("rate-limit mutation coverage", () => {
     const err = new Error("network down");
     rpcMock.mockRejectedValueOnce(err);
     const rejectedRes = await checkRateLimit({
-      key: "rpc-reject",
+      key: "rpc-reject:ip:1.2.3.4",
       limit: 5,
       windowSeconds: 60,
     });
     expect(rejectedRes.backend).toBe("memory");
+    expect(rejectedRes.degraded).toBe(true);
     expect(warnSpy).toHaveBeenCalledWith("[rate-limit] RPC fallback", err);
+    expect(captureMessageMock).toHaveBeenCalledWith(
+      "rate_limit_memory_fallback",
+      {
+        level: "warning",
+        extra: {
+          bucket: "rpc-reject",
+          reason: "rpc_exception",
+        },
+      },
+    );
 
     warnSpy.mockClear();
+    captureMessageMock.mockClear();
     vi.useFakeTimers();
     rpcMock.mockImplementationOnce(
       () =>
@@ -252,7 +320,7 @@ describe("rate-limit mutation coverage", () => {
     );
 
     const pending = checkRateLimit({
-      key: "rpc-timeout",
+      key: "rpc-timeout:ip:1.2.3.4",
       limit: 5,
       windowSeconds: 60,
     });
@@ -260,6 +328,7 @@ describe("rate-limit mutation coverage", () => {
     const timeoutRes = await pending;
 
     expect(timeoutRes.backend).toBe("memory");
+    expect(timeoutRes.degraded).toBe(true);
     expect(warnSpy).toHaveBeenCalledTimes(1);
     const [prefix, loggedErr] = warnSpy.mock.calls[0] ?? [];
     expect(prefix).toBe("[rate-limit] RPC fallback");
@@ -267,5 +336,15 @@ describe("rate-limit mutation coverage", () => {
     expect((loggedErr as QueryTimeoutError).details).toEqual({
       code: "RATE_LIMIT_RPC_TIMEOUT",
     });
+    expect(captureMessageMock).toHaveBeenCalledWith(
+      "rate_limit_memory_fallback",
+      {
+        level: "warning",
+        extra: {
+          bucket: "rpc-timeout",
+          reason: "rpc_timeout",
+        },
+      },
+    );
   });
 });
