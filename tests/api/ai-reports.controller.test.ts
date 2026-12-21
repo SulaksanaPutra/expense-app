@@ -12,6 +12,7 @@ import { mapDomainErrorToHttp } from "@/lib/errors/http";
 import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
+  AI_REPORT_LIMITS,
   EXPENSE_CATEGORY,
   GROUP_CATEGORY,
   GROUP_STATUS,
@@ -248,6 +249,33 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
       currentSpec: makeBaseSpec({ groupBy: [], metrics: [] }),
     });
     expect(itemizedRes.data.status).toBe(AI_CHAT_STATUS.READY);
+  });
+
+  it("enforces MAX_CATEGORY_LENGTH = 80 and MAX_CATEGORIES on currentSpec.filters.categories", async () => {
+    serviceMocks.getUserId.mockResolvedValue(USER_ID);
+    expect(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH).toBe(80);
+
+    const tooLongErr = await aiReportsController
+      .createChatTurn({
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "Refine" }],
+        currentSpec: makeBaseSpec({
+          filters: { categories: ["c".repeat(81)] },
+        }),
+      })
+      .catch((caught: unknown) => caught);
+    expect(tooLongErr).toBeInstanceOf(ValidationError);
+    expect(mapDomainErrorToHttp(tooLongErr).status).toBe(400);
+
+    serviceMocks.interpretBuilderPrompt.mockResolvedValueOnce(
+      makeReadyInterpretation(),
+    );
+    const okRes = await aiReportsController.createChatTurn({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Refine" }],
+      currentSpec: makeBaseSpec({
+        filters: { categories: ["c".repeat(80)] },
+      }),
+    });
+    expect(okRes.data.status).toBe(AI_CHAT_STATUS.READY);
   });
 
   it("enforces 10-turn ephemeral history cap and returns deterministic isMock: true sample preview with zero DB hits", async () => {
@@ -503,6 +531,44 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
 });
 
 describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)", () => {
+  it("rejects categories longer than 80 characters with ValidationError (HTTP 400)", async () => {
+    serviceMocks.getUserId.mockResolvedValue(USER_ID);
+
+    const tooLongErr = await aiReportsController
+      .createLivePreview({
+        groupId: GROUP_ACTIVE_ID,
+        cycleSlug: "2026-12",
+        spec: makeBaseSpec({
+          filters: { categories: ["c".repeat(81)] },
+        }),
+      })
+      .catch((caught: unknown) => caught);
+
+    expect(tooLongErr).toBeInstanceOf(ValidationError);
+    expect(mapDomainErrorToHttp(tooLongErr).status).toBe(400);
+    expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
+
+    serviceMocks.getMemberByGroupAndUser.mockResolvedValueOnce(
+      makeMember(GROUP_ACTIVE_ID),
+    );
+    serviceMocks.runExpenseReportQuery.mockResolvedValueOnce({
+      rows: [],
+      totalCount: 0,
+      truncated: false,
+      lastSyncedAt: "2026-12-10T00:00:00.000Z",
+    });
+    serviceMocks.listUsersByIds.mockResolvedValueOnce([]);
+
+    const okRes = await aiReportsController.createLivePreview({
+      groupId: GROUP_ACTIVE_ID,
+      cycleSlug: "2026-12",
+      spec: makeBaseSpec({
+        filters: { categories: ["c".repeat(80)] },
+      }),
+    });
+    expect(okRes.meta?.isMock).toBe(false);
+  });
+
   it("runs read-only live query under active group, accepts itemized metrics: [], and rejects unauthorized groupId with 403", async () => {
     serviceMocks.getUserId.mockResolvedValue(USER_ID);
     serviceMocks.getMemberByGroupAndUser.mockResolvedValue(

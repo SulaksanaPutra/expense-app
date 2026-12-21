@@ -485,7 +485,7 @@ describe("aiReportsService (#239)", () => {
     expect(grouped.spec?.sort.field).toBe("SUM_AMOUNT");
     expect(grouped.spec?.filters.search).toHaveLength(200);
     expect(grouped.spec?.filters.categories).toHaveLength(50);
-    expect(grouped.spec?.filters.categories?.[0]).toHaveLength(100);
+    expect(grouped.spec?.filters.categories?.[0]).toHaveLength(80);
 
     mockGenerateContent.mockResolvedValueOnce({
       text: JSON.stringify({
@@ -778,6 +778,38 @@ describe("aiReportsService (#239)", () => {
     expect(capturedSignals[0]?.aborted).toBe(true);
     expect(capturedSignals[1]?.aborted).toBe(false);
     expect(result.assistantMessage).toBe("Fallback succeeded after timeout.");
+  });
+
+  it("truncates an 81-char category to 80 chars while preserving an 80-char category", async () => {
+    const exact80 = "a".repeat(80);
+    const over81 = "b".repeat(81);
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: "READY",
+        assistantMessage: "Boundary test",
+        suggestedName: "Boundary",
+        suggestedDescription: null,
+        spec: {
+          schemaVersion: 1,
+          dataset: "EXPENSE_REPORTS",
+          timeWindow: "SINGLE_CYCLE",
+          groupBy: [],
+          metrics: ["SUM_AMOUNT"],
+          filters: { categories: [exact80, over81] },
+          sort: { field: "expense_date", direction: "DESC" },
+        },
+        scopeOverride: null,
+      }),
+    });
+
+    const result = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Boundary test" }],
+      resolveEntities: vi.fn(),
+    });
+
+    expect(result.status).toBe("READY");
+    expect(result.spec?.filters.categories).toEqual([exact80, "b".repeat(80)]);
   });
 
   it.each([502, 504])(

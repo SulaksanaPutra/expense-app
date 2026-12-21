@@ -192,7 +192,16 @@ async function createChatTurn(
             date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-            categories: z.array(z.string().min(1)).optional(),
+            categories: z
+              .array(
+                z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH),
+              )
+              .max(AI_REPORT_LIMITS.MAX_CATEGORIES)
+              .optional(),
             paidByIds: z.array(z.uuid()).optional(),
             splitMethods: z
               .array(
@@ -383,7 +392,16 @@ async function createLivePreview(
             date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-            categories: z.array(z.string().min(1)).optional(),
+            categories: z
+              .array(
+                z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH),
+              )
+              .max(AI_REPORT_LIMITS.MAX_CATEGORIES)
+              .optional(),
             paidByIds: z.array(z.uuid()).optional(),
             splitMethods: z
               .array(
