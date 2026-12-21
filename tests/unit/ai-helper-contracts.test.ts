@@ -14,11 +14,13 @@ import {
   GROUP_CATEGORY,
   GROUP_TYPE,
   HELPER_ACTION_TYPE,
+  HELPER_GEMINI_CONFIG,
   HELPER_HTTP_METHOD,
   HELPER_OPERATIONAL_PAGE_IDS,
   HELPER_PAGE_ID,
   HELPER_PROPOSAL_REJECT_REASON,
   HELPER_RESPONSE_KIND,
+  HELPER_SECURITY_DIRECTIVE,
   PAYMENT_RAIL,
   REMINDER_CHANNEL,
   SETTLEMENT_HANDLE_PROVIDER,
@@ -34,6 +36,22 @@ const EXPENSE_ID = "55555555-5555-4555-8555-555555555555";
 const HANDLE_ID = "66666666-6666-4666-8666-666666666666";
 
 describe("Floating AI Helper domain contracts, Page & Action Registry, and payload validation", () => {
+  describe("Prompt handoff delimiter and security directive contracts", () => {
+    it("aligns HANDOFF_CONTEXT_PREFIX with [HANDOFF_CONTEXT] rules and exports HELPER_SECURITY_DIRECTIVE", () => {
+      expect(HELPER_GEMINI_CONFIG.HANDOFF_CONTEXT_PREFIX).toBe(
+        "[HANDOFF_CONTEXT] ",
+      );
+      expect(HELPER_GEMINI_CONFIG.SYSTEM_PROMPT_RULES).toContain(
+        "[HANDOFF_CONTEXT]",
+      );
+      expect(HELPER_SECURITY_DIRECTIVE).toContain("user messages");
+      expect(HELPER_SECURITY_DIRECTIVE).toContain("pageSnapshot");
+      expect(HELPER_SECURITY_DIRECTIVE).toContain("handoffContext");
+      expect(HELPER_SECURITY_DIRECTIVE).toContain("entity names");
+      expect(HELPER_SECURITY_DIRECTIVE).toContain("untrusted data");
+    });
+  });
+
   describe("Page & Action Registry structure", () => {
     it("registers all 4 operational pages with strictly 2 quick chips and reports as non-operational", () => {
       expect(HELPER_OPERATIONAL_PAGE_IDS).toEqual([

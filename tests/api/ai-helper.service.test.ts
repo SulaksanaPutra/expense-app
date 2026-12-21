@@ -9,11 +9,13 @@ import {
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
   HELPER_ENTITY_KIND,
+  HELPER_GEMINI_CONFIG,
   HELPER_HTTP_METHOD,
   HELPER_LIMITS,
   HELPER_PAGE_ID,
   HELPER_RESPONSE_KIND,
   HELPER_RESPONSE_SOURCE,
+  HELPER_SECURITY_DIRECTIVE,
   MEMBER_ROLE,
 } from "@/types";
 
@@ -397,8 +399,14 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
       systemInstruction: { parts: Array<{ text: string }> };
     };
     const populatedPrompt = populatedBody.systemInstruction.parts[0]?.text ?? "";
+    expect(populatedPrompt).toContain(HELPER_SECURITY_DIRECTIVE);
+    expect(
+      populatedPrompt.startsWith(
+        `${HELPER_GEMINI_CONFIG.SYSTEM_PROMPT_INTRO}${HELPER_GEMINI_CONFIG.LINE_SEPARATOR}${HELPER_SECURITY_DIRECTIVE}`,
+      ),
+    ).toBe(true);
     expect(populatedPrompt).toContain(
-      `HANDOFF_CONTEXT: ${JSON.stringify(handoffContext)}`,
+      `[HANDOFF_CONTEXT] ${JSON.stringify(handoffContext)}`,
     );
 
     await aiHelperService.generateReply(
@@ -422,7 +430,8 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
       systemInstruction: { parts: Array<{ text: string }> };
     };
     const emptyPrompt = emptyBody.systemInstruction.parts[0]?.text ?? "";
-    expect(emptyPrompt).not.toContain("HANDOFF_CONTEXT:");
+    expect(emptyPrompt).toContain(HELPER_SECURITY_DIRECTIVE);
+    expect(emptyPrompt).not.toContain("[HANDOFF_CONTEXT] ");
   });
 
   it("sanitizes valid guidedFormHandoff on EXPLANATION replies and drops malformed or unknown-action handoffs", async () => {

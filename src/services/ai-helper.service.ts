@@ -24,6 +24,7 @@ import {
   HELPER_PROPOSAL_REJECT_REASON,
   HELPER_REGEX_FLAGS,
   HELPER_RESPONSE_KIND,
+  HELPER_SECURITY_DIRECTIVE,
   MEMBER_ROLE,
   type HelperEntityLookupKind,
   type HelperPageId,
@@ -70,6 +71,7 @@ async function generateReply(
   );
   const systemPrompt = [
     HELPER_GEMINI_CONFIG.SYSTEM_PROMPT_INTRO,
+    HELPER_SECURITY_DIRECTIVE,
     `${pageEntry.displayName} (${pageEntry.pageId}): ${pageEntry.purpose}`,
     pageEntry.allowlistedActionTypes.join(HELPER_GEMINI_CONFIG.LIST_SEPARATOR),
     JSON.stringify(snapshot),
