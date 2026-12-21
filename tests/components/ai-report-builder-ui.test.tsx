@@ -24,6 +24,7 @@ import type {
   ReportTemplateResource,
 } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
+import { AI_REPORT_STATUS_REASON } from "@/types/report-templates";
 import {
   AI_REPORT_CLIENT_MESSAGES,
   AI_REPORT_LIMITS,
@@ -884,12 +885,26 @@ describe("AiReportBuilderModal", () => {
         }),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: "Still down." }), {
-          status: 503,
-        }),
+        new Response(
+          JSON.stringify({
+            data: {
+              liveAvailable: false,
+              reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), { status: 200 }),
+        new Response(
+          JSON.stringify({
+            data: {
+              liveAvailable: true,
+              reason: AI_REPORT_STATUS_REASON.OK,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
       );
 
     render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
@@ -931,6 +946,12 @@ describe("AiReportBuilderModal", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("ai-report-builder-retry-live")).toBeNull();
     });
+
+    // Reconnect probes must call GET /api/ai/reports/status, never POST /api/ai/reports/builder
+    expect(fetchMock.mock.calls[2]?.[0]).toBe("/api/ai/reports/status");
+    expect(fetchMock.mock.calls[2]?.[1]?.method).toBe("GET");
+    expect(fetchMock.mock.calls[3]?.[0]).toBe("/api/ai/reports/status");
+    expect(fetchMock.mock.calls[3]?.[1]?.method).toBe("GET");
   });
 
   it("closes immediately when no AI messages exist, and guards unsaved AI drafts with Keep Editing vs Discard Draft", async () => {

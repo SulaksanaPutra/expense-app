@@ -4,10 +4,15 @@ import type {
   AiQuickChatDataResource,
   AiQuickChatRequest,
   AiQuickChatResponse,
+  AiReportStatusResponse,
 } from "@/dto/ai-reports";
 import type { ApiErrorResponse } from "@/dto/common";
 import type { ReportSpecRequest } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
+import {
+  AI_REPORT_STATUS_REASON,
+  type AiReportStatusReason,
+} from "@/types/report-templates";
 import {
   AI_REPORT_CLIENT_LIMITS,
   AI_REPORT_FALLBACK_REASON,
@@ -1015,6 +1020,18 @@ export async function sendQuickReportChatMessage(
   }
 }
 
+function mapStatusReasonToFallbackReason(
+  statusReason: AiReportStatusReason | undefined,
+): AiReportFallbackReason {
+  switch (statusReason) {
+    case AI_REPORT_STATUS_REASON.MISSING_API_KEY:
+    case AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN:
+      return REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE;
+    default:
+      return REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE;
+  }
+}
+
 export async function probeReportLiveAi(
   params: ProbeReportLiveAiParams = {},
 ): Promise<ReportProbeResult> {
@@ -1038,32 +1055,24 @@ export async function probeReportLiveAi(
     createLinkedAbortController(timeoutMs);
 
   try {
-    const response = await fetchResponse("/api/ai/reports/builder", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [{ role: "user", content: "ping" }],
-        currentSpec: params.currentSpec ?? createDefaultQuickSpec(),
-        anchorCycleSlug: params.anchorCycleSlug ?? "",
-        ...(params.groupId && params.groupId !== ALL_GROUPS_VALUE
-          ? { groupId: params.groupId }
-          : {}),
-      }),
+    const response = await fetchResponse("/api/ai/reports/status", {
+      method: "GET",
       signal: controller.signal,
     });
+    const payload = await parseJsonSafe<Partial<AiReportStatusResponse> | null>(
+      response,
+      null,
+      "ai-report-status",
+    );
 
-    if (response.ok) {
+    if (response.ok && payload?.data?.liveAvailable === true) {
       resetReportLiveCooldown(cooldownState);
       return { ok: true };
     }
 
-    recordReportCooldown(
-      cooldownState,
-      REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
-      nowFn(),
-      cooldownMs,
-    );
-    return { ok: false, reason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE };
+    const reason = mapStatusReasonToFallbackReason(payload?.data?.reason);
+    recordReportCooldown(cooldownState, reason, nowFn(), cooldownMs);
+    return { ok: false, reason };
   } catch (err) {
     const isAbort =
       didTimeout() || (err instanceof Error && err.name === "AbortError");

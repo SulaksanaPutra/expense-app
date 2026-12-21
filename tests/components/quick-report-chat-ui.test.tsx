@@ -19,6 +19,7 @@ import {
   resetReportLiveCooldown,
   sendQuickReportChatMessage,
 } from "@/app/(app)/reports/utils/ai-report-client";
+import { AI_REPORT_STATUS_REASON } from "@/types/report-templates";
 import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -277,7 +278,14 @@ describe("QuickReportChatDrawer (#246)", () => {
       .mockResolvedValueOnce(
         jsonResponse({ error: "AI service unavailable." }, 503),
       )
-      .mockResolvedValueOnce(jsonResponse({ error: "Still down." }, 503));
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: {
+            liveAvailable: false,
+            reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+          },
+        }),
+      );
 
     render(
       <QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />,
@@ -307,6 +315,8 @@ describe("QuickReportChatDrawer (#246)", () => {
         screen.getByTestId("quick-report-chat-reconnect-feedback").textContent,
       ).toContain(AI_REPORT_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
     });
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/ai/reports/status");
+    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe("GET");
   });
 
   it("handles 409 quota on Save as Template, local UNSUPPORTED, 429, 503 fallback, and 10-turn history cap", async () => {
