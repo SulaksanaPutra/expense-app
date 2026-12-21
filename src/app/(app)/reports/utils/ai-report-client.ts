@@ -370,7 +370,7 @@ function buildBuilderInternalRejection(params: {
     assistantMessage: reply.assistantMessage,
     suggestedName: null,
     suggestedDescription: null,
-    spec: toDataSpec(params.currentSpec),
+    spec: null,
     resolvedEntities: [],
     clarificationCandidates: [],
     previewColumns: emptyPreview.columns,

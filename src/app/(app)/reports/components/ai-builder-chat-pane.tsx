@@ -4,41 +4,55 @@ import * as React from "react";
 import Image from "next/image";
 import {
   ArrowUp,
-  ChevronDown,
-  ChevronUp,
-  Crosshair,
   RefreshCw,
-  Sparkles,
-  X,
 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CloseButton } from "@/components/ui/close-button";
 import { Input } from "@/components/ui/input";
 import type { AiBuilderChatDataResource } from "@/dto/ai-reports";
-import type { ReportSpecResource } from "@/dto/report-templates";
+import type { ReportSpecRequest } from "@/dto/report-templates";
+import type { ReportExecutionDataResource } from "@/dto/reports";
 import {
   AI_REPORT_CLIENT_MESSAGES,
-  AI_REPORT_RESPONSE_SOURCE,
+  AI_REPORT_INSPECT_TARGET_ID,
   type AiReportFallbackReason,
   type AiReportInspectedTarget,
   type AiReportResponseSource,
-  type DeterministicOptionGroupKey,
-  type DeterministicReportOptionCatalog,
 } from "@/utils/ai-report-ui-types";
 import { cn } from "@/utils/cn";
-import {
-  formatGroupingSummary,
-  formatTimeWindowLabel,
-} from "@/app/(app)/reports/utils/report-viewer-helpers";
-import { DeterministicReportControls } from "./deterministic-report-controls";
+import { AiBuilderDefaultBehaviorForm } from "./ai-builder-default-behavior-form";
 
 const STARTER_PROMPTS = [
-  "Food spend by member this month",
-  "Locked vs open utilities last 3 months",
-  "Top categories year to date",
+  "Add filter",
+  "Remove filter",
+  "Add column",
+  "Default behavior",
 ];
+
+const DEFAULT_BEHAVIOR_MENU_PROMPTS = [
+  "Default sort by",
+  "Always-active filter",
+];
+
+function getSelectedTargetActionChips(
+  target: AiReportInspectedTarget,
+): string[] {
+  switch (target.id) {
+    case AI_REPORT_INSPECT_TARGET_ID.TIME_WINDOW:
+      return ["Trailing 3 cycles", "Year to date", "Single cycle"];
+    case AI_REPORT_INSPECT_TARGET_ID.GROUPING_METRICS:
+      return ["Group by category", "Group by paid by", "Switch to itemized"];
+    case AI_REPORT_INSPECT_TARGET_ID.FILTER_BAR:
+      return ["Add filter by it", "Clear filters", "Allow sort"];
+    case AI_REPORT_INSPECT_TARGET_ID.TITLE_SUMMARY:
+      return ["Rename report", "Add filter by it", "Group by it"];
+    case AI_REPORT_INSPECT_TARGET_ID.TABLE_COLUMNS_SORT:
+    case AI_REPORT_INSPECT_TARGET_ID.DATA_TABLE:
+    default:
+      return ["Allow sort", "Add filter by it", "Group by it"];
+  }
+}
 
 export interface AiBuilderChatPaneProps {
   title: string;
@@ -46,32 +60,39 @@ export interface AiBuilderChatPaneProps {
     id: string;
     role: "user" | "assistant";
     content: string;
+    previewLabel?: string;
+    previewSnippet?: string;
+    previewImageDataUrl?: string | null;
     responseSource?: AiReportResponseSource;
-    interpretedSpec?: ReportSpecResource | null;
-    resolvedEntities?: AiBuilderChatDataResource["resolvedEntities"];
     clarificationCandidates?: AiBuilderChatDataResource["clarificationCandidates"];
   }>;
   chatInput: string;
   chatLoading: boolean;
   aiError: { title: string; message: string } | null;
-  optionCatalog?: DeterministicReportOptionCatalog;
   fallbackReason?: AiReportFallbackReason | null;
   isReconnecting?: boolean;
   reconnectFeedback?: string | null;
   isInspecting?: boolean;
   selectedTarget?: AiReportInspectedTarget | null;
+  defaultBehaviorMode?: "menu" | "sort" | "filter" | null;
+  defaultBehaviorColumns?: ReportExecutionDataResource["columns"];
+  enabledSortFields?: readonly string[];
+  defaultFilterCategories?: string[];
   visibleOnMobile: boolean;
   onClose: () => void;
   onTitleChange: (value: string) => void;
   onChatInputChange: (value: string) => void;
   onSendMessage: (overridePrompt?: string) => void;
   onDismissAiError: () => void;
-  onSelectDeterministicOption?: (
-    key: DeterministicOptionGroupKey,
-    value: string | string[] | boolean | null,
-  ) => void;
   onStartInspect?: () => void;
-  onClearSelectedTarget?: () => void;
+  onCancelDefaultBehavior?: () => void;
+  onSubmitDefaultSort?: (
+    rules: Array<{
+      field: ReportSpecRequest["sort"]["field"];
+      direction: ReportSpecRequest["sort"]["direction"];
+    }>,
+  ) => void;
+  onSubmitDefaultFilters?: (categories: string[]) => void;
   onReconnect?: () => void;
 }
 
@@ -81,32 +102,34 @@ export function AiBuilderChatPane({
   chatInput,
   chatLoading,
   aiError,
-  optionCatalog,
   fallbackReason = null,
   isReconnecting = false,
   reconnectFeedback = null,
   isInspecting = false,
   selectedTarget = null,
+  defaultBehaviorMode = null,
+  defaultBehaviorColumns = [],
+  enabledSortFields = [],
+  defaultFilterCategories = [],
   visibleOnMobile,
   onClose,
   onTitleChange,
   onChatInputChange,
   onSendMessage,
   onDismissAiError,
-  onSelectDeterministicOption,
   onStartInspect,
-  onClearSelectedTarget,
+  onCancelDefaultBehavior,
+  onSubmitDefaultSort,
+  onSubmitDefaultFilters,
   onReconnect,
 }: AiBuilderChatPaneProps) {
-  const [controlsOpen, setControlsOpen] = React.useState(true);
-
   return (
     <section
       aria-label="AI report chat"
       data-testid="ai-builder-chat-pane"
       data-ai-report-root="true"
       className={cn(
-        "dialog-split-chat-pane min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-hairline bg-surface-pearl text-on-surface shadow-xl lg:flex",
+        "dialog-split-chat-pane min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface shadow-xl lg:flex",
         visibleOnMobile ? "flex" : "hidden",
       )}
     >
@@ -141,7 +164,7 @@ export function AiBuilderChatPane({
         role="log"
         aria-live="polite"
         aria-label="AI report chat messages"
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
       >
         {aiError && (
           <AlertBanner
@@ -154,46 +177,15 @@ export function AiBuilderChatPane({
           />
         )}
 
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              </span>
-              <span className="text-xs font-semibold text-ink">
-                LedgerSplit AI
-              </span>
-              {fallbackReason ? (
-                <Badge tone="neutral" size="sm">
-                  {AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE}
-                </Badge>
-              ) : null}
-            </div>
-            {onStartInspect ? (
-              <Button
-                id="ai-report-select-component-btn"
-                data-testid="ai-report-select-component-btn"
-                type="button"
-                variant={isInspecting ? "primary" : "secondary"}
-                size="sm"
-                aria-label="Select component"
-                aria-pressed={isInspecting}
-                disabled={chatLoading}
-                leftIcon={
-                  <Crosshair className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                }
-                onClick={onStartInspect}
-                className="shrink-0"
-              >
-                Select component
-              </Button>
-            ) : null}
-          </div>
+        <div className="flex flex-col items-start gap-1.5">
+          <span className="text-xs font-semibold text-on-surface-variant">
+            LedgerSplit AI
+          </span>
 
-          <div className="space-y-3 rounded-panel border border-hairline bg-canvas p-3.5 text-body-sm text-ink">
-            <p>
+          <div className="w-fit max-w-xs self-start space-y-2 rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface">
+            <p className="leading-relaxed">
               {fallbackReason
-                ? `${AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL}. Pick from the deterministic filters and behaviors below to update your report.`
+                ? `${AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL}. Pick from the quick actions below to update your report.`
                 : "Describe the expense report you want to build. I will match members, categories, and grouping into a preview."}
             </p>
             {fallbackReason && onReconnect ? (
@@ -232,154 +224,52 @@ export function AiBuilderChatPane({
                 ) : null}
               </div>
             ) : null}
-            <div className="flex flex-wrap gap-1.5">
-              {STARTER_PROMPTS.map((prompt, idx) => (
-                <Button
-                  key={prompt}
-                  id={`ai-builder-starter-${idx}`}
-                  data-testid={`ai-builder-starter-${idx}`}
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  aria-label={prompt}
-                  disabled={chatLoading}
-                  onClick={() => onSendMessage(prompt)}
-                  className="h-auto py-1.5 text-left text-xs whitespace-normal"
-                >
-                  {prompt}
-                </Button>
-              ))}
-            </div>
           </div>
         </div>
-
-        {optionCatalog && onSelectDeterministicOption ? (
-          <div className="rounded-panel border border-hairline bg-canvas p-3">
-            <button
-              id="ai-builder-controls-toggle"
-              data-testid="ai-builder-controls-toggle"
-              type="button"
-              onClick={() => setControlsOpen((prev) => !prev)}
-              aria-expanded={controlsOpen}
-              className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-on-surface"
-            >
-              <span>Filters &amp; Report Behaviors</span>
-              {controlsOpen ? (
-                <ChevronUp
-                  className="h-3.5 w-3.5 shrink-0 text-outline"
-                  aria-hidden="true"
-                />
-              ) : (
-                <ChevronDown
-                  className="h-3.5 w-3.5 shrink-0 text-outline"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-            {controlsOpen ? (
-              <div className="mt-2.5">
-                <DeterministicReportControls
-                  catalog={optionCatalog}
-                  onSelectOption={onSelectDeterministicOption}
-                  compact
-                  disabled={chatLoading}
-                />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
 
         {messages.map((msg) => (
           <div
             key={msg.id}
             className={cn(
-              "flex flex-col gap-2",
+              "flex flex-col gap-1.5",
               msg.role === "user" ? "items-end" : "items-start",
             )}
           >
             {msg.role === "user" ? (
-              <div className="max-w-xs rounded-panel bg-primary px-3.5 py-2 text-body-sm text-on-primary">
-                {msg.content}
+              <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-on-primary">
+                {msg.previewLabel && msg.previewImageDataUrl ? (
+                  <div
+                    data-testid="ai-report-inspect-preview"
+                    className="flex flex-col gap-1.5"
+                  >
+                    <Image
+                      src={msg.previewImageDataUrl}
+                      alt={msg.previewLabel}
+                      width={320}
+                      height={160}
+                      unoptimized
+                      className="h-auto max-h-40 w-full rounded-xl bg-canvas object-contain"
+                    />
+                    <span className="text-label-sm font-semibold text-on-primary">
+                      {msg.content}
+                    </span>
+                  </div>
+                ) : (
+                  <span>{msg.content}</span>
+                )}
               </div>
             ) : (
-              <div className="w-full space-y-2.5 rounded-panel border border-hairline bg-canvas p-3.5 text-body-sm text-ink">
-                {msg.responseSource === AI_REPORT_RESPONSE_SOURCE.INTERNAL ? (
-                  <div className="flex items-center gap-1.5">
-                    <Badge tone="neutral" size="sm">
-                      {AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE}
-                    </Badge>
-                  </div>
-                ) : null}
-                <p>{msg.content}</p>
-
-                {msg.interpretedSpec && (
-                  <div
-                    data-testid="ai-builder-interpreted-spec"
-                    className="space-y-2 rounded-panel border border-hairline bg-surface-pearl p-3"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-label-sm font-semibold uppercase tracking-wider text-outline">
-                        Interpreted Spec
-                      </span>
-                      {msg.resolvedEntities &&
-                        msg.resolvedEntities.length > 0 && (
-                          <Badge tone="success" size="sm">
-                            {msg.resolvedEntities.length} matched
-                          </Badge>
-                        )}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      <Badge tone="neutral" size="sm">
-                        Window:{" "}
-                        {formatTimeWindowLabel(msg.interpretedSpec.timeWindow)}
-                      </Badge>
-                      <Badge tone="neutral" size="sm">
-                        {formatGroupingSummary(msg.interpretedSpec.groupBy)}
-                      </Badge>
-                      {msg.interpretedSpec.filterCategories.length > 0 && (
-                        <Badge tone="category" size="sm">
-                          Categories:{" "}
-                          {msg.interpretedSpec.filterCategories.join(", ")}
-                        </Badge>
-                      )}
-                      {msg.interpretedSpec.filterIsLocked === true && (
-                        <Badge tone="info" size="sm">
-                          Locked Only
-                        </Badge>
-                      )}
-                      {msg.interpretedSpec.filterIsLocked === false && (
-                        <Badge tone="info" size="sm">
-                          Unlocked Only
-                        </Badge>
-                      )}
-                      {msg.interpretedSpec.filterSplitMethods.length > 0 && (
-                        <Badge tone="neutral" size="sm">
-                          Split: {msg.interpretedSpec.filterSplitMethods.join(", ")}
-                        </Badge>
-                      )}
-                      {msg.interpretedSpec.filterSearch?.trim() && (
-                        <Badge tone="neutral" size="sm">
-                          {`Search: "${msg.interpretedSpec.filterSearch.trim()}"`}
-                        </Badge>
-                      )}
-                      {msg.resolvedEntities
-                        ?.filter((entity) => entity.entityType === "USER")
-                        .map((entity) => (
-                          <Badge
-                            key={`${entity.entityType}:${entity.id}`}
-                            tone="info"
-                            size="sm"
-                          >
-                            Paid By: {entity.label}
-                          </Badge>
-                        ))}
-                    </div>
-                  </div>
-                )}
+              <>
+                <span className="text-xs font-semibold text-on-surface-variant">
+                  LedgerSplit AI
+                </span>
+                <div className="w-fit max-w-xs self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2 text-sm text-on-surface">
+                  <p className="leading-relaxed">{msg.content}</p>
+                </div>
 
                 {msg.clarificationCandidates &&
                   msg.clarificationCandidates.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {msg.clarificationCandidates.map((candidate) => (
                         <Button
                           key={`${candidate.entityType}:${candidate.id}`}
@@ -398,101 +288,164 @@ export function AiBuilderChatPane({
                       ))}
                     </div>
                   )}
-              </div>
+              </>
             )}
           </div>
         ))}
 
         {chatLoading && (
-          <div
-            id="ai-builder-chat-loading-status"
-            role="status"
-            aria-label="Interpreting report prompt"
-            className="rounded-panel border border-hairline bg-canvas p-3 text-body-sm text-outline"
-          >
-            Interpreting report prompt...
+          <div className="flex flex-col items-start gap-1.5">
+            <span className="text-xs font-semibold text-on-surface-variant">
+              LedgerSplit AI
+            </span>
+            <div
+              id="ai-builder-chat-loading-status"
+              data-testid="ai-builder-chat-loading-status"
+              role="status"
+              aria-label="Interpreting report prompt"
+              className="inline-flex w-fit items-center gap-1.5 self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-4 py-3 text-outline"
+            >
+              <span
+                className="typing-dot h-1.5 w-1.5 rounded-full bg-current"
+                aria-hidden="true"
+              />
+              <span
+                className="typing-dot h-1.5 w-1.5 rounded-full bg-current"
+                aria-hidden="true"
+              />
+              <span
+                className="typing-dot h-1.5 w-1.5 rounded-full bg-current"
+                aria-hidden="true"
+              />
+            </div>
           </div>
         )}
       </div>
 
       <div className="shrink-0 border-t border-divider-soft bg-canvas">
-        {selectedTarget ? (
-          <div className="flex items-center gap-2 border-b border-divider-soft px-3 py-2">
-            <div
-              data-testid="ai-report-selected-target-chip"
-              className="flex min-w-0 flex-1 items-center gap-2 rounded-panel border border-hairline bg-surface-pearl px-2.5 py-1.5 text-xs text-on-surface"
-            >
-              {selectedTarget.previewImageDataUrl ? (
-                <Image
-                  src={selectedTarget.previewImageDataUrl}
-                  alt={selectedTarget.label}
-                  width={48}
-                  height={32}
-                  unoptimized
-                  className="h-8 w-12 shrink-0 rounded border border-hairline bg-canvas object-cover"
-                />
-              ) : null}
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold leading-tight">
-                  {selectedTarget.label}
-                </p>
-                {selectedTarget.textSnippet ? (
-                  <p className="truncate text-label-sm text-outline">
-                    {selectedTarget.textSnippet}
-                  </p>
+        <div className="flex flex-col gap-2.5 p-3">
+          {(defaultBehaviorMode === "sort" || defaultBehaviorMode === "filter") &&
+          onCancelDefaultBehavior &&
+          onSubmitDefaultSort &&
+          onSubmitDefaultFilters ? (
+            <AiBuilderDefaultBehaviorForm
+              mode={defaultBehaviorMode}
+              columns={defaultBehaviorColumns}
+              enabledSortFields={enabledSortFields}
+              initialCategories={defaultFilterCategories}
+              disabled={chatLoading}
+              onCancel={onCancelDefaultBehavior}
+              onSubmitSort={onSubmitDefaultSort}
+              onSubmitFilters={onSubmitDefaultFilters}
+            />
+          ) : (
+            <>
+              <div
+                data-testid="ai-builder-quick-chips"
+                className="flex flex-wrap gap-1.5"
+              >
+                {(defaultBehaviorMode === "menu"
+                  ? DEFAULT_BEHAVIOR_MENU_PROMPTS
+                  : selectedTarget
+                    ? getSelectedTargetActionChips(selectedTarget)
+                    : STARTER_PROMPTS
+                ).map((prompt, idx) => (
+                  <Button
+                    key={prompt}
+                    id={
+                      defaultBehaviorMode === "menu"
+                        ? `ai-builder-default-menu-${idx}`
+                        : selectedTarget
+                          ? `ai-builder-action-chip-${idx}`
+                          : `ai-builder-starter-${idx}`
+                    }
+                    data-testid={
+                      defaultBehaviorMode === "menu"
+                        ? `ai-builder-default-menu-${idx}`
+                        : selectedTarget
+                          ? `ai-builder-action-chip-${idx}`
+                          : `ai-builder-starter-${idx}`
+                    }
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label={prompt}
+                    disabled={chatLoading}
+                    onClick={() => onSendMessage(prompt)}
+                  >
+                    {prompt}
+                  </Button>
+                ))}
+                {defaultBehaviorMode === "menu" && onCancelDefaultBehavior ? (
+                  <Button
+                    id="ai-builder-default-menu-cancel"
+                    data-testid="ai-builder-default-menu-cancel"
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label="Cancel"
+                    disabled={chatLoading}
+                    onClick={onCancelDefaultBehavior}
+                  >
+                    Cancel
+                  </Button>
+                ) : null}
+                {defaultBehaviorMode !== "menu" && onStartInspect ? (
+                  <Button
+                    id="ai-report-select-component-btn"
+                    data-testid="ai-report-select-component-btn"
+                    type="button"
+                    variant={isInspecting ? "primary" : "secondary"}
+                    size="sm"
+                    aria-label="Select component"
+                    aria-pressed={isInspecting}
+                    disabled={chatLoading}
+                    onClick={onStartInspect}
+                    className="shrink-0"
+                  >
+                    Select component
+                  </Button>
                 ) : null}
               </div>
-              {onClearSelectedTarget ? (
-                <button
-                  id="ai-report-clear-selected-target-btn"
-                  data-testid="ai-report-clear-selected-target-btn"
-                  type="button"
-                  aria-label="Remove selected component"
-                  onClick={onClearSelectedTarget}
-                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-outline hover:bg-canvas hover:text-on-surface"
-                >
-                  <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
 
-        <form
-          id="ai-builder-chat-form"
-          aria-label="AI report chat prompt"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSendMessage();
-          }}
-          className="flex items-center gap-2 p-3"
-        >
-          <Input
-            id="ai-builder-chat-input"
-            data-testid="ai-builder-chat-input"
-            aria-label="Describe your report"
-            placeholder="Ask to adjust columns, filters, or grouping..."
-            value={chatInput}
-            onChange={(e) => onChatInputChange(e.target.value)}
-            disabled={chatLoading}
-            containerClassName="min-w-0 flex-1"
-          />
-          <Button
-            id="ai-builder-chat-send-btn"
-            data-testid="ai-builder-chat-send-btn"
-            type="submit"
-            variant="primary-icon-circle"
-            size="lg"
-            aria-label="Send message"
-            loading={chatLoading}
-            disabled={!chatInput.trim() || chatLoading}
-            className="shrink-0"
-          >
-            {!chatLoading ? (
-              <ArrowUp className="h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : null}
-          </Button>
-        </form>
+              <form
+                id="ai-builder-chat-form"
+                aria-label="AI report chat prompt"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onSendMessage();
+                }}
+                className="flex items-center gap-2"
+              >
+                <Input
+                  id="ai-builder-chat-input"
+                  data-testid="ai-builder-chat-input"
+                  aria-label="Describe your report"
+                  placeholder="Ask to adjust columns, filters, or grouping..."
+                  value={chatInput}
+                  onChange={(e) => onChatInputChange(e.target.value)}
+                  disabled={chatLoading}
+                  containerClassName="min-w-0 flex-1"
+                />
+                <Button
+                  id="ai-builder-chat-send-btn"
+                  data-testid="ai-builder-chat-send-btn"
+                  type="submit"
+                  variant="primary-icon-circle"
+                  size="lg"
+                  aria-label="Send message"
+                  loading={chatLoading}
+                  disabled={!chatInput.trim() || chatLoading}
+                  className="shrink-0"
+                >
+                  {!chatLoading ? (
+                    <ArrowUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : null}
+                </Button>
+              </form>
+            </>
+          )}
+        </div>
       </div>
     </section>
   );

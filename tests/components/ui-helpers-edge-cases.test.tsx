@@ -633,7 +633,7 @@ describe("ai-report-builder-helpers edge cases", () => {
 
       expect(first).toEqual(second);
       first.groupBy.push("cycle_slug");
-      expect(second.groupBy).toEqual(["paid_by", "category"]);
+      expect(second.groupBy).toEqual([]);
     });
 
     it("normalizes empty filter arrays and null search to undefined while cloning arrays", () => {

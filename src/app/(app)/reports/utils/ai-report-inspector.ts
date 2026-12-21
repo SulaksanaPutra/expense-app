@@ -76,10 +76,13 @@ export function resolveReportInspectTarget(
     const match = element.closest(entry.selector);
     if (match instanceof HTMLElement && !isIgnoredReportElement(match)) {
       const targetKey = match.getAttribute("data-report-inspect-key")?.trim();
+      const customLabel = match
+        .getAttribute("data-report-inspect-label")
+        ?.trim();
       return {
         targetEl: match,
         id: entry.id,
-        label: entry.label,
+        label: customLabel || entry.label,
         kind: entry.kind,
         ...(targetKey ? { targetKey } : {}),
         textSnippet: cleanReportSnippet(match),

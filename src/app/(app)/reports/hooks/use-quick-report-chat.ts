@@ -8,22 +8,17 @@ import type {
 import type {
   CreateReportTemplateRequest,
   ReportSpecRequest,
-  ReportSpecResource,
 } from "@/dto/report-templates";
-import type { ReportExecutionResponse } from "@/dto/reports";
 import {
   AI_REPORT_CLIENT_LIMITS,
   AI_REPORT_CLIENT_MESSAGES,
   type AiReportContextHandshakeEntry,
   type AiReportFallbackReason,
-  type DeterministicOptionGroupKey,
-  type DeterministicReportOptionCatalog,
   type QuickReportChatTurn,
 } from "@/utils/ai-report-ui-types";
-import { fetchResponse, parseJsonSafe } from "@/utils/http";
+import { fetchResponse } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import {
-  buildSamplePreviewExecution,
   createDefaultReportSpec,
   MAX_CHAT_HISTORY_TURNS,
   toReportSpecRequest,
@@ -34,10 +29,6 @@ import {
   sendQuickReportChatMessage,
 } from "@/app/(app)/reports/utils/ai-report-client";
 import {
-  applyDeterministicOptionChange,
-  buildDeterministicOptionCatalog,
-} from "@/app/(app)/reports/utils/ai-report-deterministic-catalog";
-import {
   extractErrorMessage,
   parseJsonResponse,
 } from "@/app/(app)/reports/utils/reports-gallery-api";
@@ -45,96 +36,6 @@ import {
 export type { QuickReportChatTurn };
 
 const getNullSnapshot = () => null;
-
-function toSpecResource(spec: ReportSpecRequest): ReportSpecResource {
-  return {
-    schemaVersion: 1,
-    dataset: spec.dataset,
-    timeWindow: spec.timeWindow,
-    groupBy: [...spec.groupBy],
-    metrics: [...spec.metrics],
-    filterCategories: spec.filters.categories
-      ? [...spec.filters.categories]
-      : [],
-    filterPaidByIds: spec.filters.paidByIds ? [...spec.filters.paidByIds] : [],
-    filterSplitMethods: spec.filters.splitMethods
-      ? [...spec.filters.splitMethods]
-      : [],
-    filterIsLocked:
-      spec.filters.isLocked !== undefined ? spec.filters.isLocked : null,
-    filterSearch: spec.filters.search ?? null,
-    sortField: spec.sort.field,
-    sortDirection: spec.sort.direction,
-    ...(spec.icon ? { icon: spec.icon } : {}),
-    ...(spec.iconColor ? { iconColor: spec.iconColor } : {}),
-  };
-}
-
-function isBrowserOnline(): boolean {
-  if (typeof window !== "undefined") {
-    const host = window.location?.hostname ?? "";
-    if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
-      return true;
-    }
-  }
-  if (typeof navigator !== "undefined" && typeof navigator.onLine === "boolean") {
-    return navigator.onLine;
-  }
-  return true;
-}
-
-async function executeQuickSpecPreview(params: {
-  spec: ReportSpecRequest;
-  groupId?: string;
-  cycleSlug?: string;
-  groups?: AiQuickChatRequest["groups"];
-  signal?: AbortSignal;
-}): Promise<ReportExecutionResponse> {
-  const effectiveCycleSlug = params.cycleSlug ?? "";
-  if (!isBrowserOnline()) {
-    return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
-  }
-
-  const hasSpecificGroup =
-    Boolean(params.groupId) && params.groupId !== ALL_GROUPS_VALUE;
-
-  try {
-    const response = await fetchResponse("/api/reports/execute", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        spec: params.spec,
-        ...(hasSpecificGroup
-          ? { groupId: params.groupId }
-          : params.groups && params.groups.length > 0
-            ? { groupIds: params.groups.map((g) => g.id) }
-            : {}),
-        ...(effectiveCycleSlug ? { cycleSlug: effectiveCycleSlug } : {}),
-        page: 1,
-        pageSize: 10,
-        export: false,
-      }),
-      signal: params.signal,
-    });
-    if (!response.ok) {
-      return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
-    }
-    const payload = await parseJsonSafe<ReportExecutionResponse | null>(
-      response,
-      null,
-      "reports-execute-quick-deterministic",
-    );
-    if (!payload?.data) {
-      return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
-    }
-    return payload;
-  } catch (err: unknown) {
-    if (params.signal?.aborted) {
-      throw err;
-    }
-    return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
-  }
-}
 
 export function useQuickReportChat({
   groupId,
@@ -159,10 +60,6 @@ export function useQuickReportChat({
   const [currentSpec, setCurrentSpec] = React.useState<ReportSpecRequest>(() =>
     createDefaultReportSpec(),
   );
-  const [optionCatalog, setOptionCatalog] =
-    React.useState<DeterministicReportOptionCatalog>(() =>
-      buildDeterministicOptionCatalog(createDefaultReportSpec()),
-    );
   const [fallbackReason, setFallbackReason] =
     React.useState<AiReportFallbackReason | null>(null);
   const [isReconnecting, setIsReconnecting] = React.useState(false);
@@ -244,6 +141,7 @@ export function useQuickReportChat({
       setInputValue("");
       setBanner(null);
       setReconnectFeedback(null);
+
       submittingRef.current = true;
       setIsSubmitting(true);
 
@@ -286,7 +184,6 @@ export function useQuickReportChat({
           currentSpecRef.current = nextSpec;
           setCurrentSpec(nextSpec);
         }
-        setOptionCatalog(buildDeterministicOptionCatalog(nextSpec));
 
         if (
           result.responseSource === REPORT_RESPONSE_SOURCE.INTERNAL &&
@@ -338,111 +235,6 @@ export function useQuickReportChat({
       nextTurnId,
       recordHandshakeEntry,
       turns,
-    ],
-  );
-
-  const handleDeterministicOptionSelect = React.useCallback(
-    async (
-      key: DeterministicOptionGroupKey,
-      value: string | string[] | boolean | null,
-    ) => {
-      const epoch = sessionEpochRef.current;
-      activeControllerRef.current?.abort();
-      const controller = new AbortController();
-      activeControllerRef.current = controller;
-
-      const { spec: nextSpec, changeSummary } = applyDeterministicOptionChange(
-        currentSpecRef.current,
-        key,
-        value,
-      );
-
-      currentSpecRef.current = nextSpec;
-      setCurrentSpec(nextSpec);
-      setOptionCatalog(buildDeterministicOptionCatalog(nextSpec));
-      recordHandshakeEntry("USER_SELECTION", changeSummary);
-      setBanner(null);
-
-      submittingRef.current = true;
-      setIsSubmitting(true);
-
-      try {
-        const execution = await executeQuickSpecPreview({
-          spec: nextSpec,
-          groupId,
-          cycleSlug,
-          groups,
-          signal: controller.signal,
-        });
-
-        if (controller.signal.aborted || epoch !== sessionEpochRef.current) {
-          return;
-        }
-
-        const data: AiQuickChatDataResource = {
-          status: "READY",
-          assistantMessage: changeSummary,
-          suggestedName: null,
-          suggestedDescription: null,
-          spec: toSpecResource(nextSpec),
-          scopeOverride: null,
-          resolvedEntities: [],
-          clarificationCandidates: [],
-          columns: execution.data.columns,
-          rows: execution.data.rows,
-          filters: execution.data.filters,
-          entities: execution.data.entities,
-        };
-
-        setTurns((prev) => [
-          ...prev,
-          {
-            id: nextTurnId("assistant"),
-            role: "assistant",
-            content: changeSummary,
-            data,
-            meta: execution.meta
-              ? {
-                  truncated: execution.meta.truncated,
-                  totalCount: execution.meta.totalCount,
-                  cycleSlug: execution.meta.cycleSlug,
-                  lastSyncedAt: execution.meta.lastSyncedAt,
-                }
-              : null,
-            isSaved: false,
-            responseSource: REPORT_RESPONSE_SOURCE.INTERNAL,
-            fallbackReason,
-            changeSummary,
-          },
-        ]);
-      } catch (err: unknown) {
-        if (
-          controller.signal.aborted ||
-          epoch !== sessionEpochRef.current ||
-          (err instanceof DOMException && err.name === "AbortError")
-        ) {
-          return;
-        }
-        setBanner({
-          tone: "error",
-          title: "Preview update failed",
-          description:
-            "Updated your filters, but could not refresh the report preview.",
-        });
-      } finally {
-        if (epoch === sessionEpochRef.current) {
-          submittingRef.current = false;
-          setIsSubmitting(false);
-        }
-      }
-    },
-    [
-      cycleSlug,
-      fallbackReason,
-      groupId,
-      groups,
-      nextTurnId,
-      recordHandshakeEntry,
     ],
   );
 
@@ -561,7 +353,6 @@ export function useQuickReportChat({
     setInputValue("");
     setBanner(null);
     setCurrentSpec(defaultSpec);
-    setOptionCatalog(buildDeterministicOptionCatalog(defaultSpec));
     setHandshakeEntries([]);
     setReconnectFeedback(null);
   }, []);
@@ -575,13 +366,11 @@ export function useQuickReportChat({
     banner,
     setBanner,
     currentSpec,
-    optionCatalog,
     fallbackReason,
     isReconnecting,
     reconnectFeedback,
     handshakeEntries,
     sendMessage,
-    handleDeterministicOptionSelect,
     handleReconnect,
     saveAsTemplate,
     clearChat,

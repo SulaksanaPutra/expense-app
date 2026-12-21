@@ -29,7 +29,8 @@ export interface ReportDataTableProps {
   entities: ReportExecutionDataResource["entities"];
   sortField: string;
   sortDirection: "ASC" | "DESC";
-  onSortChange: (field: string) => void;
+  onSortChange?: (field: string) => void;
+  allowedSortFields?: readonly string[];
   currentPage: number;
   totalPages: number;
   totalCount: number;
@@ -50,6 +51,7 @@ export function ReportDataTable({
   sortField,
   sortDirection,
   onSortChange,
+  allowedSortFields,
   currentPage,
   totalPages,
   totalCount,
@@ -94,9 +96,19 @@ export function ReportDataTable({
           <TableRow className="hover:bg-transparent">
             {columns.map((column) => {
               const targetSort = resolveReportSortField(column.key);
+              const inspectLabel = allowedSortFields
+                ? targetSort
+                    .replace(/_/g, " ")
+                    .toLowerCase()
+                    .replace(/\b\w/g, (c) => c.toUpperCase())
+                : column.label;
+              const isSortable =
+                column.sortable &&
+                (!allowedSortFields || allowedSortFields.includes(targetSort));
               const isSorted =
-                targetSort.toLowerCase() === sortField.toLowerCase() ||
-                column.key.toLowerCase() === sortField.toLowerCase();
+                isSortable &&
+                (targetSort.toLowerCase() === sortField.toLowerCase() ||
+                  column.key.toLowerCase() === sortField.toLowerCase());
               const dir = isSorted
                 ? sortDirection === "ASC"
                   ? "asc"
@@ -106,11 +118,16 @@ export function ReportDataTable({
                 <TableHead
                   key={column.key}
                   id={`report-table-col-${column.key}`}
+                  data-report-inspect="report-table-columns-sort"
+                  data-report-inspect-key={targetSort}
+                  data-report-inspect-label={`Column: ${inspectLabel}`}
                   aria-label={column.label}
-                  sortable={column.sortable}
+                  sortable={isSortable}
                   sortDirection={dir}
                   onSort={
-                    column.sortable ? () => onSortChange(targetSort) : undefined
+                    isSortable && onSortChange
+                      ? () => onSortChange(targetSort)
+                      : undefined
                   }
                   className={getReportColumnAlignClass(column)}
                 >

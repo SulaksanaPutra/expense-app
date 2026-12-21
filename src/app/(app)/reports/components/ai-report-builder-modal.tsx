@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useActiveGroup } from "@/components/shell/active-group-context";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import {
   SegmentedControl,
@@ -90,16 +91,17 @@ function AiReportBuilderModalBody({
   const isLiveData = Boolean(builder.preview && !builder.preview.meta?.isMock);
 
   return (
-    <Dialog
-      open={open}
-      onClose={handleRequestClose}
-      title={dialogTitle}
-      aria-label="Report Template Builder"
-      size="wide"
-      bare
-      id="ai-report-builder-modal"
-      data-testid="ai-report-builder-modal"
-    >
+    <>
+      <Dialog
+        open={open}
+        onClose={handleRequestClose}
+        title={dialogTitle}
+        aria-label="Report Template Builder"
+        size="wide"
+        bare
+        id="ai-report-builder-modal"
+        data-testid="ai-report-builder-modal"
+      >
       <AiReportInspectOverlay
         active={builder.isInspecting}
         onSelect={builder.handleSelectInspectTarget}
@@ -132,19 +134,14 @@ function AiReportBuilderModalBody({
           previewError={builder.previewError}
           saving={builder.saving}
           saveError={builder.saveError}
-          confirmingDiscard={confirmingDiscard && builder.messages.length > 0}
           page={builder.page}
           visibleOnMobile={builder.mobilePane === "preview"}
+          allowedSortFields={builder.enabledSortFields}
           onToggleLiveData={() => void builder.handleToggleLiveData()}
           onCancel={handleRequestClose}
           onSave={() => {
             setConfirmingDiscard(false);
             void builder.handleSave();
-          }}
-          onKeepEditing={() => setConfirmingDiscard(false)}
-          onDiscardDraft={() => {
-            setConfirmingDiscard(false);
-            onClose();
           }}
           onDismissSaveError={() => builder.setSaveError(null)}
           onDismissPreviewError={() => builder.setPreviewError(null)}
@@ -165,12 +162,15 @@ function AiReportBuilderModalBody({
           chatInput={builder.chatInput}
           chatLoading={builder.chatLoading}
           aiError={builder.aiError}
-          optionCatalog={builder.optionCatalog}
           fallbackReason={builder.fallbackReason}
           isReconnecting={builder.isReconnecting}
           reconnectFeedback={builder.reconnectFeedback}
           isInspecting={builder.isInspecting}
           selectedTarget={builder.selectedTarget}
+          defaultBehaviorMode={builder.defaultBehaviorMode}
+          defaultBehaviorColumns={builder.preview?.data.columns ?? []}
+          enabledSortFields={builder.enabledSortFields}
+          defaultFilterCategories={builder.spec.filters.categories ?? []}
           visibleOnMobile={builder.mobilePane === "chat"}
           onClose={handleRequestClose}
           onTitleChange={(nextTitle) => {
@@ -180,13 +180,30 @@ function AiReportBuilderModalBody({
           onChatInputChange={builder.setChatInput}
           onSendMessage={(prompt) => void builder.handleSendMessage(prompt)}
           onDismissAiError={() => builder.setAiError(null)}
-          onSelectDeterministicOption={builder.handleDeterministicOptionSelect}
           onStartInspect={builder.handleStartInspect}
-          onClearSelectedTarget={builder.handleClearSelectedTarget}
+          onCancelDefaultBehavior={builder.handleCancelDefaultBehavior}
+          onSubmitDefaultSort={builder.handleSubmitDefaultSort}
+          onSubmitDefaultFilters={builder.handleSubmitDefaultFilters}
           onReconnect={() => void builder.handleReconnect()}
         />
       </div>
-    </Dialog>
+      </Dialog>
+
+      <ConfirmDialog
+        id="ai-builder-discard-guard"
+        open={confirmingDiscard && builder.messages.length > 0}
+        onClose={() => setConfirmingDiscard(false)}
+        onConfirm={() => {
+          setConfirmingDiscard(false);
+          onClose();
+        }}
+        title="Discard unsaved AI draft?"
+        description="Closing now will lose your current AI conversation and unsaved report draft."
+        confirmLabel="Discard Draft"
+        cancelLabel="Keep Editing"
+        variant="danger"
+      />
+    </>
   );
 }
 

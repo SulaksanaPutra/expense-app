@@ -10,7 +10,6 @@ import type {
 } from "@/dto/ai-reports";
 import type {
   ReportSpecRequest,
-  ReportSpecResource,
   ReportTemplateResource,
 } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
@@ -23,7 +22,6 @@ import {
   type AiReportFallbackReason,
   type AiReportInspectedTarget,
   type AiReportResponseSource,
-  type DeterministicOptionGroupKey,
 } from "@/utils/ai-report-ui-types";
 import {
   buildSamplePreviewExecution,
@@ -40,10 +38,6 @@ import {
   resetReportLiveCooldown,
   sendReportBuilderMessage,
 } from "@/app/(app)/reports/utils/ai-report-client";
-import {
-  applyDeterministicOptionChange,
-  buildDeterministicOptionCatalog,
-} from "@/app/(app)/reports/utils/ai-report-deterministic-catalog";
 
 const getNullSnapshot = () => null;
 const getZeroSnapshot = () => 0;
@@ -61,6 +55,15 @@ function appendHandshakeEntry(
   return [...prev, entry].slice(
     -AI_REPORT_CLIENT_LIMITS.MAX_CONTEXT_HANDSHAKE_ENTRIES,
   );
+}
+
+function formatPlainSortRule(
+  field: string,
+  direction: "ASC" | "DESC",
+): string {
+  const label = field.replace(/_/g, " ").toLowerCase();
+  const order = direction === "ASC" ? "ascending" : "descending";
+  return `${label} ${order}`;
 }
 
 export function useAiReportBuilder(params: {
@@ -115,9 +118,10 @@ export function useAiReportBuilder(params: {
       id: string;
       role: "user" | "assistant";
       content: string;
+      previewLabel?: string;
+      previewSnippet?: string;
+      previewImageDataUrl?: string | null;
       responseSource?: AiReportResponseSource;
-      interpretedSpec?: ReportSpecResource | null;
-      resolvedEntities?: AiBuilderChatDataResource["resolvedEntities"];
       clarificationCandidates?: AiBuilderChatDataResource["clarificationCandidates"];
     }>
   >([]);
@@ -138,6 +142,12 @@ export function useAiReportBuilder(params: {
   const [isInspecting, setIsInspecting] = React.useState(false);
   const [selectedTarget, setSelectedTarget] =
     React.useState<AiReportInspectedTarget | null>(null);
+  const [enabledSortFields, setEnabledSortFields] = React.useState<string[]>(
+    [],
+  );
+  const [defaultBehaviorMode, setDefaultBehaviorMode] = React.useState<
+    "menu" | "sort" | "filter" | null
+  >(null);
   const [handshakeEntries, setHandshakeEntries] = React.useState<
     AiReportContextHandshakeEntry[]
   >([]);
@@ -193,19 +203,6 @@ export function useAiReportBuilder(params: {
     getZeroSnapshot,
   );
 
-  const availablePayers = React.useMemo(() => {
-    const entities = preview?.data.entities ?? [];
-    if (!Array.isArray(entities)) return [];
-    return entities
-      .filter((entity) => entity.entityType === "USER")
-      .map((entity) => ({ id: entity.id, label: entity.label }));
-  }, [preview?.data.entities]);
-
-  const optionCatalog = React.useMemo(
-    () => buildDeterministicOptionCatalog(spec, { availablePayers }),
-    [availablePayers, spec],
-  );
-
   const handleSendMessage = React.useCallback(
     async (overridePrompt?: string) => {
       const text = (overridePrompt ?? chatInput).trim();
@@ -218,8 +215,105 @@ export function useAiReportBuilder(params: {
       ];
       setMessages(nextMessages);
       if (!overridePrompt) setChatInput("");
-      setChatLoading(true);
       setAiError(null);
+
+      if (/^default\s+behaviou?r$/i.test(text)) {
+        const hasDefaults =
+          enabledSortFields.length > 0 ||
+          (spec.filters.categories?.length ?? 0) > 0;
+        const stamp = Date.now();
+        setDefaultBehaviorMode("menu");
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `assistant-${stamp}-${prev.length}`,
+            role: "assistant" as const,
+            content: hasDefaults
+              ? "What default behavior would you like to update?"
+              : "Nothing is set yet. What default behavior would you like to configure?",
+            responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
+          },
+        ]);
+        return;
+      }
+
+      if (/^default\s+sort(?:\s+by)?$/i.test(text)) {
+        const stamp = Date.now();
+        if (enabledSortFields.length === 0) {
+          setDefaultBehaviorMode(null);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `assistant-${stamp}-${prev.length}`,
+              role: "assistant" as const,
+              content:
+                "No columns have sorting enabled yet. Select a column on the preview and click Allow sort first.",
+              responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
+            },
+          ]);
+          return;
+        }
+        setDefaultBehaviorMode("sort");
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `assistant-${stamp}-${prev.length}`,
+            role: "assistant" as const,
+            content: "Choose the default sort field and order.",
+            responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
+          },
+        ]);
+        return;
+      }
+
+      if (/^always[-\s]+active\s+filters?$/i.test(text)) {
+        setDefaultBehaviorMode("filter");
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `assistant-${Date.now()}-${prev.length}`,
+            role: "assistant" as const,
+            content: "Select the filters that should always be active.",
+            responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
+          },
+        ]);
+        return;
+      }
+
+      if (selectedTarget && /\ballow\s+sort(?:\s+by\s+it)?\b/i.test(text)) {
+        const targetKey = selectedTarget.targetKey ?? "";
+        const canSort = Boolean(targetKey);
+        const stamp = Date.now();
+        if (canSort) {
+          setEnabledSortFields((prev) =>
+            prev.includes(targetKey) ? prev : [...prev, targetKey],
+          );
+          setSelectedTarget(null);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `assistant-${stamp}-${prev.length}`,
+              role: "assistant" as const,
+              content: `Enabled sorting on ${selectedTarget.label}.`,
+              responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
+            },
+          ]);
+        } else {
+          setSelectedTarget(null);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `assistant-${stamp}-${prev.length}`,
+              role: "assistant" as const,
+              content: `${selectedTarget.label} does not support sorting.`,
+              responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
+            },
+          ]);
+        }
+        return;
+      }
+
+      setChatLoading(true);
 
       chatControllerRef.current?.abort();
       const controller = new AbortController();
@@ -286,8 +380,6 @@ export function useAiReportBuilder(params: {
             role: "assistant" as const,
             content: result.data.assistantMessage,
             responseSource: result.responseSource,
-            interpretedSpec: result.data.spec,
-            resolvedEntities: result.data.resolvedEntities,
             clarificationCandidates: result.data.clarificationCandidates,
           },
         ]);
@@ -299,6 +391,7 @@ export function useAiReportBuilder(params: {
             ),
           );
           setPage(1);
+          setSelectedTarget(null);
         }
       } catch (err: unknown) {
         if (controller.signal.aborted || isAbortError(err)) return;
@@ -321,6 +414,7 @@ export function useAiReportBuilder(params: {
       chatInput,
       chatLoading,
       cycle,
+      enabledSortFields.length,
       groups,
       handshakeEntries,
       messages,
@@ -477,24 +571,6 @@ export function useAiReportBuilder(params: {
     [cycle, handleTestLiveData, isLivePreview],
   );
 
-  const handleDeterministicOptionSelect = React.useCallback(
-    (
-      key: DeterministicOptionGroupKey,
-      value: string | string[] | boolean | null,
-    ) => {
-      const { spec: nextSpec, changeSummary } = applyDeterministicOptionChange(
-        spec,
-        key,
-        value,
-      );
-      applySpecChange(nextSpec);
-      setHandshakeEntries((prev) =>
-        appendHandshakeEntry(prev, "USER_SELECTION", changeSummary),
-      );
-    },
-    [applySpecChange, spec],
-  );
-
   const handleStartInspect = React.useCallback(() => {
     setIsInspecting(true);
   }, []);
@@ -507,19 +583,34 @@ export function useAiReportBuilder(params: {
     (target: AiReportInspectedTarget) => {
       setSelectedTarget(target);
       setIsInspecting(false);
+      setMobilePane("chat");
       const summary = target.textSnippet
         ? `Selected ${target.label}: "${target.textSnippet.slice(0, 80)}"`
         : `Selected ${target.label}`;
       setHandshakeEntries((prev) =>
         appendHandshakeEntry(prev, "INSPECT_TARGET", summary),
       );
+      const stamp = Date.now();
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `user-${stamp}-${prev.length}`,
+          role: "user" as const,
+          content: `Selected ${target.label}`,
+          previewLabel: target.label,
+          previewSnippet: target.textSnippet,
+          previewImageDataUrl: target.previewImageDataUrl ?? null,
+        },
+        {
+          id: `assistant-${stamp}-${prev.length + 1}`,
+          role: "assistant" as const,
+          content: `You selected ${target.label}, what do you want me to do with it?`,
+          responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
+        },
+      ]);
     },
     [],
   );
-
-  const handleClearSelectedTarget = React.useCallback(() => {
-    setSelectedTarget(null);
-  }, []);
 
   const updateFilters = React.useCallback(
     (patch: Partial<ReportSpecRequest["filters"]>) => {
@@ -546,6 +637,82 @@ export function useAiReportBuilder(params: {
     [applySpecChange, spec],
   );
 
+  const handleCancelDefaultBehavior = React.useCallback(() => {
+    setDefaultBehaviorMode(null);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `assistant-${Date.now()}-${prev.length}`,
+        role: "assistant" as const,
+        content: "Cancelled default behavior setup.",
+        responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
+      },
+    ]);
+  }, []);
+
+  const handleSubmitDefaultSort = React.useCallback(
+    (
+      rules: Array<{
+        field: ReportSpecRequest["sort"]["field"];
+        direction: ReportSpecRequest["sort"]["direction"];
+      }>,
+    ) => {
+      setDefaultBehaviorMode(null);
+      const primary = rules[0];
+      if (!primary) return;
+      applySpecChange({
+        ...spec,
+        sort: { field: primary.field, direction: primary.direction },
+      });
+      const summary = `Updated the default sort behavior to set ${rules
+        .map((r) => formatPlainSortRule(r.field, r.direction))
+        .join(", ")}.`;
+      setHandshakeEntries((prev) =>
+        appendHandshakeEntry(prev, "USER_SELECTION", summary),
+      );
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `assistant-${Date.now()}-${prev.length}`,
+          role: "assistant" as const,
+          content: summary,
+          responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
+        },
+      ]);
+    },
+    [applySpecChange, spec],
+  );
+
+  const handleSubmitDefaultFilters = React.useCallback(
+    (categories: string[]) => {
+      setDefaultBehaviorMode(null);
+      applySpecChange({
+        ...spec,
+        filters: {
+          ...spec.filters,
+          categories: categories.length > 0 ? categories : undefined,
+        },
+      });
+      const summary =
+        categories.length > 0
+          ? `Updated always-active filters: ${categories.join(", ")}.`
+          : "Cleared always-active category filters.";
+      setHandshakeEntries((prev) =>
+        appendHandshakeEntry(prev, "USER_SELECTION", summary),
+      );
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `assistant-${Date.now()}-${prev.length}`,
+          role: "assistant" as const,
+          content: summary,
+          responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
+        },
+      ]);
+    },
+    [applySpecChange, spec],
+  );
+
   const handleResetFilters = React.useCallback(() => {
     applySpecChange({
       ...spec,
@@ -557,7 +724,6 @@ export function useAiReportBuilder(params: {
     title,
     setTitle,
     spec,
-    optionCatalog,
     messages,
     chatInput,
     setChatInput,
@@ -570,6 +736,8 @@ export function useAiReportBuilder(params: {
     reconnectFeedback,
     isInspecting,
     selectedTarget,
+    enabledSortFields,
+    defaultBehaviorMode,
     handshakeEntries,
     preview,
     previewLoading,
@@ -583,11 +751,12 @@ export function useAiReportBuilder(params: {
     page,
     setPage,
     handleSendMessage,
-    handleDeterministicOptionSelect,
     handleStartInspect,
     handleCancelInspect,
     handleSelectInspectTarget,
-    handleClearSelectedTarget,
+    handleCancelDefaultBehavior,
+    handleSubmitDefaultSort,
+    handleSubmitDefaultFilters,
     handleReconnect,
     handleTestLiveData,
     handleToggleLiveData,

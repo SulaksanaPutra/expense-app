@@ -2,11 +2,8 @@
 
 import * as React from "react";
 import {
-  ChevronDown,
-  ChevronUp,
   RefreshCw,
   Send,
-  SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
 import { useOptionalActiveGroup } from "@/components/shell/active-group-context";
@@ -18,7 +15,6 @@ import type { ReportSpecResource } from "@/dto/report-templates";
 import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
 import { useQuickReportChat } from "@/app/(app)/reports/hooks/use-quick-report-chat";
 import { QuickReportAnswerCard } from "@/app/(app)/reports/components/quick-report-answer-card";
-import { DeterministicReportControls } from "./deterministic-report-controls";
 
 export interface QuickReportChatDrawerProps {
   open: boolean;
@@ -42,9 +38,6 @@ export function QuickReportChatDrawer({
   onSavedTemplate,
   onOpenInBuilder,
 }: QuickReportChatDrawerProps) {
-  const [showDeterministicControls, setShowDeterministicControls] =
-    React.useState(false);
-
   const activeGroupCtx = useOptionalActiveGroup();
   const clientGroups = React.useMemo(
     () =>
@@ -221,41 +214,6 @@ export function QuickReportChatDrawer({
           </div>
         )}
 
-        <div className="flex flex-col gap-2">
-          <button
-            id="quick-report-deterministic-toggle"
-            type="button"
-            data-testid="quick-report-deterministic-toggle"
-            aria-label="Configure filters and behavior"
-            aria-expanded={showDeterministicControls}
-            onClick={() => setShowDeterministicControls((prev) => !prev)}
-            className="flex w-full items-center justify-between rounded-xl border border-hairline bg-canvas px-3 py-2 text-left text-xs font-medium text-on-surface hover:bg-surface-pearl"
-          >
-            <span className="inline-flex items-center gap-2">
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              Configure filters &amp; behavior
-            </span>
-            {showDeterministicControls ? (
-              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
-
-          {showDeterministicControls && (
-            <div className="rounded-xl border border-hairline bg-canvas p-3">
-              <DeterministicReportControls
-                catalog={chat.optionCatalog}
-                onSelectOption={(key, value) =>
-                  void chat.handleDeterministicOptionSelect(key, value)
-                }
-                compact
-                disabled={chat.isSubmitting}
-              />
-            </div>
-          )}
-        </div>
-
         {chat.banner && (
           <AlertBanner
             id="quick-chat-banner"
@@ -307,7 +265,7 @@ export function QuickReportChatDrawer({
                     </span>
                   )}
                 </div>
-                {turn.data && (
+                {turn.data ? (
                   <QuickReportAnswerCard
                     turnId={turn.id}
                     isLoading={false}
@@ -322,6 +280,10 @@ export function QuickReportChatDrawer({
                     }
                     onOpenInBuilder={handleOpenInBuilder}
                   />
+                ) : (
+                  <div className="rounded-2xl border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-on-surface">
+                    {turn.content}
+                  </div>
                 )}
               </div>
             ),

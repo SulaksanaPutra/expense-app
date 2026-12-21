@@ -752,15 +752,30 @@ function evaluateComponentScopedTurn(
         filterResult.ambiguousPayers,
       );
     }
-    if (!filterResult.matchedAny) {
-      return makeNeedsAiResult(input.currentSpec, availablePayers);
+    if (filterResult.matchedAny) {
+      return makeHandledResult({
+        spec: nextSpec,
+        anchorCycleSlug: input.anchorCycleSlug,
+        availablePayers,
+        changes,
+      });
     }
-    return makeHandledResult({
-      spec: nextSpec,
-      anchorCycleSlug: input.anchorCycleSlug,
-      availablePayers,
-      changes,
-    });
+    if (/\b(?:add\s+)?filter\s+by\s+it\b/i.test(message)) {
+      const cleanLabel = target.label.replace(/^(?:Column|Filter):\s*/i, "");
+      return {
+        outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+        spec: null,
+        assistantMessage: `What ${cleanLabel.toLowerCase()} value would you like to filter by?`,
+        suggestedName: null,
+        suggestedDescription: null,
+        clarificationCandidates: [],
+        changeSummary: null,
+        optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+          availablePayers,
+        }),
+      };
+    }
+    return makeNeedsAiResult(input.currentSpec, availablePayers);
   }
 
   if (componentKey === "groupBy") {
@@ -792,17 +807,67 @@ function evaluateComponentScopedTurn(
   }
 
   if (componentKey === "sortField") {
+    if (/\bgroup\s+by\s+it\b/i.test(message)) {
+      if (
+        target.targetKey &&
+        (Object.values(REPORT_GROUP_BY) as string[]).includes(target.targetKey)
+      ) {
+        const dim = target.targetKey as ReportGroupBy;
+        nextSpec.groupBy = [dim];
+        changes.push(`Grouped by ${REPORT_GROUP_BY_LABELS[dim] ?? dim}`);
+        return makeHandledResult({
+          spec: nextSpec,
+          anchorCycleSlug: input.anchorCycleSlug,
+          availablePayers,
+          changes,
+        });
+      }
+      return makeUnsupportedResult(
+        input.currentSpec,
+        availablePayers,
+        `${target.label} cannot be used for grouping. You can group by Category, Paid By, Group, Billing Cycle, Split Method, or Lock Status.`,
+      );
+    }
+    if (/\b(?:add\s+)?filter\s+by\s+it\b/i.test(message)) {
+      const cleanLabel = target.label.replace(/^Column:\s*/i, "");
+      return {
+        outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+        spec: null,
+        assistantMessage: `What ${cleanLabel.toLowerCase()} value would you like to filter by?`,
+        suggestedName: null,
+        suggestedDescription: null,
+        clarificationCandidates: [],
+        changeSummary: null,
+        optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+          availablePayers,
+        }),
+      };
+    }
+    const normalizedSortKey =
+      target.targetKey && VALID_SORT_FIELDS.has(target.targetKey)
+        ? target.targetKey
+        : null;
     const sortPatch = extractSort(
       message,
-      target.targetKey ?? null,
+      normalizedSortKey,
       nextSpec.groupBy.length > 0,
     );
     if (!sortPatch) {
       return makeNeedsAiResult(input.currentSpec, availablePayers);
     }
+    const nextField = sortPatch.field ?? nextSpec.sort.field;
+    const sameField =
+      nextField.toLowerCase() === nextSpec.sort.field.toLowerCase();
+    const nextDirection =
+      sortPatch.direction ??
+      (sameField
+        ? nextSpec.sort.direction === REPORT_SORT_DIRECTION.ASC
+          ? REPORT_SORT_DIRECTION.DESC
+          : REPORT_SORT_DIRECTION.ASC
+        : REPORT_SORT_DIRECTION.DESC);
     nextSpec.sort = {
-      field: sortPatch.field ?? nextSpec.sort.field,
-      direction: sortPatch.direction ?? nextSpec.sort.direction,
+      field: nextField,
+      direction: nextDirection,
     };
     changes.push(
       `Sorted by ${nextSpec.sort.field} (${nextSpec.sort.direction})`,

@@ -110,70 +110,98 @@ export function ReportFilterBar({
 
   const renderFilterDropdowns = (idSuffix: string, fullWidth: boolean) => (
     <>
-      <MultiSelect
-        id={`report-filter-categories${idSuffix}`}
-        data-testid={`report-filter-categories${idSuffix}`}
-        aria-label="Filter by categories"
-        placeholder="Categories"
-        options={categoryOptions}
-        value={categories}
-        onChange={onCategoriesChange}
-        disabled={disabled}
-        selectedLabel={
-          categories.length > 0
-            ? `Categories: ${categories.join(", ")}`
-            : "Categories: All"
-        }
-        className={cn(
-          "h-9 whitespace-nowrap text-body-sm",
-          fullWidth ? "w-full" : "shrink-0",
-        )}
-      />
+      <div
+        data-report-inspect="report-filter-bar"
+        data-report-inspect-key="categories"
+        data-report-inspect-label="Filter: Categories"
+        className={fullWidth ? "w-full" : "shrink-0"}
+      >
+        <MultiSelect
+          id={`report-filter-categories${idSuffix}`}
+          data-testid={`report-filter-categories${idSuffix}`}
+          aria-label="Filter by categories"
+          placeholder="Categories"
+          options={categoryOptions}
+          value={categories}
+          onChange={onCategoriesChange}
+          disabled={disabled}
+          selectedLabel={
+            categories.length > 0
+              ? `Categories: ${categories.join(", ")}`
+              : "Categories: All"
+          }
+          className={cn(
+            "h-9 whitespace-nowrap text-body-sm",
+            fullWidth ? "w-full" : "shrink-0",
+          )}
+        />
+      </div>
 
-      <Select
-        id={`report-filter-paid-by${idSuffix}`}
-        data-testid={`report-filter-paid-by${idSuffix}`}
-        aria-label="Filter by payer"
-        variant="pill-select"
-        options={payerOptions}
-        value={paidById}
-        onChange={onPaidByChange}
-        selectedLabel={selectedPayerLabel}
-        disabled={disabled}
-        className="h-9 whitespace-nowrap text-body-sm"
-        containerClassName={fullWidth ? "w-full" : "shrink-0"}
-      />
+      <div
+        data-report-inspect="report-filter-bar"
+        data-report-inspect-key="paidByIds"
+        data-report-inspect-label="Filter: Paid By"
+        className={fullWidth ? "w-full" : "shrink-0"}
+      >
+        <Select
+          id={`report-filter-paid-by${idSuffix}`}
+          data-testid={`report-filter-paid-by${idSuffix}`}
+          aria-label="Filter by payer"
+          variant="pill-select"
+          options={payerOptions}
+          value={paidById}
+          onChange={onPaidByChange}
+          selectedLabel={selectedPayerLabel}
+          disabled={disabled}
+          className="h-9 whitespace-nowrap text-body-sm"
+          containerClassName={fullWidth ? "w-full" : "shrink-0"}
+        />
+      </div>
 
-      <Select
-        id={`report-filter-split-method${idSuffix}`}
-        data-testid={`report-filter-split-method${idSuffix}`}
-        aria-label="Filter by split method"
-        variant="pill-select"
-        options={SPLIT_METHOD_OPTIONS}
-        value={splitMethod}
-        onChange={onSplitMethodChange}
-        selectedLabel={selectedSplitLabel}
-        disabled={disabled}
-        className="h-9 whitespace-nowrap text-body-sm"
-        containerClassName={fullWidth ? "w-full" : "shrink-0"}
-      />
+      <div
+        data-report-inspect="report-filter-bar"
+        data-report-inspect-key="splitMethods"
+        data-report-inspect-label="Filter: Split Method"
+        className={fullWidth ? "w-full" : "shrink-0"}
+      >
+        <Select
+          id={`report-filter-split-method${idSuffix}`}
+          data-testid={`report-filter-split-method${idSuffix}`}
+          aria-label="Filter by split method"
+          variant="pill-select"
+          options={SPLIT_METHOD_OPTIONS}
+          value={splitMethod}
+          onChange={onSplitMethodChange}
+          selectedLabel={selectedSplitLabel}
+          disabled={disabled}
+          className="h-9 whitespace-nowrap text-body-sm"
+          containerClassName={fullWidth ? "w-full" : "shrink-0"}
+        />
+      </div>
 
-      <Select
-        id={`report-filter-locked${idSuffix}`}
-        data-testid={`report-filter-locked${idSuffix}`}
-        aria-label="Filter by lock status"
-        variant="pill-select"
-        options={LOCK_STATUS_OPTIONS}
-        value={lockedValue}
-        onChange={(next) => {
-          if (next === "true") onIsLockedChange(true);
-          else if (next === "false") onIsLockedChange(false);
-          else onIsLockedChange(null);
-        }}
-        disabled={disabled}
-        className="h-9 whitespace-nowrap text-body-sm"
-        containerClassName={fullWidth ? "w-full" : "shrink-0"}
-      />
+      <div
+        data-report-inspect="report-filter-bar"
+        data-report-inspect-key="isLocked"
+        data-report-inspect-label="Filter: Lock Status"
+        className={fullWidth ? "w-full" : "shrink-0"}
+      >
+        <Select
+          id={`report-filter-locked${idSuffix}`}
+          data-testid={`report-filter-locked${idSuffix}`}
+          aria-label="Filter by lock status"
+          variant="pill-select"
+          options={LOCK_STATUS_OPTIONS}
+          value={lockedValue}
+          onChange={(next) => {
+            if (next === "true") onIsLockedChange(true);
+            else if (next === "false") onIsLockedChange(false);
+            else onIsLockedChange(null);
+          }}
+          disabled={disabled}
+          className="h-9 whitespace-nowrap text-body-sm"
+          containerClassName={fullWidth ? "w-full" : "shrink-0"}
+        />
+      </div>
     </>
   );
 
@@ -190,18 +218,25 @@ export function ReportFilterBar({
         </div>
       )}
 
-      <SearchInput
-        id="report-filter-description"
-        data-testid="report-filter-description"
-        aria-label="Filter description"
-        placeholder="Filter description..."
-        size="sm"
-        value={searchQuery}
-        onChange={(e) => onSearchChange(e.target.value)}
-        onClear={() => onSearchChange("")}
-        disabled={disabled}
-        containerClassName="min-w-0 flex-1"
-      />
+      <div
+        data-report-inspect="report-filter-bar"
+        data-report-inspect-key="search"
+        data-report-inspect-label="Filter: Search"
+        className="min-w-0 flex-1"
+      >
+        <SearchInput
+          id="report-filter-description"
+          data-testid="report-filter-description"
+          aria-label="Filter description"
+          placeholder="Filter description..."
+          size="sm"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          onClear={() => onSearchChange("")}
+          disabled={disabled}
+          containerClassName="min-w-0 w-full"
+        />
+      </div>
 
       <FilterPopover
         id="report-more-filters-btn"

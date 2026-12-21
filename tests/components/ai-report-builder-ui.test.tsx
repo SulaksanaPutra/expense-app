@@ -233,8 +233,12 @@ describe("AiReportBuilderModal", () => {
         ?.textContent,
     ).toContain("Use Live Data");
 
-    expect(screen.queryByLabelText(/^Group$/i)).toBeNull();
-    expect(screen.queryByLabelText(/^Cycle$/i)).toBeNull();
+    expect(screen.getByTestId("ai-builder-preview-pane").textContent).toContain(
+      "Single Cycle",
+    );
+    expect(screen.queryByText("Itemized expenses")).toBeNull();
+    expect(screen.getByLabelText(/^Group$/i)).toBeTruthy();
+    expect(screen.getAllByLabelText(/^Date$/i).length).toBeGreaterThan(0);
 
     // Use an interpretive prompt so it routes through live AI (/api/ai/reports/builder)
     // rather than being intercepted by the deterministic-first INTERNAL engine.
@@ -244,19 +248,21 @@ describe("AiReportBuilderModal", () => {
     fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("ai-builder-interpreted-spec")).toBeTruthy();
+      expect(
+        (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
+      ).toBe("Alice Food Breakdown");
     });
 
-    const specCard = screen.getByTestId("ai-builder-interpreted-spec");
-    expect(specCard.textContent).toContain("Paid By: Alice");
-    expect(specCard.textContent).toContain("Categories: Food");
-    expect(specCard.textContent).toContain("Unlocked Only");
-    expect(specCard.textContent).toContain("Split: EQUAL, EXACT");
-    expect(specCard.textContent).toContain('Search: "market"');
-    expect(specCard.textContent).not.toContain("Currency:");
+    expect(screen.queryByTestId("ai-builder-interpreted-spec")).toBeNull();
     expect(
-      (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
-    ).toBe("Alice Food Breakdown");
+      screen.getByLabelText("AI report chat messages").textContent,
+    ).toContain("Built a Food spend report grouped by payer.");
+    expect(
+      screen.getByTestId("ai-builder-preview-pane").textContent,
+    ).toContain("Grouped by Payer & Category");
+    expect(
+      screen.getByTestId("ai-builder-preview-pane").textContent,
+    ).toContain("Alice");
 
     // Toggle Sample -> Live Data
     fireEvent.click(liveSwitch);
@@ -294,43 +300,178 @@ describe("AiReportBuilderModal", () => {
 
     render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByTestId("ai-builder-starter-0"));
+    expect(screen.getByTestId("ai-builder-starter-0").textContent).toBe(
+      "Add filter",
+    );
+    expect(screen.getByTestId("ai-builder-starter-1").textContent).toBe(
+      "Remove filter",
+    );
+    expect(screen.getByTestId("ai-builder-starter-2").textContent).toBe(
+      "Add column",
+    );
+    expect(screen.getByTestId("ai-builder-starter-3").textContent).toBe(
+      "Default behavior",
+    );
+
+    const chatInput = screen.getByTestId("ai-builder-chat-input");
+    fireEvent.change(chatInput, {
+      target: { value: "Food spend by member this month" },
+    });
+    fireEvent.submit(screen.getByLabelText("AI report chat prompt"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("ai-builder-interpreted-spec")).toBeTruthy();
+      expect(
+        screen.getByTestId("ai-builder-preview-pane").textContent,
+      ).toContain("Dining & Social");
     });
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(
-      screen.getByText(AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE),
-    ).toBeTruthy();
-    expect(screen.getByTestId("ai-builder-interpreted-spec").textContent).toContain(
-      "Dining & Social",
-    );
+      screen.queryByText(AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE),
+    ).toBeNull();
+    expect(screen.queryByTestId("ai-builder-interpreted-spec")).toBeNull();
   });
 
-  it("updates sample preview immediately when deterministic filters and behaviors are selected", async () => {
+  it("sends selected component to chat with deterministic prompt and action quick chips", async () => {
     const fetchMock = vi.mocked(fetch);
 
     render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
 
-    expect(screen.getByTestId("deterministic-report-controls")).toBeTruthy();
+    expect(screen.queryByTestId("deterministic-report-controls")).toBeNull();
 
-    const trailing3Btn = screen.getByTestId(
-      "deterministic-option-timeWindow-TRAILING_3_CYCLES",
+    fireEvent.click(screen.getByTestId("ai-report-select-component-btn"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const columnTarget = document.querySelector(
+      '[data-report-inspect="report-table-columns-sort"]',
     );
-    const lockedBtn = screen.getByTestId("deterministic-option-isLocked-true");
-
-    fireEvent.click(trailing3Btn);
-    fireEvent.click(lockedBtn);
+    expect(columnTarget).toBeTruthy();
+    fireEvent.click(columnTarget as Element);
 
     await waitFor(() => {
-      expect(trailing3Btn.getAttribute("aria-pressed")).toBe("true");
-      expect(lockedBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(
+        screen.getByLabelText("AI report chat messages").textContent,
+      ).toContain(
+        "You selected Column: Expense Date, what do you want me to do with it?",
+      );
     });
 
-    const previewPane = screen.getByTestId("ai-builder-preview-pane");
-    expect(previewPane.textContent).toContain("Trailing 3 Cycles");
+    expect(screen.queryByTestId("ai-report-selected-target-chip")).toBeNull();
+    expect(screen.getByTestId("ai-builder-action-chip-0").textContent).toBe(
+      "Allow sort",
+    );
+    expect(screen.getByTestId("ai-builder-action-chip-1").textContent).toBe(
+      "Add filter by it",
+    );
+    expect(screen.getByTestId("ai-builder-action-chip-2").textContent).toBe(
+      "Group by it",
+    );
+
+    fireEvent.click(screen.getByTestId("ai-builder-action-chip-0"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("AI report chat messages").textContent,
+      ).toContain("Enabled sorting on Column: Expense Date.");
+    });
+    expect(
+      document
+        .getElementById("report-table-col-expenseDate")
+        ?.getAttribute("aria-sort"),
+    ).toBe("descending");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("opens Default behavior menu, gates Default sort by on Allow sort, loops field/order, and supports checkable filter chips", async () => {
+    const fetchMock = vi.mocked(fetch);
+
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    // Open Default behavior menu when nothing is set yet
+    fireEvent.click(screen.getByTestId("ai-builder-starter-3"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-default-menu-0").textContent).toBe(
+        "Default sort by",
+      );
+      expect(screen.getByTestId("ai-builder-default-menu-1").textContent).toBe(
+        "Always-active filter",
+      );
+    });
+    expect(
+      screen.getByLabelText("AI report chat messages").textContent,
+    ).toContain("Nothing is set yet.");
+
+    // Picking Default sort by before Allow sort explains to enable Allow sort first
+    fireEvent.click(screen.getByTestId("ai-builder-default-menu-0"));
+    expect(
+      screen.getByLabelText("AI report chat messages").textContent,
+    ).toContain("No columns have sorting enabled yet.");
+
+    // Enable Allow sort on Date and Amount columns
+    fireEvent.click(screen.getByTestId("ai-report-select-component-btn"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const dateCol = document.getElementById("report-table-col-expenseDate");
+    fireEvent.click(dateCol as Element);
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-action-chip-0")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-action-chip-0"));
+
+    fireEvent.click(screen.getByTestId("ai-report-select-component-btn"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const amountCol = document.getElementById("report-table-col-amountCents");
+    fireEvent.click(amountCol as Element);
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-action-chip-0")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-action-chip-0"));
+
+    // Now open Default behavior -> Default sort by
+    fireEvent.click(screen.getByTestId("ai-builder-starter-3"));
+    fireEvent.click(screen.getByTestId("ai-builder-default-menu-0"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("ai-builder-default-behavior-form"),
+      ).toBeTruthy();
+    });
+
+    // Pick first field -> pick order -> loops back to field with Done button
+    fireEvent.click(screen.getByTestId("ai-builder-default-behavior-submit"));
+    expect(screen.getByTestId("ai-builder-default-sort-order")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Ascending" }));
+    fireEvent.click(screen.getByTestId("ai-builder-default-behavior-submit"));
+
+    // Loop back: Done button is now available
+    expect(screen.getByTestId("ai-builder-default-behavior-done")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("ai-builder-default-behavior-done"));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("ai-builder-default-behavior-form"),
+      ).toBeNull();
+    });
+    expect(
+      screen.getByLabelText("AI report chat messages").textContent,
+    ).toContain(
+      "Updated the default sort behavior to set expense date ascending.",
+    );
+
+    // Open Default behavior -> Always-active filter (checkable chips)
+    fireEvent.click(screen.getByTestId("ai-builder-starter-3"));
+    fireEvent.click(screen.getByTestId("ai-builder-default-menu-1"));
+
+    const firstChip = screen.getByTestId("ai-builder-default-filter-chip-0");
+    fireEvent.click(firstChip);
+    expect(firstChip.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByTestId("ai-builder-default-behavior-submit"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("AI report chat messages").textContent,
+      ).toContain("Updated always-active filters: Groceries.");
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -355,18 +496,55 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(
       () => {
-        expect(screen.getByTestId("ai-report-selected-target-chip")).toBeTruthy();
+        expect(
+          screen.getByLabelText("AI report chat messages").textContent,
+        ).toContain("Selected Report Filter Bar");
       },
       { timeout: 2000 },
     );
 
     expect(screen.queryByTestId("ai-report-inspect-banner")).toBeNull();
-    expect(
-      screen.getByTestId("ai-report-selected-target-chip").textContent,
-    ).toBeTruthy();
-
-    fireEvent.click(screen.getByLabelText("Remove selected component"));
     expect(screen.queryByTestId("ai-report-selected-target-chip")).toBeNull();
+  });
+
+  it("selects individual table columns and individual filters in component inspector mode", async () => {
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId("ai-report-select-component-btn"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const columnTarget = document.querySelector(
+      '[data-report-inspect="report-table-columns-sort"]',
+    );
+    expect(columnTarget).toBeTruthy();
+    fireEvent.click(columnTarget as Element);
+
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("AI report chat messages").textContent,
+      ).toContain("Selected Column:");
+    });
+    expect(screen.getByLabelText("AI report chat messages").textContent).toContain(
+      "what do you want me to do with it?",
+    );
+    expect(screen.getByTestId("ai-builder-action-chip-0")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("ai-report-select-component-btn"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const searchFilterTarget = document.querySelector(
+      '[data-report-inspect-key="search"]',
+    );
+    expect(searchFilterTarget).toBeTruthy();
+    fireEvent.click(searchFilterTarget as Element);
+
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("AI report chat messages").textContent,
+      ).toContain(
+        "You selected Filter: Search, what do you want me to do with it?",
+      );
+    });
   });
 
   it("toggles mobile Preview and AI Chat panes via SegmentedControl", () => {
@@ -624,28 +802,39 @@ describe("AiReportBuilderModal", () => {
       <AiReportBuilderModal open mode="create" onClose={onCloseWithDraft} />,
     );
 
-    fireEvent.click(screen.getByTestId("ai-builder-starter-0"));
+    const chatInput = screen.getByTestId("ai-builder-chat-input");
+    fireEvent.change(chatInput, {
+      target: { value: "Food spend by member this month" },
+    });
+    fireEvent.submit(screen.getByLabelText("AI report chat prompt"));
     await waitFor(() => {
-      expect(screen.getByTestId("ai-builder-interpreted-spec")).toBeTruthy();
+      expect(
+        screen.getByTestId("ai-builder-preview-pane").textContent,
+      ).toContain("Dining & Social");
     });
 
     fireEvent.click(screen.getByLabelText("Close dialog"));
     expect(onCloseWithDraft).not.toHaveBeenCalled();
     expect(
-      screen.getByTestId("ai-builder-discard-guard").textContent,
+      screen.getByRole("dialog", { name: "Discard unsaved AI draft?" })
+        .textContent,
     ).toContain("Discard unsaved AI draft?");
 
-    fireEvent.click(screen.getByTestId("ai-builder-keep-editing-btn"));
-    expect(screen.queryByTestId("ai-builder-discard-guard")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Keep Editing" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Discard unsaved AI draft?" }),
+    ).toBeNull();
     expect(onCloseWithDraft).not.toHaveBeenCalled();
 
     fireEvent.keyDown(screen.getByTestId("ai-report-builder-modal"), {
       key: "Escape",
     });
-    expect(screen.getByTestId("ai-builder-discard-guard")).toBeTruthy();
+    expect(
+      screen.getByRole("dialog", { name: "Discard unsaved AI draft?" }),
+    ).toBeTruthy();
     expect(onCloseWithDraft).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId("ai-builder-discard-draft-btn"));
+    fireEvent.click(screen.getByRole("button", { name: "Discard Draft" }));
     expect(onCloseWithDraft).toHaveBeenCalledTimes(1);
   });
 

@@ -27,14 +27,12 @@ export interface AiBuilderPreviewPaneProps {
   previewError: string | null;
   saving: boolean;
   saveError: string | null;
-  confirmingDiscard: boolean;
   page: number;
   visibleOnMobile: boolean;
+  allowedSortFields: readonly string[];
   onToggleLiveData: () => void;
   onCancel: () => void;
   onSave: () => void;
-  onKeepEditing: () => void;
-  onDiscardDraft: () => void;
   onDismissSaveError: () => void;
   onDismissPreviewError: () => void;
   onUpdateFilters: (patch: Partial<ReportSpecRequest["filters"]>) => void;
@@ -52,14 +50,12 @@ export function AiBuilderPreviewPane({
   previewError,
   saving,
   saveError,
-  confirmingDiscard,
   page,
   visibleOnMobile,
+  allowedSortFields,
   onToggleLiveData,
   onCancel,
   onSave,
-  onKeepEditing,
-  onDiscardDraft,
   onDismissSaveError,
   onDismissPreviewError,
   onUpdateFilters,
@@ -137,17 +133,19 @@ export function AiBuilderPreviewPane({
               className="inline-flex"
             >
               <Badge tone="neutral" size="sm">
-                Window: {formatTimeWindowLabel(spec.timeWindow)}
+                {formatTimeWindowLabel(spec.timeWindow)}
               </Badge>
             </span>
-            <span
-              data-report-inspect={AI_REPORT_INSPECT_TARGET_ID.GROUPING_METRICS}
-              className="inline-flex"
-            >
-              <Badge tone="neutral" size="sm">
-                {formatGroupingSummary(spec.groupBy)}
-              </Badge>
-            </span>
+            {spec.groupBy.length > 0 ? (
+              <span
+                data-report-inspect={AI_REPORT_INSPECT_TARGET_ID.GROUPING_METRICS}
+                className="inline-flex"
+              >
+                <Badge tone="neutral" size="sm">
+                  {formatGroupingSummary(spec.groupBy)}
+                </Badge>
+              </span>
+            ) : null}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -171,43 +169,6 @@ export function AiBuilderPreviewPane({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-4 sm:p-5">
-        {confirmingDiscard && (
-          <AlertBanner
-            id="ai-builder-discard-guard"
-            data-testid="ai-builder-discard-guard"
-            tone="warning"
-            title="Discard unsaved AI draft?"
-            aria-label="Discard unsaved AI draft?"
-            description="Closing now will lose your current AI conversation and unsaved report draft."
-            action={
-              <div className="flex items-center gap-2">
-                <Button
-                  id="ai-builder-keep-editing-btn"
-                  data-testid="ai-builder-keep-editing-btn"
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  aria-label="Keep Editing"
-                  onClick={onKeepEditing}
-                >
-                  Keep Editing
-                </Button>
-                <Button
-                  id="ai-builder-discard-draft-btn"
-                  data-testid="ai-builder-discard-draft-btn"
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  aria-label="Discard Draft"
-                  onClick={onDiscardDraft}
-                >
-                  Discard Draft
-                </Button>
-              </div>
-            }
-          />
-        )}
-
         {saveError && (
           <AlertBanner
             id="ai-builder-save-error"
@@ -284,6 +245,7 @@ export function AiBuilderPreviewPane({
         >
           <ReportDataTable
             scrollable
+            allowedSortFields={allowedSortFields}
             columns={columns}
             rows={rows}
             entities={entities}

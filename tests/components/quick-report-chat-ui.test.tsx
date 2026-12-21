@@ -259,47 +259,6 @@ describe("QuickReportChatDrawer (#246)", () => {
     expect(screen.getByTestId("quick-chat-empty-state")).toBeTruthy();
   });
 
-  it("toggles deterministic filter and behavior controls and applies selections locally with Internal badge", async () => {
-    render(
-      <QuickReportChatDrawer
-        open
-        onClose={vi.fn()}
-        groupId="grp-1"
-        cycleSlug="2026-04"
-      />,
-    );
-
-    const toggleBtn = screen.getByTestId("quick-report-deterministic-toggle");
-    expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByTestId("deterministic-report-controls")).toBeNull();
-
-    fireEvent.click(toggleBtn);
-    expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByTestId("deterministic-report-controls")).toBeTruthy();
-
-    fetchMock.mockRejectedValueOnce(new Error("offline preview"));
-    fireEvent.click(
-      screen.getByTestId("deterministic-option-timeWindow-TRAILING_3_CYCLES"),
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE),
-      ).toBeTruthy();
-      expect(
-        screen
-          .getByTestId("deterministic-option-timeWindow-TRAILING_3_CYCLES")
-          .getAttribute("aria-pressed"),
-      ).toBe("true");
-    });
-
-    // Ensure quick-chat AI endpoint was never called
-    expect(fetchMock).not.toHaveBeenCalledWith(
-      "/api/ai/reports/quick-chat",
-      expect.anything(),
-    );
-  });
-
   it("rejects interpretive prompts with offline notice and Reconnect button when AI is unavailable", async () => {
     fetchMock
       .mockResolvedValueOnce(

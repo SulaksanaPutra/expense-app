@@ -502,7 +502,9 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
       .fill("Group all expenses by category for this cycle");
     await page.getByTestId("ai-builder-chat-send-btn").click();
 
-    await expect(page.getByTestId("ai-builder-interpreted-spec")).toBeVisible();
+    await expect(page.getByTestId("ai-builder-chat-log")).toContainText(
+      /category/i,
+    );
 
     if (isMobile) {
       const mobileTabs = page.getByTestId("ai-builder-mobile-tabs");

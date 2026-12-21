@@ -25,10 +25,10 @@ export function createDefaultReportSpec(): ReportSpecRequest {
     schemaVersion: 1,
     dataset: "EXPENSE_REPORTS",
     timeWindow: "SINGLE_CYCLE",
-    groupBy: ["paid_by", "category"],
-    metrics: ["SUM_AMOUNT", "COUNT"],
+    groupBy: [],
+    metrics: ["SUM_AMOUNT"],
     filters: {},
-    sort: { field: "SUM_AMOUNT", direction: "DESC" },
+    sort: { field: "expense_date", direction: "DESC" },
   };
 }
 

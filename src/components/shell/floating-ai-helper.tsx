@@ -583,6 +583,34 @@ export function FloatingAiHelper() {
               ),
             )}
 
+            {isSending ? (
+              <div className="flex flex-col items-start gap-1.5">
+                <span className="text-xs font-semibold text-on-surface-variant">
+                  LedgerSplit Helper
+                </span>
+                <div
+                  id="floating-ai-helper-loading-status"
+                  data-testid="floating-ai-helper-loading-status"
+                  role="status"
+                  aria-label="LedgerSplit Helper is thinking"
+                  className="inline-flex w-fit items-center gap-1.5 self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-4 py-3 text-outline"
+                >
+                  <span
+                    className="typing-dot h-1.5 w-1.5 rounded-full bg-current"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="typing-dot h-1.5 w-1.5 rounded-full bg-current"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="typing-dot h-1.5 w-1.5 rounded-full bg-current"
+                    aria-hidden="true"
+                  />
+                </div>
+              </div>
+            ) : null}
+
             {errorBanner ? (
               <AlertBanner id="floating-ai-helper-error-banner" data-testid="floating-ai-helper-error-banner" tone={errorBanner.tone} title={errorBanner.title} description={errorBanner.description} onDismiss={() => setErrorBanner(null)} />
             ) : null}
