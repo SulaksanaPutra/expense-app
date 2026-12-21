@@ -739,4 +739,83 @@ describe("aiReportsService (#239)", () => {
     expect(triedModels).toEqual(["model-primary", "model-secondary"]);
     expect(result.assistantMessage).toBe("Handled on fallback model.");
   });
+
+  it("uses a fresh AbortController per attempt so a model 1 timeout falls back cleanly to model 2", async () => {
+    vi.useFakeTimers();
+    process.env.GEMINI_MODELS = "model-timeout-1:15,model-timeout-2:5";
+    const triedModels: string[] = [];
+    const capturedSignals: Array<AbortSignal | undefined> = [];
+
+    mockGenerateContent.mockImplementation(
+      (req: { model: string; config?: { abortSignal?: AbortSignal } }) => {
+        triedModels.push(req.model);
+        capturedSignals.push(req.config?.abortSignal);
+        if (triedModels.length === 1) {
+          return new Promise(() => {});
+        }
+        return Promise.resolve({
+          text: JSON.stringify({
+            status: "UNSUPPORTED",
+            assistantMessage: "Fallback succeeded after timeout.",
+            suggestedName: null,
+            suggestedDescription: null,
+            spec: null,
+            scopeOverride: null,
+          }),
+        });
+      },
+    );
+
+    const pending = aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Show net balances" }],
+      resolveEntities: vi.fn(),
+    });
+
+    await vi.advanceTimersByTimeAsync(17_500);
+    const result = await pending;
+
+    expect(triedModels).toEqual(["model-timeout-1", "model-timeout-2"]);
+    expect(capturedSignals[0]?.aborted).toBe(true);
+    expect(capturedSignals[1]?.aborted).toBe(false);
+    expect(result.assistantMessage).toBe("Fallback succeeded after timeout.");
+  });
+
+  it.each([502, 504])(
+    "falls back cleanly to model 2 with a non-aborted signal on HTTP %i",
+    async (status) => {
+      process.env.GEMINI_MODELS = `model-${status}-1:15,model-${status}-2:5`;
+      const triedModels: string[] = [];
+      const capturedSignals: Array<AbortSignal | undefined> = [];
+
+      mockGenerateContent.mockImplementation(
+        async (req: { model: string; config?: { abortSignal?: AbortSignal } }) => {
+          triedModels.push(req.model);
+          capturedSignals.push(req.config?.abortSignal);
+          if (triedModels.length === 1) {
+            throw Object.assign(new Error(`HTTP ${status}`), { status });
+          }
+          return {
+            text: JSON.stringify({
+              status: "UNSUPPORTED",
+              assistantMessage: `Fallback succeeded after ${status}.`,
+              suggestedName: null,
+              suggestedDescription: null,
+              spec: null,
+              scopeOverride: null,
+            }),
+          };
+        },
+      );
+
+      const result = await aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "Show net balances" }],
+        resolveEntities: vi.fn(),
+      });
+
+      expect(triedModels).toEqual([`model-${status}-1`, `model-${status}-2`]);
+      expect(capturedSignals[0]?.aborted).toBe(false);
+      expect(capturedSignals[1]?.aborted).toBe(false);
+      expect(result.assistantMessage).toBe(`Fallback succeeded after ${status}.`);
+    },
+  );
 });

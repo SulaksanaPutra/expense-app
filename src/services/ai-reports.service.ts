@@ -2,7 +2,12 @@ import { GoogleGenAI, Type, type Content, type FunctionDeclaration } from "@goog
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import type { ReportSpecRequest } from "@/dto/report-templates";
 import type { InterpretReportPromptRequest } from "@/dto/service-internals";
-import { isRetryableGeminiStatus, markModelCooldown, selectModelOrder } from "@/lib/api/gemini-model-router";
+import {
+  createAttemptSignal,
+  isRetryableGeminiStatus,
+  markModelCooldown,
+  selectModelOrder,
+} from "@/lib/api/gemini-model-router";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import { REPORT_DATASET_REGISTRY } from "@/lib/transform/report-dataset-registry";
 import {
@@ -103,7 +108,6 @@ async function interpretReportPrompt(
       throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.MISSING_API_KEY });
 
     const deadlineMs = Date.now() + (input.timeoutMs ?? AI_GEMINI_CONFIG.DEFAULT_TIMEOUT_MS);
-    const controller = new AbortController();
     const client = new GoogleGenAI({ apiKey });
     const dataset = REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS];
     const instructionParts = [
@@ -151,7 +155,6 @@ async function interpretReportPrompt(
     for (let round = 0; round <= AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS; round++) {
       const remainingForModel = Math.max(0, deadlineMs - Date.now());
       if (remainingForModel === 0) {
-        controller.abort();
         throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT });
       }
       const isFinalSynthesisTurn = round === AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS;
@@ -162,9 +165,16 @@ async function interpretReportPrompt(
         if (!candidateModel) continue;
         const remainingForAttempt = Math.max(0, deadlineMs - Date.now());
         if (remainingForAttempt === 0) {
-          controller.abort();
           throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT });
         }
+        const attemptsLeft = candidateModels.length - i;
+        const attemptTimeoutMs = Math.max(
+          1,
+          Math.min(remainingForAttempt, Math.ceil(remainingForAttempt / attemptsLeft)),
+        );
+        const hasNextModel = i < candidateModels.length - 1;
+        const attemptController = new AbortController();
+        const attemptSignal = createAttemptSignal(attemptTimeoutMs, attemptController.signal);
         const thinkingConfig = candidateModel.startsWith(AI_GEMINI_CONFIG.THINKING_DISABLED_MODEL_PREFIX)
           ? { thinkingBudget: 0 }
           : undefined;
@@ -172,9 +182,9 @@ async function interpretReportPrompt(
         try {
           const timeoutPromise = new Promise<never>((_, reject) => {
             modelTimer = setTimeout(() => {
-              controller.abort();
+              attemptController.abort();
               reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT }));
-            }, remainingForAttempt);
+            }, attemptTimeoutMs);
           });
           response = await Promise.race([
             client.models.generateContent({
@@ -185,19 +195,34 @@ async function interpretReportPrompt(
                     systemInstruction,
                     responseMimeType: AI_GEMINI_CONFIG.RESPONSE_MIME_TYPE_JSON,
                     ...(thinkingConfig ? { thinkingConfig } : {}),
-                    abortSignal: controller.signal,
+                    abortSignal: attemptSignal,
                   }
                 : {
                     systemInstruction,
                     tools: [{ functionDeclarations: [RESOLVE_ENTITIES_TOOL] }],
                     ...(thinkingConfig ? { thinkingConfig } : {}),
-                    abortSignal: controller.signal,
+                    abortSignal: attemptSignal,
                   },
             }),
             timeoutPromise,
           ]);
           break;
         } catch (err) {
+          const isAttemptTimeout =
+            (err instanceof AiServiceUnavailableError &&
+              isPlainRecord(err.details) &&
+              err.details.reason === AI_SERVICE_ERROR_REASON.TIMEOUT) ||
+            (attemptSignal.aborted &&
+              err instanceof Error &&
+              (err.name === "TimeoutError" || err.name === "AbortError"));
+          if (isAttemptTimeout) {
+            markModelCooldown(candidateModel);
+            if (hasNextModel && deadlineMs - Date.now() > 0) {
+              continue;
+            }
+            if (err instanceof AiServiceUnavailableError) throw err;
+            throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT, cause: err });
+          }
           if (err instanceof AiServiceUnavailableError) throw err;
           const record = err && typeof err === "object"
             ? (err as { status?: unknown; code?: unknown; message?: unknown })
@@ -211,7 +236,14 @@ async function interpretReportPrompt(
                   record.message.includes(GEMINI_ROTATION_CONFIG.RESOURCE_EXHAUSTED_TOKEN))));
           if (isRetryable) {
             markModelCooldown(candidateModel);
-            if (i < candidateModels.length - 1) continue;
+            if (hasNextModel) {
+              const remainingAfterError = Math.max(0, deadlineMs - Date.now());
+              const backoffMs = Math.min(250 * 2 ** i, remainingAfterError);
+              if (backoffMs > 0) {
+                await new Promise((resolve) => setTimeout(resolve, backoffMs));
+              }
+              continue;
+            }
           }
           throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.UPSTREAM_ERROR, cause: err });
         } finally {
@@ -234,9 +266,9 @@ async function interpretReportPrompt(
         }
         const remainingForTool = Math.max(0, deadlineMs - Date.now());
         if (remainingForTool === 0) {
-          controller.abort();
           throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT });
         }
+        const toolController = new AbortController();
         toolRounds += 1;
         const modelContent = response.candidates?.[0]?.content;
         contents.push(
@@ -258,7 +290,7 @@ async function interpretReportPrompt(
             try {
               const toolTimeout = new Promise<never>((_, reject) => {
                 toolTimer = setTimeout(() => {
-                  controller.abort();
+                  toolController.abort();
                   reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT }));
                 }, remainingForTool);
               });
