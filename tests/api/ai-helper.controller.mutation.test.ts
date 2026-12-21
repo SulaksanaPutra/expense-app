@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessDeniedError, ValidationError } from "@/lib/errors";
 import {
+  BILLING_CYCLE_STATUS,
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
   HELPER_CHAT_ROLE,
@@ -28,6 +29,7 @@ const {
   getUserIdMock,
   getByGroupAndUserMock,
   getGroupByIdMock,
+  listCyclesByGroupMock,
   listByGroupMock,
   listUsersByIdsMock,
   generateReplyMock,
@@ -35,6 +37,7 @@ const {
   getUserIdMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
   getGroupByIdMock: vi.fn(),
+  listCyclesByGroupMock: vi.fn(),
   listByGroupMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
   generateReplyMock: vi.fn(),
@@ -54,6 +57,12 @@ vi.mock("@/services/group-members.service", () => ({
 vi.mock("@/services/groups.service", () => ({
   groupsService: {
     getById: getGroupByIdMock,
+  },
+}));
+
+vi.mock("@/services/billing-cycles.service", () => ({
+  billingCyclesService: {
+    listByGroup: listCyclesByGroupMock,
   },
 }));
 
@@ -145,6 +154,7 @@ describe("aiHelperController mutation coverage", () => {
       id: GROUP_ID,
       status: GROUP_STATUS.ACTIVE,
     });
+    listCyclesByGroupMock.mockResolvedValue([]);
     listByGroupMock.mockResolvedValue({ members: [], totalCount: 0 });
     listUsersByIdsMock.mockResolvedValue([]);
     generateReplyMock.mockResolvedValue({
@@ -172,6 +182,7 @@ describe("aiHelperController mutation coverage", () => {
     });
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
     expect(getGroupByIdMock).not.toHaveBeenCalled();
+    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
     expect(generateReplyMock).toHaveBeenCalledWith(
       expect.objectContaining({
         request: expect.objectContaining({
@@ -439,6 +450,15 @@ describe("aiHelperController mutation coverage", () => {
     expect(generateReplyMock).toHaveBeenCalledTimes(4);
 
     // Locked cycle on EXPENSES page without adjustment intent IS declined with locked chips
+    listCyclesByGroupMock.mockResolvedValueOnce([
+      {
+        id: "cycle-closed-mutation-1",
+        group_id: GROUP_ID,
+        period_start: "2026-12-01",
+        period_end: "2026-12-31",
+        status: BILLING_CYCLE_STATUS.CLOSED,
+      },
+    ]);
     const lockedRes = await aiHelperController.chat({
       message: "Edit expense amount",
       pageSnapshot: makeSnapshot({

@@ -4,6 +4,7 @@ const {
   getUserIdMock,
   getByGroupAndUserMock,
   getGroupByIdMock,
+  listCyclesByGroupMock,
   listByGroupMock,
   listUsersByIdsMock,
   generateReplyMock,
@@ -11,6 +12,7 @@ const {
   getUserIdMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
   getGroupByIdMock: vi.fn(),
+  listCyclesByGroupMock: vi.fn(),
   listByGroupMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
   generateReplyMock: vi.fn(),
@@ -32,6 +34,12 @@ vi.mock("@/services/group-members.service", () => ({
 vi.mock("@/services/groups.service", () => ({
   groupsService: {
     getById: getGroupByIdMock,
+  },
+}));
+
+vi.mock("@/services/billing-cycles.service", () => ({
+  billingCyclesService: {
+    listByGroup: listCyclesByGroupMock,
   },
 }));
 
@@ -60,6 +68,7 @@ import {
   ValidationError,
 } from "@/lib/errors";
 import {
+  BILLING_CYCLE_STATUS,
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
   HELPER_ENTITY_KIND,
@@ -118,6 +127,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
       id: GROUP_ID,
       status: GROUP_STATUS.ACTIVE,
     });
+    listCyclesByGroupMock.mockResolvedValue([]);
     listByGroupMock.mockResolvedValue({ members: [], totalCount: 0 });
     listUsersByIdsMock.mockResolvedValue([]);
   });
@@ -143,6 +153,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
 
     expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_ID, USER_ID);
     expect(getGroupByIdMock).not.toHaveBeenCalled();
+    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
     expect(generateReplyMock).not.toHaveBeenCalled();
   });
 
@@ -231,6 +242,99 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     );
   });
 
+  it("server-verifies isCycleLocked for CLOSED, OPEN, and null cycleSlug after membership check", async () => {
+    listCyclesByGroupMock.mockResolvedValueOnce([
+      {
+        id: "cycle-closed-1",
+        group_id: GROUP_ID,
+        period_start: "2026-12-01",
+        period_end: "2026-12-31",
+        status: BILLING_CYCLE_STATUS.CLOSED,
+      },
+    ]);
+
+    const lockedRes = await aiHelperController.chat({
+      message: "Edit the grocery expense to $50",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.EXPENSES,
+        cycleSlug: "2026-12",
+        isCycleLocked: false,
+      }),
+      history: [],
+    });
+
+    expect(lockedRes.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(lockedRes.data.message).toContain("ExpenseAdjustment");
+    expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_ID, USER_ID);
+    expect(listCyclesByGroupMock).toHaveBeenCalledWith(GROUP_ID);
+    expect(
+      getByGroupAndUserMock.mock.invocationCallOrder[0],
+    ).toBeLessThan(listCyclesByGroupMock.mock.invocationCallOrder[0]!);
+    expect(generateReplyMock).not.toHaveBeenCalled();
+
+    listCyclesByGroupMock.mockResolvedValueOnce([
+      {
+        id: "cycle-open-1",
+        group_id: GROUP_ID,
+        period_start: "2026-12-01",
+        period_end: "2026-12-31",
+        status: BILLING_CYCLE_STATUS.OPEN,
+      },
+    ]);
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.EXPLANATION,
+      message: "Cycle is open.",
+      capabilities: [],
+      followUpChips: [],
+      actionProposal: null,
+      actionPreviewFields: [],
+      redirectProposal: null,
+    });
+
+    const openRes = await aiHelperController.chat({
+      message: "Edit the grocery expense to $50",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.EXPENSES,
+        cycleSlug: "2026-12",
+        isCycleLocked: true,
+      }),
+      history: [],
+    });
+
+    expect(openRes.data.message).toBe("Cycle is open.");
+    const openForwarded = generateReplyMock.mock.calls[0]?.[0] as {
+      request: { pageSnapshot: HelperPageSnapshotRequest };
+    };
+    expect(openForwarded.request.pageSnapshot.isCycleLocked).toBe(false);
+
+    listCyclesByGroupMock.mockClear();
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.EXPLANATION,
+      message: "No cycle selected.",
+      capabilities: [],
+      followUpChips: [],
+      actionProposal: null,
+      actionPreviewFields: [],
+      redirectProposal: null,
+    });
+
+    await aiHelperController.chat({
+      message: "Edit the grocery expense to $50",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.EXPENSES,
+        cycleSlug: null,
+        isCycleLocked: true,
+      }),
+      history: [],
+    });
+
+    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
+    const nullCycleForwarded = generateReplyMock.mock.calls[1]?.[0] as {
+      request: { pageSnapshot: HelperPageSnapshotRequest };
+    };
+    expect(nullCycleForwarded.request.pageSnapshot.isCycleLocked).toBe(false);
+  });
+
   it("short-circuits analytical reports, non-Admin, Archived group, Danger-Zone, and locked expense edit pre-checks", async () => {
     const reportRes = await aiHelperController.chat({
       message: "Export a PDF spending report for this month",
@@ -275,6 +379,15 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(archivedRes.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(archivedRes.data.message.toLowerCase()).toContain("archived");
 
+    listCyclesByGroupMock.mockResolvedValueOnce([
+      {
+        id: "cycle-closed-2",
+        group_id: GROUP_ID,
+        period_start: "2026-12-01",
+        period_end: "2026-12-31",
+        status: BILLING_CYCLE_STATUS.CLOSED,
+      },
+    ]);
     const lockedRes = await aiHelperController.chat({
       message: "Edit the grocery expense to $50",
       pageSnapshot: buildSnapshot({
@@ -692,6 +805,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(getUserIdMock).toHaveBeenCalledTimes(3);
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
     expect(getGroupByIdMock).not.toHaveBeenCalled();
+    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
     expect(listByGroupMock).not.toHaveBeenCalled();
     expect(listUsersByIdsMock).not.toHaveBeenCalled();
   });

@@ -5,6 +5,7 @@ const {
   resolveRateLimitActorKeyMock,
   getByGroupAndUserMock,
   getGroupByIdMock,
+  listCyclesByGroupMock,
   generateReplyMock,
   checkRateLimitMock,
 } = vi.hoisted(() => ({
@@ -12,6 +13,7 @@ const {
   resolveRateLimitActorKeyMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
   getGroupByIdMock: vi.fn(),
+  listCyclesByGroupMock: vi.fn(),
   generateReplyMock: vi.fn(),
   checkRateLimitMock: vi.fn(),
 }));
@@ -33,6 +35,12 @@ vi.mock("@/services/group-members.service", () => ({
 vi.mock("@/services/groups.service", () => ({
   groupsService: {
     getById: getGroupByIdMock,
+  },
+}));
+
+vi.mock("@/services/billing-cycles.service", () => ({
+  billingCyclesService: {
+    listByGroup: listCyclesByGroupMock,
   },
 }));
 
@@ -107,6 +115,7 @@ describe("POST /api/ai-helper/chat — HTTP route, auth, validation & stacked ra
       id: GROUP_ID,
       status: GROUP_STATUS.ACTIVE,
     });
+    listCyclesByGroupMock.mockResolvedValue([]);
     checkRateLimitMock.mockResolvedValue({
       allowed: true,
       retryAfterSeconds: 0,
@@ -291,5 +300,6 @@ describe("GET /api/ai-helper/status — readiness endpoint & rate-limit exemptio
     expect(getUserIdMock).toHaveBeenCalledTimes(2);
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
     expect(getGroupByIdMock).not.toHaveBeenCalled();
+    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
   });
 });

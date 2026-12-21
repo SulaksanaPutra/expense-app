@@ -13,10 +13,12 @@ import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { parseInput } from "@/lib/validation";
 import { aiHelperService } from "@/services/ai-helper.service";
+import { billingCyclesService } from "@/services/billing-cycles.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { usersService } from "@/services/users.service";
 import {
+  BILLING_CYCLE_STATUS,
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
   HELPER_CHAT_ROLE,
@@ -274,20 +276,37 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
   const activeGroupId = snapshot.activeGroupId;
   let verifiedRole = snapshot.currentUserRole;
   let verifiedGroupStatus = snapshot.activeGroupStatus;
+  let verifiedIsCycleLocked = false;
   if (activeGroupId && activeGroupId !== ALL_GROUPS_VALUE) {
     const membership = await assertActiveGroupMember(
       async () => userId,
       (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
     );
-    const group = await groupsService.getById(activeGroupId);
+    const [group, cycles] = await Promise.all([
+      groupsService.getById(activeGroupId),
+      snapshot.cycleSlug !== null
+        ? billingCyclesService.listByGroup(activeGroupId)
+        : null,
+    ]);
     verifiedRole = membership.role;
     verifiedGroupStatus = group.status;
+    if (snapshot.cycleSlug !== null && cycles !== null) {
+      const cycleSlug = snapshot.cycleSlug;
+      const matchingCycle = cycles.find((cycle) =>
+        cycle.period_start.startsWith(cycleSlug),
+      );
+      verifiedIsCycleLocked =
+        matchingCycle?.status === BILLING_CYCLE_STATUS.CLOSED;
+    } else {
+      verifiedIsCycleLocked = false;
+    }
   }
 
   const serverVerifiedSnapshot = {
     ...snapshot,
     currentUserRole: verifiedRole,
     activeGroupStatus: verifiedGroupStatus,
+    isCycleLocked: verifiedIsCycleLocked,
   };
 
   const dangerPattern = new RegExp(
@@ -361,7 +380,7 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
     HELPER_REGEX_FLAGS.CASE_INSENSITIVE,
   );
   if (
-    snapshot.isCycleLocked &&
+    verifiedIsCycleLocked &&
     snapshot.pageId === HELPER_PAGE_ID.EXPENSES &&
     expenseEditPattern.test(message) &&
     !expenseAdjustmentPattern.test(message)
