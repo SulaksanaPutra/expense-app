@@ -407,6 +407,67 @@ describe("strict validation, re-ask loops, cancellation, and missing prerequisit
     expect(lockedExpense.nextSession).toBeNull();
     expect(lockedExpense.reply.message).toContain("locked");
   });
+
+  it.each([
+    { currency: "USD", raw: "$1,234.56", expectedCents: 123456 },
+    { currency: "EUR", raw: "€42.50", expectedCents: 4250 },
+    { currency: "EUR", raw: "€42,50", expectedCents: 4250 },
+    { currency: "EUR", raw: "EUR 1.234,56", expectedCents: 123456 },
+    { currency: "GBP", raw: "£19.99", expectedCents: 1999 },
+    { currency: "SGD", raw: "S$88.40", expectedCents: 8840 },
+    { currency: "IDR", raw: "Rp 50.000", expectedCents: 50000 },
+    { currency: "IDR", raw: "Rp 50,000", expectedCents: 50000 },
+    { currency: "JPY", raw: "¥1,200", expectedCents: 1200 },
+  ])(
+    "accepts multi-currency CREATE_EXPENSE amount '$raw' ($currency) -> $expectedCents",
+    ({ currency, raw, expectedCents }) => {
+      const snapshot = makeSnapshot({ currency });
+      const s0 = startGuidedFlow("CREATE_EXPENSE", snapshot);
+      const s1 = advanceGuidedFlow(s0.nextSession!, "Local Cafe", snapshot);
+      const s2 = advanceGuidedFlow(s1.nextSession!, raw, snapshot);
+
+      expect(s2.nextSession?.stepIndex).toBe(2);
+      expect(s2.nextSession?.values.amountCents).toBe(String(expectedCents));
+      expect(s2.promptMeta?.fieldLabel).toBe("Category");
+    },
+  );
+
+  it.each([
+    { currency: "EUR", raw: "-€12,50", expectedDelta: -1250 },
+    { currency: "GBP", raw: "-£5.25", expectedDelta: -525 },
+    { currency: "IDR", raw: "-Rp 10.000", expectedDelta: -10000 },
+    { currency: "EUR", raw: "+€7.50", expectedDelta: 750 },
+  ])(
+    "accepts signed multi-currency CREATE_EXPENSE_ADJUSTMENT amount '$raw' ($currency) -> $expectedDelta",
+    ({ currency, raw, expectedDelta }) => {
+      const snapshot = makeSnapshot({ currency });
+      const s0 = startGuidedFlow("CREATE_EXPENSE_ADJUSTMENT", snapshot);
+      const s1 = advanceGuidedFlow(s0.nextSession!, "1", snapshot);
+      const s2 = advanceGuidedFlow(s1.nextSession!, raw, snapshot);
+
+      expect(s2.nextSession?.stepIndex).toBe(2);
+      expect(s2.nextSession?.values.deltaCents).toBe(String(expectedDelta));
+      expect(s2.promptMeta?.fieldLabel).toBe("Reason");
+    },
+  );
+
+  it.each([
+    { currency: "EUR", badAmount: "-€5.00" },
+    { currency: "IDR", badAmount: "Rp 50.50" },
+    { currency: "USD", badAmount: "12.345" },
+  ])(
+    "re-asks on invalid multi-currency CREATE_EXPENSE amount '$badAmount' ($currency)",
+    ({ currency, badAmount }) => {
+      const snapshot = makeSnapshot({ currency });
+      const s0 = startGuidedFlow("CREATE_EXPENSE", snapshot);
+      const s1 = advanceGuidedFlow(s0.nextSession!, "Local Cafe", snapshot);
+      const retry = advanceGuidedFlow(s1.nextSession!, badAmount, snapshot);
+
+      expect(retry.nextSession?.stepIndex).toBe(1);
+      expect(retry.promptMeta?.fieldLabel).toBe("Amount");
+      expect(retry.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
+    },
+  );
 });
 
 describe("hydrateGuidedFlow", () => {
