@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
 
+export { EmptyState, type EmptyStateProps } from "./empty-state";
 export { TableBody, TableRow } from "./table-body";
 export { TableHead, type TableHeadProps } from "./table-head";
 export {
