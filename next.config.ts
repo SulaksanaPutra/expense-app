@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 function resolveWorktreeTurbopackRoot(): string | undefined {
   try {
@@ -58,6 +59,8 @@ const connectSrcOrigins = [
   "https://*.supabase.co",
   "wss://*.supabase.co",
   "https://api.frankfurter.app",
+  "https://*.ingest.us.sentry.io",
+  "https://*.sentry.io",
   ...(localSupabaseCsp.httpOrigin ? [localSupabaseCsp.httpOrigin] : []),
   ...(localSupabaseCsp.wsOrigin ? [localSupabaseCsp.wsOrigin] : []),
 ].join(" ");
@@ -125,4 +128,8 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  org: "bayu-aksana-org",
+  project: "ledgersplit",
+  silent: !process.env.CI,
+});

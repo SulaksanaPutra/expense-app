@@ -83,10 +83,12 @@ function makeGeminiToolCallResponse(args: Record<string, unknown>): Response {
 describe("aiHelperService — Gemini REST client, tool loop & registry enforcement", () => {
   const originalGeminiKey = process.env.GEMINI_API_KEY;
   const originalGeminiModel = process.env.GEMINI_MODEL;
+  const originalGeminiModels = process.env.GEMINI_MODELS;
 
   beforeEach(() => {
     process.env.GEMINI_API_KEY = "test-gemini-api-key";
     process.env.GEMINI_MODEL = "gemini-2.5-flash";
+    delete process.env.GEMINI_MODELS;
   });
 
   afterEach(() => {
@@ -99,6 +101,11 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
       delete process.env.GEMINI_MODEL;
     } else {
       process.env.GEMINI_MODEL = originalGeminiModel;
+    }
+    if (originalGeminiModels === undefined) {
+      delete process.env.GEMINI_MODELS;
+    } else {
+      process.env.GEMINI_MODELS = originalGeminiModels;
     }
   });
 
@@ -545,5 +552,38 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
       );
       expect(malformedRes.guidedFormHandoff).toBeNull();
     }
+  });
+
+  it("rotates across GEMINI_MODELS proactively and falls back on 429", async () => {
+    process.env.GEMINI_MODELS = "model-fast:15,model-backup:5";
+    const calledUrls: string[] = [];
+    const fetcher = vi.fn(async (url: string) => {
+      calledUrls.push(url);
+      if (calledUrls.length === 1) {
+        return makeJsonResponse({ error: "rate limited" }, 429);
+      }
+      return makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.EXPLANATION,
+        message: "Recovered via fallback model.",
+        followUpChips: ["Summary"],
+      });
+    });
+
+    const output = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Hello",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      async () => ({ entityKind: HELPER_ENTITY_KIND.GROUPS, items: [] }),
+      fetcher,
+    );
+
+    expect(calledUrls).toHaveLength(2);
+    expect(calledUrls[0]).toContain("/model-fast:generateContent");
+    expect(calledUrls[1]).toContain("/model-backup:generateContent");
+    expect(output.message).toBe("Recovered via fallback model.");
   });
 });

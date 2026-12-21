@@ -15,19 +15,53 @@ import type {
 } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import {
-  BuilderApiError,
+  AI_REPORT_CLIENT_LIMITS,
+  AI_REPORT_CLIENT_MESSAGES,
+  AI_REPORT_FALLBACK_REASON,
+  AI_REPORT_RESPONSE_SOURCE,
+  type AiReportContextHandshakeEntry,
+  type AiReportFallbackReason,
+  type AiReportInspectedTarget,
+  type AiReportResponseSource,
+  type DeterministicOptionGroupKey,
+} from "@/utils/ai-report-ui-types";
+import {
   buildSamplePreviewExecution,
   createDefaultReportSpec,
   isAbortError,
   MAX_CHAT_HISTORY_TURNS,
-  postBuilderChat,
   postLivePreview,
   saveAndRunReportTemplate,
   toPreviewExecution,
   toReportSpecRequest,
 } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
+import {
+  probeReportLiveAi,
+  resetReportLiveCooldown,
+  sendReportBuilderMessage,
+} from "@/app/(app)/reports/utils/ai-report-client";
+import {
+  applyDeterministicOptionChange,
+  buildDeterministicOptionCatalog,
+} from "@/app/(app)/reports/utils/ai-report-deterministic-catalog";
 
 const getNullSnapshot = () => null;
+const getZeroSnapshot = () => 0;
+
+function appendHandshakeEntry(
+  prev: AiReportContextHandshakeEntry[],
+  source: AiReportContextHandshakeEntry["source"],
+  summary: string,
+): AiReportContextHandshakeEntry[] {
+  const entry: AiReportContextHandshakeEntry = {
+    source,
+    summary,
+    timestamp: new Date().toISOString(),
+  };
+  return [...prev, entry].slice(
+    -AI_REPORT_CLIENT_LIMITS.MAX_CONTEXT_HANDSHAKE_ENTRIES,
+  );
+}
 
 export function useAiReportBuilder(params: {
   open: boolean;
@@ -81,6 +115,7 @@ export function useAiReportBuilder(params: {
       id: string;
       role: "user" | "assistant";
       content: string;
+      responseSource?: AiReportResponseSource;
       interpretedSpec?: ReportSpecResource | null;
       resolvedEntities?: AiBuilderChatDataResource["resolvedEntities"];
       clarificationCandidates?: AiBuilderChatDataResource["clarificationCandidates"];
@@ -92,6 +127,20 @@ export function useAiReportBuilder(params: {
     title: string;
     message: string;
   } | null>(null);
+  const [responseSource, setResponseSource] =
+    React.useState<AiReportResponseSource | null>(null);
+  const [fallbackReason, setFallbackReason] =
+    React.useState<AiReportFallbackReason | null>(null);
+  const [isReconnecting, setIsReconnecting] = React.useState(false);
+  const [reconnectFeedback, setReconnectFeedback] = React.useState<
+    string | null
+  >(null);
+  const [isInspecting, setIsInspecting] = React.useState(false);
+  const [selectedTarget, setSelectedTarget] =
+    React.useState<AiReportInspectedTarget | null>(null);
+  const [handshakeEntries, setHandshakeEntries] = React.useState<
+    AiReportContextHandshakeEntry[]
+  >([]);
   const [preview, setPreview] = React.useState<ReportExecutionResponse | null>(
     () => buildSamplePreviewExecution(resolvedInitialSpec, cycle),
   );
@@ -121,6 +170,42 @@ export function useAiReportBuilder(params: {
     getNullSnapshot,
   );
 
+  const subscribeConnectivity = React.useCallback(() => {
+    if (typeof window === "undefined") return () => {};
+    const handleOnline = () => {
+      resetReportLiveCooldown();
+      setFallbackReason(null);
+      setReconnectFeedback(null);
+    };
+    const handleOffline = () => {
+      setFallbackReason(AI_REPORT_FALLBACK_REASON.OFFLINE);
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+  React.useSyncExternalStore(
+    subscribeConnectivity,
+    getZeroSnapshot,
+    getZeroSnapshot,
+  );
+
+  const availablePayers = React.useMemo(() => {
+    const entities = preview?.data.entities ?? [];
+    if (!Array.isArray(entities)) return [];
+    return entities
+      .filter((entity) => entity.entityType === "USER")
+      .map((entity) => ({ id: entity.id, label: entity.label }));
+  }, [preview?.data.entities]);
+
+  const optionCatalog = React.useMemo(
+    () => buildDeterministicOptionCatalog(spec, { availablePayers }),
+    [availablePayers, spec],
+  );
+
   const handleSendMessage = React.useCallback(
     async (overridePrompt?: string) => {
       const text = (overridePrompt ?? chatInput).trim();
@@ -144,47 +229,82 @@ export function useAiReportBuilder(params: {
         const recentTurns = nextMessages
           .slice(-MAX_CHAT_HISTORY_TURNS)
           .map(({ role, content }) => ({ role, content }));
-        const payload = await postBuilderChat(
-          {
-            messages: recentTurns,
-            currentSpec: spec,
-            anchorCycleSlug: cycle,
-            groups,
-          },
-          controller.signal,
-        );
+        const result = await sendReportBuilderMessage({
+          messages: recentTurns,
+          currentSpec: spec,
+          anchorCycleSlug: cycle,
+          groupId: activeGroupId,
+          groups,
+          handshakeEntries,
+          selectedTarget,
+          signal: controller.signal,
+        });
         if (controller.signal.aborted) return;
-        if (payload.data.spec) setSpec(toReportSpecRequest(payload.data.spec));
+
+        if (!result.ok) {
+          setMessages((prev) =>
+            prev.filter((item) => item.id !== userMessageId),
+          );
+          setAiError({
+            title: result.title,
+            message: result.description,
+          });
+          return;
+        }
+
+        setResponseSource(result.responseSource);
+        setFallbackReason(result.fallbackReason);
+        if (result.fallbackReason === null) {
+          setReconnectFeedback(null);
+        }
+
         if (
-          payload.data.suggestedName &&
+          result.responseSource === AI_REPORT_RESPONSE_SOURCE.INTERNAL &&
+          result.changeSummary
+        ) {
+          setHandshakeEntries((prev) =>
+            appendHandshakeEntry(prev, "INTERNAL", result.changeSummary ?? ""),
+          );
+        }
+
+        if (result.data.spec) {
+          setSpec(toReportSpecRequest(result.data.spec));
+        }
+        if (
+          result.data.suggestedName &&
           (!title.trim() || title === "Untitled Report")
         ) {
-          setTitle(payload.data.suggestedName);
+          setTitle(result.data.suggestedName);
         }
-        if (payload.data.suggestedDescription) {
-          setDescription(payload.data.suggestedDescription);
+        if (result.data.suggestedDescription) {
+          setDescription(result.data.suggestedDescription);
         }
         setMessages((prev) => [
           ...prev,
           {
             id: `assistant-${Date.now()}-${prev.length}`,
             role: "assistant" as const,
-            content: payload.data.assistantMessage,
-            interpretedSpec: payload.data.spec,
-            resolvedEntities: payload.data.resolvedEntities,
-            clarificationCandidates: payload.data.clarificationCandidates,
+            content: result.data.assistantMessage,
+            responseSource: result.responseSource,
+            interpretedSpec: result.data.spec,
+            resolvedEntities: result.data.resolvedEntities,
+            clarificationCandidates: result.data.clarificationCandidates,
           },
         ]);
-        if (payload.data.status === "READY") {
-          setPreview(toPreviewExecution(payload, cycle));
+        if (result.data.status === "READY") {
+          setPreview(
+            toPreviewExecution(
+              { data: result.data, meta: result.meta },
+              cycle,
+            ),
+          );
           setPage(1);
         }
       } catch (err: unknown) {
         if (controller.signal.aborted || isAbortError(err)) return;
         setMessages((prev) => prev.filter((item) => item.id !== userMessageId));
-        const isRateLimit = err instanceof BuilderApiError && err.status === 429;
         setAiError({
-          title: isRateLimit ? "AI rate limit reached" : "AI assistant unavailable",
+          title: "AI assistant unavailable",
           message:
             err instanceof Error
               ? err.message
@@ -196,8 +316,42 @@ export function useAiReportBuilder(params: {
         }
       }
     },
-    [chatInput, chatLoading, cycle, groups, messages, spec, title],
+    [
+      activeGroupId,
+      chatInput,
+      chatLoading,
+      cycle,
+      groups,
+      handshakeEntries,
+      messages,
+      selectedTarget,
+      spec,
+      title,
+    ],
   );
+
+  const handleReconnect = React.useCallback(async () => {
+    if (isReconnecting) return;
+    setIsReconnecting(true);
+    setReconnectFeedback(null);
+    resetReportLiveCooldown();
+    try {
+      const probe = await probeReportLiveAi({
+        anchorCycleSlug: cycle,
+        groupId: activeGroupId,
+        currentSpec: spec,
+      });
+      if (probe.ok) {
+        setFallbackReason(null);
+        setReconnectFeedback(null);
+      } else {
+        setFallbackReason(probe.reason);
+        setReconnectFeedback(AI_REPORT_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
+      }
+    } finally {
+      setIsReconnecting(false);
+    }
+  }, [activeGroupId, cycle, isReconnecting, spec]);
 
   const handleTestLiveData = React.useCallback(
     async (targetPage = 1, overrideSpec?: ReportSpecRequest) => {
@@ -291,8 +445,21 @@ export function useAiReportBuilder(params: {
       setSaving(false);
     }
   }, [
-    activeGroupId, cycle, description, groupIds, groups, initialTemplate, mode,
-    navHrefForReport, onClose, onSaved, queryClient, router, saving, spec, title,
+    activeGroupId,
+    cycle,
+    description,
+    groupIds,
+    groups,
+    initialTemplate,
+    mode,
+    navHrefForReport,
+    onClose,
+    onSaved,
+    queryClient,
+    router,
+    saving,
+    spec,
+    title,
   ]);
 
   const isLivePreview = Boolean(preview && !preview.meta?.isMock);
@@ -309,6 +476,50 @@ export function useAiReportBuilder(params: {
     },
     [cycle, handleTestLiveData, isLivePreview],
   );
+
+  const handleDeterministicOptionSelect = React.useCallback(
+    (
+      key: DeterministicOptionGroupKey,
+      value: string | string[] | boolean | null,
+    ) => {
+      const { spec: nextSpec, changeSummary } = applyDeterministicOptionChange(
+        spec,
+        key,
+        value,
+      );
+      applySpecChange(nextSpec);
+      setHandshakeEntries((prev) =>
+        appendHandshakeEntry(prev, "USER_SELECTION", changeSummary),
+      );
+    },
+    [applySpecChange, spec],
+  );
+
+  const handleStartInspect = React.useCallback(() => {
+    setIsInspecting(true);
+  }, []);
+
+  const handleCancelInspect = React.useCallback(() => {
+    setIsInspecting(false);
+  }, []);
+
+  const handleSelectInspectTarget = React.useCallback(
+    (target: AiReportInspectedTarget) => {
+      setSelectedTarget(target);
+      setIsInspecting(false);
+      const summary = target.textSnippet
+        ? `Selected ${target.label}: "${target.textSnippet.slice(0, 80)}"`
+        : `Selected ${target.label}`;
+      setHandshakeEntries((prev) =>
+        appendHandshakeEntry(prev, "INSPECT_TARGET", summary),
+      );
+    },
+    [],
+  );
+
+  const handleClearSelectedTarget = React.useCallback(() => {
+    setSelectedTarget(null);
+  }, []);
 
   const updateFilters = React.useCallback(
     (patch: Partial<ReportSpecRequest["filters"]>) => {
@@ -343,10 +554,46 @@ export function useAiReportBuilder(params: {
   }, [applySpecChange, resolvedInitialSpec.filters, spec]);
 
   return {
-    title, setTitle, spec, messages, chatInput, setChatInput, chatLoading,
-    aiError, setAiError, preview, previewLoading, previewError, setPreviewError,
-    saving, saveError, setSaveError, mobilePane, setMobilePane, page, setPage,
-    handleSendMessage, handleTestLiveData, handleToggleLiveData, handleSave,
-    updateFilters, handleSortChange, handleResetFilters,
+    title,
+    setTitle,
+    spec,
+    optionCatalog,
+    messages,
+    chatInput,
+    setChatInput,
+    chatLoading,
+    aiError,
+    setAiError,
+    responseSource,
+    fallbackReason,
+    isReconnecting,
+    reconnectFeedback,
+    isInspecting,
+    selectedTarget,
+    handshakeEntries,
+    preview,
+    previewLoading,
+    previewError,
+    setPreviewError,
+    saving,
+    saveError,
+    setSaveError,
+    mobilePane,
+    setMobilePane,
+    page,
+    setPage,
+    handleSendMessage,
+    handleDeterministicOptionSelect,
+    handleStartInspect,
+    handleCancelInspect,
+    handleSelectInspectTarget,
+    handleClearSelectedTarget,
+    handleReconnect,
+    handleTestLiveData,
+    handleToggleLiveData,
+    handleSave,
+    updateFilters,
+    handleSortChange,
+    handleResetFilters,
   };
 }

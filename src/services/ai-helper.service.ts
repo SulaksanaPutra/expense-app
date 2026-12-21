@@ -4,6 +4,11 @@ import type {
   HelperEntityLookupRequest,
   HelperGenerateReplyRequest,
 } from "@/dto/ai-helper";
+import {
+  isRetryableGeminiStatus,
+  markModelCooldown,
+  selectModelOrder,
+} from "@/lib/api/gemini-model-router";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import {
   GROUP_STATUS,
@@ -45,10 +50,6 @@ async function generateReply(
   const apiKey = process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim();
   if (!apiKey) throw new AiServiceUnavailableError();
 
-  const model =
-    process.env[HELPER_GEMINI_CONFIG.MODEL_ENV]?.trim() ||
-    HELPER_GEMINI_CONFIG.DEFAULT_MODEL;
-  const endpointUrl = `${HELPER_GEMINI_CONFIG.API_BASE}/${encodeURIComponent(model)}${HELPER_GEMINI_CONFIG.GENERATE_CONTENT_SUFFIX}`;
   const headers: Record<string, string> = {
     [HELPER_GEMINI_CONFIG.CONTENT_TYPE_HEADER]:
       HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON,
@@ -166,21 +167,33 @@ async function generateReply(
       generationConfig: { temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE },
     });
 
-    let response: Response;
-    const fetchInit: RequestInit = {
-      method: HELPER_HTTP_METHOD.POST,
-      headers,
-      body: requestBody,
-      signal: AbortSignal.timeout(HELPER_LIMITS.GEMINI_TIMEOUT_MS),
-    };
-    try {
-      response = fetcher
-        ? await fetcher(endpointUrl, fetchInit)
-        : await fetch(endpointUrl, fetchInit);
-    } catch (err) {
-      throw new AiServiceUnavailableError({
-        cause: err instanceof Error ? err.name : String(err),
-      });
+    const candidateModels = selectModelOrder();
+    let response: Response | undefined;
+    for (let i = 0; i < candidateModels.length; i++) {
+      const candidateModel = candidateModels[i];
+      if (!candidateModel) continue;
+      const endpointUrl = `${HELPER_GEMINI_CONFIG.API_BASE}/${encodeURIComponent(candidateModel)}${HELPER_GEMINI_CONFIG.GENERATE_CONTENT_SUFFIX}`;
+      const fetchInit: RequestInit = {
+        method: HELPER_HTTP_METHOD.POST,
+        headers,
+        body: requestBody,
+        signal: AbortSignal.timeout(HELPER_LIMITS.GEMINI_TIMEOUT_MS),
+      };
+      try {
+        response = fetcher
+          ? await fetcher(endpointUrl, fetchInit)
+          : await fetch(endpointUrl, fetchInit);
+      } catch (err) {
+        throw new AiServiceUnavailableError({
+          cause: err instanceof Error ? err.name : String(err),
+        });
+      }
+
+      if (response && isRetryableGeminiStatus(response.status)) {
+        markModelCooldown(candidateModel);
+        if (i < candidateModels.length - 1) continue;
+      }
+      break;
     }
 
     if (!response || !response.ok) {

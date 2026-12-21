@@ -11,6 +11,8 @@ import {
 import type { AiQuickChatDataResource } from "@/dto/ai-reports";
 import * as exportUtils from "@/utils/export";
 import { QuickReportChatDrawer } from "@/app/(app)/reports/components/quick-report-chat-drawer";
+import { resetReportLiveCooldown } from "@/app/(app)/reports/utils/ai-report-client";
+import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -131,11 +133,13 @@ describe("QuickReportChatDrawer (#246)", () => {
 
   beforeEach(() => {
     fetchMock.mockReset();
+    resetReportLiveCooldown();
     vi.stubGlobal("fetch", fetchMock);
   });
 
   afterEach(() => {
     cleanup();
+    resetReportLiveCooldown();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -200,7 +204,11 @@ describe("QuickReportChatDrawer (#246)", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId("quick-chat-suggestion-0"));
+    // Send an interpretive prompt so it routes to live AI (/api/ai/reports/quick-chat)
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Explain why spending changed across groups" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
 
     await waitFor(() => {
       expect(screen.getByText("Apartment 4B")).toBeTruthy();
@@ -251,14 +259,95 @@ describe("QuickReportChatDrawer (#246)", () => {
     expect(screen.getByTestId("quick-chat-empty-state")).toBeTruthy();
   });
 
-  it("handles 409 quota on Save as Template, UNSUPPORTED, 429, 503, and 10-turn history cap", async () => {
+  it("toggles deterministic filter and behavior controls and applies selections locally with Internal badge", async () => {
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={vi.fn()}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+      />,
+    );
+
+    const toggleBtn = screen.getByTestId("quick-report-deterministic-toggle");
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("deterministic-report-controls")).toBeNull();
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("deterministic-report-controls")).toBeTruthy();
+
+    fetchMock.mockRejectedValueOnce(new Error("offline preview"));
+    fireEvent.click(
+      screen.getByTestId("deterministic-option-timeWindow-TRAILING_3_CYCLES"),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE),
+      ).toBeTruthy();
+      expect(
+        screen
+          .getByTestId("deterministic-option-timeWindow-TRAILING_3_CYCLES")
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+    });
+
+    // Ensure quick-chat AI endpoint was never called
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "/api/ai/reports/quick-chat",
+      expect.anything(),
+    );
+  });
+
+  it("rejects interpretive prompts with offline notice and Reconnect button when AI is unavailable", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({ error: "AI service unavailable." }, 503),
+      )
+      .mockResolvedValueOnce(jsonResponse({ error: "Still down." }, 503));
+
+    render(
+      <QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />,
+    );
+
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Explain why our spending spiked anomalously" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+
+    await waitFor(() => {
+      const notice = screen.getByTestId("quick-report-chat-offline-notice");
+      expect(notice.textContent).toContain(
+        AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL,
+      );
+      expect(notice.textContent).toContain(
+        AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE,
+      );
+      expect(
+        screen.getByText(AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE),
+      ).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("quick-report-chat-retry-live"));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("quick-report-chat-reconnect-feedback").textContent,
+      ).toContain(AI_REPORT_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
+    });
+  });
+
+  it("handles 409 quota on Save as Template, local UNSUPPORTED, 429, 503 fallback, and 10-turn history cap", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ data: makeReadyData() }));
 
     render(
       <QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />,
     );
 
-    fireEvent.click(screen.getByTestId("quick-chat-suggestion-0"));
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Explain why spending changed across groups" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
     await waitFor(() => {
       expect(
         screen.getByRole("button", { name: "Save as Template" }),
@@ -277,17 +366,7 @@ describe("QuickReportChatDrawer (#246)", () => {
       expect(banner.textContent).toContain("Template limit reached (50/50)");
     });
 
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        data: makeReadyData({
-          status: "UNSUPPORTED",
-          assistantMessage: "Net balances are not supported in v1.",
-          spec: null,
-          rows: [],
-          columns: [],
-        }),
-      }),
-    );
+    // UNSUPPORTED query is intercepted locally by the deterministic INTERNAL engine
     fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
       target: { value: "Who owes me money?" },
     });
@@ -317,11 +396,11 @@ describe("QuickReportChatDrawer (#246)", () => {
     });
     fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
     await waitFor(() => {
-      expect(screen.getByTestId("quick-chat-banner").textContent).toContain(
-        "AI assistant temporarily unavailable",
-      );
+      expect(screen.getByTestId("quick-report-chat-offline-notice")).toBeTruthy();
     });
 
+    // Reset live AI cooldown so subsequent turns hit /api/ai/reports/quick-chat
+    resetReportLiveCooldown();
     fetchMock.mockReset();
     for (let i = 0; i < 6; i++) {
       fetchMock.mockResolvedValueOnce(
@@ -356,7 +435,10 @@ describe("QuickReportChatDrawer (#246)", () => {
       <QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />,
     );
 
-    fireEvent.click(screen.getByTestId("quick-chat-suggestion-0"));
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Explain why these totals look unusual" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
 
     await waitFor(() => {
       expect(screen.getByText("Showing 3 of 42 rows")).toBeTruthy();
