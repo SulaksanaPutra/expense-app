@@ -43,7 +43,7 @@ export function createDefaultReportSpec(): ReportSpecRequest {
   };
 }
 
-const FILTER_CONTROL_DEFAULT_LABELS: Record<string, string> = {
+export const FILTER_CONTROL_DEFAULT_LABELS: Record<string, string> = {
   expenseDate: "Expense Date",
   categories: "Categories",
   paidByIds: "Paid By",

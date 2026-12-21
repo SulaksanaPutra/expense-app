@@ -29,7 +29,10 @@ import {
 } from "@/utils/ai-report-ui-types";
 import { fetchResponse, parseJsonSafe } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { buildSamplePreviewExecution } from "./ai-report-builder-helpers";
+import {
+  buildSamplePreviewExecution,
+  FILTER_CONTROL_DEFAULT_LABELS,
+} from "./ai-report-builder-helpers";
 import { buildDeterministicOptionCatalog } from "./ai-report-deterministic-catalog";
 import {
   evaluateInternalReportTurn,
@@ -175,7 +178,7 @@ function toDataSpec(
   };
 }
 
-function toSpecRequestFromDataSpec(
+export function toSpecRequestFromDataSpec(
   spec: AiBuilderChatDataResource["spec"] | null | undefined,
   fallback: ReportSpecRequest,
 ): ReportSpecRequest {
@@ -211,7 +214,7 @@ function toSpecRequestFromDataSpec(
           ? [
               {
                 key: key as ReportSpecRequest["filterControls"][number]["key"],
-                label: key,
+                label: FILTER_CONTROL_DEFAULT_LABELS[key] ?? key,
                 control,
                 ...(key === "search" && spec.filterSearchFields?.length
                   ? { searchFields: [...spec.filterSearchFields] }

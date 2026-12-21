@@ -9,7 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery as render } from "../helpers/query-wrapper";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
-import { resetReportLiveCooldown } from "@/app/(app)/reports/utils/ai-report-client";
+import {
+  resetReportLiveCooldown,
+  toSpecRequestFromDataSpec,
+} from "@/app/(app)/reports/utils/ai-report-client";
 import type { AiBuilderChatResponse } from "@/dto/ai-reports";
 import type {
   ReportSpecRequest,
@@ -1208,6 +1211,54 @@ describe("AiReportBuilderModal", () => {
       );
     });
     expect(chatInput.value).toBe("New draft prompt");
+  });
+});
+
+describe("toSpecRequestFromDataSpec filter control labels", () => {
+  it("maps filterControlTypes keys to human-readable FILTER_CONTROL_DEFAULT_LABELS and falls back to raw key", () => {
+    const fallback: ReportSpecRequest = {
+      schemaVersion: 1,
+      dataset: "EXPENSE_REPORTS",
+      timeWindow: "SINGLE_CYCLE",
+      groupBy: [],
+      metrics: ["SUM_AMOUNT"],
+      filters: {},
+      filterControls: [],
+      sort: { field: "expense_date", direction: "DESC" },
+    };
+
+    const spec = toSpecRequestFromDataSpec(
+      {
+        ...MOCK_TEMPLATE.spec,
+        filterControlTypes: {
+          expenseDate: "DATE_RANGE",
+          categories: "CATEGORY_MULTI_SELECT",
+          paidByIds: "MEMBER_SELECT",
+          splitMethods: "SPLIT_METHOD_SELECT",
+          isLocked: "BOOLEAN",
+          search: "SEARCH",
+          customKey: "SEARCH",
+        } as typeof MOCK_TEMPLATE.spec.filterControlTypes,
+        filterSearchFields: ["description"],
+      },
+      fallback,
+    );
+
+    const labelByKey = Object.fromEntries(
+      spec.filterControls.map((ctrl) => [ctrl.key, ctrl.label]),
+    );
+    expect(labelByKey).toEqual({
+      expenseDate: "Expense Date",
+      categories: "Categories",
+      paidByIds: "Paid By",
+      splitMethods: "Split Method",
+      isLocked: "Locked Only",
+      search: "Search",
+      customKey: "customKey",
+    });
+
+    const searchControl = spec.filterControls.find((c) => c.key === "search");
+    expect(searchControl?.searchFields).toEqual(["description"]);
   });
 });
 
