@@ -112,6 +112,19 @@ export function markModelCooldown(
 export function isRetryableGeminiStatus(status: number): boolean {
   return (
     status === GEMINI_ROTATION_CONFIG.HTTP_TOO_MANY_REQUESTS ||
-    status === GEMINI_ROTATION_CONFIG.HTTP_SERVICE_UNAVAILABLE
+    status === GEMINI_ROTATION_CONFIG.HTTP_INTERNAL_SERVER_ERROR ||
+    status === GEMINI_ROTATION_CONFIG.HTTP_BAD_GATEWAY ||
+    status === GEMINI_ROTATION_CONFIG.HTTP_SERVICE_UNAVAILABLE ||
+    status === GEMINI_ROTATION_CONFIG.HTTP_GATEWAY_TIMEOUT
   );
+}
+
+export function createAttemptSignal(
+  timeoutMs: number = GEMINI_ROTATION_CONFIG.DEFAULT_ATTEMPT_TIMEOUT_MS,
+  parentSignal?: AbortSignal,
+): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  return parentSignal
+    ? AbortSignal.any([parentSignal, timeoutSignal])
+    : timeoutSignal;
 }

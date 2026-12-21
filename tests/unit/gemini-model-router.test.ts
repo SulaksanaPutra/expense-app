@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  createAttemptSignal,
   isRetryableGeminiStatus,
   markModelCooldown,
   selectModelOrder,
@@ -77,7 +78,46 @@ describe("gemini-model-router", () => {
 
   it("identifies retryable HTTP statuses", () => {
     expect(isRetryableGeminiStatus(429)).toBe(true);
+    expect(isRetryableGeminiStatus(500)).toBe(true);
+    expect(isRetryableGeminiStatus(502)).toBe(true);
     expect(isRetryableGeminiStatus(503)).toBe(true);
+    expect(isRetryableGeminiStatus(504)).toBe(true);
     expect(isRetryableGeminiStatus(400)).toBe(false);
+    expect(isRetryableGeminiStatus(401)).toBe(false);
+    expect(isRetryableGeminiStatus(403)).toBe(false);
+    expect(isRetryableGeminiStatus(404)).toBe(false);
+    expect(isRetryableGeminiStatus(501)).toBe(false);
+  });
+
+  describe("createAttemptSignal", () => {
+    it("returns a non-aborted signal with default timeout when parentSignal is omitted", () => {
+      const signal = createAttemptSignal();
+      expect(signal.aborted).toBe(false);
+    });
+
+    it("propagates abort when parentSignal aborts", () => {
+      const controller = new AbortController();
+      const signal = createAttemptSignal(15_000, controller.signal);
+
+      expect(signal.aborted).toBe(false);
+      const reason = new Error("client disconnected");
+      controller.abort(reason);
+      expect(signal.aborted).toBe(true);
+      expect(signal.reason).toBe(reason);
+    });
+
+    it("is immediately aborted when parentSignal is already aborted", () => {
+      const reason = new Error("already aborted");
+      const signal = createAttemptSignal(15_000, AbortSignal.abort(reason));
+      expect(signal.aborted).toBe(true);
+      expect(signal.reason).toBe(reason);
+    });
+
+    it("aborts after timeoutMs elapses", async () => {
+      const signal = createAttemptSignal(25);
+      expect(signal.aborted).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(signal.aborted).toBe(true);
+    });
   });
 });
