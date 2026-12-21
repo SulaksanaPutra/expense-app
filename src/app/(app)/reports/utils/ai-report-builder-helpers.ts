@@ -1,4 +1,4 @@
-import { fetchResponse } from "@/utils/http";
+import { fetchResponse, parseJsonSafe } from "@/utils/http";
 import type {
   AiBuilderChatRequest,
   AiBuilderChatResponse,
@@ -17,7 +17,10 @@ import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 export const MAX_CHAT_HISTORY_TURNS = 10;
 
 export function isAbortError(err: unknown): boolean {
-  return err instanceof DOMException && err.name === "AbortError";
+  return (
+    (err instanceof DOMException || err instanceof Error) &&
+    err.name === "AbortError"
+  );
 }
 
 export function createDefaultReportSpec(): ReportSpecRequest {
@@ -201,7 +204,18 @@ export async function postBuilderChat(
       response.status,
     );
   }
-  return (await response.json()) as AiBuilderChatResponse;
+  const parsed = await parseJsonSafe<AiBuilderChatResponse | null>(
+    response,
+    null,
+    "postBuilderChat",
+  );
+  if (!parsed) {
+    throw new BuilderApiError(
+      "AI assistant returned an unreadable response. Please try again.",
+      response.status,
+    );
+  }
+  return parsed;
 }
 
 export async function postLivePreview(
@@ -240,7 +254,15 @@ export async function postLivePreview(
       ),
     );
   }
-  return (await response.json()) as ReportExecutionResponse;
+  const parsed = await parseJsonSafe<ReportExecutionResponse | null>(
+    response,
+    null,
+    "postLivePreview",
+  );
+  if (!parsed) {
+    throw new Error("Live preview returned an unreadable response.");
+  }
+  return parsed;
 }
 
 export async function saveAndRunReportTemplate(params: {
@@ -273,7 +295,14 @@ export async function saveAndRunReportTemplate(params: {
       ),
     );
   }
-  const saved = (await response.json()) as CreateReportTemplateResponse;
+  const saved = await parseJsonSafe<CreateReportTemplateResponse | null>(
+    response,
+    null,
+    "saveAndRunReportTemplate",
+  );
+  if (!saved) {
+    throw new Error("Saved report template returned an unreadable response.");
+  }
   const hasSpecificGroup =
     Boolean(params.activeGroupId) && params.activeGroupId !== ALL_GROUPS_VALUE;
   try {
@@ -294,7 +323,11 @@ export async function saveAndRunReportTemplate(params: {
       }),
     });
     if (execRes.ok) {
-      const execPayload = (await execRes.json()) as Partial<ReportExecutionResponse>;
+      const execPayload = await parseJsonSafe<Partial<ReportExecutionResponse>>(
+        execRes,
+        {},
+        "saveAndRunReportTemplateExecute",
+      );
       const rowCount =
         typeof execPayload.meta?.totalCount === "number"
           ? execPayload.meta.totalCount

@@ -242,8 +242,15 @@ export const AI_REPORT_SECURITY_DIRECTIVE =
 
 export const AI_GEMINI_CONFIG = {
   DEFAULT_MODEL: "gemini-2.5-flash",
+  THINKING_DISABLED_MODEL_PREFIX: "gemini-2.5-",
   MAX_TOOL_ROUNDS: 3,
-  DEFAULT_TIMEOUT_MS: 15_000,
+  DEFAULT_TIMEOUT_MS: 35_000,
+  TELEMETRY_ERROR_MESSAGE_MAX_LENGTH: 200,
+  JSON_OPEN_BRACE: "{",
+  JSON_CLOSE_BRACE: "}",
+  JSON_QUOTE: "\"",
+  JSON_ESCAPE: "\\",
+  SPACE: " ",
   TOOL_DESCRIPTION:
     "Search the caller's accessible groups or group members by name to obtain immutable UUIDs.",
   SYSTEM_INSTRUCTION_PREFIX:

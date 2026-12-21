@@ -56,6 +56,7 @@ async function generateReply(
     [HELPER_GEMINI_CONFIG.API_KEY_HEADER]: apiKey,
   };
 
+  const deadlineMs = Date.now() + HELPER_LIMITS.TOTAL_DEADLINE_MS;
   const { request } = input;
   const snapshot = request.pageSnapshot;
   const pageEntry = HELPER_PAGE_REGISTRY[snapshot.pageId];
@@ -139,61 +140,144 @@ async function generateReply(
       return makeExplanation(HELPER_MESSAGES.TOOL_LOOP_LIMIT_FALLBACK);
     }
 
-    const requestBody = JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents,
-      tools: [
-        {
-          functionDeclarations: [
-            {
-              name: HELPER_GEMINI_CONFIG.TOOL_NAME,
-              description: HELPER_GEMINI_CONFIG.TOOL_DESCRIPTION,
-              parameters: {
-                type: HELPER_GEMINI_CONFIG.PARAM_TYPE_OBJECT,
-                properties: {
-                  entityKind: {
-                    type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING,
-                    enum: Object.values(HELPER_ENTITY_KIND),
-                  },
-                  groupId: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
-                  search: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
+    const baseTools = [
+      {
+        functionDeclarations: [
+          {
+            name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+            description: HELPER_GEMINI_CONFIG.TOOL_DESCRIPTION,
+            parameters: {
+              type: HELPER_GEMINI_CONFIG.PARAM_TYPE_OBJECT,
+              properties: {
+                entityKind: {
+                  type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING,
+                  enum: Object.values(HELPER_ENTITY_KIND),
                 },
-                required: [HELPER_GEMINI_CONFIG.ENTITY_KIND_FIELD],
+                groupId: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
+                search: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
               },
+              required: [HELPER_GEMINI_CONFIG.ENTITY_KIND_FIELD],
             },
-          ],
-        },
-      ],
-      generationConfig: { temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE },
-    });
+          },
+        ],
+      },
+    ];
 
     const candidateModels = selectModelOrder();
+    const totalAttempts = Math.max(
+      candidateModels.length,
+      HELPER_LIMITS.MAX_GEMINI_ATTEMPTS,
+    );
     let response: Response | undefined;
-    for (let i = 0; i < candidateModels.length; i++) {
-      const candidateModel = candidateModels[i];
+    let lastErrorName: string = HELPER_GEMINI_CONFIG.EMPTY_STRING;
+
+    for (let attempt = 0; attempt < totalAttempts; attempt++) {
+      const remainingMs = deadlineMs - Date.now();
+      if (remainingMs <= 0) {
+        throw new AiServiceUnavailableError({
+          cause: lastErrorName || undefined,
+        });
+      }
+
+      const candidateModel =
+        candidateModels[attempt % candidateModels.length];
       if (!candidateModel) continue;
+
+      const generationConfig = candidateModel.startsWith(
+        HELPER_GEMINI_CONFIG.THINKING_MODEL_PREFIX,
+      )
+        ? {
+            temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE,
+            thinkingConfig: {
+              thinkingBudget: HELPER_LIMITS.DEFAULT_THINKING_BUDGET,
+            },
+          }
+        : { temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE };
+
+      const requestBody = JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        tools: baseTools,
+        generationConfig,
+      });
+
       const endpointUrl = `${HELPER_GEMINI_CONFIG.API_BASE}/${encodeURIComponent(candidateModel)}${HELPER_GEMINI_CONFIG.GENERATE_CONTENT_SUFFIX}`;
+      const attemptTimeoutMs = Math.min(
+        HELPER_LIMITS.GEMINI_TIMEOUT_MS,
+        remainingMs,
+      );
       const fetchInit: RequestInit = {
         method: HELPER_HTTP_METHOD.POST,
         headers,
         body: requestBody,
-        signal: AbortSignal.timeout(HELPER_LIMITS.GEMINI_TIMEOUT_MS),
+        signal: AbortSignal.timeout(attemptTimeoutMs),
       };
+
       try {
         response = fetcher
           ? await fetcher(endpointUrl, fetchInit)
           : await fetch(endpointUrl, fetchInit);
+        lastErrorName = HELPER_GEMINI_CONFIG.EMPTY_STRING;
       } catch (err) {
-        throw new AiServiceUnavailableError({
-          cause: err instanceof Error ? err.name : String(err),
+        response = undefined;
+        lastErrorName = err instanceof Error ? err.name : String(err);
+        console.error({
+          event: HELPER_GEMINI_CONFIG.LOG_FAILURE_EVENT,
+          round,
+          attempt: attempt + 1,
+          model: candidateModel,
+          status: 0,
+          errorName: lastErrorName,
+          remainingMs: Math.max(0, deadlineMs - Date.now()),
         });
+        if (attempt >= totalAttempts - 1) {
+          throw new AiServiceUnavailableError({ cause: lastErrorName });
+        }
+        const delayMs =
+          HELPER_LIMITS.RETRY_BASE_DELAY_MS +
+          Math.floor(Math.random() * HELPER_LIMITS.RETRY_JITTER_MS);
+        const postRemainingMs = deadlineMs - Date.now();
+        if (postRemainingMs <= delayMs) {
+          throw new AiServiceUnavailableError({ cause: lastErrorName });
+        }
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
       }
 
-      if (response && isRetryableGeminiStatus(response.status)) {
+      if (!response) break;
+      if (response.ok) break;
+
+      const isRouterRetryable = isRetryableGeminiStatus(response.status);
+      const isTransientStatus =
+        isRouterRetryable ||
+        response.status >= HELPER_LIMITS.HTTP_SERVER_ERROR_MIN;
+
+      if (isRouterRetryable) {
         markModelCooldown(candidateModel);
-        if (i < candidateModels.length - 1) continue;
       }
-      break;
+
+      console.error({
+        event: HELPER_GEMINI_CONFIG.LOG_FAILURE_EVENT,
+        round,
+        attempt: attempt + 1,
+        model: candidateModel,
+        status: response.status,
+        errorName: HELPER_GEMINI_CONFIG.EMPTY_STRING,
+        remainingMs: Math.max(0, deadlineMs - Date.now()),
+      });
+
+      if (!isTransientStatus || attempt >= totalAttempts - 1) break;
+
+      if (isRouterRetryable && attempt + 1 < candidateModels.length) {
+        continue;
+      }
+
+      const delayMs =
+        HELPER_LIMITS.RETRY_BASE_DELAY_MS +
+        Math.floor(Math.random() * HELPER_LIMITS.RETRY_JITTER_MS);
+      const postRemainingMs = deadlineMs - Date.now();
+      if (postRemainingMs <= delayMs) break;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
 
     if (!response || !response.ok) {
@@ -206,9 +290,17 @@ async function generateReply(
     try {
       rawJson = await response.json();
     } catch (err) {
-      throw new AiServiceUnavailableError({
-        cause: err instanceof Error ? err.name : String(err),
+      const errorName = err instanceof Error ? err.name : String(err);
+      console.error({
+        event: HELPER_GEMINI_CONFIG.LOG_FAILURE_EVENT,
+        round,
+        attempt: 0,
+        model: HELPER_GEMINI_CONFIG.EMPTY_STRING,
+        status: response.status,
+        errorName,
+        remainingMs: Math.max(0, deadlineMs - Date.now()),
       });
+      throw new AiServiceUnavailableError({ cause: errorName });
     }
 
     const candidates =
