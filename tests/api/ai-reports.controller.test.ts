@@ -447,6 +447,42 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     expect(zeroGroupResult.data.status).toBe(AI_CHAT_STATUS.CLARIFY);
   });
 
+  it("derives active allowedUserIds scoped to targetGroupId when currentSpec.filters.paidByIds is provided", async () => {
+    const activeCoMemberId = "33333333-3333-4333-8333-333333333301";
+    const formerCoMemberId = "33333333-3333-4333-8333-333333333302";
+
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    serviceMocks.getMemberByGroupAndUser.mockResolvedValueOnce(
+      makeMember(GROUP_ACTIVE_ID, USER_ID, MEMBER_STATUS.ACTIVE),
+    );
+    serviceMocks.listMembersByGroups.mockResolvedValueOnce([
+      makeMember(GROUP_ACTIVE_ID, activeCoMemberId, MEMBER_STATUS.ACTIVE),
+      makeMember(GROUP_ACTIVE_ID, formerCoMemberId, MEMBER_STATUS.FORMER_MEMBER),
+    ]);
+    serviceMocks.interpretBuilderPrompt.mockResolvedValueOnce(
+      makeReadyInterpretation(),
+    );
+
+    await aiReportsController.createChatTurn({
+      groupId: GROUP_ACTIVE_ID,
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Refine payer filter" }],
+      currentSpec: makeBaseSpec({
+        filters: { paidByIds: [activeCoMemberId, formerCoMemberId] },
+      }),
+    });
+
+    expect(serviceMocks.listMembersByUser).not.toHaveBeenCalled();
+    expect(serviceMocks.listMembersByGroups).toHaveBeenCalledWith([
+      GROUP_ACTIVE_ID,
+    ]);
+    const passedAllowedUserIds = serviceMocks.interpretBuilderPrompt.mock
+      .calls[0][0].allowedUserIds as ReadonlySet<string> | undefined;
+    expect(passedAllowedUserIds).toBeInstanceOf(Set);
+    expect(passedAllowedUserIds?.has(USER_ID)).toBe(true);
+    expect(passedAllowedUserIds?.has(activeCoMemberId)).toBe(true);
+    expect(passedAllowedUserIds?.has(formerCoMemberId)).toBe(false);
+  });
+
   it("resolves GROUP entities from groupsService.listByIds when request.groups is omitted and filters out FORMER_MEMBER rows", async () => {
     const activeCoMemberId = "33333333-3333-4333-8333-333333333301";
     const formerCoMemberId = "33333333-3333-4333-8333-333333333302";

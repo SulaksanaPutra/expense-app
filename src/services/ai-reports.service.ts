@@ -96,6 +96,7 @@ async function interpretReportPrompt(
       entityType: ReportEntityType;
       query: string;
     }) => Promise<Array<{ id: string; name: string }>>;
+    allowedUserIds?: ReadonlySet<string>;
   },
 ): Promise<AiReportInterpretationOutput> {
   const startedAt = Date.now();
@@ -141,7 +142,14 @@ async function interpretReportPrompt(
         parts: [{ text: msg.content }],
       }));
 
-    const verifiedUserIds = new Set<string>(input.currentSpec?.filters.paidByIds ?? []);
+    const verifiedUserIds = new Set<string>();
+    if (input.allowedUserIds && input.currentSpec?.filters.paidByIds) {
+      for (const id of input.currentSpec.filters.paidByIds) {
+        if (input.allowedUserIds.has(id)) {
+          verifiedUserIds.add(id);
+        }
+      }
+    }
     const verifiedGroupIds = new Set<string>(input.activeGroupId ? [input.activeGroupId] : []);
     const resolvedEntities: AiReportInterpretationOutput["resolvedEntities"] = [];
     const unresolvedByKey = new Map<
@@ -634,6 +642,7 @@ export const aiReportsService = {
   interpretBuilderPrompt(
     input: Omit<InterpretReportPromptRequest, "mode"> & {
       resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
+      allowedUserIds?: ReadonlySet<string>;
     },
   ): Promise<AiReportInterpretationOutput> {
     return interpretReportPrompt({ ...input, mode: AI_CHAT_MODE.BUILDER });

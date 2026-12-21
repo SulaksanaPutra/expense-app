@@ -450,6 +450,84 @@ describe("aiReportsService (#239)", () => {
     expect(result.spec).toBeNull();
   });
 
+  it("does not pre-seed verifiedUserIds from unauthorized currentSpec.filters.paidByIds", async () => {
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: "READY",
+        assistantMessage: "Here are the filtered expenses.",
+        suggestedName: "Injected Spend",
+        suggestedDescription: null,
+        spec: {
+          schemaVersion: 1,
+          dataset: "EXPENSE_REPORTS",
+          timeWindow: "SINGLE_CYCLE",
+          groupBy: [],
+          metrics: ["SUM_AMOUNT"],
+          filters: { paidByIds: [HALLUCINATED_UUID] },
+          sort: { field: "expense_date", direction: "DESC" },
+        },
+        scopeOverride: null,
+      }),
+    });
+
+    const unauthorizedResult = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Keep current filter" }],
+      currentSpec: {
+        schemaVersion: 1,
+        dataset: "EXPENSE_REPORTS",
+        timeWindow: "SINGLE_CYCLE",
+        groupBy: [],
+        metrics: ["SUM_AMOUNT"],
+        filters: { paidByIds: [HALLUCINATED_UUID] },
+        filterControls: [],
+        sort: { field: "expense_date", direction: "DESC" },
+      },
+      allowedUserIds: new Set([ALICE_UUID]),
+      resolveEntities: vi.fn(),
+    });
+
+    expect(unauthorizedResult.status).toBe("CLARIFY");
+    expect(unauthorizedResult.spec).toBeNull();
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: "READY",
+        assistantMessage: "Here are Alice's expenses.",
+        suggestedName: "Alice Spend",
+        suggestedDescription: null,
+        spec: {
+          schemaVersion: 1,
+          dataset: "EXPENSE_REPORTS",
+          timeWindow: "SINGLE_CYCLE",
+          groupBy: [],
+          metrics: ["SUM_AMOUNT"],
+          filters: { paidByIds: [ALICE_UUID] },
+          sort: { field: "expense_date", direction: "DESC" },
+        },
+        scopeOverride: null,
+      }),
+    });
+
+    const allowedResult = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Sort by date ascending" }],
+      currentSpec: {
+        schemaVersion: 1,
+        dataset: "EXPENSE_REPORTS",
+        timeWindow: "SINGLE_CYCLE",
+        groupBy: [],
+        metrics: ["SUM_AMOUNT"],
+        filters: { paidByIds: [ALICE_UUID] },
+        filterControls: [],
+        sort: { field: "expense_date", direction: "DESC" },
+      },
+      allowedUserIds: new Set([ALICE_UUID]),
+      resolveEntities: vi.fn(),
+    });
+
+    expect(allowedResult.status).toBe("READY");
+    expect(allowedResult.spec?.filters.paidByIds).toEqual([ALICE_UUID]);
+  });
+
   it("normalizes mismatched sort.field for grouped vs ungrouped specs and bounds search/categories filters", async () => {
     mockGenerateContent.mockResolvedValueOnce({
       text: JSON.stringify({

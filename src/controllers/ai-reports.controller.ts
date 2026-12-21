@@ -51,6 +51,7 @@ import {
 
 function createEntityResolver(
   userId: string,
+  options?: { getMemberships?: () => Promise<GroupMember[]> },
 ): (input: {
   entityType: ReportEntityType;
   query: string;
@@ -62,6 +63,7 @@ function createEntityResolver(
   let usersPromise: Promise<Map<string, User>> | null = null;
 
   const getMemberships = (): Promise<GroupMember[]> => {
+    if (options?.getMemberships) return options.getMemberships();
     if (!membershipsPromise) {
       membershipsPromise = loadOptionalRecord(() =>
         groupMembersService.listByUser(userId),
@@ -285,12 +287,45 @@ async function createChatTurn(
   );
   const anchorCycleSlug =
     request.anchorCycleSlug ?? getDefaultAnchorCycleSlug();
-  const resolveEntities = createEntityResolver(userId);
+
+  let membershipsPromise: Promise<GroupMember[]> | null = null;
+  const getMemberships = (): Promise<GroupMember[]> => {
+    if (!membershipsPromise) {
+      membershipsPromise = loadOptionalRecord(() =>
+        groupMembersService.listByUser(userId),
+      ).then((rows) =>
+        (rows ?? []).filter((m) => m.status === MEMBER_STATUS.ACTIVE),
+      );
+    }
+    return membershipsPromise;
+  };
+
+  let allowedUserIds: Set<string> | undefined;
+  if ((request.currentSpec?.filters.paidByIds?.length ?? 0) > 0) {
+    const scopedGroupIds = targetGroupId
+      ? [targetGroupId]
+      : Array.from(new Set((await getMemberships()).map((m) => m.group_id)));
+    const coMembers =
+      scopedGroupIds.length > 0
+        ? (
+            (await loadOptionalRecord(() =>
+              groupMembersService.listByGroups(scopedGroupIds),
+            )) ?? []
+          ).filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+        : [];
+    allowedUserIds = new Set<string>([
+      userId,
+      ...coMembers.map((m) => m.user_id),
+    ]);
+  }
+
+  const resolveEntities = createEntityResolver(userId, { getMemberships });
   const interpretation = await aiReportsService.interpretBuilderPrompt({
     messages: recentMessages,
     currentSpec: request.currentSpec ?? null,
     anchorCycleSlug,
     resolveEntities,
+    ...(allowedUserIds ? { allowedUserIds } : {}),
   });
 
   if (
