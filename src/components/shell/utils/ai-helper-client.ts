@@ -37,8 +37,9 @@ export const HELPER_FALLBACK_REASON = {
 export type { HelperFallbackReason };
 
 export const HELPER_CLIENT_LIMITS = {
-  CLIENT_TIMEOUT_MS: 20_000,
+  CLIENT_TIMEOUT_MS: 45_000,
   FALLBACK_COOLDOWN_MS: 60_000,
+  FALLBACK_COOLDOWN_STEPS_MS: [15_000, 30_000, 60_000],
 } as const;
 
 export const HELPER_CLIENT_MESSAGES = {
@@ -73,29 +74,29 @@ const DANGER_ZONE_RE = new RegExp(
 const defaultCooldownState: HelperCooldownState = {
   untilMs: 0,
   reason: null,
+  consecutiveFailures: 0,
 };
 
 function readIsOnline(override?: () => boolean): boolean {
   if (override) return override();
-  if (typeof window !== "undefined") {
-    const host = window.location?.hostname ?? "";
-    if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
-      return true;
-    }
-  }
-  if (typeof navigator !== "undefined" && typeof navigator.onLine === "boolean") {
-    return navigator.onLine;
-  }
-  return true;
+  return typeof navigator === "undefined" || navigator.onLine !== false;
 }
 
 function recordCooldown(
   state: HelperCooldownState,
   reason: HelperFallbackReason,
   nowMs: number,
-  cooldownMs: number,
+  cooldownMs?: number,
 ): void {
-  state.untilMs = nowMs + cooldownMs;
+  const nextFailures = (state.consecutiveFailures ?? 0) + 1;
+  state.consecutiveFailures = nextFailures;
+  const steps = HELPER_CLIENT_LIMITS.FALLBACK_COOLDOWN_STEPS_MS;
+  const stepMs =
+    cooldownMs !== undefined
+      ? cooldownMs
+      : (steps[Math.min(nextFailures - 1, steps.length - 1)] ??
+        HELPER_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS);
+  state.untilMs = nowMs + stepMs;
   state.reason = reason;
 }
 
@@ -118,6 +119,7 @@ export function resetHelperLiveCooldown(
 ): void {
   state.untilMs = 0;
   state.reason = null;
+  state.consecutiveFailures = 0;
 }
 
 export function isHelperLiveCooldownActive(
@@ -134,7 +136,7 @@ export async function probeLiveAi(
   const cooldownState = options?.cooldownState ?? defaultCooldownState;
   const timeoutMs = options?.timeoutMs ?? 8_000;
   if (!readIsOnline(options?.isOnline)) {
-    recordCooldown(cooldownState, HELPER_FALLBACK_REASON.OFFLINE, Date.now(), HELPER_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS);
+    recordCooldown(cooldownState, HELPER_FALLBACK_REASON.OFFLINE, Date.now());
     return { ok: false, reason: HELPER_FALLBACK_REASON.OFFLINE };
   }
   const controller = new AbortController();
@@ -158,12 +160,12 @@ export async function probeLiveAi(
       resetHelperLiveCooldown(cooldownState);
       return { ok: true };
     }
-    recordCooldown(cooldownState, HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE, Date.now(), HELPER_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS);
+    recordCooldown(cooldownState, HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE, Date.now());
     return { ok: false, reason: HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE };
   } catch (err) {
     const isAbort = timedOut || (err instanceof Error && err.name === "AbortError");
     const reason = isAbort ? HELPER_FALLBACK_REASON.TIMEOUT : HELPER_FALLBACK_REASON.NETWORK_ERROR;
-    recordCooldown(cooldownState, reason, Date.now(), HELPER_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS);
+    recordCooldown(cooldownState, reason, Date.now());
     return { ok: false, reason };
   } finally {
     clearTimeout(timerId);
@@ -176,7 +178,7 @@ export async function sendHelperChatMessage(
   const nowFn = options.now ?? Date.now;
   const nowMs = nowFn();
   const timeoutMs = options.timeoutMs ?? HELPER_CLIENT_LIMITS.CLIENT_TIMEOUT_MS;
-  const cooldownMs = options.cooldownMs ?? HELPER_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;
+  const cooldownMs = options.cooldownMs;
   const cooldownState = options.cooldownState ?? defaultCooldownState;
   const activeCooldownReason = isHelperLiveCooldownActive(nowMs, cooldownState)
     ? cooldownState.reason
@@ -227,6 +229,19 @@ export async function sendHelperChatMessage(
 
   const controller = new AbortController();
   let timedOut = false;
+  let externalAborted = false;
+  const onExternalAbort = () => {
+    externalAborted = true;
+    controller.abort();
+  };
+  if (options.signal) {
+    if (options.signal.aborted) {
+      externalAborted = true;
+      controller.abort();
+    } else {
+      options.signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
   const timerId = setTimeout(() => {
     timedOut = true;
     controller.abort();
@@ -294,11 +309,22 @@ export async function sendHelperChatMessage(
       guidedPromptMeta: null,
     };
   } catch (err) {
+    if (externalAborted || options.signal?.aborted) {
+      return {
+        ok: false,
+        tone: "warning",
+        title: "Request cancelled",
+        description: "The helper request was cancelled.",
+      };
+    }
     const isAbort = timedOut || (err instanceof Error && err.name === "AbortError");
     const reason = isAbort ? HELPER_FALLBACK_REASON.TIMEOUT : HELPER_FALLBACK_REASON.NETWORK_ERROR;
     recordCooldown(cooldownState, reason, nowFn(), cooldownMs);
     return getFallbackResult(reason);
   } finally {
     clearTimeout(timerId);
+    if (options.signal) {
+      options.signal.removeEventListener("abort", onExternalAbort);
+    }
   }
 }

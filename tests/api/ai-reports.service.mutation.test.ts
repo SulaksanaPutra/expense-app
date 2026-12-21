@@ -91,7 +91,6 @@ describe("aiReportsService mutation coverage", () => {
       details: { reason: AI_SERVICE_ERROR_REASON.UPSTREAM_ERROR },
     });
 
-    // Model timeout via fake timers
     vi.useFakeTimers();
     mockGenerateContent.mockImplementationOnce(
       () => new Promise(() => undefined),
@@ -111,7 +110,6 @@ describe("aiReportsService mutation coverage", () => {
   it("handles tool call errors, unknown tool names, max 5 calls/round, deduped resolved/ambiguous entities, and MAX_TOOL_ROUNDS_EXCEEDED", async () => {
     vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 
-    // Unknown tool name -> INVALID_RESPONSE
     mockGenerateContent.mockResolvedValueOnce({
       functionCalls: [{ name: "evil_tool", args: {} }],
       candidates: [{ content: { role: "model", parts: [] } }],
@@ -125,7 +123,6 @@ describe("aiReportsService mutation coverage", () => {
       details: { reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE },
     });
 
-    // resolveEntities throws -> UPSTREAM_ERROR
     mockGenerateContent.mockResolvedValueOnce({
       functionCalls: [
         {
@@ -144,7 +141,6 @@ describe("aiReportsService mutation coverage", () => {
       details: { reason: AI_SERVICE_ERROR_REASON.UPSTREAM_ERROR },
     });
 
-    // >5 calls in one round are capped to 5, deduped resolvedEntities & unresolvedCandidates
     const resolver = vi
       .fn()
       .mockResolvedValueOnce([{ id: USER_1, name: "Alice" }])
@@ -205,7 +201,6 @@ describe("aiReportsService mutation coverage", () => {
             line.includes('"toolRounds":1'),
         ) ?? "";
     expect(round1UsageTelemetry).toContain('"totalTokens":30');
-    // Verify functionResponse resolutionStatus values
     const secondCallContents = mockGenerateContent.mock.calls[
       mockGenerateContent.mock.calls.length - 1
     ]?.[0].contents as Array<{
@@ -225,7 +220,6 @@ describe("aiReportsService mutation coverage", () => {
       AI_ENTITY_RESOLUTION_STATUS.AMBIGUOUS,
     ]);
 
-    // Exhaust MAX_TOOL_ROUNDS -> final turn uses responseMimeType JSON; returning calls throws MAX_TOOL_ROUNDS_EXCEEDED
     for (let i = 0; i <= AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS; i++) {
       mockGenerateContent.mockResolvedValueOnce({
         functionCalls: [
@@ -260,7 +254,6 @@ describe("aiReportsService mutation coverage", () => {
       .spyOn(process.stdout, "write")
       .mockImplementation(() => true);
 
-    // Invalid responses (empty text, bad JSON, array JSON, bad status, missing spec)
     for (const badText of [
       "   ",
       "{bad",
@@ -281,7 +274,6 @@ describe("aiReportsService mutation coverage", () => {
       ).rejects.toBeInstanceOf(AiServiceUnavailableError);
     }
 
-    // Grouped spec with fenced JSON, >50 categories, long search, valid grouped sort, and QUICK_CHAT scopeOverride
     const manyCategories = Array.from(
       { length: AI_REPORT_LIMITS.MAX_CATEGORIES + 5 },
       (_, i) => `cat-${i}-${"a".repeat(120)}`,
@@ -399,7 +391,6 @@ describe("aiReportsService mutation coverage", () => {
       .find((line) => line.includes(`"mode":"${AI_CHAT_MODE.QUICK_CHAT}"`));
     expect(telemetryLine).toContain('"totalTokens":150');
 
-    // Ungrouped spec with invalid timeWindow/metrics/sort/isLocked + unverified scopeOverride ignored in BUILDER mode
     mockGenerateContent.mockResolvedValueOnce({
       text: JSON.stringify({
         status: AI_CHAT_STATUS.READY,
@@ -498,7 +489,6 @@ describe("aiReportsService mutation coverage", () => {
       }),
     });
 
-    // In BUILDER mode, scopeOverride is always null even when valid
     const builderOut = await aiReportsService.interpretBuilderPrompt({
       messages: [
         { role: "assistant", content: "Hello" },
@@ -530,12 +520,14 @@ describe("aiReportsService mutation coverage", () => {
       config: {
         systemInstruction: string;
         tools: Array<{ functionDeclarations: Array<Record<string, unknown>> }>;
+        thinkingConfig?: { thinkingBudget: number };
       };
     };
     expect(callArg.contents).toEqual([
       { role: AI_GEMINI_ROLE.MODEL, parts: [{ text: "Hello" }] },
       { role: AI_GEMINI_ROLE.USER, parts: [{ text: "Sort by amount" }] },
     ]);
+    expect(callArg.config.thinkingConfig).toEqual({ thinkingBudget: 0 });
     expect(callArg.config.systemInstruction).toContain(
       `${AI_GEMINI_CONFIG.MODE_LABEL}${AI_CHAT_MODE.BUILDER}`,
     );
@@ -573,7 +565,6 @@ describe("aiReportsService mutation coverage", () => {
     expect(builderOut.scopeOverride).toBeNull();
     expect(builderOut.clarificationCandidates).toEqual([]);
 
-    // Telemetry durationMs must be >= 0 and < 60_000
     const telemetryStr = stdoutSpy.mock.calls
       .map((c) => String(c[0]))
       .find((line) => line.includes('"status":"READY"'));
@@ -582,7 +573,6 @@ describe("aiReportsService mutation coverage", () => {
     expect(telemetryObj.durationMs).toBeGreaterThanOrEqual(0);
     expect(telemetryObj.durationMs).toBeLessThan(60_000);
 
-    // Without anchorCycleSlug or currentSpec, instruction omits those lines
     mockGenerateContent.mockResolvedValueOnce({
       text: JSON.stringify({
         status: AI_CHAT_STATUS.CLARIFY,
@@ -610,7 +600,6 @@ describe("aiReportsService mutation coverage", () => {
       .spyOn(process.stdout, "write")
       .mockImplementation(() => true);
 
-    // Tool timeout fires when resolveEntities stalls past remaining budget
     vi.useFakeTimers();
     const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
     mockGenerateContent.mockResolvedValueOnce({
@@ -639,14 +628,15 @@ describe("aiReportsService mutation coverage", () => {
     const errTelemetryStr = stdoutSpy.mock.calls
       .map((c) => String(c[0]))
       .find((line) => line.includes('"status":"ERROR"'));
-    const errTelemetry = JSON.parse(errTelemetryStr!) as { durationMs: number };
+    const errTelemetry = JSON.parse(errTelemetryStr!) as {
+      durationMs: number;
+      reason: string | null;
+    };
     expect(errTelemetry.durationMs).toBeGreaterThanOrEqual(0);
     expect(errTelemetry.durationMs).toBeLessThan(60_000);
+    expect(errTelemetry.reason).toBe(AI_SERVICE_ERROR_REASON.TIMEOUT);
     vi.useRealTimers();
 
-    // Same UUID resolved as both USER and GROUP is NOT collapsed by dedup;
-    // bare ``` fence without "json" tag works; cycleSlug-only scopeOverride is accepted;
-    // prefix/suffix UUIDs and cycleSlugs are rejected by regex anchors.
     const sharedId = USER_1;
     mockGenerateContent
       .mockResolvedValueOnce({
@@ -702,7 +692,6 @@ describe("aiReportsService mutation coverage", () => {
     expect(crossTypeOut.spec?.filters.paidByIds).toEqual([sharedId]);
     expect(crossTypeOut.scopeOverride).toEqual({ cycleSlug: "2026-07" });
 
-    // Prefix/suffix invalid cycleSlugs and prefixed fence are rejected
     mockGenerateContent.mockResolvedValueOnce({
       text: JSON.stringify({
         status: AI_CHAT_STATUS.READY,
@@ -755,7 +744,6 @@ describe("aiReportsService mutation coverage", () => {
     });
     expect(badSlug2.scopeOverride).toBeNull();
 
-    // Prefix/suffix invalid UUIDs in paidByIds are dropped by UUID_REGEX anchors
     mockGenerateContent.mockResolvedValueOnce({
       text: JSON.stringify({
         status: AI_CHAT_STATUS.READY,
@@ -794,7 +782,6 @@ describe("aiReportsService mutation coverage", () => {
     expect(badUuidOut.status).toBe(AI_CHAT_STATUS.CLARIFY);
     expect(badUuidOut.spec).toBeNull();
 
-    // Group-only scopeOverride (no cycleSlug) is accepted
     mockGenerateContent.mockResolvedValueOnce({
       text: JSON.stringify({
         status: AI_CHAT_STATUS.READY,
@@ -821,7 +808,6 @@ describe("aiReportsService mutation coverage", () => {
     });
     expect(groupOnlyOut.scopeOverride).toEqual({ groupId: GROUP_1 });
 
-    // CLARIFY response with scopeOverride ignores scopeOverride
     mockGenerateContent.mockResolvedValueOnce({
       text: JSON.stringify({
         status: AI_CHAT_STATUS.CLARIFY,
@@ -840,12 +826,24 @@ describe("aiReportsService mutation coverage", () => {
     });
     expect(clarifyOverride.scopeOverride).toBeNull();
 
-    // Prefixed or suffixed markdown fence is not treated as valid JSON
-    for (const badFence of [
+    for (const wrappedJson of [
       'prefix ```json\n{"status":"CLARIFY","assistantMessage":"x"}\n```',
       '```json\n{"status":"CLARIFY","assistantMessage":"x"}\n``` suffix',
     ]) {
-      mockGenerateContent.mockResolvedValueOnce({ text: badFence });
+      mockGenerateContent.mockResolvedValueOnce({ text: wrappedJson });
+      const extractedOut = await aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "test" }],
+        resolveEntities: vi.fn(),
+      });
+      expect(extractedOut.status).toBe(AI_CHAT_STATUS.CLARIFY);
+      expect(extractedOut.assistantMessage).toBe("x");
+    }
+
+    for (const unparseable of [
+      'prefix {"status":"CLARIFY"',
+      "prefix no json here",
+    ]) {
+      mockGenerateContent.mockResolvedValueOnce({ text: unparseable });
       await expect(
         aiReportsService.interpretBuilderPrompt({
           messages: [{ role: "user", content: "test" }],
@@ -860,7 +858,6 @@ describe("aiReportsService mutation coverage", () => {
       .spyOn(process.stdout, "write")
       .mockImplementation(() => true);
 
-    // remainingForTool === 0 when model response arrives after deadline
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-18T12:00:00.000Z"));
     mockGenerateContent.mockImplementationOnce(async () => {
@@ -889,7 +886,6 @@ describe("aiReportsService mutation coverage", () => {
       .find((l) => l.includes('"status":"ERROR"'));
     expect(JSON.parse(errLine!).durationMs).toBe(60);
 
-    // Positive durationMs on READY + grouped sort by COUNT + UNSUPPORTED clears unresolvedCandidates
     mockGenerateContent
       .mockResolvedValueOnce({
         functionCalls: [
@@ -925,7 +921,6 @@ describe("aiReportsService mutation coverage", () => {
     expect(JSON.parse(okLine!).durationMs).toBe(25);
     vi.useRealTimers();
 
-    // Grouped sort allows COUNT and rejects EXPENSE_DATE (falls back to SUM_AMOUNT)
     mockGenerateContent.mockResolvedValueOnce({
       text: JSON.stringify({
         status: AI_CHAT_STATUS.READY,

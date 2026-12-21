@@ -569,7 +569,7 @@ describe("aiReportsService (#239)", () => {
     stdoutSpy.mockRestore();
   });
 
-  it("aborts and throws AiServiceUnavailableError when the 15s timeout is exceeded", async () => {
+  it("aborts and throws AiServiceUnavailableError when the 35s timeout is exceeded", async () => {
     vi.useFakeTimers();
     let capturedSignal: AbortSignal | undefined;
     mockGenerateContent.mockImplementationOnce(
@@ -587,7 +587,7 @@ describe("aiReportsService (#239)", () => {
     const assertion = expect(pending).rejects.toThrow(
       AiServiceUnavailableError,
     );
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(35_000);
     await assertion;
     expect(capturedSignal?.aborted).toBe(true);
   });

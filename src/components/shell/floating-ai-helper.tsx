@@ -71,6 +71,7 @@ export function FloatingAiHelper() {
   const [errorBanner, setErrorBanner] = React.useState<{ tone: "warning" | "error"; title: string; description: string } | null>(null);
 
   const requestSequenceRef = React.useRef(0);
+  const activeAbortRef = React.useRef<AbortController | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   if (trackedContextKey !== contextKey) {
@@ -107,6 +108,8 @@ export function FloatingAiHelper() {
   const contextSyncRef = React.useCallback((node: HTMLDivElement | null) => {
     void contextKey;
     if (!node) return;
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
     requestSequenceRef.current += 1;
   }, [contextKey]);
 
@@ -143,6 +146,8 @@ export function FloatingAiHelper() {
         : "CHAT";
 
   const handleClose = React.useCallback(() => {
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
     requestSequenceRef.current += 1;
     setIsOpen(false);
     setIsInspecting(false);
@@ -278,6 +283,9 @@ export function FloatingAiHelper() {
         return;
       }
 
+      activeAbortRef.current?.abort();
+      const abortController = new AbortController();
+      activeAbortRef.current = abortController;
       const reqSeq = ++requestSequenceRef.current;
       const history = buildHistoryTurns(messages);
       const activeProposalContext = buildActiveProposalContext(activeProposalEntry);
@@ -305,6 +313,7 @@ export function FloatingAiHelper() {
             ...(handoffContext ? { handoffContext } : {}),
           },
           guidedSession,
+          signal: abortController.signal,
           ...(activeProposalContext ? { preferLiveForRetweak: true } : {}),
         });
         if (reqSeq !== requestSequenceRef.current) return;
@@ -363,6 +372,9 @@ export function FloatingAiHelper() {
           },
         ]);
       } finally {
+        if (activeAbortRef.current === abortController) {
+          activeAbortRef.current = null;
+        }
         if (reqSeq === requestSequenceRef.current) setIsSending(false);
       }
     },
@@ -383,6 +395,8 @@ export function FloatingAiHelper() {
       const idx = messages.findIndex((entry) => entry.id === messageId && entry.role === "user");
       if (idx < 0) return;
       const target = messages[idx] as UserChatEntry;
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
       requestSequenceRef.current += 1;
       setIsSending(false);
       setErrorBanner(null);
@@ -511,7 +525,7 @@ export function FloatingAiHelper() {
               >
                 <p className="leading-relaxed">
                   {fallbackReason
-                    ? `Welcome to ${pageConfig.displayName}. ${HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL}`
+                    ? `${HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL} ${getFallbackNotice(fallbackReason)}`
                     : `Ask about any section of ${pageConfig.displayName} or choose a quick action below to get started.`}
                 </p>
                 {fallbackReason ? (

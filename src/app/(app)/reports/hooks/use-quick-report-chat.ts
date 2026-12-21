@@ -20,6 +20,7 @@ import { fetchResponse } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import {
   createDefaultReportSpec,
+  isAbortError,
   MAX_CHAT_HISTORY_TURNS,
   toReportSpecRequest,
 } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
@@ -35,7 +36,8 @@ import {
 
 export type { QuickReportChatTurn };
 
-const getNullSnapshot = () => null;
+const QUICK_REPORT_CHAT_TIMEOUT_MS = 45_000;
+const getNullSnapshot = (): null => null;
 
 export function useQuickReportChat({
   groupId,
@@ -80,7 +82,7 @@ export function useQuickReportChat({
     React.useRef<AiReportContextHandshakeEntry[]>(handshakeEntries);
 
   const subscribeAbortCleanup = React.useCallback(() => {
-    return () => {
+    return (): void => {
       activeControllerRef.current?.abort();
     };
   }, []);
@@ -90,7 +92,7 @@ export function useQuickReportChat({
     getNullSnapshot,
   );
 
-  const nextTurnId = React.useCallback((prefix: string) => {
+  const nextTurnId = React.useCallback((prefix: string): string => {
     turnCounterRef.current += 1;
     return `${prefix}-${turnCounterRef.current}`;
   }, []);
@@ -99,7 +101,7 @@ export function useQuickReportChat({
     (
       source: AiReportContextHandshakeEntry["source"],
       summary: string,
-    ) => {
+    ): void => {
       const entry: AiReportContextHandshakeEntry = {
         source,
         summary,
@@ -115,7 +117,7 @@ export function useQuickReportChat({
   );
 
   const sendMessage = React.useCallback(
-    async (rawText: string) => {
+    async (rawText: string): Promise<void> => {
       const trimmed = rawText.trim();
       if (!trimmed || isSubmitting || submittingRef.current) return;
 
@@ -145,6 +147,12 @@ export function useQuickReportChat({
       submittingRef.current = true;
       setIsSubmitting(true);
 
+      let didTimeout = false;
+      const timeoutTimer = setTimeout(() => {
+        didTimeout = true;
+        controller.abort();
+      }, QUICK_REPORT_CHAT_TIMEOUT_MS);
+
       try {
         const result = await sendQuickReportChatMessage({
           messages: updatedHistory,
@@ -154,14 +162,28 @@ export function useQuickReportChat({
           anchorCycleSlug: cycleSlug || undefined,
           groups,
           handshakeEntries: handshakeEntriesRef.current,
+          timeoutMs: QUICK_REPORT_CHAT_TIMEOUT_MS,
           signal: controller.signal,
         });
 
-        if (controller.signal.aborted || epoch !== sessionEpochRef.current) {
+        if (epoch !== sessionEpochRef.current) {
+          return;
+        }
+        if (controller.signal.aborted) {
+          if (didTimeout) {
+            setTurns((prev) => prev.filter((item) => item.id !== userTurn.id));
+            setBanner({
+              tone: "error",
+              title: "Request timed out",
+              description:
+                "The assistant took too long to respond. Please try again.",
+            });
+          }
           return;
         }
 
         if (!result.ok) {
+          setTurns((prev) => prev.filter((item) => item.id !== userTurn.id));
           setBanner({
             tone: result.tone,
             title: result.title,
@@ -208,19 +230,34 @@ export function useQuickReportChat({
           },
         ]);
       } catch (err: unknown) {
-        if (
-          controller.signal.aborted ||
-          epoch !== sessionEpochRef.current ||
-          (err instanceof DOMException && err.name === "AbortError")
-        ) {
+        if (epoch !== sessionEpochRef.current) {
           return;
         }
+        if (controller.signal.aborted && !didTimeout) {
+          return;
+        }
+        setTurns((prev) => prev.filter((item) => item.id !== userTurn.id));
+        if (didTimeout || isAbortError(err)) {
+          setBanner({
+            tone: "error",
+            title: "Request timed out",
+            description:
+              "The assistant took too long to respond. Please try again.",
+          });
+          return;
+        }
+        const isNetworkFailure =
+          err instanceof TypeError ||
+          (typeof navigator !== "undefined" && navigator.onLine === false);
         setBanner({
           tone: "error",
-          title: "Network error",
-          description: "Could not reach the server. Please try again.",
+          title: isNetworkFailure ? "Network error" : "Server error",
+          description: isNetworkFailure
+            ? "Could not reach the server. Please check your connection and try again."
+            : "An unexpected error occurred while processing your request. Please try again.",
         });
       } finally {
+        clearTimeout(timeoutTimer);
         if (epoch === sessionEpochRef.current) {
           submittingRef.current = false;
           setIsSubmitting(false);
@@ -238,7 +275,7 @@ export function useQuickReportChat({
     ],
   );
 
-  const handleReconnect = React.useCallback(async () => {
+  const handleReconnect = React.useCallback(async (): Promise<void> => {
     if (isReconnecting) return;
     setIsReconnecting(true);
     setReconnectFeedback(null);
@@ -269,7 +306,7 @@ export function useQuickReportChat({
   }, [cycleSlug, groupId, isReconnecting]);
 
   const saveAsTemplate = React.useCallback(
-    async (turnId: string, data: AiQuickChatDataResource) => {
+    async (turnId: string, data: AiQuickChatDataResource): Promise<void> => {
       if (!data.spec || savingTurnId || savingTurnRef.current) return;
       const epoch = sessionEpochRef.current;
       savingTurnRef.current = turnId;
@@ -340,7 +377,7 @@ export function useQuickReportChat({
     [onSavedTemplate, savingTurnId],
   );
 
-  const clearChat = React.useCallback(() => {
+  const clearChat = React.useCallback((): void => {
     const defaultSpec = createDefaultReportSpec();
     sessionEpochRef.current += 1;
     activeControllerRef.current?.abort();

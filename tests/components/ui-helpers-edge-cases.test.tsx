@@ -543,7 +543,7 @@ describe("group-ui-helpers edge cases", () => {
 
 describe("ai-report-builder-helpers edge cases", () => {
   describe("error detection and extraction", () => {
-    it("identifies DOMException AbortError only and rejects non-AbortError values", () => {
+    it("identifies DOMException and Error AbortError instances and rejects non-AbortError values", () => {
       expect(isAbortError(new DOMException("Cancelled", "AbortError"))).toBe(
         true,
       );
@@ -552,7 +552,7 @@ describe("ai-report-builder-helpers edge cases", () => {
       );
       const plainErr = new Error("Aborted");
       plainErr.name = "AbortError";
-      expect(isAbortError(plainErr)).toBe(false);
+      expect(isAbortError(plainErr)).toBe(true);
       expect(isAbortError(null)).toBe(false);
       expect(isAbortError(undefined)).toBe(false);
       expect(isAbortError({ name: "AbortError" })).toBe(false);
