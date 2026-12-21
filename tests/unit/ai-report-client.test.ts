@@ -1,0 +1,445 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  AiBuilderChatResponse,
+  AiQuickChatResponse,
+} from "@/dto/ai-reports";
+import type { ReportSpecRequest } from "@/dto/report-templates";
+import {
+  AI_REPORT_INSPECT_TARGET_ID,
+  type AiReportContextHandshakeEntry,
+  type AiReportCooldownState,
+  type AiReportInspectedTarget,
+} from "@/utils/ai-report-ui-types";
+import {
+  REPORT_DATASET,
+  REPORT_SORT_DIRECTION,
+  REPORT_SORT_FIELD,
+  REPORT_TIME_WINDOW,
+} from "@/types/report-templates";
+import {
+  REPORT_FALLBACK_REASON,
+  REPORT_RESPONSE_SOURCE,
+  buildContextHandshakeMessages,
+  isReportLiveCooldownActive,
+  probeReportLiveAi,
+  resetReportLiveCooldown,
+  sendQuickReportChatMessage,
+  sendReportBuilderMessage,
+} from "@/app/(app)/reports/utils/ai-report-client";
+
+const ANCHOR_CYCLE = "2026-12";
+
+function makeBaseSpec(): ReportSpecRequest {
+  return {
+    schemaVersion: 1,
+    dataset: REPORT_DATASET.EXPENSE_REPORTS,
+    timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+    groupBy: [],
+    metrics: [],
+    filters: {},
+    sort: {
+      field: REPORT_SORT_FIELD.EXPENSE_DATE,
+      direction: REPORT_SORT_DIRECTION.DESC,
+    },
+  };
+}
+
+function makeHandshakeEntries(): AiReportContextHandshakeEntry[] {
+  return [
+    {
+      source: "USER_SELECTION",
+      summary: "Set time window to Trailing 3 Cycles",
+      timestamp: "2026-12-20T00:00:00.000Z",
+    },
+    {
+      source: "INTERNAL",
+      summary: "Set categories filter to Groceries",
+      timestamp: "2026-12-20T00:01:00.000Z",
+    },
+  ];
+}
+
+function makeSelectedTarget(): AiReportInspectedTarget {
+  return {
+    id: AI_REPORT_INSPECT_TARGET_ID.FILTER_BAR,
+    label: "Report Filter Bar",
+    kind: "filter",
+    targetKey: "categories",
+    textSnippet: "Categories: Groceries, Dining",
+  };
+}
+
+describe("ai-report-client", () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    resetReportLiveCooldown();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    resetReportLiveCooldown();
+    vi.restoreAllMocks();
+  });
+
+  describe("buildContextHandshakeMessages", () => {
+    it("appends deterministic selections and selected component to the latest user message", () => {
+      const history: Array<{ role: "user" | "assistant"; content: string }> = [
+        { role: "user", content: "create a report" },
+        { role: "assistant", content: "Updated report." },
+        {
+          role: "user",
+          content: "why did spending spike and suggest where to cut back",
+        },
+      ];
+
+      const enriched = buildContextHandshakeMessages(
+        history,
+        makeHandshakeEntries(),
+        makeSelectedTarget(),
+      );
+
+      expect(enriched).toHaveLength(3);
+      expect(enriched[0].content).toBe("create a report");
+      expect(enriched[2].content).toContain("[Context handshake]");
+      expect(enriched[2].content).toContain(
+        "[USER_SELECTION] Set time window to Trailing 3 Cycles",
+      );
+      expect(enriched[2].content).toContain(
+        "[INTERNAL] Set categories filter to Groceries",
+      );
+      expect(enriched[2].content).toContain(
+        "Selected report component: Report Filter Bar",
+      );
+    });
+  });
+
+  describe("sendReportBuilderMessage", () => {
+    it("handles deterministic requests locally with zero network calls", async () => {
+      const fetchMock = vi.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      const cooldownState: AiReportCooldownState = { untilMs: 0, reason: null };
+
+      const result = await sendReportBuilderMessage({
+        messages: [{ role: "user", content: "create a report" }],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        cooldownState,
+        isOnline: () => true,
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.responseSource).toBe(REPORT_RESPONSE_SOURCE.INTERNAL);
+        expect(result.fallbackReason).toBeNull();
+        expect(result.optionCatalog.filters.length).toBeGreaterThan(0);
+      }
+    });
+
+    it("forwards interpretive NEEDS_AI prompts to Gemini with context handshake", async () => {
+      const geminiBody: AiBuilderChatResponse = {
+        data: {
+          status: "READY",
+          assistantMessage: "Dining drove the spike this cycle.",
+          suggestedName: "Spending Spike Insights",
+          suggestedDescription: "Analysis of recent spending",
+          spec: null,
+          resolvedEntities: [],
+          clarificationCandidates: [],
+          previewColumns: [],
+          previewRows: [],
+          previewFilters: [],
+          previewEntities: [],
+        },
+      };
+
+      const fetchMock = vi.fn<typeof fetch>(
+        async () =>
+          new Response(JSON.stringify(geminiBody), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+      );
+      globalThis.fetch = fetchMock;
+      const cooldownState: AiReportCooldownState = { untilMs: 0, reason: null };
+
+      const result = await sendReportBuilderMessage({
+        messages: [
+          {
+            role: "user",
+            content: "why did spending spike and suggest where to cut back",
+          },
+        ],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        handshakeEntries: makeHandshakeEntries(),
+        selectedTarget: makeSelectedTarget(),
+        cooldownState,
+        isOnline: () => true,
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [, init] = fetchMock.mock.calls[0] ?? [];
+      const sentBody = JSON.parse(String(init?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      expect(sentBody.messages[0].content).toContain("[Context handshake]");
+      expect(sentBody.messages[0].content).toContain("Report Filter Bar");
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.responseSource).toBe(REPORT_RESPONSE_SOURCE.GEMINI);
+        expect(result.fallbackReason).toBeNull();
+        expect(result.data.assistantMessage).toBe(
+          "Dining drove the spike this cycle.",
+        );
+      }
+    });
+
+    it("rejects offline on NEEDS_AI with rejectedOffline: true and sets 60s cooldown", async () => {
+      const fetchMock = vi.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      const cooldownState: AiReportCooldownState = { untilMs: 0, reason: null };
+
+      const result = await sendReportBuilderMessage({
+        messages: [
+          {
+            role: "user",
+            content: "why did spending spike and suggest where to cut back",
+          },
+        ],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        cooldownState,
+        isOnline: () => false,
+        now: () => 1_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.responseSource).toBe(REPORT_RESPONSE_SOURCE.INTERNAL);
+        expect(result.fallbackReason).toBe(REPORT_FALLBACK_REASON.OFFLINE);
+        expect(result.rejectedOffline).toBe(true);
+      }
+      expect(isReportLiveCooldownActive(30_000, cooldownState)).toBe(true);
+      expect(isReportLiveCooldownActive(62_000, cooldownState)).toBe(false);
+    });
+
+    it("rejects cleanly on 503 or timeout with rejectedOffline: true and sets 60s cooldown", async () => {
+      const cooldown503: AiReportCooldownState = { untilMs: 0, reason: null };
+      globalThis.fetch = vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: "Unavailable" }), {
+            status: 503,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ) as unknown as typeof fetch;
+
+      const res503 = await sendReportBuilderMessage({
+        messages: [
+          {
+            role: "user",
+            content: "why did spending spike and suggest where to cut back",
+          },
+        ],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        cooldownState: cooldown503,
+        isOnline: () => true,
+        now: () => 2_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(res503.ok).toBe(true);
+      if (res503.ok) {
+        expect(res503.responseSource).toBe(REPORT_RESPONSE_SOURCE.INTERNAL);
+        expect(res503.fallbackReason).toBe(
+          REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        );
+        expect(res503.rejectedOffline).toBe(true);
+      }
+      expect(isReportLiveCooldownActive(32_000, cooldown503)).toBe(true);
+
+      const cooldownTimeout: AiReportCooldownState = {
+        untilMs: 0,
+        reason: null,
+      };
+      globalThis.fetch = vi.fn(async () => {
+        const abortErr = new Error("Request aborted");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }) as unknown as typeof fetch;
+
+      const resTimeout = await sendReportBuilderMessage({
+        messages: [
+          {
+            role: "user",
+            content: "why did spending spike and suggest where to cut back",
+          },
+        ],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        cooldownState: cooldownTimeout,
+        isOnline: () => true,
+        now: () => 5_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(resTimeout.ok).toBe(true);
+      if (resTimeout.ok) {
+        expect(resTimeout.responseSource).toBe(REPORT_RESPONSE_SOURCE.INTERNAL);
+        expect(resTimeout.fallbackReason).toBe(REPORT_FALLBACK_REASON.TIMEOUT);
+        expect(resTimeout.rejectedOffline).toBe(true);
+      }
+      expect(isReportLiveCooldownActive(35_000, cooldownTimeout)).toBe(true);
+    });
+
+    it("returns hard errors without cooldown or fallback on 429, 401, and 403", async () => {
+      for (const status of [429, 401, 403]) {
+        const cooldownState: AiReportCooldownState = {
+          untilMs: 0,
+          reason: null,
+        };
+        globalThis.fetch = vi.fn(
+          async () =>
+            new Response(JSON.stringify({ error: `HTTP ${status}` }), {
+              status,
+              headers: { "Content-Type": "application/json" },
+            }),
+        ) as unknown as typeof fetch;
+
+        const result = await sendReportBuilderMessage({
+          messages: [
+            {
+              role: "user",
+              content: "why did spending spike and suggest where to cut back",
+            },
+          ],
+          currentSpec: makeBaseSpec(),
+          anchorCycleSlug: ANCHOR_CYCLE,
+          cooldownState,
+          isOnline: () => true,
+        });
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.status).toBe(status);
+        }
+        expect(isReportLiveCooldownActive(Date.now(), cooldownState)).toBe(
+          false,
+        );
+      }
+    });
+  });
+
+  describe("sendQuickReportChatMessage", () => {
+    it("forwards interpretive NEEDS_AI prompts to Gemini and returns responseSource GEMINI", async () => {
+      const geminiBody: AiQuickChatResponse = {
+        data: {
+          status: "READY",
+          assistantMessage: "Quick insight from Gemini.",
+          suggestedName: null,
+          suggestedDescription: null,
+          spec: null,
+          scopeOverride: null,
+          resolvedEntities: [],
+          clarificationCandidates: [],
+          columns: [],
+          rows: [],
+          filters: [],
+          entities: [],
+        },
+      };
+
+      const fetchMock = vi.fn<typeof fetch>(
+        async () =>
+          new Response(JSON.stringify(geminiBody), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+      );
+      globalThis.fetch = fetchMock;
+      const cooldownState: AiReportCooldownState = { untilMs: 0, reason: null };
+
+      const result = await sendQuickReportChatMessage({
+        messages: [
+          {
+            role: "user",
+            content: "why did spending spike and suggest where to cut back",
+          },
+        ],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        cooldownState,
+        isOnline: () => true,
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.responseSource).toBe(REPORT_RESPONSE_SOURCE.GEMINI);
+        expect(result.data.assistantMessage).toBe("Quick insight from Gemini.");
+      }
+    });
+
+    it("returns hard errors without cooldown on 429, 401, and 403", async () => {
+      for (const status of [429, 401, 403]) {
+        const cooldownState: AiReportCooldownState = {
+          untilMs: 0,
+          reason: null,
+        };
+        globalThis.fetch = vi.fn(
+          async () =>
+            new Response(JSON.stringify({ error: `HTTP ${status}` }), {
+              status,
+              headers: { "Content-Type": "application/json" },
+            }),
+        ) as unknown as typeof fetch;
+
+        const result = await sendQuickReportChatMessage({
+          messages: [
+            {
+              role: "user",
+              content: "why did spending spike and suggest where to cut back",
+            },
+          ],
+          currentSpec: makeBaseSpec(),
+          anchorCycleSlug: ANCHOR_CYCLE,
+          cooldownState,
+          isOnline: () => true,
+        });
+
+        expect(result.ok).toBe(false);
+        expect(isReportLiveCooldownActive(Date.now(), cooldownState)).toBe(
+          false,
+        );
+      }
+    });
+  });
+
+  describe("probeReportLiveAi", () => {
+    it("clears active cooldown on 200 success", async () => {
+      const fetchMock = vi.fn<typeof fetch>(
+        async () => new Response(JSON.stringify({ data: {} }), { status: 200 }),
+      );
+      globalThis.fetch = fetchMock;
+      const cooldownState: AiReportCooldownState = {
+        untilMs: Date.now() + 60_000,
+        reason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      };
+
+      const res = await probeReportLiveAi({
+        anchorCycleSlug: ANCHOR_CYCLE,
+        cooldownState,
+        isOnline: () => true,
+      });
+
+      expect(res).toEqual({ ok: true });
+      expect(isReportLiveCooldownActive(Date.now(), cooldownState)).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+});

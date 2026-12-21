@@ -1,0 +1,972 @@
+import type {
+  AiBuilderChatDataResource,
+  AiBuilderChatResponse,
+  AiQuickChatDataResource,
+  AiQuickChatRequest,
+  AiQuickChatResponse,
+} from "@/dto/ai-reports";
+import type { ApiErrorResponse } from "@/dto/common";
+import type { ReportSpecRequest } from "@/dto/report-templates";
+import type { ReportExecutionResponse } from "@/dto/reports";
+import {
+  AI_REPORT_CLIENT_LIMITS,
+  AI_REPORT_FALLBACK_REASON,
+  AI_REPORT_RESPONSE_SOURCE,
+  type AiReportContextHandshakeEntry,
+  type AiReportCooldownState,
+  type AiReportFallbackReason,
+  type AiReportInspectedTarget,
+  type InternalReportTurnResult,
+  type ProbeReportLiveAiParams,
+  type QuickReportChatClientResult,
+  type QuickReportChatClientSuccess,
+  type ReportBuilderClientResult,
+  type ReportBuilderClientSuccess,
+  type ReportClientErrorResult,
+  type ReportProbeResult,
+  type SendQuickReportChatMessageParams,
+  type SendReportBuilderMessageParams,
+} from "@/utils/ai-report-ui-types";
+import { fetchResponse, parseJsonSafe } from "@/utils/http";
+import { ALL_GROUPS_VALUE } from "@/utils/url-state";
+import { buildSamplePreviewExecution } from "./ai-report-builder-helpers";
+import { buildDeterministicOptionCatalog } from "./ai-report-deterministic-catalog";
+import {
+  evaluateInternalReportTurn,
+  makeInternalUnrecognizedReply,
+} from "./ai-report-internal";
+
+export const REPORT_RESPONSE_SOURCE = AI_REPORT_RESPONSE_SOURCE;
+export const REPORT_FALLBACK_REASON = AI_REPORT_FALLBACK_REASON;
+export const REPORT_CLIENT_LIMITS = {
+  CLIENT_TIMEOUT_MS: AI_REPORT_CLIENT_LIMITS.CLIENT_TIMEOUT_MS,
+  PROBE_TIMEOUT_MS: AI_REPORT_CLIENT_LIMITS.PROBE_TIMEOUT_MS,
+  FALLBACK_COOLDOWN_MS: AI_REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS,
+} as const;
+
+export type {
+  ProbeReportLiveAiParams,
+  QuickReportChatClientResult,
+  QuickReportChatClientSuccess,
+  ReportBuilderClientResult,
+  ReportBuilderClientSuccess,
+  ReportClientErrorResult,
+  ReportProbeResult,
+  SendQuickReportChatMessageParams,
+  SendReportBuilderMessageParams,
+} from "@/utils/ai-report-ui-types";
+
+const FALLBACK_HTTP_STATUSES = new Set([500, 502, 503, 504]);
+const LOCAL_DEV_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+
+const defaultCooldownState: AiReportCooldownState = {
+  untilMs: 0,
+  reason: null,
+};
+
+function isReportClientOffline(override?: () => boolean): boolean {
+  if (typeof override === "function") {
+    return !override();
+  }
+  const hostname =
+    typeof window !== "undefined" ? (window.location?.hostname ?? "") : "";
+  if (LOCAL_DEV_HOSTS.has(hostname)) {
+    return false;
+  }
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+function recordReportCooldown(
+  state: AiReportCooldownState,
+  reason: AiReportFallbackReason,
+  nowMs: number,
+  cooldownMs: number,
+): void {
+  state.untilMs = nowMs + cooldownMs;
+  state.reason = reason;
+}
+
+export function resetReportLiveCooldown(
+  state: AiReportCooldownState = defaultCooldownState,
+): void {
+  state.untilMs = 0;
+  state.reason = null;
+}
+
+export function isReportLiveCooldownActive(
+  nowMs: number = Date.now(),
+  state: AiReportCooldownState = defaultCooldownState,
+): boolean {
+  return state.untilMs > nowMs;
+}
+
+export function getReportLiveCooldownReason(
+  nowMs: number = Date.now(),
+  state: AiReportCooldownState = defaultCooldownState,
+): AiReportFallbackReason | null {
+  if (state.untilMs <= nowMs) {
+    return null;
+  }
+  return state.reason;
+}
+
+function toAiChatStatus(
+  outcome: InternalReportTurnResult["outcome"],
+): "READY" | "CLARIFY" | "UNSUPPORTED" {
+  switch (outcome) {
+    case "HANDLED":
+      return "READY";
+    case "CLARIFY":
+      return "CLARIFY";
+    default:
+      return "UNSUPPORTED";
+  }
+}
+
+function createDefaultQuickSpec(): ReportSpecRequest {
+  return {
+    schemaVersion: 1,
+    dataset: "EXPENSE_REPORTS",
+    timeWindow: "SINGLE_CYCLE",
+    groupBy: ["paid_by", "category"],
+    metrics: ["SUM_AMOUNT", "COUNT"],
+    filters: {},
+    sort: { field: "SUM_AMOUNT", direction: "DESC" },
+  };
+}
+
+function toDataSpec(
+  spec: ReportSpecRequest,
+): NonNullable<AiBuilderChatDataResource["spec"]> {
+  return {
+    schemaVersion: 1,
+    dataset: spec.dataset,
+    timeWindow: spec.timeWindow,
+    groupBy: [...spec.groupBy],
+    metrics: [...spec.metrics],
+    filterCategories: spec.filters?.categories
+      ? [...spec.filters.categories]
+      : [],
+    filterPaidByIds: spec.filters?.paidByIds
+      ? [...spec.filters.paidByIds]
+      : [],
+    filterSplitMethods: spec.filters?.splitMethods
+      ? [...spec.filters.splitMethods]
+      : [],
+    filterIsLocked:
+      spec.filters?.isLocked !== undefined ? spec.filters.isLocked : null,
+    filterSearch: spec.filters?.search ?? null,
+    sortField: spec.sort.field,
+    sortDirection: spec.sort.direction,
+    ...(spec.icon ? { icon: spec.icon } : {}),
+    ...(spec.iconColor ? { iconColor: spec.iconColor } : {}),
+  };
+}
+
+function toSpecRequestFromDataSpec(
+  spec: AiBuilderChatDataResource["spec"] | null | undefined,
+  fallback: ReportSpecRequest,
+): ReportSpecRequest {
+  if (!spec) return fallback;
+  return {
+    schemaVersion: spec.schemaVersion,
+    dataset: spec.dataset,
+    timeWindow: spec.timeWindow,
+    groupBy: [...spec.groupBy],
+    metrics: [...spec.metrics],
+    filters: {
+      ...(spec.filterCategories.length > 0
+        ? { categories: [...spec.filterCategories] }
+        : {}),
+      ...(spec.filterPaidByIds.length > 0
+        ? { paidByIds: [...spec.filterPaidByIds] }
+        : {}),
+      ...(spec.filterSplitMethods.length > 0
+        ? { splitMethods: [...spec.filterSplitMethods] }
+        : {}),
+      ...(spec.filterIsLocked !== null
+        ? { isLocked: spec.filterIsLocked }
+        : {}),
+      ...(spec.filterSearch ? { search: spec.filterSearch } : {}),
+    },
+    sort: {
+      field: spec.sortField,
+      direction: spec.sortDirection,
+    },
+    ...(spec.icon ? { icon: spec.icon } : {}),
+    ...(spec.iconColor ? { iconColor: spec.iconColor } : {}),
+  };
+}
+
+function getLatestUserMessage(
+  messages: Array<{ role: "user" | "assistant"; content: string }>,
+): string {
+  for (let idx = messages.length - 1; idx >= 0; idx -= 1) {
+    if (messages[idx]?.role === "user") {
+      return messages[idx].content;
+    }
+  }
+  return "";
+}
+
+function createLinkedAbortController(
+  timeoutMs: number,
+  externalSignal?: AbortSignal,
+): {
+  controller: AbortController;
+  didTimeout: () => boolean;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const timerId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const onExternalAbort = () => {
+    controller.abort();
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  return {
+    controller,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      clearTimeout(timerId);
+      if (externalSignal) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
+    },
+  };
+}
+
+export function buildContextHandshakeMessages(
+  history: Array<{ role: "user" | "assistant"; content: string }>,
+  handshakeEntries: AiReportContextHandshakeEntry[],
+  selectedTarget?: AiReportInspectedTarget | null,
+): Array<{ role: "user" | "assistant"; content: string }> {
+  const cloned = history.map((entry) => ({
+    role: entry.role,
+    content: entry.content,
+  }));
+
+  const recentEntries = handshakeEntries.slice(
+    -AI_REPORT_CLIENT_LIMITS.MAX_CONTEXT_HANDSHAKE_ENTRIES,
+  );
+  if (recentEntries.length === 0 && !selectedTarget) {
+    return cloned;
+  }
+
+  const parts: string[] = [];
+  if (recentEntries.length > 0) {
+    const formattedEntries = recentEntries
+      .map((entry) => {
+        const prefix = entry.source ? `[${entry.source}] ` : "";
+        return `- ${prefix}${entry.summary}`;
+      })
+      .join("\n");
+    parts.push(`Recent deterministic selections:\n${formattedEntries}`);
+  }
+
+  if (selectedTarget) {
+    const keyPart = selectedTarget.targetKey
+      ? ` (${selectedTarget.targetKey})`
+      : "";
+    const snippetPart = selectedTarget.textSnippet
+      ? ` — "${selectedTarget.textSnippet.slice(0, 100)}"`
+      : "";
+    parts.push(
+      `Selected report component: ${selectedTarget.label}${keyPart} [${selectedTarget.kind}]${snippetPart}`,
+    );
+  }
+
+  const handshakeNote = `[Context handshake]\n${parts.join("\n")}`;
+
+  for (let idx = cloned.length - 1; idx >= 0; idx -= 1) {
+    if (cloned[idx].role === "user") {
+      cloned[idx] = {
+        role: "user",
+        content: `${cloned[idx].content}\n\n${handshakeNote}`,
+      };
+      return cloned;
+    }
+  }
+
+  cloned.push({ role: "user", content: handshakeNote });
+  return cloned;
+}
+
+function mapHardHttpError(
+  status: number,
+  errorCode: string | undefined,
+  errorMessage: string | undefined,
+  contextLabel: string,
+): ReportClientErrorResult {
+  if (status === 429 || errorCode === "RATE_LIMIT_EXCEEDED") {
+    return {
+      ok: false,
+      status,
+      code: errorCode,
+      tone: "warning",
+      title: "AI rate limit reached",
+      description:
+        errorMessage ||
+        `You have sent too many ${contextLabel} requests. Please wait a moment and try again.`,
+    };
+  }
+
+  if (status === 401 || status === 403) {
+    return {
+      ok: false,
+      status,
+      code: errorCode,
+      tone: "error",
+      title: status === 401 ? "Authentication required" : "Access denied",
+      description:
+        errorMessage ||
+        `You do not have access to ${contextLabel} right now. Please sign in again and retry.`,
+    };
+  }
+
+  return {
+    ok: false,
+    status,
+    code: errorCode,
+    tone: "error",
+    title: `Unable to run ${contextLabel}`,
+    description:
+      errorMessage ||
+      `Something went wrong while contacting ${contextLabel}.`,
+  };
+}
+
+function buildEmptyPreview(): ReportExecutionResponse["data"] {
+  return {
+    dataset: "EXPENSE_REPORTS",
+    columns: [],
+    rows: [],
+    filters: [],
+    entities: [],
+  };
+}
+
+function buildBuilderInternalRejection(params: {
+  currentSpec: ReportSpecRequest;
+  fallbackReason: AiReportFallbackReason;
+}): ReportBuilderClientSuccess {
+  const reply = makeInternalUnrecognizedReply(params.currentSpec);
+  const emptyPreview = buildEmptyPreview();
+  const data: AiBuilderChatDataResource = {
+    status: toAiChatStatus(reply.outcome),
+    assistantMessage: reply.assistantMessage,
+    suggestedName: null,
+    suggestedDescription: null,
+    spec: toDataSpec(params.currentSpec),
+    resolvedEntities: [],
+    clarificationCandidates: [],
+    previewColumns: emptyPreview.columns,
+    previewRows: emptyPreview.rows,
+    previewFilters: emptyPreview.filters,
+    previewEntities: emptyPreview.entities,
+  };
+  return {
+    ok: true,
+    responseSource: REPORT_RESPONSE_SOURCE.INTERNAL,
+    fallbackReason: params.fallbackReason,
+    data,
+    optionCatalog: reply.optionCatalog,
+    rejectedOffline: true,
+  };
+}
+
+function buildQuickInternalRejection(params: {
+  currentSpec: ReportSpecRequest;
+  fallbackReason: AiReportFallbackReason;
+}): QuickReportChatClientSuccess {
+  const reply = makeInternalUnrecognizedReply(params.currentSpec);
+  const emptyPreview = buildEmptyPreview();
+  const data: AiQuickChatDataResource = {
+    status: toAiChatStatus(reply.outcome),
+    assistantMessage: reply.assistantMessage,
+    suggestedName: null,
+    suggestedDescription: null,
+    spec: null,
+    scopeOverride: null,
+    resolvedEntities: [],
+    clarificationCandidates: [],
+    columns: emptyPreview.columns,
+    rows: emptyPreview.rows,
+    filters: emptyPreview.filters,
+    entities: emptyPreview.entities,
+  };
+  return {
+    ok: true,
+    responseSource: REPORT_RESPONSE_SOURCE.INTERNAL,
+    fallbackReason: params.fallbackReason,
+    data,
+    optionCatalog: reply.optionCatalog,
+    rejectedOffline: true,
+  };
+}
+
+export async function sendReportBuilderMessage(
+  params: SendReportBuilderMessageParams,
+): Promise<ReportBuilderClientResult> {
+  const nowFn = params.now ?? Date.now;
+  const nowMs = nowFn();
+  const timeoutMs = params.timeoutMs ?? REPORT_CLIENT_LIMITS.CLIENT_TIMEOUT_MS;
+  const cooldownMs =
+    params.cooldownMs ?? REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;
+  const cooldownState = params.cooldownState ?? defaultCooldownState;
+  const latestUserText = getLatestUserMessage(params.messages);
+
+  if (!params.forceLive) {
+    const internalTurn = evaluateInternalReportTurn({
+      message: latestUserText,
+      currentSpec: params.currentSpec,
+      anchorCycleSlug: params.anchorCycleSlug,
+      selectedTarget: params.selectedTarget ?? null,
+    });
+
+    if (
+      internalTurn.outcome === "HANDLED" ||
+      internalTurn.outcome === "UNSUPPORTED" ||
+      internalTurn.outcome === "CLARIFY"
+    ) {
+      const nextSpec = internalTurn.spec ?? params.currentSpec;
+      const previewExecution =
+        internalTurn.outcome === "HANDLED"
+          ? buildSamplePreviewExecution(nextSpec, params.anchorCycleSlug)
+          : null;
+      const emptyPreview = previewExecution?.data ?? buildEmptyPreview();
+
+      const data: AiBuilderChatDataResource = {
+        status: toAiChatStatus(internalTurn.outcome),
+        assistantMessage: internalTurn.assistantMessage,
+        suggestedName: internalTurn.suggestedName,
+        suggestedDescription: internalTurn.suggestedDescription,
+        spec:
+          internalTurn.outcome === "HANDLED"
+            ? toDataSpec(nextSpec)
+            : toDataSpec(params.currentSpec),
+        resolvedEntities: [],
+        clarificationCandidates: internalTurn.clarificationCandidates,
+        previewColumns: emptyPreview.columns,
+        previewRows: emptyPreview.rows,
+        previewFilters: emptyPreview.filters,
+        previewEntities: emptyPreview.entities,
+      };
+
+      return {
+        ok: true,
+        responseSource: REPORT_RESPONSE_SOURCE.INTERNAL,
+        fallbackReason: null,
+        data,
+        optionCatalog: internalTurn.optionCatalog,
+        changeSummary: internalTurn.changeSummary,
+        meta: previewExecution?.meta,
+      };
+    }
+  }
+
+  if (isReportClientOffline(params.isOnline)) {
+    recordReportCooldown(
+      cooldownState,
+      REPORT_FALLBACK_REASON.OFFLINE,
+      nowMs,
+      cooldownMs,
+    );
+    return buildBuilderInternalRejection({
+      currentSpec: params.currentSpec,
+      fallbackReason: REPORT_FALLBACK_REASON.OFFLINE,
+    });
+  }
+
+  if (!params.forceLive && isReportLiveCooldownActive(nowMs, cooldownState)) {
+    const activeReason =
+      getReportLiveCooldownReason(nowMs, cooldownState) ??
+      REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE;
+    return buildBuilderInternalRejection({
+      currentSpec: params.currentSpec,
+      fallbackReason: activeReason,
+    });
+  }
+
+  const enrichedMessages = buildContextHandshakeMessages(
+    params.messages,
+    params.handshakeEntries ?? [],
+    params.selectedTarget ?? null,
+  );
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(
+    timeoutMs,
+    params.signal,
+  );
+
+  try {
+    const response = await fetchResponse("/api/ai/reports/builder", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: enrichedMessages,
+        currentSpec: params.currentSpec,
+        anchorCycleSlug: params.anchorCycleSlug,
+        ...(params.groupId && params.groupId !== ALL_GROUPS_VALUE
+          ? { groupId: params.groupId }
+          : {}),
+        ...(params.groups ? { groups: params.groups } : {}),
+      }),
+      signal: controller.signal,
+    });
+
+    const rawPayload = await parseJsonSafe<
+      (Partial<AiBuilderChatResponse> & Partial<ApiErrorResponse>) | null
+    >(response, null, "ai-report-builder");
+
+    const errorCode =
+      typeof rawPayload?.code === "string" ? rawPayload.code : undefined;
+    const errorMessage =
+      typeof rawPayload?.error === "string" ? rawPayload.error : undefined;
+
+    if (
+      response.status === 429 ||
+      response.status === 401 ||
+      response.status === 403 ||
+      errorCode === "RATE_LIMIT_EXCEEDED"
+    ) {
+      return mapHardHttpError(
+        response.status,
+        errorCode,
+        errorMessage,
+        "AI Report Builder",
+      );
+    }
+
+    if (
+      FALLBACK_HTTP_STATUSES.has(response.status) ||
+      errorCode === "AI_SERVICE_UNAVAILABLE"
+    ) {
+      recordReportCooldown(
+        cooldownState,
+        REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        nowFn(),
+        cooldownMs,
+      );
+      return buildBuilderInternalRejection({
+        currentSpec: params.currentSpec,
+        fallbackReason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      });
+    }
+
+    if (!response.ok) {
+      return mapHardHttpError(
+        response.status,
+        errorCode,
+        errorMessage,
+        "AI Report Builder",
+      );
+    }
+
+    if (!rawPayload?.data || typeof rawPayload.data !== "object") {
+      recordReportCooldown(
+        cooldownState,
+        REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        nowFn(),
+        cooldownMs,
+      );
+      return buildBuilderInternalRejection({
+        currentSpec: params.currentSpec,
+        fallbackReason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      });
+    }
+
+    resetReportLiveCooldown(cooldownState);
+    const catalogSpec = toSpecRequestFromDataSpec(
+      rawPayload.data.spec,
+      params.currentSpec,
+    );
+    const optionCatalog = buildDeterministicOptionCatalog(catalogSpec);
+
+    return {
+      ok: true,
+      responseSource: REPORT_RESPONSE_SOURCE.GEMINI,
+      fallbackReason: null,
+      data: rawPayload.data,
+      optionCatalog,
+      meta: rawPayload.meta,
+    };
+  } catch (err) {
+    if (params.signal?.aborted && !didTimeout()) {
+      throw err;
+    }
+    const isAbort =
+      didTimeout() || (err instanceof Error && err.name === "AbortError");
+    const reason = isAbort
+      ? REPORT_FALLBACK_REASON.TIMEOUT
+      : REPORT_FALLBACK_REASON.NETWORK_ERROR;
+    recordReportCooldown(cooldownState, reason, nowFn(), cooldownMs);
+    return buildBuilderInternalRejection({
+      currentSpec: params.currentSpec,
+      fallbackReason: reason,
+    });
+  } finally {
+    cleanup();
+  }
+}
+
+async function executeDeterministicQuickSpec(params: {
+  spec: ReportSpecRequest;
+  groupId?: string | null;
+  cycleSlug?: string;
+  groups?: AiQuickChatRequest["groups"];
+  isOnline: () => boolean;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}): Promise<ReportExecutionResponse> {
+  const effectiveCycleSlug = params.cycleSlug || "";
+  if (isReportClientOffline(params.isOnline)) {
+    return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+  }
+
+  const hasSpecificGroup =
+    Boolean(params.groupId) && params.groupId !== ALL_GROUPS_VALUE;
+  const { controller, cleanup } = createLinkedAbortController(
+    params.timeoutMs,
+    params.signal,
+  );
+
+  try {
+    const response = await fetchResponse("/api/reports/execute", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        spec: params.spec,
+        ...(hasSpecificGroup
+          ? { groupId: params.groupId }
+          : params.groups && params.groups.length > 0
+            ? { groupIds: params.groups.map((g) => g.id) }
+            : {}),
+        ...(effectiveCycleSlug ? { cycleSlug: effectiveCycleSlug } : {}),
+        page: 1,
+        pageSize: 10,
+        export: false,
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+    }
+    const payload = await parseJsonSafe<ReportExecutionResponse | null>(
+      response,
+      null,
+      "reports-execute-quick",
+    );
+    if (!payload?.data) {
+      return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+    }
+    return payload;
+  } catch (err) {
+    if (params.signal?.aborted) {
+      throw err;
+    }
+    return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+  } finally {
+    cleanup();
+  }
+}
+
+export async function sendQuickReportChatMessage(
+  params: SendQuickReportChatMessageParams,
+): Promise<QuickReportChatClientResult> {
+  const nowFn = params.now ?? Date.now;
+  const nowMs = nowFn();
+  const timeoutMs = params.timeoutMs ?? REPORT_CLIENT_LIMITS.CLIENT_TIMEOUT_MS;
+  const cooldownMs =
+    params.cooldownMs ?? REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;
+  const cooldownState = params.cooldownState ?? defaultCooldownState;
+  const latestUserText = getLatestUserMessage(params.messages);
+  const currentSpec = params.currentSpec ?? createDefaultQuickSpec();
+  const effectiveCycleSlug = params.anchorCycleSlug ?? "";
+
+  if (!params.forceLive) {
+    const internalTurn = evaluateInternalReportTurn({
+      message: latestUserText,
+      currentSpec,
+      anchorCycleSlug: effectiveCycleSlug,
+      selectedTarget: params.selectedTarget ?? null,
+    });
+
+    if (
+      internalTurn.outcome === "HANDLED" ||
+      internalTurn.outcome === "UNSUPPORTED" ||
+      internalTurn.outcome === "CLARIFY"
+    ) {
+      const nextSpec = internalTurn.spec ?? currentSpec;
+      const execution =
+        internalTurn.outcome === "HANDLED"
+          ? await executeDeterministicQuickSpec({
+              spec: nextSpec,
+              groupId: params.activeGroupId,
+              cycleSlug: effectiveCycleSlug,
+              groups: params.groups,
+              isOnline: () => !isReportClientOffline(params.isOnline),
+              timeoutMs,
+              signal: params.signal,
+            })
+          : null;
+      const emptyPreview = execution?.data ?? buildEmptyPreview();
+
+      const data: AiQuickChatDataResource = {
+        status: toAiChatStatus(internalTurn.outcome),
+        assistantMessage: internalTurn.assistantMessage,
+        suggestedName: internalTurn.suggestedName,
+        suggestedDescription: internalTurn.suggestedDescription,
+        spec: internalTurn.outcome === "HANDLED" ? toDataSpec(nextSpec) : null,
+        scopeOverride: null,
+        resolvedEntities: [],
+        clarificationCandidates: internalTurn.clarificationCandidates,
+        columns: emptyPreview.columns,
+        rows: emptyPreview.rows,
+        filters: emptyPreview.filters,
+        entities: emptyPreview.entities,
+      };
+
+      return {
+        ok: true,
+        responseSource: REPORT_RESPONSE_SOURCE.INTERNAL,
+        fallbackReason: null,
+        data,
+        optionCatalog: internalTurn.optionCatalog,
+        changeSummary: internalTurn.changeSummary,
+        meta: execution?.meta
+          ? {
+              isMock: execution.meta.isMock,
+              truncated: execution.meta.truncated,
+              totalCount: execution.meta.totalCount,
+              limit: execution.meta.limit,
+              groupId:
+                params.activeGroupId &&
+                params.activeGroupId !== ALL_GROUPS_VALUE
+                  ? params.activeGroupId
+                  : undefined,
+              cycleSlug: execution.meta.cycleSlug,
+              lastSyncedAt: execution.meta.lastSyncedAt,
+            }
+          : undefined,
+      };
+    }
+  }
+
+  if (isReportClientOffline(params.isOnline)) {
+    recordReportCooldown(
+      cooldownState,
+      REPORT_FALLBACK_REASON.OFFLINE,
+      nowMs,
+      cooldownMs,
+    );
+    return buildQuickInternalRejection({
+      currentSpec,
+      fallbackReason: REPORT_FALLBACK_REASON.OFFLINE,
+    });
+  }
+
+  if (!params.forceLive && isReportLiveCooldownActive(nowMs, cooldownState)) {
+    const activeReason =
+      getReportLiveCooldownReason(nowMs, cooldownState) ??
+      REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE;
+    return buildQuickInternalRejection({
+      currentSpec,
+      fallbackReason: activeReason,
+    });
+  }
+
+  const enrichedMessages = buildContextHandshakeMessages(
+    params.messages,
+    params.handshakeEntries ?? [],
+    params.selectedTarget ?? null,
+  );
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(
+    timeoutMs,
+    params.signal,
+  );
+
+  try {
+    const response = await fetchResponse("/api/ai/reports/quick-chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: enrichedMessages,
+        activeGroupId:
+          params.activeGroupId && params.activeGroupId !== ALL_GROUPS_VALUE
+            ? params.activeGroupId
+            : undefined,
+        anchorCycleSlug: params.anchorCycleSlug || undefined,
+        ...(params.groups ? { groups: params.groups } : {}),
+      }),
+      signal: controller.signal,
+    });
+
+    const rawPayload = await parseJsonSafe<
+      (Partial<AiQuickChatResponse> & Partial<ApiErrorResponse>) | null
+    >(response, null, "ai-quick-report-chat");
+
+    const errorCode =
+      typeof rawPayload?.code === "string" ? rawPayload.code : undefined;
+    const errorMessage =
+      typeof rawPayload?.error === "string" ? rawPayload.error : undefined;
+
+    if (
+      response.status === 429 ||
+      response.status === 401 ||
+      response.status === 403 ||
+      errorCode === "RATE_LIMIT_EXCEEDED"
+    ) {
+      return mapHardHttpError(
+        response.status,
+        errorCode,
+        errorMessage,
+        "Quick Report Chat",
+      );
+    }
+
+    if (
+      FALLBACK_HTTP_STATUSES.has(response.status) ||
+      errorCode === "AI_SERVICE_UNAVAILABLE"
+    ) {
+      recordReportCooldown(
+        cooldownState,
+        REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        nowFn(),
+        cooldownMs,
+      );
+      return buildQuickInternalRejection({
+        currentSpec,
+        fallbackReason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      });
+    }
+
+    if (!response.ok) {
+      return mapHardHttpError(
+        response.status,
+        errorCode,
+        errorMessage,
+        "Quick Report Chat",
+      );
+    }
+
+    if (!rawPayload?.data || typeof rawPayload.data !== "object") {
+      recordReportCooldown(
+        cooldownState,
+        REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        nowFn(),
+        cooldownMs,
+      );
+      return buildQuickInternalRejection({
+        currentSpec,
+        fallbackReason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      });
+    }
+
+    resetReportLiveCooldown(cooldownState);
+    const catalogSpec = toSpecRequestFromDataSpec(
+      rawPayload.data.spec,
+      currentSpec,
+    );
+    const optionCatalog = buildDeterministicOptionCatalog(catalogSpec);
+
+    return {
+      ok: true,
+      responseSource: REPORT_RESPONSE_SOURCE.GEMINI,
+      fallbackReason: null,
+      data: rawPayload.data,
+      optionCatalog,
+      meta: rawPayload.meta,
+    };
+  } catch (err) {
+    if (params.signal?.aborted && !didTimeout()) {
+      throw err;
+    }
+    const isAbort =
+      didTimeout() || (err instanceof Error && err.name === "AbortError");
+    const reason = isAbort
+      ? REPORT_FALLBACK_REASON.TIMEOUT
+      : REPORT_FALLBACK_REASON.NETWORK_ERROR;
+    recordReportCooldown(cooldownState, reason, nowFn(), cooldownMs);
+    return buildQuickInternalRejection({
+      currentSpec,
+      fallbackReason: reason,
+    });
+  } finally {
+    cleanup();
+  }
+}
+
+export async function probeReportLiveAi(
+  params: ProbeReportLiveAiParams = {},
+): Promise<ReportProbeResult> {
+  const nowFn = params.now ?? Date.now;
+  const cooldownState = params.cooldownState ?? defaultCooldownState;
+  const timeoutMs = params.timeoutMs ?? REPORT_CLIENT_LIMITS.PROBE_TIMEOUT_MS;
+  const cooldownMs =
+    params.cooldownMs ?? REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;
+
+  if (isReportClientOffline(params.isOnline)) {
+    recordReportCooldown(
+      cooldownState,
+      REPORT_FALLBACK_REASON.OFFLINE,
+      nowFn(),
+      cooldownMs,
+    );
+    return { ok: false, reason: REPORT_FALLBACK_REASON.OFFLINE };
+  }
+
+  const { controller, didTimeout, cleanup } =
+    createLinkedAbortController(timeoutMs);
+
+  try {
+    const response = await fetchResponse("/api/ai/reports/builder", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "ping" }],
+        currentSpec: params.currentSpec ?? createDefaultQuickSpec(),
+        anchorCycleSlug: params.anchorCycleSlug ?? "",
+        ...(params.groupId && params.groupId !== ALL_GROUPS_VALUE
+          ? { groupId: params.groupId }
+          : {}),
+      }),
+      signal: controller.signal,
+    });
+
+    if (response.ok) {
+      resetReportLiveCooldown(cooldownState);
+      return { ok: true };
+    }
+
+    recordReportCooldown(
+      cooldownState,
+      REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      nowFn(),
+      cooldownMs,
+    );
+    return { ok: false, reason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE };
+  } catch (err) {
+    const isAbort =
+      didTimeout() || (err instanceof Error && err.name === "AbortError");
+    const reason = isAbort
+      ? REPORT_FALLBACK_REASON.TIMEOUT
+      : REPORT_FALLBACK_REASON.NETWORK_ERROR;
+    recordReportCooldown(cooldownState, reason, nowFn(), cooldownMs);
+    return { ok: false, reason };
+  } finally {
+    cleanup();
+  }
+}

@@ -14,6 +14,7 @@ import type {
 import { useAiReportBuilder } from "@/app/(app)/reports/hooks/use-ai-report-builder";
 import { AiBuilderChatPane } from "@/app/(app)/reports/components/ai-builder-chat-pane";
 import { AiBuilderPreviewPane } from "@/app/(app)/reports/components/ai-builder-preview-pane";
+import { AiReportInspectOverlay } from "./ai-report-inspect-overlay";
 
 export interface AiReportBuilderModalProps {
   open: boolean;
@@ -99,6 +100,11 @@ function AiReportBuilderModalBody({
       id="ai-report-builder-modal"
       data-testid="ai-report-builder-modal"
     >
+      <AiReportInspectOverlay
+        active={builder.isInspecting}
+        onSelect={builder.handleSelectInspectTarget}
+        onCancel={builder.handleCancelInspect}
+      />
       <div
         data-dialog-backdrop="true"
         className="dialog-panel-split-h flex w-full flex-col gap-3 lg:flex-row lg:gap-6"
@@ -159,6 +165,12 @@ function AiReportBuilderModalBody({
           chatInput={builder.chatInput}
           chatLoading={builder.chatLoading}
           aiError={builder.aiError}
+          optionCatalog={builder.optionCatalog}
+          fallbackReason={builder.fallbackReason}
+          isReconnecting={builder.isReconnecting}
+          reconnectFeedback={builder.reconnectFeedback}
+          isInspecting={builder.isInspecting}
+          selectedTarget={builder.selectedTarget}
           visibleOnMobile={builder.mobilePane === "chat"}
           onClose={handleRequestClose}
           onTitleChange={(nextTitle) => {
@@ -168,6 +180,10 @@ function AiReportBuilderModalBody({
           onChatInputChange={builder.setChatInput}
           onSendMessage={(prompt) => void builder.handleSendMessage(prompt)}
           onDismissAiError={() => builder.setAiError(null)}
+          onSelectDeterministicOption={builder.handleDeterministicOptionSelect}
+          onStartInspect={builder.handleStartInspect}
+          onClearSelectedTarget={builder.handleClearSelectedTarget}
+          onReconnect={() => void builder.handleReconnect()}
         />
       </div>
     </Dialog>

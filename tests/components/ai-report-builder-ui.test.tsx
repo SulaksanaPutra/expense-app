@@ -9,12 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery as render } from "../helpers/query-wrapper";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
+import { resetReportLiveCooldown } from "@/app/(app)/reports/utils/ai-report-client";
 import type { AiBuilderChatResponse } from "@/dto/ai-reports";
 import type {
   ReportSpecRequest,
   ReportTemplateResource,
 } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
+import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
@@ -188,11 +190,13 @@ describe("AiReportBuilderModal", () => {
     pushMock.mockReset();
     refreshMock.mockReset();
     downloadCsvMock.mockReset();
+    resetReportLiveCooldown();
     vi.stubGlobal("fetch", vi.fn());
   });
 
   afterEach(() => {
     cleanup();
+    resetReportLiveCooldown();
     vi.unstubAllGlobals();
   });
 
@@ -224,12 +228,20 @@ describe("AiReportBuilderModal", () => {
     const liveSwitch = screen.getByTestId("ai-builder-test-live-btn");
     expect(liveSwitch.getAttribute("role")).toBe("switch");
     expect(liveSwitch.getAttribute("aria-checked")).toBe("false");
-    expect(document.getElementById(liveSwitch.getAttribute("aria-labelledby") ?? "")?.textContent).toContain("Use Live Data");
+    expect(
+      document.getElementById(liveSwitch.getAttribute("aria-labelledby") ?? "")
+        ?.textContent,
+    ).toContain("Use Live Data");
 
     expect(screen.queryByLabelText(/^Group$/i)).toBeNull();
     expect(screen.queryByLabelText(/^Cycle$/i)).toBeNull();
 
-    fireEvent.click(screen.getByTestId("ai-builder-starter-0"));
+    // Use an interpretive prompt so it routes through live AI (/api/ai/reports/builder)
+    // rather than being intercepted by the deterministic-first INTERNAL engine.
+    fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
+      target: { value: "Explain why our spending shifted and build a view" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
 
     await waitFor(() => {
       expect(screen.getByTestId("ai-builder-interpreted-spec")).toBeTruthy();
@@ -251,7 +263,11 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(() => {
       expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
-      expect(document.getElementById(liveSwitch.getAttribute("aria-labelledby") ?? "")?.textContent).toContain("Live Data");
+      expect(
+        document.getElementById(
+          liveSwitch.getAttribute("aria-labelledby") ?? "",
+        )?.textContent,
+      ).toContain("Live Data");
     });
 
     const previewCallBody = JSON.parse(
@@ -265,8 +281,92 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(() => {
       expect(liveSwitch.getAttribute("aria-checked")).toBe("false");
-      expect(document.getElementById(liveSwitch.getAttribute("aria-labelledby") ?? "")?.textContent).toContain("Use Live Data");
+      expect(
+        document.getElementById(
+          liveSwitch.getAttribute("aria-labelledby") ?? "",
+        )?.textContent,
+      ).toContain("Use Live Data");
     });
+  });
+
+  it("handles deterministic starter prompts locally via the INTERNAL engine without calling Gemini", async () => {
+    const fetchMock = vi.mocked(fetch);
+
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId("ai-builder-starter-0"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-interpreted-spec")).toBeTruthy();
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE),
+    ).toBeTruthy();
+    expect(screen.getByTestId("ai-builder-interpreted-spec").textContent).toContain(
+      "Dining & Social",
+    );
+  });
+
+  it("updates sample preview immediately when deterministic filters and behaviors are selected", async () => {
+    const fetchMock = vi.mocked(fetch);
+
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    expect(screen.getByTestId("deterministic-report-controls")).toBeTruthy();
+
+    const trailing3Btn = screen.getByTestId(
+      "deterministic-option-timeWindow-TRAILING_3_CYCLES",
+    );
+    const lockedBtn = screen.getByTestId("deterministic-option-isLocked-true");
+
+    fireEvent.click(trailing3Btn);
+    fireEvent.click(lockedBtn);
+
+    await waitFor(() => {
+      expect(trailing3Btn.getAttribute("aria-pressed")).toBe("true");
+      expect(lockedBtn.getAttribute("aria-pressed")).toBe("true");
+    });
+
+    const previewPane = screen.getByTestId("ai-builder-preview-pane");
+    expect(previewPane.textContent).toContain("Trailing 3 Cycles");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("supports component inspector mode to select a preview target and attach it to chat", async () => {
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    const inspectBtn = screen.getByTestId("ai-report-select-component-btn");
+    fireEvent.click(inspectBtn);
+
+    expect(screen.getByTestId("ai-report-inspect-banner")).toBeTruthy();
+    expect(inspectBtn.getAttribute("aria-pressed")).toBe("true");
+
+    // Wait for the overlay's deferred click listener (setTimeout(..., 0)) to attach.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const filterTarget = document.querySelector(
+      '[data-report-inspect="report-filter-bar"]',
+    );
+    expect(filterTarget).toBeTruthy();
+
+    fireEvent.click(filterTarget as Element);
+
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("ai-report-selected-target-chip")).toBeTruthy();
+      },
+      { timeout: 2000 },
+    );
+
+    expect(screen.queryByTestId("ai-report-inspect-banner")).toBeNull();
+    expect(
+      screen.getByTestId("ai-report-selected-target-chip").textContent,
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText("Remove selected component"));
+    expect(screen.queryByTestId("ai-report-selected-target-chip")).toBeNull();
   });
 
   it("toggles mobile Preview and AI Chat panes via SegmentedControl", () => {
@@ -388,7 +488,7 @@ describe("AiReportBuilderModal", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("handles 503 degraded AI gracefully while keeping manual title edit, Live Data switch, and Save usable", async () => {
+  it("handles 503 degraded AI gracefully with offline fallback + Reconnect while keeping manual title edit, Live Data switch, and Save usable", async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock
       .mockResolvedValueOnce(
@@ -414,14 +514,15 @@ describe("AiReportBuilderModal", () => {
     render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
 
     fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
-      target: { value: "Show my dining totals" },
+      target: { value: "Explain why our spending spiked last quarter" },
     });
     fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("ai-builder-chat-error").textContent).toContain(
-        "Gemini API temporarily unavailable.",
-      );
+      expect(
+        screen.getByText(AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE),
+      ).toBeTruthy();
+      expect(screen.getByTestId("ai-report-builder-retry-live")).toBeTruthy();
     });
 
     fireEvent.change(screen.getByTestId("ai-builder-title-input"), {
@@ -432,7 +533,11 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(() => {
       expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
-      expect(document.getElementById(liveSwitch.getAttribute("aria-labelledby") ?? "")?.textContent).toContain("Live Data");
+      expect(
+        document.getElementById(
+          liveSwitch.getAttribute("aria-labelledby") ?? "",
+        )?.textContent,
+      ).toContain("Live Data");
     });
 
     fireEvent.click(screen.getByTestId("ai-builder-save-btn"));
@@ -443,7 +548,7 @@ describe("AiReportBuilderModal", () => {
     });
   });
 
-  it("distinguishes 429 rate limit vs 503 error titles and rolls back failed user messages", async () => {
+  it("distinguishes 429 rate limit rollback vs 503 offline rejection and supports Reconnect probe", async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock
       .mockResolvedValueOnce(
@@ -455,6 +560,14 @@ describe("AiReportBuilderModal", () => {
         new Response(JSON.stringify({ error: "Provider offline." }), {
           status: 503,
         }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Still down." }), {
+          status: 503,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), { status: 200 }),
       );
 
     render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
@@ -472,16 +585,30 @@ describe("AiReportBuilderModal", () => {
     expect(screen.queryByText("Rate limited prompt")).toBeNull();
 
     fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
-      target: { value: "Degraded prompt" },
+      target: { value: "Explain why totals shifted unusually" },
     });
     fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
 
     await waitFor(() => {
-      const errorBanner = screen.getByTestId("ai-builder-chat-error");
-      expect(errorBanner.textContent).toContain("AI assistant unavailable");
-      expect(errorBanner.textContent).toContain("Provider offline.");
+      expect(
+        screen.getByText(AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE),
+      ).toBeTruthy();
+      expect(screen.getByTestId("ai-report-builder-retry-live")).toBeTruthy();
     });
-    expect(screen.queryByText("Degraded prompt")).toBeNull();
+
+    // Failed reconnect shows feedback
+    fireEvent.click(screen.getByTestId("ai-report-builder-retry-live"));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("ai-report-builder-reconnect-feedback").textContent,
+      ).toContain(AI_REPORT_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
+    });
+
+    // Successful reconnect clears offline state and hides Reconnect button
+    fireEvent.click(screen.getByTestId("ai-report-builder-retry-live"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("ai-report-builder-retry-live")).toBeNull();
+    });
   });
 
   it("closes immediately when no AI messages exist, and guards unsaved AI drafts with Keep Editing vs Discard Draft", async () => {
@@ -493,11 +620,6 @@ describe("AiReportBuilderModal", () => {
     cleanup();
 
     const onCloseWithDraft = vi.fn();
-    const fetchMock = vi.mocked(fetch);
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), { status: 200 }),
-    );
-
     render(
       <AiReportBuilderModal open mode="create" onClose={onCloseWithDraft} />,
     );
