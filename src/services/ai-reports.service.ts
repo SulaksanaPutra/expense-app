@@ -140,8 +140,13 @@ async function interpretReportPrompt(
     const verifiedUserIds = new Set<string>(input.currentSpec?.filters.paidByIds ?? []);
     const verifiedGroupIds = new Set<string>(input.activeGroupId ? [input.activeGroupId] : []);
     const resolvedEntities: AiReportInterpretationOutput["resolvedEntities"] = [];
-    const unresolvedCandidates: AiReportInterpretationOutput["clarificationCandidates"] = [];
-    let hasUnresolvedEntity = false;
+    const unresolvedByKey = new Map<
+      string,
+      {
+        entityType: ReportEntityType;
+        candidates: AiReportInterpretationOutput["clarificationCandidates"];
+      }
+    >();
 
     for (let round = 0; round <= AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS; round++) {
       const remainingForModel = Math.max(0, deadlineMs - Date.now());
@@ -273,18 +278,27 @@ async function interpretReportPrompt(
 
         const responseParts = [];
         for (const { callName, entityType, query, matches } of resolvedCallResults) {
+          const resolutionKey = `${entityType}:${query.trim().toLowerCase()}`;
           if (matches.length === 1) {
             const match = matches[0];
             if (entityType === REPORT_ENTITY_TYPE.USER) verifiedUserIds.add(match.id);
             else verifiedGroupIds.add(match.id);
             if (!resolvedEntities.some((i) => i.id === match.id && i.entityType === entityType))
               resolvedEntities.push({ entityType, id: match.id, label: match.name });
-          } else {
-            hasUnresolvedEntity = true;
-            for (const c of matches) {
-              if (!unresolvedCandidates.some((i) => i.id === c.id && i.entityType === entityType))
-                unresolvedCandidates.push({ entityType, id: c.id, label: c.name });
+            unresolvedByKey.delete(resolutionKey);
+            for (const [key, entry] of unresolvedByKey.entries()) {
+              if (
+                entry.entityType === entityType &&
+                entry.candidates.some((c) => c.id === match.id)
+              ) {
+                unresolvedByKey.delete(key);
+              }
             }
+          } else {
+            unresolvedByKey.set(resolutionKey, {
+              entityType,
+              candidates: matches.map((c) => ({ entityType, id: c.id, label: c.name })),
+            });
           }
           responseParts.push({
             functionResponse: {
@@ -363,7 +377,7 @@ async function interpretReportPrompt(
         throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
 
       let finalStatus: AiChatStatus =
-        hasUnresolvedEntity && rawStatus === AI_CHAT_STATUS.READY ? AI_CHAT_STATUS.CLARIFY : rawStatus;
+        unresolvedByKey.size > 0 && rawStatus === AI_CHAT_STATUS.READY ? AI_CHAT_STATUS.CLARIFY : rawStatus;
       let spec: ReportSpecRequest | null = null;
 
       if (finalStatus === AI_CHAT_STATUS.READY) {
@@ -498,6 +512,17 @@ async function interpretReportPrompt(
         if (nextOverride.groupId || nextOverride.cycleSlug) scopeOverride = nextOverride;
       }
 
+      const clarificationCandidates: AiReportInterpretationOutput["clarificationCandidates"] = [];
+      if (finalStatus === AI_CHAT_STATUS.CLARIFY) {
+        for (const entry of unresolvedByKey.values()) {
+          for (const candidate of entry.candidates) {
+            if (!clarificationCandidates.some((i) => i.id === candidate.id && i.entityType === candidate.entityType)) {
+              clarificationCandidates.push(candidate);
+            }
+          }
+        }
+      }
+
       const normalized: AiReportInterpretationOutput = {
         status: finalStatus,
         assistantMessage,
@@ -506,7 +531,7 @@ async function interpretReportPrompt(
         spec,
         scopeOverride,
         resolvedEntities,
-        clarificationCandidates: finalStatus === AI_CHAT_STATUS.CLARIFY ? unresolvedCandidates : [],
+        clarificationCandidates,
       };
       emitTelemetryEvent({
         event: AI_GEMINI_CONFIG.TELEMETRY_EVENT,

@@ -225,6 +225,122 @@ describe("aiReportsService (#239)", () => {
     expect(mockGenerateContent).toHaveBeenCalledTimes(4);
   });
 
+  it("clears unresolved entity entries when a later round resolves to a single exact match", async () => {
+    const resolveEntities = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { id: ALICE_UUID, name: "Alice Chen" },
+        { id: ALICE_2_UUID, name: "Alice Park" },
+      ])
+      .mockResolvedValueOnce([{ id: ALICE_UUID, name: "Alice Chen" }]);
+
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: "resolve_entities",
+            args: { entityType: "USER", query: "Alice" },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: "resolve_entities",
+            args: { entityType: "USER", query: "Alice Chen" },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          status: "READY",
+          assistantMessage: "Showing Alice Chen's expenses.",
+          suggestedName: "Alice Chen Spend",
+          suggestedDescription: "Filtered to Alice Chen.",
+          spec: {
+            schemaVersion: 1,
+            dataset: "EXPENSE_REPORTS",
+            timeWindow: "SINGLE_CYCLE",
+            groupBy: [],
+            metrics: ["SUM_AMOUNT"],
+            filters: { paidByIds: [ALICE_UUID] },
+            sort: { field: "expense_date", direction: "DESC" },
+          },
+          scopeOverride: null,
+        }),
+      });
+
+    const result = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Show Alice Chen's expenses" }],
+      resolveEntities,
+    });
+
+    expect(resolveEntities).toHaveBeenCalledTimes(2);
+    expect(result.status).toBe("READY");
+    expect(result.spec?.filters.paidByIds).toEqual([ALICE_UUID]);
+    expect(result.resolvedEntities).toEqual([
+      { entityType: "USER", id: ALICE_UUID, label: "Alice Chen" },
+    ]);
+    expect(result.clarificationCandidates).toEqual([]);
+  });
+
+  it("deduplicates unresolved candidates across keys when remaining in CLARIFY", async () => {
+    const resolveEntities = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { id: ALICE_UUID, name: "Alice Chen" },
+        { id: ALICE_2_UUID, name: "Alice Park" },
+      ])
+      .mockResolvedValueOnce([
+        { id: ALICE_UUID, name: "Alice Chen" },
+        { id: ALICE_2_UUID, name: "Alice Park" },
+      ]);
+
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: "resolve_entities",
+            args: { entityType: "USER", query: "Alice" },
+          },
+          {
+            name: "resolve_entities",
+            args: { entityType: "USER", query: "Ali" },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          status: "READY",
+          assistantMessage: "Which Alice?",
+          suggestedName: null,
+          suggestedDescription: null,
+          spec: {
+            schemaVersion: 1,
+            dataset: "EXPENSE_REPORTS",
+            timeWindow: "SINGLE_CYCLE",
+            groupBy: [],
+            metrics: ["SUM_AMOUNT"],
+            filters: {},
+            sort: { field: "expense_date", direction: "DESC" },
+          },
+          scopeOverride: null,
+        }),
+      });
+
+    const result = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Show Alice's expenses" }],
+      resolveEntities,
+    });
+
+    expect(result.status).toBe("CLARIFY");
+    expect(result.spec).toBeNull();
+    expect(result.clarificationCandidates).toEqual([
+      { entityType: "USER", id: ALICE_UUID, label: "Alice Chen" },
+      { entityType: "USER", id: ALICE_2_UUID, label: "Alice Park" },
+    ]);
+  });
+
   it("uses strictly server-side resolveEntities candidates on CLARIFY and ignores hallucinated LLM candidates", async () => {
     const ambiguousResolve = vi.fn().mockResolvedValue([
       { id: ALICE_UUID, name: "Alice Chen" },
