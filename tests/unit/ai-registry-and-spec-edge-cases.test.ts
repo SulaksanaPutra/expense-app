@@ -62,6 +62,7 @@ function makeBaseReportSpec(overrides?: Partial<ReportSpec>): ReportSpec {
     groupBy: [],
     metrics: [REPORT_METRIC.SUM_AMOUNT],
     filters: {},
+    filterControls: [],
     sort: {
       field: REPORT_SORT_FIELD.EXPENSE_DATE,
       direction: REPORT_SORT_DIRECTION.DESC,
@@ -772,6 +773,33 @@ describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", ()
           isLocked: false,
           search: "   ",
         },
+        filterControls: [
+          {
+            key: "categories",
+            label: "Categories",
+            control: "CATEGORY_MULTI_SELECT",
+          },
+          {
+            key: "paidByIds",
+            label: "Paid By",
+            control: "MEMBER_SELECT",
+          },
+          {
+            key: "splitMethods",
+            label: "Split Method",
+            control: "SPLIT_METHOD_SELECT",
+          },
+          {
+            key: "isLocked",
+            label: "Locked Only",
+            control: "BOOLEAN",
+          },
+          {
+            key: "search",
+            label: "Search",
+            control: "SEARCH",
+          },
+        ],
       }),
     );
     expect(
@@ -799,6 +827,13 @@ describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", ()
           isLocked: true,
           search: "  coffee  ",
         },
+        filterControls: [
+          { key: "categories", label: "Categories", control: "CATEGORY_MULTI_SELECT" },
+          { key: "paidByIds", label: "Paid By", control: "MEMBER_SELECT" },
+          { key: "splitMethods", label: "Split Method", control: "SPLIT_METHOD_SELECT" },
+          { key: "isLocked", label: "Locked Only", control: "BOOLEAN" },
+          { key: "search", label: "Search", control: "SEARCH" },
+        ],
       }),
     );
     expect(populated.find((f) => f.key === "categories")?.activeValue).toBe(

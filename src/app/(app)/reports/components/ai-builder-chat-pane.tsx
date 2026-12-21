@@ -16,8 +16,10 @@ import type { ReportExecutionDataResource } from "@/dto/reports";
 import {
   AI_REPORT_CLIENT_MESSAGES,
   AI_REPORT_INSPECT_TARGET_ID,
+  AI_REPORT_PENDING_ACTION,
   type AiReportFallbackReason,
   type AiReportInspectedTarget,
+  type AiReportPendingAction,
   type AiReportResponseSource,
 } from "@/utils/ai-report-ui-types";
 import { cn } from "@/utils/cn";
@@ -27,6 +29,8 @@ const STARTER_PROMPTS = [
   "Add filter",
   "Remove filter",
   "Add column",
+  "Remove column",
+  "Cycle",
   "Default behavior",
 ];
 
@@ -44,13 +48,13 @@ function getSelectedTargetActionChips(
     case AI_REPORT_INSPECT_TARGET_ID.GROUPING_METRICS:
       return ["Group by category", "Group by paid by", "Switch to itemized"];
     case AI_REPORT_INSPECT_TARGET_ID.FILTER_BAR:
-      return ["Add filter by it", "Clear filters", "Allow sort"];
+      return ["Remove filter"];
     case AI_REPORT_INSPECT_TARGET_ID.TITLE_SUMMARY:
-      return ["Rename report", "Add filter by it", "Group by it"];
+      return ["Rename report"];
     case AI_REPORT_INSPECT_TARGET_ID.TABLE_COLUMNS_SORT:
     case AI_REPORT_INSPECT_TARGET_ID.DATA_TABLE:
     default:
-      return ["Allow sort", "Add filter by it", "Group by it"];
+      return ["Allow sort", "Add filter by it", "Group by it", "Remove column"];
   }
 }
 
@@ -74,7 +78,10 @@ export interface AiBuilderChatPaneProps {
   reconnectFeedback?: string | null;
   isInspecting?: boolean;
   selectedTarget?: AiReportInspectedTarget | null;
+  pendingAction?: AiReportPendingAction | null;
+  contextualChips?: string[];
   defaultBehaviorMode?: "menu" | "sort" | "filter" | null;
+  onCancelSubflow?: () => void;
   defaultBehaviorColumns?: ReportExecutionDataResource["columns"];
   enabledSortFields?: readonly string[];
   defaultFilterCategories?: string[];
@@ -107,7 +114,10 @@ export function AiBuilderChatPane({
   reconnectFeedback = null,
   isInspecting = false,
   selectedTarget = null,
+  pendingAction = null,
+  contextualChips = [],
   defaultBehaviorMode = null,
+  onCancelSubflow,
   defaultBehaviorColumns = [],
   enabledSortFields = [],
   defaultFilterCategories = [],
@@ -123,6 +133,9 @@ export function AiBuilderChatPane({
   onSubmitDefaultFilters,
   onReconnect,
 }: AiBuilderChatPaneProps) {
+  const lastScrolledCountRef = React.useRef<number>(messages.length);
+  const lastScrolledLoadingRef = React.useRef<boolean>(chatLoading);
+
   return (
     <section
       aria-label="AI report chat"
@@ -227,7 +240,16 @@ export function AiBuilderChatPane({
           </div>
         </div>
 
-        {messages.map((msg) => (
+        {messages.map((msg, msgIdx) => {
+          const isLatestActivePrompt =
+            msgIdx === messages.length - 1 &&
+            msg.role === "assistant" &&
+            defaultBehaviorMode !== "menu" &&
+            Boolean(onCancelSubflow) &&
+            Boolean(
+              pendingAction || contextualChips.length > 0 || selectedTarget,
+            );
+          return (
           <div
             key={msg.id}
             className={cn(
@@ -264,7 +286,24 @@ export function AiBuilderChatPane({
                   LedgerSplit AI
                 </span>
                 <div className="w-fit max-w-xs self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2 text-sm text-on-surface">
-                  <p className="leading-relaxed">{msg.content}</p>
+                  <p className="leading-relaxed">
+                    {msg.content}
+                    {isLatestActivePrompt ? (
+                      <>
+                        {" "}
+                        <button
+                          id="ai-builder-inline-cancel"
+                          data-testid="ai-builder-inline-cancel"
+                          type="button"
+                          aria-label="Cancel current step"
+                          onClick={onCancelSubflow}
+                          className="inline cursor-pointer font-medium text-danger underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary-focus"
+                        >
+                          cancel
+                        </button>
+                      </>
+                    ) : null}
+                  </p>
                 </div>
 
                 {msg.clarificationCandidates &&
@@ -291,7 +330,8 @@ export function AiBuilderChatPane({
               </>
             )}
           </div>
-        ))}
+          );
+        })}
 
         {chatLoading && (
           <div className="flex flex-col items-start gap-1.5">
@@ -320,6 +360,22 @@ export function AiBuilderChatPane({
             </div>
           </div>
         )}
+        <div
+          aria-hidden="true"
+          ref={(el) => {
+            if (!el) return;
+            const changed =
+              lastScrolledCountRef.current !== messages.length ||
+              lastScrolledLoadingRef.current !== chatLoading;
+            if (changed) {
+              lastScrolledCountRef.current = messages.length;
+              lastScrolledLoadingRef.current = chatLoading;
+              if (typeof el.scrollIntoView === "function") {
+                el.scrollIntoView({ behavior: "smooth", block: "end" });
+              }
+            }
+          }}
+        />
       </div>
 
       <div className="shrink-0 border-t border-divider-soft bg-canvas">
@@ -346,9 +402,11 @@ export function AiBuilderChatPane({
               >
                 {(defaultBehaviorMode === "menu"
                   ? DEFAULT_BEHAVIOR_MENU_PROMPTS
-                  : selectedTarget
-                    ? getSelectedTargetActionChips(selectedTarget)
-                    : STARTER_PROMPTS
+                  : contextualChips.length > 0
+                    ? contextualChips
+                    : selectedTarget
+                      ? getSelectedTargetActionChips(selectedTarget)
+                      : STARTER_PROMPTS
                 ).map((prompt, idx) => (
                   <Button
                     key={prompt}
@@ -390,7 +448,12 @@ export function AiBuilderChatPane({
                     Cancel
                   </Button>
                 ) : null}
-                {defaultBehaviorMode !== "menu" && onStartInspect ? (
+                {defaultBehaviorMode !== "menu" &&
+                onStartInspect &&
+                (pendingAction === AI_REPORT_PENDING_ACTION.ADD_FILTER ||
+                  pendingAction === AI_REPORT_PENDING_ACTION.REMOVE_FILTER ||
+                  pendingAction === AI_REPORT_PENDING_ACTION.REMOVE_COLUMN ||
+                  (!pendingAction && contextualChips.length === 0)) ? (
                   <Button
                     id="ai-report-select-component-btn"
                     data-testid="ai-report-select-component-btn"

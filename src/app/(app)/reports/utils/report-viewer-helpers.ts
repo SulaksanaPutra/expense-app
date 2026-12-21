@@ -50,6 +50,9 @@ export const getReportRowValue = getDynamicReportCellValue;
 
 export function mergeReportSpecWithOverrides(params: {
   templateSpec: ReportSpecResource;
+  date?: string;
+  dateFrom?: string;
+  dateTo?: string;
   categories: string[];
   paidById: string;
   splitMethod: string;
@@ -60,9 +63,15 @@ export function mergeReportSpecWithOverrides(params: {
 }): ReportSpecRequest {
   const base = toReportSpecRequest(params.templateSpec);
   const trimmedSearch = params.searchQuery.trim();
+  const trimmedDate = params.date?.trim() ?? "";
+  const trimmedDateFrom = params.dateFrom?.trim() ?? "";
+  const trimmedDateTo = params.dateTo?.trim() ?? "";
   return {
     ...base,
     filters: {
+      date: trimmedDate ? trimmedDate : undefined,
+      dateFrom: trimmedDateFrom ? trimmedDateFrom : undefined,
+      dateTo: trimmedDateTo ? trimmedDateTo : undefined,
       categories:
         params.categories.length > 0 ? [...params.categories] : undefined,
       paidByIds: params.paidById ? [params.paidById] : undefined,
@@ -225,14 +234,17 @@ export function formatSyncedTimestamp(iso: string | null | undefined): string {
 }
 
 export function areReportInlineFiltersEqual(
-  a: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
-  b: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
+  a: { date?: string; dateFrom?: string; dateTo?: string; categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
+  b: { date?: string; dateFrom?: string; dateTo?: string; categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
 ): boolean {
   const sameCategories =
     a.categories.length === b.categories.length &&
     a.categories.every((cat, idx) => cat === b.categories[idx]);
   return (
     sameCategories &&
+    (a.date ?? "") === (b.date ?? "") &&
+    (a.dateFrom ?? "") === (b.dateFrom ?? "") &&
+    (a.dateTo ?? "") === (b.dateTo ?? "") &&
     a.paidById === b.paidById &&
     a.splitMethod === b.splitMethod &&
     a.isLocked === b.isLocked &&
@@ -242,9 +254,18 @@ export function areReportInlineFiltersEqual(
 
 export function parseReportUrlFilters(
   search: string,
-  defaults: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
-): { filters: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string }; hasUrlOverrides: boolean } {
+  defaults: { date?: string; dateFrom?: string; dateTo?: string; categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
+): { filters: { date: string; dateFrom: string; dateTo: string; categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string }; hasUrlOverrides: boolean } {
   const params = new URLSearchParams(search);
+  const date = params.has("date")
+    ? (params.get("date") ?? "").trim()
+    : (defaults.date ?? "");
+  const dateFrom = params.has("dateFrom")
+    ? (params.get("dateFrom") ?? "").trim()
+    : (defaults.dateFrom ?? "");
+  const dateTo = params.has("dateTo")
+    ? (params.get("dateTo") ?? "").trim()
+    : (defaults.dateTo ?? "");
   const categories = params.has("categories")
     ? (params.get("categories") ?? "").split(",").map((s) => s.trim()).filter(Boolean)
     : defaults.categories;
@@ -267,17 +288,25 @@ export function parseReportUrlFilters(
     ? (params.get("search") ?? "")
     : defaults.searchQuery;
 
-  const filters = { categories, paidById, splitMethod, isLocked, searchQuery };
+  const filters = { date, dateFrom, dateTo, categories, paidById, splitMethod, isLocked, searchQuery };
   return { filters, hasUrlOverrides: !areReportInlineFiltersEqual(filters, defaults) };
 }
 
 export function buildReportFilterUrl(
   currentHref: string,
-  filters: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
-  defaults: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
+  filters: { date?: string; dateFrom?: string; dateTo?: string; categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
+  defaults: { date?: string; dateFrom?: string; dateTo?: string; categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
 ): string {
   const url = new URL(currentHref, "https://ledgersplit.invalid");
   const params = url.searchParams;
+  if ((filters.date ?? "") === (defaults.date ?? "")) params.delete("date");
+  else params.set("date", filters.date ?? "");
+
+  if ((filters.dateFrom ?? "") === (defaults.dateFrom ?? "")) params.delete("dateFrom");
+  else params.set("dateFrom", filters.dateFrom ?? "");
+
+  if ((filters.dateTo ?? "") === (defaults.dateTo ?? "")) params.delete("dateTo");
+  else params.set("dateTo", filters.dateTo ?? "");
   const sameCategories =
     filters.categories.length === defaults.categories.length &&
     filters.categories.every((cat, idx) => cat === defaults.categories[idx]);

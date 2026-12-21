@@ -6,6 +6,7 @@ import {
   AI_REPORT_CLIENT_LIMITS,
   AI_REPORT_CLIENT_MESSAGES,
   type AiReportInspectedTarget,
+  type AiReportInspectTargetId,
 } from "@/utils/ai-report-ui-types";
 import {
   captureReportElementPreview,
@@ -17,6 +18,7 @@ const CLEAR_HOVER_DELAY_MS = 120;
 
 export interface AiReportInspectOverlayProps {
   active: boolean;
+  allowedTargetIds?: readonly AiReportInspectTargetId[];
   onSelect: (target: AiReportInspectedTarget) => void;
   onCancel: () => void;
 }
@@ -31,6 +33,7 @@ function isOverlayOrReportRootElement(el: Element): boolean {
 
 export function resolveReportInspectTargetFromEvent(
   event: MouseEvent,
+  allowedTargetIds?: readonly AiReportInspectTargetId[],
 ): (AiReportInspectedTarget & { targetEl: HTMLElement }) | null {
   if (
     typeof document !== "undefined" &&
@@ -42,7 +45,10 @@ export function resolveReportInspectTargetFromEvent(
       const stack = document.elementsFromPoint(x, y);
       for (const candidate of stack) {
         if (isOverlayOrReportRootElement(candidate)) continue;
-        const resolved = resolveReportInspectTarget(candidate);
+        const resolved = resolveReportInspectTarget(
+          candidate,
+          allowedTargetIds,
+        );
         if (resolved) return resolved;
       }
     }
@@ -52,7 +58,7 @@ export function resolveReportInspectTargetFromEvent(
   if (!fallbackTarget || isOverlayOrReportRootElement(fallbackTarget)) {
     return null;
   }
-  return resolveReportInspectTarget(fallbackTarget);
+  return resolveReportInspectTarget(fallbackTarget, allowedTargetIds);
 }
 
 function captureReportPreviewWithTimeout(
@@ -76,6 +82,7 @@ function captureReportPreviewWithTimeout(
 
 export function AiReportInspectOverlay({
   active,
+  allowedTargetIds,
   onSelect,
   onCancel,
 }: AiReportInspectOverlayProps) {
@@ -132,7 +139,10 @@ export function AiReportInspectOverlay({
       const event = latestEvent;
       latestEvent = null;
 
-      const resolved = resolveReportInspectTargetFromEvent(event);
+      const resolved = resolveReportInspectTargetFromEvent(
+        event,
+        allowedTargetIds,
+      );
       if (!resolved) {
         if (
           currentTargetElRef.current !== null &&
@@ -195,7 +205,10 @@ export function AiReportInspectOverlay({
         return;
       }
 
-      const resolved = resolveReportInspectTargetFromEvent(event);
+      const resolved = resolveReportInspectTargetFromEvent(
+        event,
+        allowedTargetIds,
+      );
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
@@ -242,7 +255,7 @@ export function AiReportInspectOverlay({
         document.removeEventListener("click", handleClick, true);
       }
     };
-  }, [active, onCancel, onSelect]);
+  }, [active, allowedTargetIds, onCancel, onSelect]);
 
   React.useSyncExternalStore(
     subscribeInspectListeners,

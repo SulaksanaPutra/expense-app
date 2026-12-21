@@ -32,6 +32,7 @@ function makeBaseSpec(overrides: Partial<ReportSpec> = {}): ReportSpec {
     groupBy: [],
     metrics: [REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT],
     filters: {},
+    filterControls: [],
     sort: {
       field: REPORT_SORT_FIELD.EXPENSE_DATE,
       direction: REPORT_SORT_DIRECTION.DESC,
@@ -54,6 +55,7 @@ describe("Dataset Registry (EXPENSE_REPORTS)", () => {
       REPORT_METRIC.MAX_EXPENSE_DATE,
     ]);
     expect(def.filters.map((f) => f.control)).toEqual([
+      REPORT_FILTER_CONTROL.DATE_RANGE,
       REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
       REPORT_FILTER_CONTROL.MEMBER_SELECT,
       REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
@@ -136,6 +138,33 @@ describe("Dataset Registry (EXPENSE_REPORTS)", () => {
           isLocked: true,
           search: "market",
         },
+        filterControls: [
+          {
+            key: "categories",
+            label: "Categories",
+            control: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+          },
+          {
+            key: "paidByIds",
+            label: "Paid By",
+            control: REPORT_FILTER_CONTROL.MEMBER_SELECT,
+          },
+          {
+            key: "splitMethods",
+            label: "Split Method",
+            control: REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+          },
+          {
+            key: "isLocked",
+            label: "Locked Only",
+            control: REPORT_FILTER_CONTROL.BOOLEAN,
+          },
+          {
+            key: "search",
+            label: "Search",
+            control: REPORT_FILTER_CONTROL.SEARCH,
+          },
+        ],
       }),
     );
     expect(filters).toHaveLength(5);

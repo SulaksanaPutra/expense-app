@@ -215,6 +215,16 @@ function checkFile(absPath, relPath, addViolation) {
     // 2. Check JSX intrinsic elements that bypass canonical UI primitives
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = getJsxTagName(node);
+      if (tag === "Input") {
+        const inputType = (getStringAttr(node, "type") ?? "").toLowerCase();
+        if (inputType === "date") {
+          report(
+            "no-input-type-date",
+            node,
+            'Use <DateInput> from "@/components/ui/date-input" instead of <Input type="date">.',
+          );
+        }
+      }
       if (tag && tag[0] === tag[0].toLowerCase()) {
         const role = getStringAttr(node, "role");
 

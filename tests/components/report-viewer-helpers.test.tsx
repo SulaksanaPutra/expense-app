@@ -123,6 +123,9 @@ describe("report-viewer-helpers edge cases", () => {
     );
     expect(cleared.hasUrlOverrides).toBe(true);
     expect(cleared.filters).toEqual({
+      date: "",
+      dateFrom: "",
+      dateTo: "",
       categories: [],
       paidById: "",
       splitMethod: "",

@@ -43,6 +43,9 @@ export function useReportViewerState(params: {
   const queryClient = useQueryClient();
   const groupState = useOptionalGroupState();
 
+  const defaultDate = template.spec.filterDate ?? "";
+  const defaultDateFrom = template.spec.filterDateFrom ?? "";
+  const defaultDateTo = template.spec.filterDateTo ?? "";
   const defaultCategories = template.spec.filterCategories;
   const defaultPaidById = template.spec.filterPaidByIds[0] ?? "";
   const defaultSplitMethod = template.spec.filterSplitMethods[0] ?? "";
@@ -51,19 +54,25 @@ export function useReportViewerState(params: {
 
   const filterDefaults = React.useMemo(
     () => ({
+      date: defaultDate,
+      dateFrom: defaultDateFrom,
+      dateTo: defaultDateTo,
       categories: defaultCategories,
       paidById: defaultPaidById,
       splitMethod: defaultSplitMethod,
       isLocked: defaultIsLocked,
       searchQuery: defaultSearch,
     }),
-    [defaultCategories, defaultIsLocked, defaultPaidById, defaultSearch, defaultSplitMethod],
+    [defaultCategories, defaultDate, defaultDateFrom, defaultDateTo, defaultIsLocked, defaultPaidById, defaultSearch, defaultSplitMethod],
   );
 
   const [initialUrlState] = React.useState(() =>
     parseReportUrlFilters(
       initialSearch ?? (typeof window !== "undefined" ? window.location.search : ""),
       {
+        date: defaultDate,
+        dateFrom: defaultDateFrom,
+        dateTo: defaultDateTo,
         categories: defaultCategories,
         paidById: defaultPaidById,
         splitMethod: defaultSplitMethod,
@@ -73,6 +82,9 @@ export function useReportViewerState(params: {
     ),
   );
 
+  const [date, setDate] = React.useState<string>(initialUrlState.filters.date);
+  const [dateFrom, setDateFrom] = React.useState<string>(initialUrlState.filters.dateFrom);
+  const [dateTo, setDateTo] = React.useState<string>(initialUrlState.filters.dateTo);
   const [categories, setCategories] = React.useState<string[]>(initialUrlState.filters.categories);
   const [paidById, setPaidById] = React.useState<string>(initialUrlState.filters.paidById);
   const [splitMethod, setSplitMethod] = React.useState<string>(initialUrlState.filters.splitMethod);
@@ -108,6 +120,9 @@ export function useReportViewerState(params: {
   const [prevTemplateVersion, setPrevTemplateVersion] = React.useState<string>(templateVersionKey);
   if (prevTemplateVersion !== templateVersionKey) {
     setPrevTemplateVersion(templateVersionKey);
+    setDate(defaultDate);
+    setDateFrom(defaultDateFrom);
+    setDateTo(defaultDateTo);
     setCategories(defaultCategories);
     setPaidById(defaultPaidById);
     setSplitMethod(defaultSplitMethod);
@@ -210,6 +225,9 @@ export function useReportViewerState(params: {
     (searchOverride?: string) =>
       mergeReportSpecWithOverrides({
         templateSpec: template.spec,
+        date,
+        dateFrom,
+        dateTo,
         categories,
         paidById,
         splitMethod,
@@ -218,7 +236,7 @@ export function useReportViewerState(params: {
         sortField,
         sortDirection,
       }),
-    [categories, debouncedSearchQuery, isLocked, paidById, sortDirection, sortField, splitMethod, template.spec],
+    [categories, date, dateFrom, dateTo, debouncedSearchQuery, isLocked, paidById, sortDirection, sortField, splitMethod, template.spec],
   );
 
   const currentSpecKey = React.useMemo(
@@ -383,10 +401,10 @@ export function useReportViewerState(params: {
     if (typeof window === "undefined") return null;
     return buildReportFilterUrl(
       window.location.href,
-      { categories, paidById, splitMethod, isLocked, searchQuery: debouncedSearchQuery },
+      { date, dateFrom, dateTo, categories, paidById, splitMethod, isLocked, searchQuery: debouncedSearchQuery },
       filterDefaults,
     );
-  }, [categories, debouncedSearchQuery, filterDefaults, isLocked, paidById, splitMethod]);
+  }, [categories, date, dateFrom, dateTo, debouncedSearchQuery, filterDefaults, isLocked, paidById, splitMethod]);
 
   const subscribeFilterUrl = React.useCallback(() => {
     if (typeof window === "undefined" || filterUrl === null) {
@@ -411,12 +429,15 @@ export function useReportViewerState(params: {
         : null);
 
   const hasActiveOverrides = React.useMemo(
-    () => !areReportInlineFiltersEqual({ categories, paidById, splitMethod, isLocked, searchQuery }, filterDefaults),
-    [categories, filterDefaults, isLocked, paidById, searchQuery, splitMethod],
+    () => !areReportInlineFiltersEqual({ date, dateFrom, dateTo, categories, paidById, splitMethod, isLocked, searchQuery }, filterDefaults),
+    [categories, date, dateFrom, dateTo, filterDefaults, isLocked, paidById, searchQuery, splitMethod],
   );
 
   const handleReset = React.useCallback(() => {
     clearSearchDebounceTimer();
+    setDate(defaultDate);
+    setDateFrom(defaultDateFrom);
+    setDateTo(defaultDateTo);
     setCategories(defaultCategories);
     setPaidById(defaultPaidById);
     setSplitMethod(defaultSplitMethod);
@@ -426,7 +447,7 @@ export function useReportViewerState(params: {
     setErrorMessage(null);
     setPage(1);
     setResetVersion((v) => v + 1);
-  }, [clearSearchDebounceTimer, defaultCategories, defaultIsLocked, defaultPaidById, defaultSearch, defaultSplitMethod]);
+  }, [clearSearchDebounceTimer, defaultCategories, defaultDate, defaultDateFrom, defaultDateTo, defaultIsLocked, defaultPaidById, defaultSearch, defaultSplitMethod]);
 
   const handleSortChange = React.useCallback(
     (field: string) => {
@@ -618,6 +639,9 @@ export function useReportViewerState(params: {
   return {
     execution,
     entities,
+    date,
+    dateFrom,
+    dateTo,
     categories,
     paidById,
     splitMethod,
@@ -635,6 +659,18 @@ export function useReportViewerState(params: {
     hasActiveOverrides,
     availableCategories,
     availablePayers,
+    setDate: (next: string) => {
+      setDate(next);
+      setPage(1);
+    },
+    setDateFrom: (next: string) => {
+      setDateFrom(next);
+      setPage(1);
+    },
+    setDateTo: (next: string) => {
+      setDateTo(next);
+      setPage(1);
+    },
     setCategories: (next: string[]) => {
       setCategories(next);
       setPage(1);

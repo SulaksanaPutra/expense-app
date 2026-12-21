@@ -28,10 +28,13 @@ import {
   GEMINI_ROTATION_CONFIG,
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
+  REPORT_FILTER_CONTROL,
+  REPORT_FILTER_KEYS,
   REPORT_GROUP_BY,
   REPORT_ICON,
   REPORT_ICON_COLOR,
   REPORT_METRIC,
+  REPORT_SEARCHABLE_FIELD,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
   REPORT_TEMPLATE_LIMITS,
@@ -39,12 +42,16 @@ import {
   SPLIT_METHOD,
   type AiChatStatus,
   type ReportEntityType,
+  type ReportFilterControl,
+  type ReportFilterKey,
   type ReportGroupBy,
   type ReportIcon,
   type ReportIconColor,
   type ReportMetric,
+  type ReportSearchableField,
   type ReportSortDirection,
   type ReportSortField,
+  type ReportTemplate,
   type ReportTimeWindow,
   type SplitMethod,
 } from "@/types";
@@ -61,6 +68,13 @@ const VALID_SORT_DIRECTIONS: readonly string[] = Object.values(
   REPORT_SORT_DIRECTION,
 );
 const VALID_SPLIT_METHODS: readonly string[] = Object.values(SPLIT_METHOD);
+const VALID_FILTER_CONTROLS: readonly string[] = Object.values(
+  REPORT_FILTER_CONTROL,
+);
+const VALID_SEARCHABLE_FIELDS: readonly string[] = Object.values(
+  REPORT_SEARCHABLE_FIELD,
+);
+const DATE_YYYY_MM_DD_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_STATUSES: readonly string[] = Object.values(AI_CHAT_STATUS);
 const VALID_REPORT_ICONS: readonly string[] = Object.values(REPORT_ICON);
 const VALID_REPORT_ICON_COLORS: readonly string[] =
@@ -524,6 +538,60 @@ async function interpretReportPrompt(
             }
           }
 
+          const rawDate = trimNonEmpty(rawFilters.date);
+          const date =
+            rawDate && DATE_YYYY_MM_DD_REGEX.test(rawDate) ? rawDate : null;
+          const rawDateFrom = trimNonEmpty(rawFilters.dateFrom);
+          const dateFrom =
+            rawDateFrom && DATE_YYYY_MM_DD_REGEX.test(rawDateFrom)
+              ? rawDateFrom
+              : null;
+          const rawDateTo = trimNonEmpty(rawFilters.dateTo);
+          const dateTo =
+            rawDateTo && DATE_YYYY_MM_DD_REGEX.test(rawDateTo)
+              ? rawDateTo
+              : null;
+          const rawFilterControls = Array.isArray(rawSpec.filterControls)
+            ? rawSpec.filterControls
+            : [];
+          const filterControls: ReportTemplate["spec_json"]["filterControls"] = [];
+          const seenControlKeys = new Set<string>();
+          for (const rawCtrl of rawFilterControls) {
+            if (!isPlainRecord(rawCtrl)) continue;
+            const key =
+              typeof rawCtrl.key === "string" &&
+              (REPORT_FILTER_KEYS as readonly string[]).includes(rawCtrl.key)
+                ? (rawCtrl.key as ReportFilterKey)
+                : null;
+            const control =
+              typeof rawCtrl.control === "string" &&
+              VALID_FILTER_CONTROLS.includes(rawCtrl.control)
+                ? (rawCtrl.control as ReportFilterControl)
+                : null;
+            const label = trimNonEmpty(rawCtrl.label);
+            if (!key || !control || !label || seenControlKeys.has(key)) {
+              continue;
+            }
+            seenControlKeys.add(key);
+            const searchFields =
+              control === REPORT_FILTER_CONTROL.SEARCH
+                ? (filterStringArray(
+                    rawCtrl.searchFields,
+                    VALID_SEARCHABLE_FIELDS,
+                  ) as ReportSearchableField[])
+                : undefined;
+            filterControls.push({
+              key,
+              label: label.slice(0, 80),
+              control,
+              ...(searchFields && searchFields.length > 0
+                ? { searchFields }
+                : {}),
+            });
+          }
+
+          const rawColumns = filterStringArray(rawSpec.columns).slice(0, 20);
+
           spec = {
             schemaVersion: 1,
             dataset: REPORT_DATASET.EXPENSE_REPORTS,
@@ -534,7 +602,11 @@ async function interpretReportPrompt(
                 : REPORT_TIME_WINDOW.SINGLE_CYCLE,
             groupBy,
             metrics,
+            ...(rawColumns.length > 0 ? { columns: rawColumns } : {}),
             filters: {
+              ...(date ? { date } : {}),
+              ...(dateFrom ? { dateFrom } : {}),
+              ...(dateTo ? { dateTo } : {}),
               categories,
               paidByIds: rawPaidByIds,
               splitMethods: filterStringArray(
@@ -547,6 +619,7 @@ async function interpretReportPrompt(
                   : null,
               ...(search ? { search } : {}),
             },
+            filterControls,
             sort: {
               field:
                 typeof rawSort.field === "string" &&

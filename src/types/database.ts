@@ -844,6 +844,9 @@ export type Database = {
           p_page?: number;
           p_page_size?: number;
           p_export?: boolean;
+          p_date_from?: string | null;
+          p_date_to?: string | null;
+          p_search_fields?: string[] | null;
         };
         Returns: Json;
       };

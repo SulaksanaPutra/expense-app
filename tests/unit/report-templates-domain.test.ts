@@ -104,6 +104,8 @@ describe("report templates domain contracts and error mapping", () => {
         "BADGE",
       ]);
       expect(Object.values(REPORT_FILTER_CONTROL)).toEqual([
+        "DATE",
+        "DATE_RANGE",
         "CATEGORY_MULTI_SELECT",
         "MEMBER_SELECT",
         "SPLIT_METHOD_SELECT",
@@ -151,6 +153,7 @@ describe("report templates domain contracts and error mapping", () => {
           categories: ["Groceries"],
           isLocked: false,
         },
+        filterControls: [],
         sort: {
           field: REPORT_SORT_FIELD.SUM_AMOUNT,
           direction: REPORT_SORT_DIRECTION.DESC,

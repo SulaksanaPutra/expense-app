@@ -67,25 +67,35 @@ export type ReportDatasetRegistry = Record<
   ReportDatasetDefinition
 >;
 
+function formatColumnLabelFromKey(key: string): string {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/_/g, " ")
+    .replace(/\b(?:Id|Cents)\b$/i, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 const ITEMIZED_EXPENSE_REPORT_COLUMNS: readonly ReportDatasetColumnDefinition[] =
   [
     {
       key: "expenseDate",
-      label: "Date",
+      label: formatColumnLabelFromKey("expenseDate"),
       type: REPORT_COLUMN_TYPE.DATE,
       align: REPORT_COLUMN_ALIGN.LEFT,
       sortable: true,
     },
     {
       key: "description",
-      label: "Description",
+      label: formatColumnLabelFromKey("description"),
       type: REPORT_COLUMN_TYPE.STRING,
       align: REPORT_COLUMN_ALIGN.LEFT,
       sortable: true,
     },
     {
       key: "groupId",
-      label: "Group",
+      label: formatColumnLabelFromKey("groupId"),
       type: REPORT_COLUMN_TYPE.STRING,
       align: REPORT_COLUMN_ALIGN.LEFT,
       sortable: false,
@@ -93,14 +103,14 @@ const ITEMIZED_EXPENSE_REPORT_COLUMNS: readonly ReportDatasetColumnDefinition[] 
     },
     {
       key: "category",
-      label: "Category",
+      label: formatColumnLabelFromKey("category"),
       type: REPORT_COLUMN_TYPE.STRING,
       align: REPORT_COLUMN_ALIGN.LEFT,
       sortable: true,
     },
     {
       key: "paidById",
-      label: "Paid By",
+      label: formatColumnLabelFromKey("paidById"),
       type: REPORT_COLUMN_TYPE.STRING,
       align: REPORT_COLUMN_ALIGN.LEFT,
       sortable: false,
@@ -108,14 +118,14 @@ const ITEMIZED_EXPENSE_REPORT_COLUMNS: readonly ReportDatasetColumnDefinition[] 
     },
     {
       key: "splitMethod",
-      label: "Split Method",
+      label: formatColumnLabelFromKey("splitMethod"),
       type: REPORT_COLUMN_TYPE.BADGE,
       align: REPORT_COLUMN_ALIGN.CENTER,
       sortable: true,
     },
     {
       key: "amountCents",
-      label: "Amount",
+      label: formatColumnLabelFromKey("amountCents"),
       type: REPORT_COLUMN_TYPE.MONEY,
       currencyKey: "currency",
       align: REPORT_COLUMN_ALIGN.RIGHT,
@@ -123,7 +133,7 @@ const ITEMIZED_EXPENSE_REPORT_COLUMNS: readonly ReportDatasetColumnDefinition[] 
     },
     {
       key: "isLocked",
-      label: "Locked",
+      label: formatColumnLabelFromKey("isLocked"),
       type: REPORT_COLUMN_TYPE.BOOLEAN,
       align: REPORT_COLUMN_ALIGN.CENTER,
       sortable: true,
@@ -159,21 +169,21 @@ const GROUP_BY_COLUMN_MAP: Record<
   },
   [REPORT_GROUP_BY.CYCLE_SLUG]: {
     key: "cycleSlug",
-    label: "Cycle",
+    label: formatColumnLabelFromKey("cycleSlug"),
     type: REPORT_COLUMN_TYPE.STRING,
     align: REPORT_COLUMN_ALIGN.LEFT,
     sortable: true,
   },
   [REPORT_GROUP_BY.SPLIT_METHOD]: {
     key: "splitMethod",
-    label: "Split Method",
+    label: formatColumnLabelFromKey("splitMethod"),
     type: REPORT_COLUMN_TYPE.BADGE,
     align: REPORT_COLUMN_ALIGN.CENTER,
     sortable: true,
   },
   [REPORT_GROUP_BY.IS_LOCKED]: {
     key: "isLocked",
-    label: "Locked",
+    label: formatColumnLabelFromKey("isLocked"),
     type: REPORT_COLUMN_TYPE.BOOLEAN,
     align: REPORT_COLUMN_ALIGN.CENTER,
     sortable: true,
@@ -183,7 +193,7 @@ const GROUP_BY_COLUMN_MAP: Record<
 const METRIC_COLUMN_MAP: Record<ReportMetric, ReportDatasetColumnDefinition> = {
   [REPORT_METRIC.SUM_AMOUNT]: {
     key: "sumAmountCents",
-    label: "Total Spend",
+    label: formatColumnLabelFromKey("sumAmountCents"),
     type: REPORT_COLUMN_TYPE.MONEY,
     currencyKey: "currency",
     align: REPORT_COLUMN_ALIGN.RIGHT,
@@ -191,14 +201,14 @@ const METRIC_COLUMN_MAP: Record<ReportMetric, ReportDatasetColumnDefinition> = {
   },
   [REPORT_METRIC.COUNT]: {
     key: "count",
-    label: "Transactions",
+    label: formatColumnLabelFromKey("count"),
     type: REPORT_COLUMN_TYPE.NUMBER,
     align: REPORT_COLUMN_ALIGN.RIGHT,
     sortable: true,
   },
   [REPORT_METRIC.AVG_AMOUNT]: {
     key: "avgAmountCents",
-    label: "Average",
+    label: formatColumnLabelFromKey("avgAmountCents"),
     type: REPORT_COLUMN_TYPE.MONEY,
     currencyKey: "currency",
     align: REPORT_COLUMN_ALIGN.RIGHT,
@@ -206,7 +216,7 @@ const METRIC_COLUMN_MAP: Record<ReportMetric, ReportDatasetColumnDefinition> = {
   },
   [REPORT_METRIC.MAX_EXPENSE_DATE]: {
     key: "maxExpenseDate",
-    label: "Latest Expense",
+    label: formatColumnLabelFromKey("maxExpenseDate"),
     type: REPORT_COLUMN_TYPE.DATE,
     align: REPORT_COLUMN_ALIGN.LEFT,
     sortable: true,
@@ -266,6 +276,11 @@ export const REPORT_DATASET_REGISTRY: ReportDatasetRegistry = {
     ],
     filters: [
       {
+        key: "expenseDate",
+        label: "Expense Date",
+        control: REPORT_FILTER_CONTROL.DATE_RANGE,
+      },
+      {
         key: "categories",
         label: "Categories",
         control: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
@@ -287,7 +302,7 @@ export const REPORT_DATASET_REGISTRY: ReportDatasetRegistry = {
       },
       {
         key: "search",
-        label: "Description",
+        label: "Search",
         control: REPORT_FILTER_CONTROL.SEARCH,
       },
     ],
@@ -355,7 +370,18 @@ export function deriveReportColumns(
   }
 
   if (uniqueGroupBy.length === 0) {
-    return definition.columns.map(toColumnResource);
+    const baseColumns = definition.columns.map(toColumnResource);
+    if (spec.columns && spec.columns.length > 0) {
+      const byKey = new Map(baseColumns.map((col) => [col.key, col]));
+      const ordered = spec.columns
+        .map((key) => byKey.get(key))
+        .filter(
+          (col): col is ReportExecutionDataResource["columns"][number] =>
+            col !== undefined,
+        );
+      if (ordered.length > 0) return ordered;
+    }
+    return baseColumns;
   }
 
   const columns: ReportDatasetColumnDefinition[] = uniqueGroupBy.map(
@@ -386,17 +412,43 @@ export function deriveReportColumns(
     columns.push(GROUPED_LOCK_STATUS_COLUMN);
   }
 
-  return columns.map(toColumnResource);
+  const derived = columns.map(toColumnResource);
+  if (spec.columns && spec.columns.length > 0) {
+    const byKey = new Map(derived.map((col) => [col.key, col]));
+    const ordered = spec.columns
+      .map((key) => byKey.get(key))
+      .filter(
+        (col): col is ReportExecutionDataResource["columns"][number] =>
+          col !== undefined,
+      );
+    if (ordered.length > 0) return ordered;
+  }
+  return derived;
 }
 
 export function deriveReportFilters(
   spec: ReportSpec,
 ): ReportExecutionDataResource["filters"] {
-  const definition = getDatasetDefinition(spec.dataset);
+  getDatasetDefinition(spec.dataset);
   const activeFilters = spec.filters ?? {};
+  const controls = Array.isArray(spec.filterControls) ? spec.filterControls : [];
 
-  return definition.filters.map(
+  return controls.map(
     (filterDef): ReportExecutionDataResource["filters"][number] => {
+      if (filterDef.key === "expenseDate") {
+        const rangeValue =
+          filterDef.control === REPORT_FILTER_CONTROL.DATE
+            ? activeFilters.date?.trim() || null
+            : [activeFilters.dateFrom?.trim(), activeFilters.dateTo?.trim()]
+                .filter(Boolean)
+                .join(" – ") || null;
+        return {
+          key: filterDef.key,
+          label: filterDef.label,
+          control: filterDef.control,
+          activeValue: rangeValue,
+        };
+      }
       if (filterDef.key === "categories") {
         return {
           key: filterDef.key,

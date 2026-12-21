@@ -70,6 +70,8 @@ export type ReportColumnAlign =
   (typeof REPORT_COLUMN_ALIGN)[keyof typeof REPORT_COLUMN_ALIGN];
 
 export const REPORT_FILTER_CONTROL = {
+  DATE: "DATE",
+  DATE_RANGE: "DATE_RANGE",
   CATEGORY_MULTI_SELECT: "CATEGORY_MULTI_SELECT",
   MEMBER_SELECT: "MEMBER_SELECT",
   SPLIT_METHOD_SELECT: "SPLIT_METHOD_SELECT",
@@ -81,6 +83,7 @@ export type ReportFilterControl =
   (typeof REPORT_FILTER_CONTROL)[keyof typeof REPORT_FILTER_CONTROL];
 
 export const REPORT_FILTER_KEYS = [
+  "expenseDate",
   "categories",
   "paidByIds",
   "splitMethods",
@@ -89,6 +92,16 @@ export const REPORT_FILTER_KEYS = [
 ] as const;
 
 export type ReportFilterKey = (typeof REPORT_FILTER_KEYS)[number];
+
+export const REPORT_SEARCHABLE_FIELD = {
+  DESCRIPTION: "description",
+  CATEGORY: "category",
+  AMOUNT_CENTS: "amountCents",
+  CYCLE_SLUG: "cycleSlug",
+} as const;
+
+export type ReportSearchableField =
+  (typeof REPORT_SEARCHABLE_FIELD)[keyof typeof REPORT_SEARCHABLE_FIELD];
 
 export const REPORT_LOCK_AGGREGATE_STATE = {
   ALL_LOCKED: "ALL_LOCKED",
@@ -304,13 +317,23 @@ export interface ReportTemplate {
     timeWindow: ReportTimeWindow;
     groupBy: ReportGroupBy[];
     metrics: ReportMetric[];
+    columns?: string[];
     filters: {
+      date?: string;
+      dateFrom?: string;
+      dateTo?: string;
       categories?: string[];
       paidByIds?: string[];
       splitMethods?: SplitMethod[];
       isLocked?: boolean | null;
       search?: string;
     };
+    filterControls: Array<{
+      key: ReportFilterKey;
+      label: string;
+      control: ReportFilterControl;
+      searchFields?: ReportSearchableField[];
+    }>;
     sort: {
       field: ReportSortField;
       direction: ReportSortDirection;

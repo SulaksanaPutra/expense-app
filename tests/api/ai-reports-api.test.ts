@@ -50,6 +50,7 @@ const BASE_SPEC: ReportTemplate["spec_json"] = {
   groupBy: [REPORT_GROUP_BY.CATEGORY],
   metrics: [REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT],
   filters: { categories: [EXPENSE_CATEGORY.GROCERIES] },
+  filterControls: [],
   sort: {
     field: REPORT_SORT_FIELD.SUM_AMOUNT,
     direction: REPORT_SORT_DIRECTION.DESC,

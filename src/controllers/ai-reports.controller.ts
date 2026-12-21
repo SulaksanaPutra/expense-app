@@ -29,10 +29,13 @@ import {
   GROUP_STATUS,
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
+  REPORT_FILTER_CONTROL,
+  REPORT_FILTER_KEYS,
   REPORT_GROUP_BY,
   REPORT_ICON,
   REPORT_ICON_COLOR,
   REPORT_METRIC,
+  REPORT_SEARCHABLE_FIELD,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
   REPORT_TEMPLATE_LIMITS,
@@ -203,53 +206,10 @@ async function createChatTurn(
         .object({
           schemaVersion: z.literal(1),
           dataset: z.enum([REPORT_DATASET.EXPENSE_REPORTS]),
-          icon: z
-            .enum([
-              REPORT_ICON.BAR_CHART,
-              REPORT_ICON.PIE_CHART,
-              REPORT_ICON.TRENDING_UP,
-              REPORT_ICON.RECEIPT,
-              REPORT_ICON.WALLET,
-              REPORT_ICON.HOME,
-              REPORT_ICON.PLANE,
-              REPORT_ICON.UTENSILS,
-              REPORT_ICON.SHOPPING_BAG,
-              REPORT_ICON.ZAP,
-              REPORT_ICON.USERS,
-              REPORT_ICON.CALENDAR,
-            ])
-            .optional(),
-          iconColor: z
-            .enum([
-              REPORT_ICON_COLOR.BLUE,
-              REPORT_ICON_COLOR.EMERALD,
-              REPORT_ICON_COLOR.AMBER,
-              REPORT_ICON_COLOR.VIOLET,
-              REPORT_ICON_COLOR.ROSE,
-              REPORT_ICON_COLOR.TEAL,
-              REPORT_ICON_COLOR.INDIGO,
-              REPORT_ICON_COLOR.SLATE,
-            ])
-            .optional(),
-          timeWindow: z.enum([
-            REPORT_TIME_WINDOW.SINGLE_CYCLE,
-            REPORT_TIME_WINDOW.TRAILING_3_CYCLES,
-            REPORT_TIME_WINDOW.TRAILING_6_CYCLES,
-            REPORT_TIME_WINDOW.YEAR_TO_DATE,
-          ]),
-          groupBy: z
-            .array(
-              z.enum([
-                REPORT_GROUP_BY.GROUP_ID,
-                REPORT_GROUP_BY.PAID_BY,
-                REPORT_GROUP_BY.CATEGORY,
-                REPORT_GROUP_BY.CYCLE_SLUG,
-                REPORT_GROUP_BY.SPLIT_METHOD,
-                REPORT_GROUP_BY.IS_LOCKED,
-              ]),
-            )
-            .max(REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS)
-            .refine((items) => new Set(items).size === items.length),
+          icon: z.enum([REPORT_ICON.BAR_CHART, REPORT_ICON.PIE_CHART, REPORT_ICON.TRENDING_UP, REPORT_ICON.RECEIPT, REPORT_ICON.WALLET, REPORT_ICON.HOME, REPORT_ICON.PLANE, REPORT_ICON.UTENSILS, REPORT_ICON.SHOPPING_BAG, REPORT_ICON.ZAP, REPORT_ICON.USERS, REPORT_ICON.CALENDAR]).optional(),
+          iconColor: z.enum([REPORT_ICON_COLOR.BLUE, REPORT_ICON_COLOR.EMERALD, REPORT_ICON_COLOR.AMBER, REPORT_ICON_COLOR.VIOLET, REPORT_ICON_COLOR.ROSE, REPORT_ICON_COLOR.TEAL, REPORT_ICON_COLOR.INDIGO, REPORT_ICON_COLOR.SLATE]).optional(),
+          timeWindow: z.enum([REPORT_TIME_WINDOW.SINGLE_CYCLE, REPORT_TIME_WINDOW.TRAILING_3_CYCLES, REPORT_TIME_WINDOW.TRAILING_6_CYCLES, REPORT_TIME_WINDOW.YEAR_TO_DATE]),
+          groupBy: z.array(z.enum([REPORT_GROUP_BY.GROUP_ID, REPORT_GROUP_BY.PAID_BY, REPORT_GROUP_BY.CATEGORY, REPORT_GROUP_BY.CYCLE_SLUG, REPORT_GROUP_BY.SPLIT_METHOD, REPORT_GROUP_BY.IS_LOCKED])).max(REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS).refine((items) => new Set(items).size === items.length),
           metrics: z
             .array(
               z.enum([
@@ -261,7 +221,11 @@ async function createChatTurn(
             )
             .max(AI_REPORT_LIMITS.MAX_METRICS)
             .refine((items) => new Set(items).size === items.length),
+          columns: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
           filters: z.object({
+            date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+            dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+            dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             categories: z.array(z.string().min(1)).optional(),
             paidByIds: z.array(z.uuid()).optional(),
             splitMethods: z
@@ -280,6 +244,12 @@ async function createChatTurn(
               .max(AI_REPORT_LIMITS.MAX_SEARCH_LENGTH)
               .optional(),
           }),
+          filterControls: z.array(z.object({
+            key: z.enum(REPORT_FILTER_KEYS),
+            label: z.string().trim().min(1).max(80),
+            control: z.enum([REPORT_FILTER_CONTROL.DATE, REPORT_FILTER_CONTROL.DATE_RANGE, REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT, REPORT_FILTER_CONTROL.MEMBER_SELECT, REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT, REPORT_FILTER_CONTROL.BOOLEAN, REPORT_FILTER_CONTROL.SEARCH]),
+            searchFields: z.array(z.enum([REPORT_SEARCHABLE_FIELD.DESCRIPTION, REPORT_SEARCHABLE_FIELD.CATEGORY, REPORT_SEARCHABLE_FIELD.AMOUNT_CENTS, REPORT_SEARCHABLE_FIELD.CYCLE_SLUG])).optional(),
+          })).max(10).default([]),
           sort: z.object({
             field: z.enum([
               REPORT_SORT_FIELD.EXPENSE_DATE,
@@ -427,53 +397,10 @@ async function createLivePreview(
         .object({
           schemaVersion: z.literal(1),
           dataset: z.enum([REPORT_DATASET.EXPENSE_REPORTS]),
-          icon: z
-            .enum([
-              REPORT_ICON.BAR_CHART,
-              REPORT_ICON.PIE_CHART,
-              REPORT_ICON.TRENDING_UP,
-              REPORT_ICON.RECEIPT,
-              REPORT_ICON.WALLET,
-              REPORT_ICON.HOME,
-              REPORT_ICON.PLANE,
-              REPORT_ICON.UTENSILS,
-              REPORT_ICON.SHOPPING_BAG,
-              REPORT_ICON.ZAP,
-              REPORT_ICON.USERS,
-              REPORT_ICON.CALENDAR,
-            ])
-            .optional(),
-          iconColor: z
-            .enum([
-              REPORT_ICON_COLOR.BLUE,
-              REPORT_ICON_COLOR.EMERALD,
-              REPORT_ICON_COLOR.AMBER,
-              REPORT_ICON_COLOR.VIOLET,
-              REPORT_ICON_COLOR.ROSE,
-              REPORT_ICON_COLOR.TEAL,
-              REPORT_ICON_COLOR.INDIGO,
-              REPORT_ICON_COLOR.SLATE,
-            ])
-            .optional(),
-          timeWindow: z.enum([
-            REPORT_TIME_WINDOW.SINGLE_CYCLE,
-            REPORT_TIME_WINDOW.TRAILING_3_CYCLES,
-            REPORT_TIME_WINDOW.TRAILING_6_CYCLES,
-            REPORT_TIME_WINDOW.YEAR_TO_DATE,
-          ]),
-          groupBy: z
-            .array(
-              z.enum([
-                REPORT_GROUP_BY.GROUP_ID,
-                REPORT_GROUP_BY.PAID_BY,
-                REPORT_GROUP_BY.CATEGORY,
-                REPORT_GROUP_BY.CYCLE_SLUG,
-                REPORT_GROUP_BY.SPLIT_METHOD,
-                REPORT_GROUP_BY.IS_LOCKED,
-              ]),
-            )
-            .max(REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS)
-            .refine((items) => new Set(items).size === items.length),
+          icon: z.enum([REPORT_ICON.BAR_CHART, REPORT_ICON.PIE_CHART, REPORT_ICON.TRENDING_UP, REPORT_ICON.RECEIPT, REPORT_ICON.WALLET, REPORT_ICON.HOME, REPORT_ICON.PLANE, REPORT_ICON.UTENSILS, REPORT_ICON.SHOPPING_BAG, REPORT_ICON.ZAP, REPORT_ICON.USERS, REPORT_ICON.CALENDAR]).optional(),
+          iconColor: z.enum([REPORT_ICON_COLOR.BLUE, REPORT_ICON_COLOR.EMERALD, REPORT_ICON_COLOR.AMBER, REPORT_ICON_COLOR.VIOLET, REPORT_ICON_COLOR.ROSE, REPORT_ICON_COLOR.TEAL, REPORT_ICON_COLOR.INDIGO, REPORT_ICON_COLOR.SLATE]).optional(),
+          timeWindow: z.enum([REPORT_TIME_WINDOW.SINGLE_CYCLE, REPORT_TIME_WINDOW.TRAILING_3_CYCLES, REPORT_TIME_WINDOW.TRAILING_6_CYCLES, REPORT_TIME_WINDOW.YEAR_TO_DATE]),
+          groupBy: z.array(z.enum([REPORT_GROUP_BY.GROUP_ID, REPORT_GROUP_BY.PAID_BY, REPORT_GROUP_BY.CATEGORY, REPORT_GROUP_BY.CYCLE_SLUG, REPORT_GROUP_BY.SPLIT_METHOD, REPORT_GROUP_BY.IS_LOCKED])).max(REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS).refine((items) => new Set(items).size === items.length),
           metrics: z
             .array(
               z.enum([
@@ -485,7 +412,11 @@ async function createLivePreview(
             )
             .max(AI_REPORT_LIMITS.MAX_METRICS)
             .refine((items) => new Set(items).size === items.length),
+          columns: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
           filters: z.object({
+            date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+            dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+            dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             categories: z.array(z.string().min(1)).optional(),
             paidByIds: z.array(z.uuid()).optional(),
             splitMethods: z
@@ -504,6 +435,12 @@ async function createLivePreview(
               .max(AI_REPORT_LIMITS.MAX_SEARCH_LENGTH)
               .optional(),
           }),
+          filterControls: z.array(z.object({
+            key: z.enum(REPORT_FILTER_KEYS),
+            label: z.string().trim().min(1).max(80),
+            control: z.enum([REPORT_FILTER_CONTROL.DATE, REPORT_FILTER_CONTROL.DATE_RANGE, REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT, REPORT_FILTER_CONTROL.MEMBER_SELECT, REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT, REPORT_FILTER_CONTROL.BOOLEAN, REPORT_FILTER_CONTROL.SEARCH]),
+            searchFields: z.array(z.enum([REPORT_SEARCHABLE_FIELD.DESCRIPTION, REPORT_SEARCHABLE_FIELD.CATEGORY, REPORT_SEARCHABLE_FIELD.AMOUNT_CENTS, REPORT_SEARCHABLE_FIELD.CYCLE_SLUG])).optional(),
+          })).max(10).default([]),
           sort: z.object({
             field: z.enum([
               REPORT_SORT_FIELD.EXPENSE_DATE,

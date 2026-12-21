@@ -25,6 +25,9 @@ export interface RunExpenseReportQueryRequest {
   splitMethods?: readonly string[] | null;
   isLocked?: boolean | null;
   description?: string | null;
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  searchFields?: string[] | null;
   groupBy?: ReportGroupBy[];
   metrics?: ReportMetric[];
   sortField?: ReportSortField;

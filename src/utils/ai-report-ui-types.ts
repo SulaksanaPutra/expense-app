@@ -240,12 +240,24 @@ export const AI_REPORT_LIMITS = {
   MAX_METRICS: 4,
 } as const;
 
+export const AI_REPORT_PENDING_ACTION = {
+  ADD_FILTER: "ADD_FILTER",
+  REMOVE_FILTER: "REMOVE_FILTER",
+  ADD_COLUMN: "ADD_COLUMN",
+  REMOVE_COLUMN: "REMOVE_COLUMN",
+  RENAME_REPORT: "RENAME_REPORT",
+} as const;
+
+export type AiReportPendingAction =
+  (typeof AI_REPORT_PENDING_ACTION)[keyof typeof AI_REPORT_PENDING_ACTION];
+
 export interface InternalReportTurnInput {
   message: string;
   currentSpec: ReportSpecRequest;
   anchorCycleSlug: string;
   availablePayers?: Array<{ id: string; label: string }>;
   selectedTarget?: AiReportInspectedTarget | null;
+  pendingAction?: AiReportPendingAction | null;
 }
 
 export interface InternalReportTurnResult {
@@ -261,6 +273,8 @@ export interface InternalReportTurnResult {
   }>;
   optionCatalog: DeterministicReportOptionCatalog;
   changeSummary: string | null;
+  quickChips?: string[];
+  pendingAction?: AiReportPendingAction | null;
 }
 
 export interface ReportClientErrorResult {
@@ -279,6 +293,8 @@ export interface ReportBuilderClientSuccess {
   data: AiBuilderChatDataResource;
   optionCatalog: DeterministicReportOptionCatalog;
   changeSummary?: string | null;
+  quickChips?: string[];
+  pendingAction?: AiReportPendingAction | null;
   rejectedOffline?: boolean;
   meta?: AiBuilderChatResponse["meta"];
 }
@@ -294,6 +310,8 @@ export interface QuickReportChatClientSuccess {
   data: AiQuickChatDataResource;
   optionCatalog: DeterministicReportOptionCatalog;
   changeSummary?: string | null;
+  quickChips?: string[];
+  pendingAction?: AiReportPendingAction | null;
   rejectedOffline?: boolean;
   meta?: AiQuickChatResponse["meta"];
 }
@@ -314,6 +332,7 @@ export interface SendReportBuilderMessageParams {
   groups?: AiBuilderChatRequest["groups"];
   handshakeEntries?: AiReportContextHandshakeEntry[];
   selectedTarget?: AiReportInspectedTarget | null;
+  pendingAction?: AiReportPendingAction | null;
   forceLive?: boolean;
   timeoutMs?: number;
   cooldownMs?: number;
@@ -331,6 +350,7 @@ export interface SendQuickReportChatMessageParams {
   groups?: AiQuickChatRequest["groups"];
   handshakeEntries?: AiReportContextHandshakeEntry[];
   selectedTarget?: AiReportInspectedTarget | null;
+  pendingAction?: AiReportPendingAction | null;
   forceLive?: boolean;
   timeoutMs?: number;
   cooldownMs?: number;

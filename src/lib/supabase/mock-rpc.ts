@@ -357,6 +357,18 @@ export async function handleMockRpc(
         args.p_description.trim().length > 0
           ? args.p_description.trim().toLowerCase()
           : null;
+      const dateFrom =
+        typeof args.p_date_from === "string" && args.p_date_from.trim()
+          ? args.p_date_from.trim()
+          : null;
+      const dateTo =
+        typeof args.p_date_to === "string" && args.p_date_to.trim()
+          ? args.p_date_to.trim()
+          : null;
+      const searchFields =
+        Array.isArray(args.p_search_fields) && args.p_search_fields.length > 0
+          ? (args.p_search_fields as string[])
+          : ["description"];
       const groupBy = Array.isArray(args.p_group_by)
         ? (args.p_group_by as string[])
         : [];
@@ -400,13 +412,38 @@ export async function handleMockRpc(
           return false;
         if (isLocked !== null && Boolean(e.is_locked) !== isLocked)
           return false;
-        if (
-          description &&
-          !String(e.description ?? "")
-            .toLowerCase()
-            .includes(description)
-        )
-          return false;
+        const expenseDate = String(e.expense_date ?? "");
+        if (dateFrom && expenseDate < dateFrom) return false;
+        if (dateTo && expenseDate > dateTo) return false;
+        if (description) {
+          const matchesAny = searchFields.some((field) => {
+            if (field === "description") {
+              return String(e.description ?? "")
+                .toLowerCase()
+                .includes(description);
+            }
+            if (field === "category") {
+              return String(e.category ?? "")
+                .toLowerCase()
+                .includes(description);
+            }
+            if (field === "cycleSlug") {
+              return String(e.cycle_slug ?? "")
+                .toLowerCase()
+                .includes(description);
+            }
+            if (field === "amountCents") {
+              const cents = Number(e.amount_cents ?? 0);
+              const decimal = (cents / 100).toFixed(2);
+              return (
+                decimal.toLowerCase().includes(description) ||
+                String(cents).includes(description)
+              );
+            }
+            return false;
+          });
+          if (!matchesAny) return false;
+        }
         return true;
       });
 

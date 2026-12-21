@@ -3,10 +3,13 @@ import {
   REPORT_ICON,
   REPORT_ICON_COLOR,
   type ReportDataset,
+  type ReportFilterControl,
+  type ReportFilterKey,
   type ReportGroupBy,
   type ReportIcon,
   type ReportIconColor,
   type ReportMetric,
+  type ReportSearchableField,
   type ReportSortDirection,
   type ReportSortField,
   type ReportTemplate,
@@ -28,6 +31,9 @@ function cloneFilterList<T>(values: readonly T[] | undefined): T[] {
 }
 
 export interface ReportSpecFiltersRequest {
+  date?: string;
+  dateFrom?: string;
+  dateTo?: string;
   categories?: string[];
   paidByIds?: string[];
   splitMethods?: SplitMethod[];
@@ -46,7 +52,14 @@ export interface ReportSpecRequest {
   timeWindow: ReportTimeWindow;
   groupBy: ReportGroupBy[];
   metrics: ReportMetric[];
+  columns?: string[];
   filters: ReportSpecFiltersRequest;
+  filterControls: Array<{
+    key: ReportFilterKey;
+    label: string;
+    control: ReportFilterControl;
+    searchFields?: ReportSearchableField[];
+  }>;
   sort: ReportSpecSortRequest;
   icon?: ReportIcon;
   iconColor?: ReportIconColor;
@@ -86,11 +99,17 @@ export interface ReportSpecResource {
   timeWindow: ReportTimeWindow;
   groupBy: ReportGroupBy[];
   metrics: ReportMetric[];
+  columns: string[];
+  filterDate: string | null;
+  filterDateFrom: string | null;
+  filterDateTo: string | null;
   filterCategories: string[];
   filterPaidByIds: string[];
   filterSplitMethods: SplitMethod[];
   filterIsLocked: boolean | null;
   filterSearch: string | null;
+  filterControlTypes: Partial<Record<ReportFilterKey, ReportFilterControl>>;
+  filterSearchFields: ReportSearchableField[];
   sortField: ReportSortField;
   sortDirection: ReportSortDirection;
   icon?: ReportIcon;
@@ -106,6 +125,13 @@ export const ReportSpecResource = createTransformer<
   timeWindow: "timeWindow",
   groupBy: "groupBy",
   metrics: "metrics",
+  columns: (src) => cloneFilterList(src.columns),
+  filterDate: (src) =>
+    src.filters.date === undefined ? null : src.filters.date,
+  filterDateFrom: (src) =>
+    src.filters.dateFrom === undefined ? null : src.filters.dateFrom,
+  filterDateTo: (src) =>
+    src.filters.dateTo === undefined ? null : src.filters.dateTo,
   filterCategories: (src) => cloneFilterList(src.filters.categories),
   filterPaidByIds: (src) => cloneFilterList(src.filters.paidByIds),
   filterSplitMethods: (src) => cloneFilterList(src.filters.splitMethods),
@@ -113,6 +139,17 @@ export const ReportSpecResource = createTransformer<
     src.filters.isLocked === undefined ? null : src.filters.isLocked,
   filterSearch: (src) =>
     src.filters.search === undefined ? null : src.filters.search,
+  filterControlTypes: (src) => {
+    const map: Partial<Record<ReportFilterKey, ReportFilterControl>> = {};
+    for (const ctrl of src.filterControls) {
+      map[ctrl.key] = ctrl.control;
+    }
+    return map;
+  },
+  filterSearchFields: (src) => {
+    const searchCtrl = src.filterControls.find((c) => c.key === "search");
+    return cloneFilterList(searchCtrl?.searchFields);
+  },
   sortField: (src) => src.sort.field,
   sortDirection: (src) => src.sort.direction,
   icon: (src) => src.icon ?? REPORT_ICON.BAR_CHART,

@@ -74,11 +74,23 @@ const MOCK_TEMPLATE: ReportTemplateResource = {
     timeWindow: "SINGLE_CYCLE",
     groupBy: ["paid_by", "category"],
     metrics: ["SUM_AMOUNT", "COUNT"],
+    columns: [],
+    filterDate: null,
+    filterDateFrom: null,
+    filterDateTo: null,
     filterCategories: ["Food"],
     filterPaidByIds: ["usr-alice"],
     filterSplitMethods: [],
     filterIsLocked: null,
     filterSearch: null,
+    filterControlTypes: {
+      categories: "CATEGORY_MULTI_SELECT",
+      paidByIds: "MEMBER_SELECT",
+      splitMethods: "SPLIT_METHOD_SELECT",
+      isLocked: "BOOLEAN",
+      search: "SEARCH",
+    },
+    filterSearchFields: ["description"],
     sortField: "SUM_AMOUNT",
     sortDirection: "DESC",
   },
@@ -237,8 +249,11 @@ describe("AiReportBuilderModal", () => {
       "Single Cycle",
     );
     expect(screen.queryByText("Itemized expenses")).toBeNull();
-    expect(screen.getByLabelText(/^Group$/i)).toBeTruthy();
-    expect(screen.getAllByLabelText(/^Date$/i).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(/^Split Method$/i)).toBeTruthy();
+    expect(screen.getByLabelText(/^Amount$/i)).toBeTruthy();
+    expect(screen.getAllByLabelText(/^Expense Date$/i).length).toBeGreaterThan(
+      0,
+    );
 
     // Use an interpretive prompt so it routes through live AI (/api/ai/reports/builder)
     // rather than being intercepted by the deterministic-first INTERNAL engine.
@@ -310,6 +325,12 @@ describe("AiReportBuilderModal", () => {
       "Add column",
     );
     expect(screen.getByTestId("ai-builder-starter-3").textContent).toBe(
+      "Remove column",
+    );
+    expect(screen.getByTestId("ai-builder-starter-4").textContent).toBe(
+      "Cycle",
+    );
+    expect(screen.getByTestId("ai-builder-starter-5").textContent).toBe(
       "Default behavior",
     );
 
@@ -388,7 +409,7 @@ describe("AiReportBuilderModal", () => {
     render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
 
     // Open Default behavior menu when nothing is set yet
-    fireEvent.click(screen.getByTestId("ai-builder-starter-3"));
+    fireEvent.click(screen.getByTestId("ai-builder-starter-5"));
 
     await waitFor(() => {
       expect(screen.getByTestId("ai-builder-default-menu-0").textContent).toBe(
@@ -428,7 +449,7 @@ describe("AiReportBuilderModal", () => {
     fireEvent.click(screen.getByTestId("ai-builder-action-chip-0"));
 
     // Now open Default behavior -> Default sort by
-    fireEvent.click(screen.getByTestId("ai-builder-starter-3"));
+    fireEvent.click(screen.getByTestId("ai-builder-starter-5"));
     fireEvent.click(screen.getByTestId("ai-builder-default-menu-0"));
 
     await waitFor(() => {
@@ -459,7 +480,7 @@ describe("AiReportBuilderModal", () => {
     );
 
     // Open Default behavior -> Always-active filter (checkable chips)
-    fireEvent.click(screen.getByTestId("ai-builder-starter-3"));
+    fireEvent.click(screen.getByTestId("ai-builder-starter-5"));
     fireEvent.click(screen.getByTestId("ai-builder-default-menu-1"));
 
     const firstChip = screen.getByTestId("ai-builder-default-filter-chip-0");
@@ -476,7 +497,14 @@ describe("AiReportBuilderModal", () => {
   });
 
   it("supports component inspector mode to select a preview target and attach it to chat", async () => {
-    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+    render(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={MOCK_TEMPLATE}
+        onClose={vi.fn()}
+      />,
+    );
 
     const inspectBtn = screen.getByTestId("ai-report-select-component-btn");
     fireEvent.click(inspectBtn);
@@ -508,7 +536,14 @@ describe("AiReportBuilderModal", () => {
   });
 
   it("selects individual table columns and individual filters in component inspector mode", async () => {
-    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+    render(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={MOCK_TEMPLATE}
+        onClose={vi.fn()}
+      />,
+    );
 
     fireEvent.click(screen.getByTestId("ai-report-select-component-btn"));
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -639,6 +674,7 @@ describe("AiReportBuilderModal", () => {
       groupBy: ["category"],
       metrics: ["SUM_AMOUNT"],
       filters: {},
+      filterControls: [],
       sort: { field: "SUM_AMOUNT", direction: "DESC" },
     };
 

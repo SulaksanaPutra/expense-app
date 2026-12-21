@@ -12,6 +12,10 @@ import type {
   ReportSpecRequest,
   ReportTemplateResource,
 } from "@/dto/report-templates";
+import {
+  AI_REPORT_INSPECT_TARGET_ID,
+  AI_REPORT_PENDING_ACTION,
+} from "@/utils/ai-report-ui-types";
 import { useAiReportBuilder } from "@/app/(app)/reports/hooks/use-ai-report-builder";
 import { AiBuilderChatPane } from "@/app/(app)/reports/components/ai-builder-chat-pane";
 import { AiBuilderPreviewPane } from "@/app/(app)/reports/components/ai-builder-preview-pane";
@@ -104,6 +108,14 @@ function AiReportBuilderModalBody({
       >
       <AiReportInspectOverlay
         active={builder.isInspecting}
+        allowedTargetIds={
+          builder.pendingAction === AI_REPORT_PENDING_ACTION.ADD_FILTER ||
+          builder.pendingAction === AI_REPORT_PENDING_ACTION.REMOVE_COLUMN
+            ? [AI_REPORT_INSPECT_TARGET_ID.TABLE_COLUMNS_SORT]
+            : builder.pendingAction === AI_REPORT_PENDING_ACTION.REMOVE_FILTER
+              ? [AI_REPORT_INSPECT_TARGET_ID.FILTER_BAR]
+              : undefined
+        }
         onSelect={builder.handleSelectInspectTarget}
         onCancel={builder.handleCancelInspect}
       />
@@ -148,6 +160,7 @@ function AiReportBuilderModalBody({
           onUpdateFilters={builder.updateFilters}
           onResetFilters={builder.handleResetFilters}
           onSortChange={builder.handleSortChange}
+          onReorderColumns={builder.handleReorderColumns}
           onPageChange={(nextPage) => {
             builder.setPage(nextPage);
             if (isLiveData) {
@@ -167,7 +180,10 @@ function AiReportBuilderModalBody({
           reconnectFeedback={builder.reconnectFeedback}
           isInspecting={builder.isInspecting}
           selectedTarget={builder.selectedTarget}
+          pendingAction={builder.pendingAction}
+          contextualChips={builder.contextualChips}
           defaultBehaviorMode={builder.defaultBehaviorMode}
+          onCancelSubflow={builder.handleCancelSubflow}
           defaultBehaviorColumns={builder.preview?.data.columns ?? []}
           enabledSortFields={builder.enabledSortFields}
           defaultFilterCategories={builder.spec.filters.categories ?? []}

@@ -391,7 +391,7 @@ describe("Registry mutation coverage", () => {
       expect(def.columns).toEqual([
         {
           key: "expenseDate",
-          label: "Date",
+          label: "Expense Date",
           type: REPORT_COLUMN_TYPE.DATE,
           align: REPORT_COLUMN_ALIGN.LEFT,
           sortable: true,
@@ -443,7 +443,7 @@ describe("Registry mutation coverage", () => {
         },
         {
           key: "isLocked",
-          label: "Locked",
+          label: "Is Locked",
           type: REPORT_COLUMN_TYPE.BOOLEAN,
           align: REPORT_COLUMN_ALIGN.CENTER,
           sortable: true,
@@ -454,6 +454,11 @@ describe("Registry mutation coverage", () => {
         { columnKey: "paidById", entityType: REPORT_ENTITY_TYPE.USER },
       ]);
       expect(def.filters).toEqual([
+        {
+          key: "expenseDate",
+          label: "Expense Date",
+          control: REPORT_FILTER_CONTROL.DATE_RANGE,
+        },
         {
           key: "categories",
           label: "Categories",
@@ -476,7 +481,7 @@ describe("Registry mutation coverage", () => {
         },
         {
           key: "search",
-          label: "Description",
+          label: "Search",
           control: REPORT_FILTER_CONTROL.SEARCH,
         },
       ]);
@@ -495,6 +500,7 @@ describe("Registry mutation coverage", () => {
         metrics: [],
         sort: { field: REPORT_SORT_FIELD.EXPENSE_DATE, direction: REPORT_SORT_DIRECTION.DESC },
         filters: {},
+        filterControls: [],
       };
 
       const itemized = deriveReportColumns(baseSpec);
@@ -532,7 +538,7 @@ describe("Registry mutation coverage", () => {
       expect(groupedLocked).toEqual([
         {
           key: "isLocked",
-          label: "Locked",
+          label: "Is Locked",
           type: REPORT_COLUMN_TYPE.BOOLEAN,
           align: REPORT_COLUMN_ALIGN.CENTER,
           sortable: true,
@@ -546,7 +552,7 @@ describe("Registry mutation coverage", () => {
         },
         {
           key: "avgAmountCents",
-          label: "Average",
+          label: "Avg Amount",
           type: REPORT_COLUMN_TYPE.MONEY,
           currencyKey: "currency",
           align: REPORT_COLUMN_ALIGN.RIGHT,
@@ -554,7 +560,7 @@ describe("Registry mutation coverage", () => {
         },
         {
           key: "maxExpenseDate",
-          label: "Latest Expense",
+          label: "Max Expense Date",
           type: REPORT_COLUMN_TYPE.DATE,
           align: REPORT_COLUMN_ALIGN.LEFT,
           sortable: true,
@@ -575,6 +581,33 @@ describe("Registry mutation coverage", () => {
           paidByIds: [],
           search: "   ",
         },
+        filterControls: [
+          {
+            key: "categories",
+            label: "Categories",
+            control: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+          },
+          {
+            key: "paidByIds",
+            label: "Paid By",
+            control: REPORT_FILTER_CONTROL.MEMBER_SELECT,
+          },
+          {
+            key: "splitMethods",
+            label: "Split Method",
+            control: REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+          },
+          {
+            key: "isLocked",
+            label: "Locked Only",
+            control: REPORT_FILTER_CONTROL.BOOLEAN,
+          },
+          {
+            key: "search",
+            label: "Description",
+            control: REPORT_FILTER_CONTROL.SEARCH,
+          },
+        ],
       });
       expect(empty).toEqual([
         {
@@ -623,6 +656,33 @@ describe("Registry mutation coverage", () => {
           isLocked: true,
           search: " coffee ",
         },
+        filterControls: [
+          {
+            key: "categories",
+            label: "Categories",
+            control: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+          },
+          {
+            key: "paidByIds",
+            label: "Paid By",
+            control: REPORT_FILTER_CONTROL.MEMBER_SELECT,
+          },
+          {
+            key: "splitMethods",
+            label: "Split Method",
+            control: REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+          },
+          {
+            key: "isLocked",
+            label: "Locked Only",
+            control: REPORT_FILTER_CONTROL.BOOLEAN,
+          },
+          {
+            key: "search",
+            label: "Description",
+            control: REPORT_FILTER_CONTROL.SEARCH,
+          },
+        ],
       });
       expect(populated.map((f) => f.activeValue ?? f.activeBoolean)).toEqual([
         "Food, Travel",

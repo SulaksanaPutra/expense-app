@@ -79,6 +79,9 @@ describe("transactionsService.runExpenseReportQuery", () => {
         p_page: 2,
         p_page_size: 50,
         p_export: true,
+        p_date_from: null,
+        p_date_to: null,
+        p_search_fields: null,
       },
     );
 
@@ -131,6 +134,9 @@ describe("transactionsService.runExpenseReportQuery", () => {
         p_page: 1,
         p_page_size: 100,
         p_export: false,
+        p_date_from: null,
+        p_date_to: null,
+        p_search_fields: null,
       },
     );
 

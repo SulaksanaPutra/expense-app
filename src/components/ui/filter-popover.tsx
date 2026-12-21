@@ -33,6 +33,9 @@ export function FilterPopover({
   children,
 }: FilterPopoverProps) {
   const [open, setOpen] = React.useState(false);
+  const [portalTarget, setPortalTarget] = React.useState<HTMLElement | null>(
+    null,
+  );
   const [coords, setCoords] = React.useState<{ top: number; left: number }>({
     top: 0,
     left: 0,
@@ -101,7 +104,6 @@ export function FilterPopover({
   );
 
   const hasActive = activeCount > 0;
-  const portalTarget = typeof document !== "undefined" ? document.body : null;
 
   const panelNode = open ? (
     <div
@@ -136,6 +138,10 @@ export function FilterPopover({
         aria-controls={panelId}
         onClick={() => {
           if (!open) {
+            setPortalTarget(
+              triggerRef.current?.closest("dialog") ??
+                (typeof document !== "undefined" ? document.body : null),
+            );
             computeCoords();
           }
           setOpen((prev) => !prev);

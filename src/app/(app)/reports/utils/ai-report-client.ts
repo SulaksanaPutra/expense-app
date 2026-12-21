@@ -131,6 +131,7 @@ function createDefaultQuickSpec(): ReportSpecRequest {
     groupBy: ["paid_by", "category"],
     metrics: ["SUM_AMOUNT", "COUNT"],
     filters: {},
+    filterControls: [],
     sort: { field: "SUM_AMOUNT", direction: "DESC" },
   };
 }
@@ -144,6 +145,10 @@ function toDataSpec(
     timeWindow: spec.timeWindow,
     groupBy: [...spec.groupBy],
     metrics: [...spec.metrics],
+    columns: spec.columns ? [...spec.columns] : [],
+    filterDate: spec.filters?.date ?? null,
+    filterDateFrom: spec.filters?.dateFrom ?? null,
+    filterDateTo: spec.filters?.dateTo ?? null,
     filterCategories: spec.filters?.categories
       ? [...spec.filters.categories]
       : [],
@@ -156,6 +161,13 @@ function toDataSpec(
     filterIsLocked:
       spec.filters?.isLocked !== undefined ? spec.filters.isLocked : null,
     filterSearch: spec.filters?.search ?? null,
+    filterControlTypes: Object.fromEntries(
+      (spec.filterControls ?? []).map((ctrl) => [ctrl.key, ctrl.control]),
+    ),
+    filterSearchFields: [
+      ...((spec.filterControls ?? []).find((c) => c.key === "search")
+        ?.searchFields ?? []),
+    ],
     sortField: spec.sort.field,
     sortDirection: spec.sort.direction,
     ...(spec.icon ? { icon: spec.icon } : {}),
@@ -174,7 +186,11 @@ function toSpecRequestFromDataSpec(
     timeWindow: spec.timeWindow,
     groupBy: [...spec.groupBy],
     metrics: [...spec.metrics],
+    ...(spec.columns?.length ? { columns: [...spec.columns] } : {}),
     filters: {
+      ...(spec.filterDate ? { date: spec.filterDate } : {}),
+      ...(spec.filterDateFrom ? { dateFrom: spec.filterDateFrom } : {}),
+      ...(spec.filterDateTo ? { dateTo: spec.filterDateTo } : {}),
       ...(spec.filterCategories.length > 0
         ? { categories: [...spec.filterCategories] }
         : {}),
@@ -189,6 +205,21 @@ function toSpecRequestFromDataSpec(
         : {}),
       ...(spec.filterSearch ? { search: spec.filterSearch } : {}),
     },
+    filterControls: Object.entries(spec.filterControlTypes ?? {}).flatMap(
+      ([key, control]) =>
+        control
+          ? [
+              {
+                key: key as ReportSpecRequest["filterControls"][number]["key"],
+                label: key,
+                control,
+                ...(key === "search" && spec.filterSearchFields?.length
+                  ? { searchFields: [...spec.filterSearchFields] }
+                  : {}),
+              },
+            ]
+          : [],
+    ),
     sort: {
       field: spec.sortField,
       direction: spec.sortDirection,
@@ -435,6 +466,7 @@ export async function sendReportBuilderMessage(
       currentSpec: params.currentSpec,
       anchorCycleSlug: params.anchorCycleSlug,
       selectedTarget: params.selectedTarget ?? null,
+      pendingAction: params.pendingAction ?? null,
     });
 
     if (
@@ -473,6 +505,8 @@ export async function sendReportBuilderMessage(
         data,
         optionCatalog: internalTurn.optionCatalog,
         changeSummary: internalTurn.changeSummary,
+        quickChips: internalTurn.quickChips ?? [],
+        pendingAction: internalTurn.pendingAction ?? null,
         meta: previewExecution?.meta,
       };
     }
@@ -702,6 +736,7 @@ export async function sendQuickReportChatMessage(
       currentSpec,
       anchorCycleSlug: effectiveCycleSlug,
       selectedTarget: params.selectedTarget ?? null,
+      pendingAction: params.pendingAction ?? null,
     });
 
     if (

@@ -39,6 +39,7 @@ function makeBaseSpec(
     groupBy: [],
     metrics: [],
     filters: {},
+    filterControls: [],
     sort: {
       field: REPORT_SORT_FIELD.EXPENSE_DATE,
       direction: REPORT_SORT_DIRECTION.DESC,
@@ -176,23 +177,291 @@ describe("ai-report-internal", () => {
       expect(result.assistantMessage).toContain("Alex Kim");
     });
 
-    it("clears all filters when user asks to reset filters", () => {
+    it("adds a date range filter control when user replies 'Date range' to Expense Date clarification", () => {
       const result = evaluateInternalReportTurn({
-        message: "reset all filters",
+        message: "Date range",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+
+      expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(result.spec?.filterControls).toEqual([
+        {
+          key: "expenseDate",
+          label: "Expense Date",
+          control: "DATE_RANGE",
+        },
+      ]);
+    });
+
+    it("removes a filter control and its active value when asked to remove it", () => {
+      const result = evaluateInternalReportTurn({
+        message: "remove expense date filter",
         currentSpec: makeBaseSpec({
-          filters: {
-            categories: [EXPENSE_CATEGORY.GROCERIES],
-            isLocked: true,
-            search: "milk",
-          },
+          filters: { dateFrom: "2026-12-01", dateTo: "2026-12-10" },
+          filterControls: [
+            {
+              key: "expenseDate",
+              label: "Expense Date",
+              control: "DATE_RANGE",
+            },
+          ],
         }),
         anchorCycleSlug: ANCHOR_CYCLE,
         availablePayers: PAYERS,
       });
 
       expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
-      expect(result.spec?.filters).toEqual({});
-      expect(result.changeSummary).toBe("Cleared all filters");
+      expect(result.spec?.filterControls).toEqual([]);
+      expect(result.spec?.filters.dateFrom).toBeUndefined();
+      expect(result.spec?.filters.dateTo).toBeUndefined();
+    });
+
+    it("prompts with field quickChips for starter 'Add filter' and adds chosen field", () => {
+      const prompt = evaluateInternalReportTurn({
+        message: "Add filter",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+
+      expect(prompt.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.CLARIFY);
+      expect(prompt.quickChips).toEqual([
+        "Expense Date",
+        "Categories",
+        "Paid By",
+        "Split Method",
+        "Lock Status",
+        "Search",
+      ]);
+
+      const dateStep = evaluateInternalReportTurn({
+        message: "Expense Date",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+      expect(dateStep.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.CLARIFY);
+      expect(dateStep.quickChips).toEqual(["Single date", "Date range"]);
+    });
+
+    it("handles starter 'Remove filter' when empty vs. when filters exist", () => {
+      const empty = evaluateInternalReportTurn({
+        message: "Remove filter",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+      expect(empty.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(empty.assistantMessage).toContain("no filters");
+
+      const withFilter = evaluateInternalReportTurn({
+        message: "Remove filter",
+        currentSpec: makeBaseSpec({
+          filterControls: [
+            {
+              key: "expenseDate",
+              label: "Expense Date",
+              control: "DATE_RANGE",
+            },
+          ],
+        }),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+      expect(withFilter.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.CLARIFY);
+      expect(withFilter.quickChips).toEqual(["Remove Expense Date"]);
+    });
+
+    it("handles 'Rename report', 'rename report to ...', description, and icon/color deterministically", () => {
+      const askRename = evaluateInternalReportTurn({
+        message: "Rename report",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+      expect(askRename.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.CLARIFY);
+      expect(askRename.pendingAction).toBe("RENAME_REPORT");
+
+      const pendingRename = evaluateInternalReportTurn({
+        message: "Q4 Utilities",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        pendingAction: "RENAME_REPORT",
+      });
+      expect(pendingRename.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(pendingRename.suggestedName).toBe("Q4 Utilities");
+
+      const renamed = evaluateInternalReportTurn({
+        message: "rename report to Q4 Utilities",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+      expect(renamed.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(renamed.suggestedName).toBe("Q4 Utilities");
+
+      const styled = evaluateInternalReportTurn({
+        message: "use emerald calendar icon",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+      expect(styled.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(styled.spec?.icon).toBe("CALENDAR");
+      expect(styled.spec?.iconColor).toBe("EMERALD");
+    });
+
+    it("handles 'Cycle', 'Remove column', and 'Add column' deterministically", () => {
+      const cyclePrompt = evaluateInternalReportTurn({
+        message: "Cycle",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+      expect(cyclePrompt.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.CLARIFY);
+      expect(cyclePrompt.quickChips).toEqual([
+        "Single cycle",
+        "Trailing 3 cycles",
+        "Trailing 6 cycles",
+        "Year to date",
+      ]);
+
+      const removeColPrompt = evaluateInternalReportTurn({
+        message: "Remove column",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+      expect(removeColPrompt.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.CLARIFY);
+      expect(removeColPrompt.pendingAction).toBe("REMOVE_COLUMN");
+      expect(removeColPrompt.quickChips).toContain("Expense Date");
+
+      const removedCol = evaluateInternalReportTurn({
+        message: "Expense Date",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        pendingAction: "REMOVE_COLUMN",
+      });
+      expect(removedCol.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(removedCol.spec?.columns).not.toContain("expenseDate");
+
+      const addColPrompt = evaluateInternalReportTurn({
+        message: "Add column",
+        currentSpec: removedCol.spec!,
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+      expect(addColPrompt.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.CLARIFY);
+      expect(addColPrompt.pendingAction).toBe("ADD_COLUMN");
+      expect(addColPrompt.quickChips).toEqual(["Expense Date"]);
+
+      const addedCol = evaluateInternalReportTurn({
+        message: "Expense Date",
+        currentSpec: removedCol.spec!,
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        pendingAction: "ADD_COLUMN",
+      });
+      expect(addedCol.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(addedCol.spec?.columns).toContain("expenseDate");
+    });
+  });
+
+  describe("component-scoped add/remove filter controls", () => {
+    it("asks to choose Single date or Date range when 'Add filter by it' is clicked on Expense Date", () => {
+      const result = evaluateInternalReportTurn({
+        message: "Add filter by it",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        selectedTarget: makeTarget(
+          AI_REPORT_INSPECT_TARGET_ID.TABLE_COLUMNS_SORT,
+          "Column: Expense Date",
+          "column",
+          "expense_date",
+        ),
+      });
+
+      expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.CLARIFY);
+      expect(result.assistantMessage).toContain("Single date");
+      expect(result.assistantMessage).toContain("Date range");
+      expect(result.quickChips).toEqual(["Single date", "Date range"]);
+    });
+
+    it("adds Split Method select control when 'Add filter by it' is clicked on Split Method column", () => {
+      const result = evaluateInternalReportTurn({
+        message: "Add filter by it",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        selectedTarget: makeTarget(
+          AI_REPORT_INSPECT_TARGET_ID.TABLE_COLUMNS_SORT,
+          "Column: Split Method",
+          "column",
+          "split_method",
+        ),
+      });
+
+      expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(result.spec?.filterControls).toEqual([
+        {
+          key: "splitMethods",
+          label: "Split Method",
+          control: "SPLIT_METHOD_SELECT",
+        },
+      ]);
+    });
+
+    it("merges text and number columns into SEARCH control when 'Add filter by it' is clicked on Description and Amount", () => {
+      const first = evaluateInternalReportTurn({
+        message: "Add filter by it",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        selectedTarget: makeTarget(
+          AI_REPORT_INSPECT_TARGET_ID.TABLE_COLUMNS_SORT,
+          "Column: Description",
+          "column",
+          "description",
+        ),
+      });
+
+      expect(first.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(first.spec?.filterControls).toEqual([
+        {
+          key: "search",
+          label: "Search",
+          control: "SEARCH",
+          searchFields: ["description"],
+        },
+      ]);
+
+      const second = evaluateInternalReportTurn({
+        message: "Add filter by it",
+        currentSpec: first.spec!,
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        selectedTarget: makeTarget(
+          AI_REPORT_INSPECT_TARGET_ID.TABLE_COLUMNS_SORT,
+          "Column: Amount",
+          "column",
+          "amount_cents",
+        ),
+      });
+
+      expect(second.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(second.spec?.filterControls).toEqual([
+        {
+          key: "search",
+          label: "Search",
+          control: "SEARCH",
+          searchFields: ["description", "amountCents"],
+        },
+      ]);
     });
   });
 

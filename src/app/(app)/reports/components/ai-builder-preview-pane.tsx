@@ -38,6 +38,7 @@ export interface AiBuilderPreviewPaneProps {
   onUpdateFilters: (patch: Partial<ReportSpecRequest["filters"]>) => void;
   onResetFilters: () => void;
   onSortChange: (field: string) => void;
+  onReorderColumns?: (nextColumnOrder: string[]) => void;
   onPageChange: (page: number) => void;
 }
 
@@ -61,6 +62,7 @@ export function AiBuilderPreviewPane({
   onUpdateFilters,
   onResetFilters,
   onSortChange,
+  onReorderColumns,
   onPageChange,
 }: AiBuilderPreviewPaneProps) {
   const columns = preview?.data.columns ?? [];
@@ -81,6 +83,9 @@ export function AiBuilderPreviewPane({
     preview?.meta?.pagination?.totalPages ??
     Math.max(1, Math.ceil(totalCount / pageSize));
 
+  const date = spec.filters.date ?? "";
+  const dateFrom = spec.filters.dateFrom ?? "";
+  const dateTo = spec.filters.dateTo ?? "";
   const categories = React.useMemo(
     () => spec.filters.categories ?? [],
     [spec.filters.categories],
@@ -104,6 +109,9 @@ export function AiBuilderPreviewPane({
   );
 
   const hasFilters =
+    Boolean(date) ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo) ||
     categories.length > 0 ||
     Boolean(paidById) ||
     Boolean(splitMethod) ||
@@ -202,42 +210,59 @@ export function AiBuilderPreviewPane({
           />
         )}
 
-        <div data-report-inspect={AI_REPORT_INSPECT_TARGET_ID.FILTER_BAR}>
-          <ReportFilterBar
-            compact
-            categories={categories}
-            availableCategories={availableCategories}
-            paidById={paidById}
-            availablePayers={availablePayers}
-            splitMethod={splitMethod}
-            isLocked={isLocked}
-            searchQuery={searchQuery}
-            hasActiveOverrides={hasFilters}
-            disabled={previewLoading}
-            onCategoriesChange={(next) =>
-              onUpdateFilters({ categories: next.length > 0 ? next : undefined })
-            }
-            onPaidByChange={(next) =>
-              onUpdateFilters({ paidByIds: next ? [next] : undefined })
-            }
-            onSplitMethodChange={(next) =>
-              onUpdateFilters({
-                splitMethods: next
-                  ? [
-                      next as NonNullable<
-                        ReportSpecRequest["filters"]["splitMethods"]
-                      >[number],
-                    ]
-                  : undefined,
-              })
-            }
-            onIsLockedChange={(next) => onUpdateFilters({ isLocked: next })}
-            onSearchChange={(next) =>
-              onUpdateFilters({ search: next || undefined })
-            }
-            onReset={onResetFilters}
-          />
-        </div>
+        {spec.filterControls.length > 0 ? (
+          <div data-report-inspect={AI_REPORT_INSPECT_TARGET_ID.FILTER_BAR}>
+            <ReportFilterBar
+              compact
+              controls={spec.filterControls}
+              date={date}
+              dateFrom={dateFrom}
+              dateTo={dateTo}
+              categories={categories}
+              availableCategories={availableCategories}
+              paidById={paidById}
+              availablePayers={availablePayers}
+              splitMethod={splitMethod}
+              isLocked={isLocked}
+              searchQuery={searchQuery}
+              hasActiveOverrides={hasFilters}
+              disabled={previewLoading}
+              onDateChange={(next) =>
+                onUpdateFilters({ date: next || undefined })
+              }
+              onDateFromChange={(next) =>
+                onUpdateFilters({ dateFrom: next || undefined })
+              }
+              onDateToChange={(next) =>
+                onUpdateFilters({ dateTo: next || undefined })
+              }
+              onCategoriesChange={(next) =>
+                onUpdateFilters({
+                  categories: next.length > 0 ? next : undefined,
+                })
+              }
+              onPaidByChange={(next) =>
+                onUpdateFilters({ paidByIds: next ? [next] : undefined })
+              }
+              onSplitMethodChange={(next) =>
+                onUpdateFilters({
+                  splitMethods: next
+                    ? [
+                        next as NonNullable<
+                          ReportSpecRequest["filters"]["splitMethods"]
+                        >[number],
+                      ]
+                    : undefined,
+                })
+              }
+              onIsLockedChange={(next) => onUpdateFilters({ isLocked: next })}
+              onSearchChange={(next) =>
+                onUpdateFilters({ search: next || undefined })
+              }
+              onReset={onResetFilters}
+            />
+          </div>
+        ) : null}
 
         <div
           data-report-inspect={AI_REPORT_INSPECT_TARGET_ID.DATA_TABLE}
@@ -252,6 +277,7 @@ export function AiBuilderPreviewPane({
             sortField={spec.sort.field}
             sortDirection={spec.sort.direction}
             onSortChange={onSortChange}
+            onReorderColumns={onReorderColumns}
             currentPage={page}
             totalPages={totalPages}
             totalCount={totalCount}

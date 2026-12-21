@@ -147,6 +147,7 @@ const MOCK_SPEC: ReportTemplate["spec_json"] = {
   groupBy: [],
   metrics: [],
   filters: {},
+  filterControls: [],
   sort: {
     field: REPORT_SORT_FIELD.EXPENSE_DATE,
     direction: REPORT_SORT_DIRECTION.DESC,

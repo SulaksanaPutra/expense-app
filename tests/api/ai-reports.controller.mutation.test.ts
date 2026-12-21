@@ -98,6 +98,7 @@ function makeSpec(
       isLocked: false,
       search: "milk",
     },
+    filterControls: [],
     sort: {
       field: REPORT_SORT_FIELD.SUM_AMOUNT,
       direction: REPORT_SORT_DIRECTION.DESC,

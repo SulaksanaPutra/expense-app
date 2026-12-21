@@ -1,9 +1,21 @@
 import type { ReportSpecRequest } from "@/dto/report-templates";
+import { deriveReportColumns } from "@/lib/transform/report-dataset-registry";
+import {
+  REPORT_FILTER_CONTROL,
+  REPORT_ICON,
+  REPORT_ICON_COLOR,
+  REPORT_SEARCHABLE_FIELD,
+  type ReportFilterKey,
+  type ReportIcon,
+  type ReportIconColor,
+  type ReportSearchableField,
+} from "@/types";
 import {
   AI_REPORT_CLIENT_MESSAGES,
   AI_REPORT_INSPECT_TARGET_ID,
   AI_REPORT_INTERNAL_OUTCOME,
   AI_REPORT_LIMITS,
+  AI_REPORT_PENDING_ACTION,
   EXPENSE_CATEGORY,
   REPORT_GROUP_BY,
   REPORT_METRIC,
@@ -83,9 +95,6 @@ const UNSUPPORTED_PATTERNS: ReadonlyArray<{
       "Min/max amount range filters are not supported in v1 expense reports. You can sort expenses by amount (highest or lowest) and filter by category, payer, split method, lock status, or search term.",
   },
 ];
-
-const RESET_FILTERS_RE =
-  /\b(reset\s+(?:all\s+)?filters?|clear\s+(?:all\s+)?filters?|remove\s+(?:all\s+)?filters?|show\s+all\s+expenses?|no\s+filters?)\b/i;
 
 const ANALYTICAL_INTENT_RE =
   /\b(why|explain\s+why|recommend|suggest|advice|forecast|predict|anomal(?:y|ies)|unusual|compare\s+trend(?:s)?|summarize\s+insights?|budget\s+plan)\b/i;
@@ -212,7 +221,15 @@ function cloneSpec(spec: ReportSpecRequest): ReportSpecRequest {
     timeWindow: spec.timeWindow,
     groupBy: [...spec.groupBy],
     metrics: [...spec.metrics],
+    ...(spec.columns?.length ? { columns: [...spec.columns] } : {}),
     filters: {
+      ...(spec.filters.date !== undefined ? { date: spec.filters.date } : {}),
+      ...(spec.filters.dateFrom !== undefined
+        ? { dateFrom: spec.filters.dateFrom }
+        : {}),
+      ...(spec.filters.dateTo !== undefined
+        ? { dateTo: spec.filters.dateTo }
+        : {}),
       ...(spec.filters.categories?.length
         ? { categories: [...spec.filters.categories] }
         : {}),
@@ -229,6 +246,10 @@ function cloneSpec(spec: ReportSpecRequest): ReportSpecRequest {
         ? { search: spec.filters.search }
         : {}),
     },
+    filterControls: (spec.filterControls ?? []).map((ctrl) => ({
+      ...ctrl,
+      ...(ctrl.searchFields ? { searchFields: [...ctrl.searchFields] } : {}),
+    })),
     sort: {
       field: spec.sort.field,
       direction: spec.sort.direction,
@@ -555,6 +576,8 @@ function makeHandledResult(params: {
   availablePayers: Array<{ id: string; label: string }>;
   changes: string[];
   assistantMessage?: string;
+  suggestedName?: string | null;
+  suggestedDescription?: string | null;
 }): InternalReportTurnResult {
   const reconciled = reconcileReportSpecBehavior(params.spec);
   const metadata = buildSuggestedMetadata(reconciled, params.anchorCycleSlug);
@@ -566,8 +589,14 @@ function makeHandledResult(params: {
   return {
     outcome: AI_REPORT_INTERNAL_OUTCOME.HANDLED,
     assistantMessage: params.assistantMessage ?? defaultMessage,
-    suggestedName: metadata.suggestedName,
-    suggestedDescription: metadata.suggestedDescription,
+    suggestedName:
+      params.suggestedName !== undefined
+        ? params.suggestedName
+        : metadata.suggestedName,
+    suggestedDescription:
+      params.suggestedDescription !== undefined
+        ? params.suggestedDescription
+        : metadata.suggestedDescription,
     spec: reconciled,
     clarificationCandidates: [],
     optionCatalog: buildDeterministicOptionCatalog(reconciled, {
@@ -627,9 +656,409 @@ function makeClarifyResult(
       label: m.label,
       entityType: REPORT_ENTITY_TYPE.USER,
     })),
+    quickChips: matches.map((m) => m.label),
     optionCatalog: buildDeterministicOptionCatalog(spec, { availablePayers }),
     changeSummary: null,
   };
+}
+
+function upsertFilterControl(
+  spec: ReportSpecRequest,
+  nextControl: ReportSpecRequest["filterControls"][number],
+): void {
+  const existing = [...(spec.filterControls ?? [])];
+  const idx = existing.findIndex((c) => c.key === nextControl.key);
+  if (idx === -1) {
+    existing.push(nextControl);
+    spec.filterControls = existing;
+    return;
+  }
+  const current = existing[idx];
+  if (!current) return;
+  if (
+    nextControl.control === REPORT_FILTER_CONTROL.SEARCH &&
+    nextControl.searchFields?.length
+  ) {
+    const mergedFields = Array.from(
+      new Set([
+        ...(current.searchFields ?? [REPORT_SEARCHABLE_FIELD.DESCRIPTION]),
+        ...nextControl.searchFields,
+      ]),
+    );
+    existing[idx] = {
+      ...current,
+      control: REPORT_FILTER_CONTROL.SEARCH,
+      searchFields: mergedFields,
+    };
+  } else {
+    existing[idx] = nextControl;
+  }
+  spec.filterControls = existing;
+}
+
+function removeFilterControlByKey(
+  spec: ReportSpecRequest,
+  key: ReportFilterKey,
+): boolean {
+  const before = spec.filterControls ?? [];
+  const next = before.filter((c) => c.key !== key);
+  const removed = next.length !== before.length;
+  spec.filterControls = next;
+  if (key === "expenseDate") {
+    delete spec.filters.date;
+    delete spec.filters.dateFrom;
+    delete spec.filters.dateTo;
+  } else if (key === "categories") {
+    delete spec.filters.categories;
+  } else if (key === "paidByIds") {
+    delete spec.filters.paidByIds;
+  } else if (key === "splitMethods") {
+    delete spec.filters.splitMethods;
+  } else if (key === "isLocked") {
+    delete spec.filters.isLocked;
+  } else if (key === "search") {
+    delete spec.filters.search;
+  }
+  return removed;
+}
+
+function resolveRemoveFilterKey(
+  message: string,
+  targetKey?: string,
+): ReportFilterKey | null {
+  if (
+    targetKey &&
+    (
+      [
+        "expenseDate",
+        "categories",
+        "paidByIds",
+        "splitMethods",
+        "isLocked",
+        "search",
+      ] as string[]
+    ).includes(targetKey) &&
+    /\bremove\b/i.test(message)
+  ) {
+    return targetKey as ReportFilterKey;
+  }
+  if (!/\bremove\b|\bdelete\b|\bhide\b/i.test(message)) {
+    return null;
+  }
+  if (/\b(?:expense\s*)?date\b/i.test(message)) return "expenseDate";
+  if (/\bcategor(?:y|ies)\b/i.test(message)) return "categories";
+  if (/\bpaid\s*by\b|\bpayer\b/i.test(message)) return "paidByIds";
+  if (/\bsplit(?:\s*method)?\b/i.test(message)) return "splitMethods";
+  if (/\block(?:ed)?(?:\s*status)?\b/i.test(message)) return "isLocked";
+  if (/\bsearch\b|\bdescription\b/i.test(message)) return "search";
+  return null;
+}
+
+function resolveColumnFilterControl(
+  targetKey: string | undefined,
+  message: string,
+):
+  | { kind: "ADD"; control: ReportSpecRequest["filterControls"][number]; label: string }
+  | { kind: "CLARIFY_DATE" }
+  | null {
+  const key = (targetKey ?? "").trim();
+  if (
+    key === "expense_date" ||
+    key === "expenseDate" ||
+    key === "MAX_EXPENSE_DATE"
+  ) {
+    if (/\b(?:date\s*range|range|between|from)\b/i.test(message)) {
+      return {
+        kind: "ADD",
+        control: {
+          key: "expenseDate",
+          label: "Expense Date",
+          control: REPORT_FILTER_CONTROL.DATE_RANGE,
+        },
+        label: "Expense Date (Date Range)",
+      };
+    }
+    if (/\b(?:single\s*date|single|exact)\b/i.test(message)) {
+      return {
+        kind: "ADD",
+        control: {
+          key: "expenseDate",
+          label: "Expense Date",
+          control: REPORT_FILTER_CONTROL.DATE,
+        },
+        label: "Expense Date (Single Date)",
+      };
+    }
+    return { kind: "CLARIFY_DATE" };
+  }
+  if (key === "category") {
+    return {
+      kind: "ADD",
+      control: {
+        key: "categories",
+        label: "Categories",
+        control: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+      },
+      label: "Categories",
+    };
+  }
+  if (key === "paid_by" || key === "paidById") {
+    return {
+      kind: "ADD",
+      control: {
+        key: "paidByIds",
+        label: "Paid By",
+        control: REPORT_FILTER_CONTROL.MEMBER_SELECT,
+      },
+      label: "Paid By",
+    };
+  }
+  if (key === "split_method" || key === "splitMethod") {
+    return {
+      kind: "ADD",
+      control: {
+        key: "splitMethods",
+        label: "Split Method",
+        control: REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+      },
+      label: "Split Method",
+    };
+  }
+  if (key === "is_locked" || key === "isLocked" || key === "lockState") {
+    return {
+      kind: "ADD",
+      control: {
+        key: "isLocked",
+        label: "Locked Only",
+        control: REPORT_FILTER_CONTROL.BOOLEAN,
+      },
+      label: "Lock Status",
+    };
+  }
+  const searchFieldMap: Record<
+    string,
+    { field: ReportSearchableField; label: string }
+  > = {
+    description: {
+      field: REPORT_SEARCHABLE_FIELD.DESCRIPTION,
+      label: "Description",
+    },
+    amount_cents: {
+      field: REPORT_SEARCHABLE_FIELD.AMOUNT_CENTS,
+      label: "Amount",
+    },
+    amountCents: {
+      field: REPORT_SEARCHABLE_FIELD.AMOUNT_CENTS,
+      label: "Amount",
+    },
+    SUM_AMOUNT: {
+      field: REPORT_SEARCHABLE_FIELD.AMOUNT_CENTS,
+      label: "Amount",
+    },
+    AVG_AMOUNT: {
+      field: REPORT_SEARCHABLE_FIELD.AMOUNT_CENTS,
+      label: "Amount",
+    },
+    cycle_slug: {
+      field: REPORT_SEARCHABLE_FIELD.CYCLE_SLUG,
+      label: "Cycle",
+    },
+    cycleSlug: {
+      field: REPORT_SEARCHABLE_FIELD.CYCLE_SLUG,
+      label: "Cycle",
+    },
+  };
+  const mapped = searchFieldMap[key];
+  if (mapped) {
+    return {
+      kind: "ADD",
+      control: {
+        key: "search",
+        label: "Search",
+        control: REPORT_FILTER_CONTROL.SEARCH,
+        searchFields: [mapped.field],
+      },
+      label: `Search (${mapped.label})`,
+    };
+  }
+  return null;
+}
+
+const ADD_FILTER_FIELD_CHIPS: string[] = [
+  "Expense Date",
+  "Categories",
+  "Paid By",
+  "Split Method",
+  "Lock Status",
+  "Search",
+];
+
+function resolveAddFilterFieldKey(message: string): string | null {
+  const trimmed = message.trim();
+  if (/^(?:add\s+)?(?:expense\s*)?date(?:\s+filter)?$/i.test(trimmed)) {
+    return "expense_date";
+  }
+  if (/^(?:add\s+)?categor(?:y|ies)(?:\s+filter)?$/i.test(trimmed)) {
+    return "category";
+  }
+  if (/^(?:add\s+)?(?:paid\s*by|payer)(?:\s+filter)?$/i.test(trimmed)) {
+    return "paid_by";
+  }
+  if (/^(?:add\s+)?split(?:\s*method)?(?:\s+filter)?$/i.test(trimmed)) {
+    return "split_method";
+  }
+  if (/^(?:add\s+)?lock(?:\s*status|\s*only)?(?:\s+filter)?$/i.test(trimmed)) {
+    return "is_locked";
+  }
+  if (/^(?:add\s+)?(?:search|description)(?:\s+filter)?$/i.test(trimmed)) {
+    return "description";
+  }
+  return null;
+}
+
+function extractRenameTitle(message: string): string | null {
+  const match = message.match(
+    /^\s*(?:rename(?:\s+(?:this\s+|the\s+)?report)?\s+(?:to|as)\s+|(?:set\s+)?title\s*(?::|to)\s+|call\s+it\s+)["']?(.+?)["']?\s*$/i,
+  );
+  if (!match || !match[1]) return null;
+  const trimmed = match[1].trim().slice(0, 120);
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function extractDescriptionText(message: string): string | null {
+  const match = message.match(
+    /^\s*(?:set\s+description\s+to|description\s*:)\s+["']?(.+?)["']?\s*$/i,
+  );
+  if (!match || !match[1]) return null;
+  const trimmed = match[1].trim().slice(0, 500);
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function extractIcon(message: string): ReportIcon | null {
+  if (!/\bicon\b/i.test(message)) return null;
+  const iconMap: ReadonlyArray<[RegExp, ReportIcon]> = [
+    [/\bbar\s*chart\b/i, REPORT_ICON.BAR_CHART],
+    [/\bpie\s*chart\b/i, REPORT_ICON.PIE_CHART],
+    [/\btrend(?:ing)?\b/i, REPORT_ICON.TRENDING_UP],
+    [/\breceipt\b/i, REPORT_ICON.RECEIPT],
+    [/\bwallet\b/i, REPORT_ICON.WALLET],
+    [/\bhome\b/i, REPORT_ICON.HOME],
+    [/\bplane|travel\b/i, REPORT_ICON.PLANE],
+    [/\butensils|food|dining\b/i, REPORT_ICON.UTENSILS],
+    [/\bshopping\b/i, REPORT_ICON.SHOPPING_BAG],
+    [/\bzap|utilities\b/i, REPORT_ICON.ZAP],
+    [/\busers|members\b/i, REPORT_ICON.USERS],
+    [/\bcalendar|date\b/i, REPORT_ICON.CALENDAR],
+  ];
+  for (const [pattern, icon] of iconMap) {
+    if (pattern.test(message)) return icon;
+  }
+  return null;
+}
+
+function extractIconColor(message: string): ReportIconColor | null {
+  if (!/\b(?:icon\s*)?color\b|\bicon\b/i.test(message)) return null;
+  const colorMap: ReadonlyArray<[RegExp, ReportIconColor]> = [
+    [/\bblue\b/i, REPORT_ICON_COLOR.BLUE],
+    [/\bemerald|green\b/i, REPORT_ICON_COLOR.EMERALD],
+    [/\bamber|yellow|orange\b/i, REPORT_ICON_COLOR.AMBER],
+    [/\bviolet|purple\b/i, REPORT_ICON_COLOR.VIOLET],
+    [/\brose|red|pink\b/i, REPORT_ICON_COLOR.ROSE],
+    [/\bteal\b/i, REPORT_ICON_COLOR.TEAL],
+    [/\bindigo\b/i, REPORT_ICON_COLOR.INDIGO],
+    [/\bslate|gray|grey\b/i, REPORT_ICON_COLOR.SLATE],
+  ];
+  for (const [pattern, color] of colorMap) {
+    if (pattern.test(message)) return color;
+  }
+  return null;
+}
+
+function resolveCanonicalColumnKey(
+  rawKeyOrLabel: string,
+  allColumns: ReturnType<typeof deriveReportColumns>,
+): { key: string; label: string } | null {
+  const normalized = rawKeyOrLabel.trim().toLowerCase();
+  const aliasMap: Record<string, string> = {
+    expense_date: "expenseDate",
+    group_id: "groupId",
+    paid_by: "paidById",
+    split_method: "splitMethod",
+    amount_cents: "amountCents",
+    is_locked: "isLocked",
+    cycle_slug: "cycleSlug",
+    sum_amount: "sumAmountCents",
+    avg_amount: "avgAmountCents",
+    max_expense_date: "maxExpenseDate",
+  };
+  const mappedKey = aliasMap[normalized] ?? rawKeyOrLabel.trim();
+  const found = allColumns.find(
+    (col) =>
+      col.key.toLowerCase() === mappedKey.toLowerCase() ||
+      col.label.toLowerCase() === normalized,
+  );
+  return found ? { key: found.key, label: found.label } : null;
+}
+
+function applyColumnAddOrRemove(
+  spec: ReportSpecRequest,
+  mode: "ADD" | "REMOVE",
+  rawKeyOrLabel: string,
+  anchorCycleSlug: string,
+  availablePayers: Array<{ id: string; label: string }>,
+): InternalReportTurnResult | null {
+  const allCols = deriveReportColumns({
+    ...spec,
+    columns: undefined,
+  } as Parameters<typeof deriveReportColumns>[0]);
+  const currentCols = deriveReportColumns(
+    spec as Parameters<typeof deriveReportColumns>[0],
+  );
+  const resolved = resolveCanonicalColumnKey(rawKeyOrLabel, allCols);
+  if (!resolved) return null;
+
+  const nextSpec = cloneSpec(spec);
+  if (mode === "REMOVE") {
+    if (currentCols.length <= 1) {
+      return makeHandledResult({
+        spec: nextSpec,
+        anchorCycleSlug,
+        availablePayers,
+        changes: [],
+        assistantMessage:
+          "At least one column must remain visible on the report.",
+      });
+    }
+    const remaining = currentCols
+      .filter((col) => col.key !== resolved.key)
+      .map((col) => col.key);
+    nextSpec.columns = remaining;
+    return makeHandledResult({
+      spec: nextSpec,
+      anchorCycleSlug,
+      availablePayers,
+      changes: [`Removed ${resolved.label} column`],
+      assistantMessage: `Removed the ${resolved.label} column from the report.`,
+    });
+  }
+
+  const nextKeys = currentCols.some((c) => c.key === resolved.key)
+    ? currentCols.map((c) => c.key)
+    : allCols
+        .filter(
+          (c) =>
+            c.key === resolved.key ||
+            currentCols.some((cur) => cur.key === c.key),
+        )
+        .map((c) => c.key);
+  nextSpec.columns = nextKeys;
+  return makeHandledResult({
+    spec: nextSpec,
+    anchorCycleSlug,
+    availablePayers,
+    changes: [`Added ${resolved.label} column`],
+    assistantMessage: `Added the ${resolved.label} column to the report.`,
+  });
 }
 
 function applyFilterExtractions(
@@ -646,6 +1075,11 @@ function applyFilterExtractions(
   const categories = extractCategories(message);
   if (categories.length > 0) {
     nextSpec.filters.categories = categories;
+    upsertFilterControl(nextSpec, {
+      key: "categories",
+      label: "Categories",
+      control: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+    });
     changes.push(`Categories set to ${categories.join(", ")}`);
     matchedAny = true;
   }
@@ -653,6 +1087,11 @@ function applyFilterExtractions(
   const splitMethods = extractSplitMethods(message);
   if (splitMethods.length > 0) {
     nextSpec.filters.splitMethods = splitMethods;
+    upsertFilterControl(nextSpec, {
+      key: "splitMethods",
+      label: "Split Method",
+      control: REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+    });
     changes.push(
       `Split methods set to ${splitMethods
         .map((m) => REPORT_SPLIT_METHOD_LABELS[m] ?? m)
@@ -664,6 +1103,11 @@ function applyFilterExtractions(
   const isLocked = extractIsLocked(message);
   if (isLocked !== undefined) {
     nextSpec.filters.isLocked = isLocked;
+    upsertFilterControl(nextSpec, {
+      key: "isLocked",
+      label: "Locked Only",
+      control: REPORT_FILTER_CONTROL.BOOLEAN,
+    });
     changes.push(
       isLocked === true
         ? "Lock status set to Locked only"
@@ -677,6 +1121,12 @@ function applyFilterExtractions(
   const searchTerm = extractSearchTerm(message);
   if (searchTerm) {
     nextSpec.filters.search = searchTerm;
+    upsertFilterControl(nextSpec, {
+      key: "search",
+      label: "Search",
+      control: REPORT_FILTER_CONTROL.SEARCH,
+      searchFields: [REPORT_SEARCHABLE_FIELD.DESCRIPTION],
+    });
     changes.push(`Search set to "${searchTerm}"`);
     matchedAny = true;
   }
@@ -687,6 +1137,11 @@ function applyFilterExtractions(
   }
   if (payerMatch.status === "SINGLE" && payerMatch.matches[0]) {
     nextSpec.filters.paidByIds = [payerMatch.matches[0].id];
+    upsertFilterControl(nextSpec, {
+      key: "paidByIds",
+      label: "Paid By",
+      control: REPORT_FILTER_CONTROL.MEMBER_SELECT,
+    });
     changes.push(`Payer set to ${payerMatch.matches[0].label}`);
     matchedAny = true;
   }
@@ -721,6 +1176,26 @@ function evaluateComponentScopedTurn(
   const changes: string[] = [];
   const componentKey = resolveComponentKey(target.id);
 
+  if (
+    target.id === AI_REPORT_INSPECT_TARGET_ID.TITLE_SUMMARY &&
+    /^\s*rename(?:\s+report)?\s*$/i.test(message)
+  ) {
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      spec: null,
+      assistantMessage: "What would you like to rename the report to?",
+      suggestedName: null,
+      suggestedDescription: null,
+      clarificationCandidates: [],
+      quickChips: [],
+      pendingAction: AI_REPORT_PENDING_ACTION.RENAME_REPORT,
+      changeSummary: null,
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+    };
+  }
+
   if (componentKey === "timeWindow") {
     const timeWindow = extractTimeWindow(message);
     if (!timeWindow) {
@@ -739,6 +1214,45 @@ function evaluateComponentScopedTurn(
   }
 
   if (componentKey === "categories") {
+    if (/^\s*remove\s+filter\s*$/i.test(message) && !target.targetKey) {
+      const activeControls = nextSpec.filterControls ?? [];
+      if (activeControls.length === 0) {
+        return makeHandledResult({
+          spec: nextSpec,
+          anchorCycleSlug: input.anchorCycleSlug,
+          availablePayers,
+          changes: [],
+          assistantMessage: "There are no filters on this report to remove.",
+        });
+      }
+      return {
+        outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+        spec: null,
+        assistantMessage: "Which filter would you like to remove?",
+        suggestedName: null,
+        suggestedDescription: null,
+        clarificationCandidates: [],
+        quickChips: activeControls.map((c) => `Remove ${c.label}`),
+        changeSummary: null,
+        optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+          availablePayers,
+        }),
+      };
+    }
+    const removeKey = resolveRemoveFilterKey(message, target.targetKey);
+    if (removeKey) {
+      const removed = removeFilterControlByKey(nextSpec, removeKey);
+      if (removed) {
+        changes.push(`Removed ${removeKey} filter`);
+        return makeHandledResult({
+          spec: nextSpec,
+          anchorCycleSlug: input.anchorCycleSlug,
+          availablePayers,
+          changes,
+          assistantMessage: `Removed the ${target.label.replace(/^Filter:\s*/i, "")} filter from the report.`,
+        });
+      }
+    }
     const filterResult = applyFilterExtractions(
       message,
       nextSpec,
@@ -761,19 +1275,34 @@ function evaluateComponentScopedTurn(
       });
     }
     if (/\b(?:add\s+)?filter\s+by\s+it\b/i.test(message)) {
-      const cleanLabel = target.label.replace(/^(?:Column|Filter):\s*/i, "");
-      return {
-        outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
-        spec: null,
-        assistantMessage: `What ${cleanLabel.toLowerCase()} value would you like to filter by?`,
-        suggestedName: null,
-        suggestedDescription: null,
-        clarificationCandidates: [],
-        changeSummary: null,
-        optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+      const resolved = resolveColumnFilterControl(target.targetKey, message);
+      if (resolved?.kind === "CLARIFY_DATE") {
+        return {
+          outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+          spec: null,
+          assistantMessage:
+            "Would you like to filter Expense Date by a Single date or a Date range?",
+          suggestedName: null,
+          suggestedDescription: null,
+          clarificationCandidates: [],
+          quickChips: ["Single date", "Date range"],
+          changeSummary: null,
+          optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+            availablePayers,
+          }),
+        };
+      }
+      if (resolved?.kind === "ADD") {
+        upsertFilterControl(nextSpec, resolved.control);
+        changes.push(`Added ${resolved.label} filter`);
+        return makeHandledResult({
+          spec: nextSpec,
+          anchorCycleSlug: input.anchorCycleSlug,
           availablePayers,
-        }),
-      };
+          changes,
+          assistantMessage: `Added ${resolved.label} to the report filter bar.`,
+        });
+      }
     }
     return makeNeedsAiResult(input.currentSpec, availablePayers);
   }
@@ -828,20 +1357,56 @@ function evaluateComponentScopedTurn(
         `${target.label} cannot be used for grouping. You can group by Category, Paid By, Group, Billing Cycle, Split Method, or Lock Status.`,
       );
     }
-    if (/\b(?:add\s+)?filter\s+by\s+it\b/i.test(message)) {
-      const cleanLabel = target.label.replace(/^Column:\s*/i, "");
-      return {
-        outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
-        spec: null,
-        assistantMessage: `What ${cleanLabel.toLowerCase()} value would you like to filter by?`,
-        suggestedName: null,
-        suggestedDescription: null,
-        clarificationCandidates: [],
-        changeSummary: null,
-        optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+    if (/^\s*remove\s+column\s*$/i.test(message) && target.targetKey) {
+      const removed = applyColumnAddOrRemove(
+        nextSpec,
+        "REMOVE",
+        target.targetKey,
+        input.anchorCycleSlug,
+        availablePayers,
+      );
+      if (removed) return removed;
+    }
+    if (
+      /\b(?:add\s+)?filter\s+by\s+it\b/i.test(message) ||
+      (/\b(?:single\s*date|date\s*range)\b/i.test(message) &&
+        (target.targetKey === "expense_date" ||
+          target.targetKey === "expenseDate" ||
+          target.targetKey === "MAX_EXPENSE_DATE"))
+    ) {
+      const resolved = resolveColumnFilterControl(target.targetKey, message);
+      if (resolved?.kind === "CLARIFY_DATE") {
+        return {
+          outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+          spec: null,
+          assistantMessage:
+            "Would you like to filter Expense Date by a Single date or a Date range?",
+          suggestedName: null,
+          suggestedDescription: null,
+          clarificationCandidates: [],
+          quickChips: ["Single date", "Date range"],
+          changeSummary: null,
+          optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+            availablePayers,
+          }),
+        };
+      }
+      if (resolved?.kind === "ADD") {
+        upsertFilterControl(nextSpec, resolved.control);
+        changes.push(`Added ${resolved.label} filter`);
+        return makeHandledResult({
+          spec: nextSpec,
+          anchorCycleSlug: input.anchorCycleSlug,
           availablePayers,
-        }),
-      };
+          changes,
+          assistantMessage: `Added ${resolved.label} to the report filter bar.`,
+        });
+      }
+      return makeUnsupportedResult(
+        input.currentSpec,
+        availablePayers,
+        `${target.label} does not support adding a filter control.`,
+      );
     }
     const normalizedSortKey =
       target.targetKey && VALID_SORT_FIELDS.has(target.targetKey)
@@ -902,16 +1467,280 @@ export function evaluateInternalReportTurn(
     );
   }
 
-  if (RESET_FILTERS_RE.test(message)) {
+  const renameTitle = extractRenameTitle(message);
+  if (renameTitle) {
     const nextSpec = cloneSpec(input.currentSpec);
-    nextSpec.filters = {};
     return makeHandledResult({
       spec: nextSpec,
       anchorCycleSlug: input.anchorCycleSlug,
       availablePayers,
-      changes: ["Cleared all filters"],
-      assistantMessage:
-        "All filters have been cleared to show all matching expenses.",
+      changes: [`Renamed report to "${renameTitle}"`],
+      suggestedName: renameTitle,
+      assistantMessage: `Renamed report to "${renameTitle}".`,
+    });
+  }
+
+  if (/^\s*rename(?:\s+report)?\s*$/i.test(message)) {
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      spec: null,
+      assistantMessage: "What would you like to rename the report to?",
+      suggestedName: null,
+      suggestedDescription: null,
+      clarificationCandidates: [],
+      quickChips: [],
+      pendingAction: AI_REPORT_PENDING_ACTION.RENAME_REPORT,
+      changeSummary: null,
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+    };
+  }
+
+  if (
+    input.pendingAction === AI_REPORT_PENDING_ACTION.RENAME_REPORT &&
+    !input.selectedTarget
+  ) {
+    const newTitle = message.trim().slice(0, 120);
+    if (newTitle.length > 0) {
+      const nextSpec = cloneSpec(input.currentSpec);
+      return makeHandledResult({
+        spec: nextSpec,
+        anchorCycleSlug: input.anchorCycleSlug,
+        availablePayers,
+        changes: [`Renamed report to "${newTitle}"`],
+        suggestedName: newTitle,
+        assistantMessage: `Renamed report to "${newTitle}".`,
+      });
+    }
+  }
+
+  if (/^\s*(?:cycle|time\s*window)\s*$/i.test(message)) {
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      spec: null,
+      assistantMessage: "Which billing cycle window would you like to use?",
+      suggestedName: null,
+      suggestedDescription: null,
+      clarificationCandidates: [],
+      quickChips: [
+        "Single cycle",
+        "Trailing 3 cycles",
+        "Trailing 6 cycles",
+        "Year to date",
+      ],
+      changeSummary: null,
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+    };
+  }
+
+  if (/^\s*add\s+column\s*$/i.test(message)) {
+    const allCols = deriveReportColumns({
+      ...input.currentSpec,
+      columns: undefined,
+    } as Parameters<typeof deriveReportColumns>[0]);
+    const currentCols = deriveReportColumns(
+      input.currentSpec as Parameters<typeof deriveReportColumns>[0],
+    );
+    const hiddenCols = allCols.filter(
+      (col) => !currentCols.some((cur) => cur.key === col.key),
+    );
+    if (hiddenCols.length === 0) {
+      return makeHandledResult({
+        spec: cloneSpec(input.currentSpec),
+        anchorCycleSlug: input.anchorCycleSlug,
+        availablePayers,
+        changes: [],
+        assistantMessage:
+          "All available columns are already shown on this report.",
+      });
+    }
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      spec: null,
+      assistantMessage: "Which column would you like to add?",
+      suggestedName: null,
+      suggestedDescription: null,
+      clarificationCandidates: [],
+      quickChips: hiddenCols.map((col) => col.label),
+      pendingAction: AI_REPORT_PENDING_ACTION.ADD_COLUMN,
+      changeSummary: null,
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+    };
+  }
+
+  if (/^\s*remove\s+column\s*$/i.test(message) && !input.selectedTarget?.targetKey) {
+    const currentCols = deriveReportColumns(
+      input.currentSpec as Parameters<typeof deriveReportColumns>[0],
+    );
+    if (currentCols.length <= 1) {
+      return makeHandledResult({
+        spec: cloneSpec(input.currentSpec),
+        anchorCycleSlug: input.anchorCycleSlug,
+        availablePayers,
+        changes: [],
+        assistantMessage:
+          "At least one column must remain visible on the report.",
+      });
+    }
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      spec: null,
+      assistantMessage: "Which column would you like to remove?",
+      suggestedName: null,
+      suggestedDescription: null,
+      clarificationCandidates: [],
+      quickChips: currentCols.map((col) => col.label),
+      pendingAction: AI_REPORT_PENDING_ACTION.REMOVE_COLUMN,
+      changeSummary: null,
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+    };
+  }
+
+  if (
+    !input.selectedTarget &&
+    (input.pendingAction === AI_REPORT_PENDING_ACTION.ADD_COLUMN ||
+      input.pendingAction === AI_REPORT_PENDING_ACTION.REMOVE_COLUMN)
+  ) {
+    const colResult = applyColumnAddOrRemove(
+      input.currentSpec,
+      input.pendingAction === AI_REPORT_PENDING_ACTION.ADD_COLUMN
+        ? "ADD"
+        : "REMOVE",
+      message,
+      input.anchorCycleSlug,
+      availablePayers,
+    );
+    if (colResult) return colResult;
+  }
+
+  if (/^\s*add\s+filter\s*$/i.test(message)) {
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      spec: null,
+      assistantMessage: "Which filter would you like to add?",
+      suggestedName: null,
+      suggestedDescription: null,
+      clarificationCandidates: [],
+      quickChips: [...ADD_FILTER_FIELD_CHIPS],
+      pendingAction: AI_REPORT_PENDING_ACTION.ADD_FILTER,
+      changeSummary: null,
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+    };
+  }
+
+  if (/^\s*remove\s+filter\s*$/i.test(message) && !input.selectedTarget?.targetKey) {
+    const activeControls = input.currentSpec.filterControls ?? [];
+    if (activeControls.length === 0) {
+      return makeHandledResult({
+        spec: cloneSpec(input.currentSpec),
+        anchorCycleSlug: input.anchorCycleSlug,
+        availablePayers,
+        changes: [],
+        assistantMessage: "There are no filters on this report to remove.",
+      });
+    }
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      spec: null,
+      assistantMessage: "Which filter would you like to remove?",
+      suggestedName: null,
+      suggestedDescription: null,
+      clarificationCandidates: [],
+      quickChips: activeControls.map((c) => `Remove ${c.label}`),
+      pendingAction: AI_REPORT_PENDING_ACTION.REMOVE_FILTER,
+      changeSummary: null,
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+    };
+  }
+
+  if (!input.selectedTarget) {
+    const addFieldKey = resolveAddFilterFieldKey(message);
+    if (addFieldKey) {
+      const resolved = resolveColumnFilterControl(addFieldKey, message);
+      if (resolved?.kind === "CLARIFY_DATE") {
+        return {
+          outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+          spec: null,
+          assistantMessage:
+            "Would you like to filter Expense Date by a Single date or a Date range?",
+          suggestedName: null,
+          suggestedDescription: null,
+          clarificationCandidates: [],
+          quickChips: ["Single date", "Date range"],
+          changeSummary: null,
+          optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+            availablePayers,
+          }),
+        };
+      }
+      if (resolved?.kind === "ADD") {
+        const nextSpec = cloneSpec(input.currentSpec);
+        upsertFilterControl(nextSpec, resolved.control);
+        return makeHandledResult({
+          spec: nextSpec,
+          anchorCycleSlug: input.anchorCycleSlug,
+          availablePayers,
+          changes: [`Added ${resolved.label} filter`],
+          assistantMessage: `Added ${resolved.label} to the report filter bar.`,
+        });
+      }
+    }
+  }
+
+  const globalRemoveKey = resolveRemoveFilterKey(
+    message,
+    input.selectedTarget?.targetKey,
+  );
+  if (globalRemoveKey) {
+    const nextSpec = cloneSpec(input.currentSpec);
+    const removed = removeFilterControlByKey(nextSpec, globalRemoveKey);
+    if (removed) {
+      return makeHandledResult({
+        spec: nextSpec,
+        anchorCycleSlug: input.anchorCycleSlug,
+        availablePayers,
+        changes: [`Removed ${globalRemoveKey} filter`],
+        assistantMessage: "Removed that filter from the report.",
+      });
+    }
+  }
+
+  if (
+    !input.selectedTarget &&
+    /^\s*(?:single\s*date|date\s*range)\s*$/i.test(message)
+  ) {
+    const nextSpec = cloneSpec(input.currentSpec);
+    const isRange = /range/i.test(message);
+    upsertFilterControl(nextSpec, {
+      key: "expenseDate",
+      label: "Expense Date",
+      control: isRange
+        ? REPORT_FILTER_CONTROL.DATE_RANGE
+        : REPORT_FILTER_CONTROL.DATE,
+    });
+    return makeHandledResult({
+      spec: nextSpec,
+      anchorCycleSlug: input.anchorCycleSlug,
+      availablePayers,
+      changes: [
+        isRange
+          ? "Added Expense Date (Date Range) filter"
+          : "Added Expense Date (Single Date) filter",
+      ],
+      assistantMessage: isRange
+        ? "Added Expense Date (Date Range) to the report filter bar."
+        : "Added Expense Date (Single Date) to the report filter bar.",
     });
   }
 
@@ -977,6 +1806,26 @@ export function evaluateInternalReportTurn(
     matchedAny = true;
   }
 
+  const icon = extractIcon(message);
+  if (icon) {
+    nextSpec.icon = icon;
+    changes.push(`Icon set to ${icon}`);
+    matchedAny = true;
+  }
+
+  const iconColor = extractIconColor(message);
+  if (iconColor) {
+    nextSpec.iconColor = iconColor;
+    changes.push(`Icon color set to ${iconColor}`);
+    matchedAny = true;
+  }
+
+  const explicitDescription = extractDescriptionText(message);
+  if (explicitDescription) {
+    changes.push("Updated report description");
+    matchedAny = true;
+  }
+
   const sortPatch = extractSort(message, null, nextSpec.groupBy.length > 0);
   if (sortPatch) {
     nextSpec.sort = {
@@ -995,6 +1844,9 @@ export function evaluateInternalReportTurn(
       anchorCycleSlug: input.anchorCycleSlug,
       availablePayers,
       changes,
+      ...(explicitDescription
+        ? { suggestedDescription: explicitDescription }
+        : {}),
     });
   }
 

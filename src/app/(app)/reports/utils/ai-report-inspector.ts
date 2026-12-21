@@ -2,6 +2,7 @@ import { toPng } from "html-to-image";
 import {
   AI_REPORT_CLIENT_LIMITS,
   type AiReportInspectedTarget,
+  type AiReportInspectTargetId,
   type ReportInspectTargetEntry,
 } from "@/utils/ai-report-ui-types";
 
@@ -67,12 +68,16 @@ function isIgnoredReportElement(el: Element): boolean {
 
 export function resolveReportInspectTarget(
   element: Element | null,
+  allowedTargetIds?: readonly AiReportInspectTargetId[],
 ): (AiReportInspectedTarget & { targetEl: HTMLElement }) | null {
   if (!element || isIgnoredReportElement(element)) {
     return null;
   }
 
   for (const entry of REPORT_INSPECT_TARGET_REGISTRY) {
+    if (allowedTargetIds && !allowedTargetIds.includes(entry.id)) {
+      continue;
+    }
     const match = element.closest(entry.selector);
     if (match instanceof HTMLElement && !isIgnoredReportElement(match)) {
       const targetKey = match.getAttribute("data-report-inspect-key")?.trim();

@@ -513,6 +513,12 @@ async function runExpenseReportQuery(
       p_page: page,
       p_page_size: pageSize,
       p_export: request.exportAll ?? false,
+      p_date_from: request.dateFrom ?? null,
+      p_date_to: request.dateTo ?? null,
+      p_search_fields:
+        request.searchFields && request.searchFields.length > 0
+          ? [...request.searchFields]
+          : null,
     },
   )) as {
     rows?: Array<Record<string, string | number | boolean | null>>;

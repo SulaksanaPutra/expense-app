@@ -27,21 +27,58 @@ export function createDefaultReportSpec(): ReportSpecRequest {
     timeWindow: "SINGLE_CYCLE",
     groupBy: [],
     metrics: ["SUM_AMOUNT"],
+    columns: [
+      "expenseDate",
+      "description",
+      "splitMethod",
+      "amountCents",
+      "isLocked",
+    ],
     filters: {},
+    filterControls: [],
     sort: { field: "expense_date", direction: "DESC" },
   };
 }
 
+const FILTER_CONTROL_DEFAULT_LABELS: Record<string, string> = {
+  expenseDate: "Expense Date",
+  categories: "Categories",
+  paidByIds: "Paid By",
+  splitMethods: "Split Method",
+  isLocked: "Locked Only",
+  search: "Search",
+};
+
 export function toReportSpecRequest(
   spec: ReportSpecResource,
 ): ReportSpecRequest {
+  const filterControls: ReportSpecRequest["filterControls"] = Object.entries(
+    spec.filterControlTypes ?? {},
+  ).flatMap(([key, control]) => {
+    if (!control) return [];
+    const typedKey = key as ReportSpecRequest["filterControls"][number]["key"];
+    return [
+      {
+        key: typedKey,
+        label: FILTER_CONTROL_DEFAULT_LABELS[key] ?? key,
+        control,
+        ...(typedKey === "search" && spec.filterSearchFields?.length
+          ? { searchFields: [...spec.filterSearchFields] }
+          : {}),
+      },
+    ];
+  });
   return {
     schemaVersion: spec.schemaVersion,
     dataset: spec.dataset,
     timeWindow: spec.timeWindow,
     groupBy: [...spec.groupBy],
     metrics: [...spec.metrics],
+    ...(spec.columns?.length ? { columns: [...spec.columns] } : {}),
     filters: {
+      date: spec.filterDate ?? undefined,
+      dateFrom: spec.filterDateFrom ?? undefined,
+      dateTo: spec.filterDateTo ?? undefined,
       categories:
         spec.filterCategories.length > 0
           ? [...spec.filterCategories]
@@ -55,6 +92,7 @@ export function toReportSpecRequest(
       isLocked: spec.filterIsLocked,
       search: spec.filterSearch ?? undefined,
     },
+    filterControls,
     sort: { field: spec.sortField, direction: spec.sortDirection },
     icon: spec.icon,
     iconColor: spec.iconColor,

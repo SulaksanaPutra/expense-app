@@ -643,17 +643,26 @@ describe("ai-report-builder-helpers edge cases", () => {
         timeWindow: "TRAILING_3_CYCLES",
         groupBy: ["category"],
         metrics: ["SUM_AMOUNT"],
+        columns: [],
+        filterDate: null,
+        filterDateFrom: null,
+        filterDateTo: null,
         filterCategories: [],
         filterPaidByIds: [],
         filterSplitMethods: [],
         filterIsLocked: null,
         filterSearch: null,
+        filterControlTypes: {},
+        filterSearchFields: [],
         sortField: "SUM_AMOUNT",
         sortDirection: "DESC",
       };
 
       const normalizedEmpty = toReportSpecRequest(resource);
       expect(normalizedEmpty.filters).toEqual({
+        date: undefined,
+        dateFrom: undefined,
+        dateTo: undefined,
         categories: undefined,
         paidByIds: undefined,
         splitMethods: undefined,
@@ -671,6 +680,9 @@ describe("ai-report-builder-helpers edge cases", () => {
       };
       const normalizedPopulated = toReportSpecRequest(populated);
       expect(normalizedPopulated.filters).toEqual({
+        date: undefined,
+        dateFrom: undefined,
+        dateTo: undefined,
         categories: ["GROCERIES"],
         paidByIds: ["u1"],
         splitMethods: ["EQUAL"],

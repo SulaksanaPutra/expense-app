@@ -17,10 +17,12 @@ import {
   AI_REPORT_CLIENT_LIMITS,
   AI_REPORT_CLIENT_MESSAGES,
   AI_REPORT_FALLBACK_REASON,
+  AI_REPORT_PENDING_ACTION,
   AI_REPORT_RESPONSE_SOURCE,
   type AiReportContextHandshakeEntry,
   type AiReportFallbackReason,
   type AiReportInspectedTarget,
+  type AiReportPendingAction,
   type AiReportResponseSource,
 } from "@/utils/ai-report-ui-types";
 import {
@@ -142,6 +144,9 @@ export function useAiReportBuilder(params: {
   const [isInspecting, setIsInspecting] = React.useState(false);
   const [selectedTarget, setSelectedTarget] =
     React.useState<AiReportInspectedTarget | null>(null);
+  const [pendingAction, setPendingAction] =
+    React.useState<AiReportPendingAction | null>(null);
+  const [contextualChips, setContextualChips] = React.useState<string[]>([]);
   const [enabledSortFields, setEnabledSortFields] = React.useState<string[]>(
     [],
   );
@@ -204,9 +209,14 @@ export function useAiReportBuilder(params: {
   );
 
   const handleSendMessage = React.useCallback(
-    async (overridePrompt?: string) => {
+    async (
+      overridePrompt?: string,
+      targetOverride?: AiReportInspectedTarget | null,
+    ) => {
       const text = (overridePrompt ?? chatInput).trim();
       if (!text || chatLoading) return;
+      const effectiveTarget =
+        targetOverride !== undefined ? targetOverride : selectedTarget;
 
       const userMessageId = `user-${Date.now()}-${messages.length}`;
       const nextMessages = [
@@ -330,7 +340,8 @@ export function useAiReportBuilder(params: {
           groupId: activeGroupId,
           groups,
           handshakeEntries,
-          selectedTarget,
+          selectedTarget: effectiveTarget,
+          pendingAction,
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -366,7 +377,9 @@ export function useAiReportBuilder(params: {
         }
         if (
           result.data.suggestedName &&
-          (!title.trim() || title === "Untitled Report")
+          (!title.trim() ||
+            title === "Untitled Report" ||
+            result.changeSummary?.startsWith("Renamed report"))
         ) {
           setTitle(result.data.suggestedName);
         }
@@ -383,6 +396,17 @@ export function useAiReportBuilder(params: {
             clarificationCandidates: result.data.clarificationCandidates,
           },
         ]);
+        if (result.data.status === "CLARIFY") {
+          const nextChips =
+            result.quickChips && result.quickChips.length > 0
+              ? result.quickChips
+              : result.data.clarificationCandidates.map((c) => c.label);
+          setContextualChips(nextChips);
+          setPendingAction(result.pendingAction ?? null);
+        } else {
+          setContextualChips([]);
+          setPendingAction(null);
+        }
         if (result.data.status === "READY") {
           setPreview(
             toPreviewExecution(
@@ -418,6 +442,7 @@ export function useAiReportBuilder(params: {
       groups,
       handshakeEntries,
       messages,
+      pendingAction,
       selectedTarget,
       spec,
       title,
@@ -579,9 +604,18 @@ export function useAiReportBuilder(params: {
     setIsInspecting(false);
   }, []);
 
+  const handleCancelSubflow = React.useCallback(() => {
+    setPendingAction(null);
+    setContextualChips([]);
+    setSelectedTarget(null);
+    setIsInspecting(false);
+    setDefaultBehaviorMode(null);
+  }, []);
+
   const handleSelectInspectTarget = React.useCallback(
     (target: AiReportInspectedTarget) => {
       setSelectedTarget(target);
+      setContextualChips([]);
       setIsInspecting(false);
       setMobilePane("chat");
       const summary = target.textSnippet
@@ -590,6 +624,21 @@ export function useAiReportBuilder(params: {
       setHandshakeEntries((prev) =>
         appendHandshakeEntry(prev, "INSPECT_TARGET", summary),
       );
+      if (pendingAction === AI_REPORT_PENDING_ACTION.ADD_FILTER) {
+        setPendingAction(null);
+        void handleSendMessage("Add filter by it", target);
+        return;
+      }
+      if (pendingAction === AI_REPORT_PENDING_ACTION.REMOVE_FILTER) {
+        setPendingAction(null);
+        void handleSendMessage("Remove filter", target);
+        return;
+      }
+      if (pendingAction === AI_REPORT_PENDING_ACTION.REMOVE_COLUMN) {
+        setPendingAction(null);
+        void handleSendMessage("Remove column", target);
+        return;
+      }
       const stamp = Date.now();
       setMessages((prev) => [
         ...prev,
@@ -609,12 +658,19 @@ export function useAiReportBuilder(params: {
         },
       ]);
     },
-    [],
+    [handleSendMessage, pendingAction],
   );
 
   const updateFilters = React.useCallback(
     (patch: Partial<ReportSpecRequest["filters"]>) => {
       applySpecChange({ ...spec, filters: { ...spec.filters, ...patch } });
+    },
+    [applySpecChange, spec],
+  );
+
+  const handleReorderColumns = React.useCallback(
+    (nextColumnOrder: string[]) => {
+      applySpecChange({ ...spec, columns: nextColumnOrder });
     },
     [applySpecChange, spec],
   );
@@ -736,6 +792,8 @@ export function useAiReportBuilder(params: {
     reconnectFeedback,
     isInspecting,
     selectedTarget,
+    pendingAction,
+    contextualChips,
     enabledSortFields,
     defaultBehaviorMode,
     handshakeEntries,
@@ -753,6 +811,7 @@ export function useAiReportBuilder(params: {
     handleSendMessage,
     handleStartInspect,
     handleCancelInspect,
+    handleCancelSubflow,
     handleSelectInspectTarget,
     handleCancelDefaultBehavior,
     handleSubmitDefaultSort,
@@ -763,6 +822,7 @@ export function useAiReportBuilder(params: {
     handleSave,
     updateFilters,
     handleSortChange,
+    handleReorderColumns,
     handleResetFilters,
   };
 }

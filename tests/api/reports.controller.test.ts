@@ -97,6 +97,7 @@ function makeBaseSpec(
     groupBy: [],
     metrics: [REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT],
     filters: {},
+    filterControls: [],
     sort: {
       field: REPORT_SORT_FIELD.EXPENSE_DATE,
       direction: REPORT_SORT_DIRECTION.DESC,

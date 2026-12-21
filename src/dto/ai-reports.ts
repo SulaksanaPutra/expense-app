@@ -4,10 +4,13 @@ import type {
   GroupStatus,
   ReportDataset,
   ReportEntityType,
+  ReportFilterControl,
+  ReportFilterKey,
   ReportGroupBy,
   ReportIcon,
   ReportIconColor,
   ReportMetric,
+  ReportSearchableField,
   ReportSortDirection,
   ReportSortField,
   ReportTimeWindow,
@@ -87,11 +90,17 @@ export interface AiBuilderChatDataResource {
     timeWindow: ReportTimeWindow;
     groupBy: ReportGroupBy[];
     metrics: ReportMetric[];
+    columns: string[];
+    filterDate: string | null;
+    filterDateFrom: string | null;
+    filterDateTo: string | null;
     filterCategories: string[];
     filterPaidByIds: string[];
     filterSplitMethods: SplitMethod[];
     filterIsLocked: boolean | null;
     filterSearch: string | null;
+    filterControlTypes: Partial<Record<ReportFilterKey, ReportFilterControl>>;
+    filterSearchFields: ReportSearchableField[];
     sortField: ReportSortField;
     sortDirection: ReportSortDirection;
     icon?: ReportIcon;
@@ -124,11 +133,17 @@ export interface AiQuickChatDataResource {
     timeWindow: ReportTimeWindow;
     groupBy: ReportGroupBy[];
     metrics: ReportMetric[];
+    columns: string[];
+    filterDate: string | null;
+    filterDateFrom: string | null;
+    filterDateTo: string | null;
     filterCategories: string[];
     filterPaidByIds: string[];
     filterSplitMethods: SplitMethod[];
     filterIsLocked: boolean | null;
     filterSearch: string | null;
+    filterControlTypes: Partial<Record<ReportFilterKey, ReportFilterControl>>;
+    filterSearchFields: ReportSearchableField[];
     sortField: ReportSortField;
     sortDirection: ReportSortDirection;
     icon?: ReportIcon;

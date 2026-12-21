@@ -30,6 +30,7 @@ export interface ReportDataTableProps {
   sortField: string;
   sortDirection: "ASC" | "DESC";
   onSortChange?: (field: string) => void;
+  onReorderColumns?: (nextColumnOrder: string[]) => void;
   allowedSortFields?: readonly string[];
   currentPage: number;
   totalPages: number;
@@ -51,6 +52,7 @@ export function ReportDataTable({
   sortField,
   sortDirection,
   onSortChange,
+  onReorderColumns,
   allowedSortFields,
   currentPage,
   totalPages,
@@ -69,6 +71,10 @@ export function ReportDataTable({
     [entities],
   );
   const colSpan = Math.max(1, columns.length);
+  const draggedColKeyRef = React.useRef<string | null>(null);
+  const [dragOverColKey, setDragOverColKey] = React.useState<string | null>(
+    null,
+  );
 
   return (
     <Card
@@ -96,12 +102,7 @@ export function ReportDataTable({
           <TableRow className="hover:bg-transparent">
             {columns.map((column) => {
               const targetSort = resolveReportSortField(column.key);
-              const inspectLabel = allowedSortFields
-                ? targetSort
-                    .replace(/_/g, " ")
-                    .toLowerCase()
-                    .replace(/\b\w/g, (c) => c.toUpperCase())
-                : column.label;
+              const inspectLabel = column.label;
               const isSortable =
                 column.sortable &&
                 (!allowedSortFields || allowedSortFields.includes(targetSort));
@@ -129,7 +130,76 @@ export function ReportDataTable({
                       ? () => onSortChange(targetSort)
                       : undefined
                   }
-                  className={getReportColumnAlignClass(column)}
+                  draggable={Boolean(onReorderColumns)}
+                  onDragStart={
+                    onReorderColumns
+                      ? (e) => {
+                          draggedColKeyRef.current = column.key;
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", column.key);
+                        }
+                      : undefined
+                  }
+                  onDragOver={
+                    onReorderColumns
+                      ? (e) => {
+                          if (
+                            !draggedColKeyRef.current ||
+                            draggedColKeyRef.current === column.key
+                          ) {
+                            return;
+                          }
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "move";
+                          if (dragOverColKey !== column.key) {
+                            setDragOverColKey(column.key);
+                          }
+                        }
+                      : undefined
+                  }
+                  onDragLeave={
+                    onReorderColumns
+                      ? () => {
+                          if (dragOverColKey === column.key) {
+                            setDragOverColKey(null);
+                          }
+                        }
+                      : undefined
+                  }
+                  onDrop={
+                    onReorderColumns
+                      ? (e) => {
+                          e.preventDefault();
+                          const sourceKey =
+                            draggedColKeyRef.current ??
+                            e.dataTransfer.getData("text/plain");
+                          draggedColKeyRef.current = null;
+                          setDragOverColKey(null);
+                          if (!sourceKey || sourceKey === column.key) return;
+                          const keys = columns.map((c) => c.key);
+                          const fromIdx = keys.indexOf(sourceKey);
+                          const toIdx = keys.indexOf(column.key);
+                          if (fromIdx === -1 || toIdx === -1) return;
+                          const next = [...keys];
+                          next.splice(fromIdx, 1);
+                          next.splice(toIdx, 0, sourceKey);
+                          onReorderColumns(next);
+                        }
+                      : undefined
+                  }
+                  onDragEnd={
+                    onReorderColumns
+                      ? () => {
+                          draggedColKeyRef.current = null;
+                          setDragOverColKey(null);
+                        }
+                      : undefined
+                  }
+                  className={cn(
+                    getReportColumnAlignClass(column),
+                    onReorderColumns && "cursor-grab active:cursor-grabbing",
+                    dragOverColKey === column.key && "bg-surface-container-low",
+                  )}
                 >
                   {column.label}
                 </TableHead>

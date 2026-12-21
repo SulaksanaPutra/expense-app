@@ -345,6 +345,7 @@ describe("aiReportsService mutation coverage", () => {
         groupBy: [],
         metrics: [],
         filters: { paidByIds: [USER_1] },
+        filterControls: [],
         sort: {
           field: REPORT_SORT_FIELD.EXPENSE_DATE,
           direction: REPORT_SORT_DIRECTION.DESC,
@@ -374,6 +375,7 @@ describe("aiReportsService mutation coverage", () => {
         isLocked: true,
         search: "s".repeat(AI_REPORT_LIMITS.MAX_SEARCH_LENGTH),
       },
+      filterControls: [],
       sort: {
         field: REPORT_SORT_FIELD.CATEGORY,
         direction: REPORT_SORT_DIRECTION.ASC,
@@ -435,6 +437,7 @@ describe("aiReportsService mutation coverage", () => {
         splitMethods: [],
         isLocked: null,
       },
+      filterControls: [],
       sort: {
         field: REPORT_SORT_FIELD.EXPENSE_DATE,
         direction: REPORT_SORT_DIRECTION.DESC,
@@ -510,6 +513,7 @@ describe("aiReportsService mutation coverage", () => {
         groupBy: [],
         metrics: [],
         filters: {},
+        filterControls: [],
         sort: {
           field: REPORT_SORT_FIELD.EXPENSE_DATE,
           direction: REPORT_SORT_DIRECTION.DESC,
@@ -779,6 +783,7 @@ describe("aiReportsService mutation coverage", () => {
         groupBy: [],
         metrics: [],
         filters: { paidByIds: [USER_1] },
+        filterControls: [],
         sort: {
           field: REPORT_SORT_FIELD.EXPENSE_DATE,
           direction: REPORT_SORT_DIRECTION.DESC,

@@ -33,6 +33,7 @@ function makeSpec(overrides: Partial<ReportSpec> = {}): ReportSpec {
       REPORT_METRIC.MAX_EXPENSE_DATE,
     ],
     filters: {},
+    filterControls: [],
     sort: {
       field: REPORT_SORT_FIELD.EXPENSE_DATE,
       direction: REPORT_SORT_DIRECTION.DESC,

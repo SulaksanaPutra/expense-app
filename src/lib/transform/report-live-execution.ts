@@ -53,6 +53,9 @@ export interface LiveReportQueryDeps {
     splitMethods?: SplitMethod[] | null;
     isLocked?: boolean | null;
     description?: string | null;
+    dateFrom?: string | null;
+    dateTo?: string | null;
+    searchFields?: string[] | null;
     groupBy?: ReportGroupBy[];
     metrics?: ReportMetric[];
     sortField?: ReportSortField;
@@ -212,6 +215,14 @@ export async function executeLiveReportQuery(
     };
   }
 
+  const searchControl = (spec.filterControls ?? []).find(
+    (ctrl) => ctrl.key === "search",
+  );
+  const dateFrom =
+    spec.filters.date?.trim() || spec.filters.dateFrom?.trim() || null;
+  const dateTo =
+    spec.filters.date?.trim() || spec.filters.dateTo?.trim() || null;
+
   const rpcResult = await deps.runExpenseReportQuery({
     groupIds: scopedGroupIds,
     cycleSlugs,
@@ -226,6 +237,12 @@ export async function executeLiveReportQuery(
     description: spec.filters.search?.trim()
       ? spec.filters.search.trim()
       : null,
+    dateFrom,
+    dateTo,
+    searchFields:
+      searchControl?.searchFields && searchControl.searchFields.length > 0
+        ? [...searchControl.searchFields]
+        : null,
     groupBy: spec.groupBy,
     metrics: spec.metrics,
     sortField: spec.sort.field,

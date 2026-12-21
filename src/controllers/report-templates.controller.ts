@@ -17,10 +17,13 @@ import { authSession } from "@/lib/auth/session";
 import {
   BOOLEAN_STRING,
   REPORT_DATASET,
+  REPORT_FILTER_CONTROL,
+  REPORT_FILTER_KEYS,
   REPORT_GROUP_BY,
   REPORT_ICON,
   REPORT_ICON_COLOR,
   REPORT_METRIC,
+  REPORT_SEARCHABLE_FIELD,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
   REPORT_TEMPLATE_DEFAULTS,
@@ -171,8 +174,12 @@ async function create(
                 new Set(items).size === items.length,
             )
             .default([]),
+          columns: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
           filters: z
             .object({
+              date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+              dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+              dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
               categories: z
                 .array(z.string().trim().min(1).max(80))
                 .max(50)
@@ -193,6 +200,36 @@ async function create(
             })
             .strict()
             .default({}),
+          filterControls: z
+            .array(
+              z
+                .object({
+                  key: z.enum(REPORT_FILTER_KEYS),
+                  label: z.string().trim().min(1).max(80),
+                  control: z.enum([
+                    REPORT_FILTER_CONTROL.DATE,
+                    REPORT_FILTER_CONTROL.DATE_RANGE,
+                    REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+                    REPORT_FILTER_CONTROL.MEMBER_SELECT,
+                    REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+                    REPORT_FILTER_CONTROL.BOOLEAN,
+                    REPORT_FILTER_CONTROL.SEARCH,
+                  ]),
+                  searchFields: z
+                    .array(
+                      z.enum([
+                        REPORT_SEARCHABLE_FIELD.DESCRIPTION,
+                        REPORT_SEARCHABLE_FIELD.CATEGORY,
+                        REPORT_SEARCHABLE_FIELD.AMOUNT_CENTS,
+                        REPORT_SEARCHABLE_FIELD.CYCLE_SLUG,
+                      ]),
+                    )
+                    .optional(),
+                })
+                .strict(),
+            )
+            .max(10)
+            .default([]),
           sort: z
             .object({
               field: z.enum([
@@ -317,8 +354,12 @@ async function update(
                   new Set(items).size === items.length,
               )
               .default([]),
+            columns: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
             filters: z
               .object({
+                date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+                dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+                dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
                 categories: z
                   .array(z.string().trim().min(1).max(80))
                   .max(50)
@@ -339,6 +380,36 @@ async function update(
               })
               .strict()
               .default({}),
+            filterControls: z
+              .array(
+                z
+                  .object({
+                    key: z.enum(REPORT_FILTER_KEYS),
+                    label: z.string().trim().min(1).max(80),
+                    control: z.enum([
+                      REPORT_FILTER_CONTROL.DATE,
+                      REPORT_FILTER_CONTROL.DATE_RANGE,
+                      REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+                      REPORT_FILTER_CONTROL.MEMBER_SELECT,
+                      REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+                      REPORT_FILTER_CONTROL.BOOLEAN,
+                      REPORT_FILTER_CONTROL.SEARCH,
+                    ]),
+                    searchFields: z
+                      .array(
+                        z.enum([
+                          REPORT_SEARCHABLE_FIELD.DESCRIPTION,
+                          REPORT_SEARCHABLE_FIELD.CATEGORY,
+                          REPORT_SEARCHABLE_FIELD.AMOUNT_CENTS,
+                          REPORT_SEARCHABLE_FIELD.CYCLE_SLUG,
+                        ]),
+                      )
+                      .optional(),
+                  })
+                  .strict(),
+              )
+              .max(10)
+              .default([]),
             sort: z
               .object({
                 field: z.enum([

@@ -940,6 +940,9 @@ describe("transactionsService mutation coverage", () => {
           p_page: 1,
           p_page_size: 25,
           p_export: false,
+          p_date_from: null,
+          p_date_to: null,
+          p_search_fields: null,
         },
       },
     ]);

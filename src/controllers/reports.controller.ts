@@ -16,10 +16,13 @@ import {
   BOOLEAN_STRING,
   GROUP_MEMBER_ERROR_CODES,
   REPORT_DATASET,
+  REPORT_FILTER_CONTROL,
+  REPORT_FILTER_KEYS,
   REPORT_GROUP_BY,
   REPORT_ICON,
   REPORT_ICON_COLOR,
   REPORT_METRIC,
+  REPORT_SEARCHABLE_FIELD,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
   REPORT_TEMPLATE_LIMITS,
@@ -99,7 +102,11 @@ async function preview(
             )
             .max(4)
             .refine((items) => new Set(items).size === items.length),
+          columns: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
           filters: z.object({
+            date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+            dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+            dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             categories: z.array(z.string().min(1)).optional(),
             paidByIds: z.array(z.uuid()).optional(),
             splitMethods: z
@@ -115,6 +122,34 @@ async function preview(
             isLocked: z.boolean().nullable().optional(),
             search: z.string().max(200).optional(),
           }),
+          filterControls: z
+            .array(
+              z.object({
+                key: z.enum(REPORT_FILTER_KEYS),
+                label: z.string().trim().min(1).max(80),
+                control: z.enum([
+                  REPORT_FILTER_CONTROL.DATE,
+                  REPORT_FILTER_CONTROL.DATE_RANGE,
+                  REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+                  REPORT_FILTER_CONTROL.MEMBER_SELECT,
+                  REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+                  REPORT_FILTER_CONTROL.BOOLEAN,
+                  REPORT_FILTER_CONTROL.SEARCH,
+                ]),
+                searchFields: z
+                  .array(
+                    z.enum([
+                      REPORT_SEARCHABLE_FIELD.DESCRIPTION,
+                      REPORT_SEARCHABLE_FIELD.CATEGORY,
+                      REPORT_SEARCHABLE_FIELD.AMOUNT_CENTS,
+                      REPORT_SEARCHABLE_FIELD.CYCLE_SLUG,
+                    ]),
+                  )
+                  .optional(),
+              }),
+            )
+            .max(10)
+            .default([]),
           sort: z.object({
             field: z.enum([
               REPORT_SORT_FIELD.EXPENSE_DATE,
@@ -246,7 +281,11 @@ async function executeUnsaved(
             )
             .max(4)
             .refine((items) => new Set(items).size === items.length),
+          columns: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
           filters: z.object({
+            date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+            dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+            dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             categories: z.array(z.string().min(1)).optional(),
             paidByIds: z.array(z.uuid()).optional(),
             splitMethods: z
@@ -262,6 +301,34 @@ async function executeUnsaved(
             isLocked: z.boolean().nullable().optional(),
             search: z.string().max(200).optional(),
           }),
+          filterControls: z
+            .array(
+              z.object({
+                key: z.enum(REPORT_FILTER_KEYS),
+                label: z.string().trim().min(1).max(80),
+                control: z.enum([
+                  REPORT_FILTER_CONTROL.DATE,
+                  REPORT_FILTER_CONTROL.DATE_RANGE,
+                  REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+                  REPORT_FILTER_CONTROL.MEMBER_SELECT,
+                  REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+                  REPORT_FILTER_CONTROL.BOOLEAN,
+                  REPORT_FILTER_CONTROL.SEARCH,
+                ]),
+                searchFields: z
+                  .array(
+                    z.enum([
+                      REPORT_SEARCHABLE_FIELD.DESCRIPTION,
+                      REPORT_SEARCHABLE_FIELD.CATEGORY,
+                      REPORT_SEARCHABLE_FIELD.AMOUNT_CENTS,
+                      REPORT_SEARCHABLE_FIELD.CYCLE_SLUG,
+                    ]),
+                  )
+                  .optional(),
+              }),
+            )
+            .max(10)
+            .default([]),
           sort: z.object({
             field: z.enum([
               REPORT_SORT_FIELD.EXPENSE_DATE,
