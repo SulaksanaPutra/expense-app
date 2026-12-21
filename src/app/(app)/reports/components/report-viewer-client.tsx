@@ -218,6 +218,25 @@ export function ReportViewerClient({
 
       <div data-tour="report-viewer-filters">
       <ReportFilterBar
+        controls={Object.entries(template.spec.filterControlTypes ?? {}).flatMap(
+          ([key, control]) =>
+            control
+              ? [
+                  {
+                    key: key as keyof typeof template.spec.filterControlTypes,
+                    label: key,
+                    control,
+                    ...(key === "search" &&
+                    template.spec.filterSearchFields?.length
+                      ? { searchFields: [...template.spec.filterSearchFields] }
+                      : {}),
+                  },
+                ]
+              : [],
+        )}
+        date={state.date}
+        dateFrom={state.dateFrom}
+        dateTo={state.dateTo}
         categories={state.categories}
         availableCategories={state.availableCategories}
         paidById={state.paidById}
@@ -227,6 +246,9 @@ export function ReportViewerClient({
         searchQuery={state.searchQuery}
         hasActiveOverrides={state.hasActiveOverrides}
         disabled={state.loading}
+        onDateChange={state.setDate}
+        onDateFromChange={state.setDateFrom}
+        onDateToChange={state.setDateTo}
         onCategoriesChange={state.setCategories}
         onPaidByChange={state.setPaidById}
         onSplitMethodChange={state.setSplitMethod}
