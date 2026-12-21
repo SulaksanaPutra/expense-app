@@ -549,6 +549,23 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     expect(result.data.status).toBe(AI_CHAT_STATUS.CLARIFY);
   });
 
+  it("forwards DispatchContext.signal to aiReportsService.interpretBuilderPrompt", async () => {
+    const controller = new AbortController();
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    serviceMocks.interpretBuilderPrompt.mockResolvedValueOnce(
+      makeReadyInterpretation(),
+    );
+
+    await aiReportsController.createChatTurn(
+      { messages: [{ role: AI_CHAT_ROLE.USER, content: "Show groceries" }] },
+      { signal: controller.signal },
+    );
+
+    expect(serviceMocks.interpretBuilderPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ signal: controller.signal }),
+    );
+  });
+
   it("propagates AiServiceUnavailableError (HTTP 503)", async () => {
     serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
     serviceMocks.interpretBuilderPrompt.mockRejectedValueOnce(
@@ -928,6 +945,26 @@ describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () =
         avatarUrl: null,
       },
     ]);
+  });
+
+  it("forwards DispatchContext.signal to aiReportsService.interpretQuickChatPrompt", async () => {
+    const controller = new AbortController();
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    serviceMocks.interpretQuickChatPrompt.mockResolvedValueOnce(
+      makeReadyInterpretation({
+        status: AI_CHAT_STATUS.CLARIFY,
+        spec: null,
+      }),
+    );
+
+    await aiReportsController.quickChat(
+      { messages: [{ role: AI_CHAT_ROLE.USER, content: "Show spend" }] },
+      { signal: controller.signal },
+    );
+
+    expect(serviceMocks.interpretQuickChatPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ signal: controller.signal }),
+    );
   });
 
   it("propagates AiServiceUnavailableError (HTTP 503)", async () => {

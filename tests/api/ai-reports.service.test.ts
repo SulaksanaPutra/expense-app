@@ -928,4 +928,68 @@ describe("aiReportsService (#239)", () => {
       expect(result.assistantMessage).toBe(`Fallback succeeded after ${status}.`);
     },
   );
+
+  it("short-circuits immediately without calling Gemini when parent signal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "Show spend" }],
+        resolveEntities: vi.fn(),
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(AiServiceUnavailableError);
+
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+  });
+
+  it("aborts in-flight attempt and prevents fallback model calls when parent signal aborts", async () => {
+    process.env.GEMINI_MODELS = "model-abort-1:15,model-abort-2:5";
+    const controller = new AbortController();
+    const triedModels: string[] = [];
+    let capturedSignal: AbortSignal | undefined;
+
+    mockGenerateContent.mockImplementation(
+      (req: { model: string; config?: { abortSignal?: AbortSignal } }) => {
+        triedModels.push(req.model);
+        capturedSignal = req.config?.abortSignal;
+        controller.abort();
+        return new Promise(() => {});
+      },
+    );
+
+    await expect(
+      aiReportsService.interpretQuickChatPrompt({
+        messages: [{ role: "user", content: "Show spend" }],
+        resolveEntities: vi.fn(),
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(AiServiceUnavailableError);
+
+    expect(triedModels).toEqual(["model-abort-1"]);
+    expect(capturedSignal?.aborted).toBe(true);
+  });
+
+  it("prevents fallback model calls when parent signal aborts on a retryable HTTP 429 error", async () => {
+    process.env.GEMINI_MODELS = "model-abort-429-1:15,model-abort-429-2:5";
+    const controller = new AbortController();
+    const triedModels: string[] = [];
+
+    mockGenerateContent.mockImplementation(async (req: { model: string }) => {
+      triedModels.push(req.model);
+      controller.abort();
+      throw Object.assign(new Error("429 RESOURCE_EXHAUSTED"), { status: 429 });
+    });
+
+    await expect(
+      aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "Show spend" }],
+        resolveEntities: vi.fn(),
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(AiServiceUnavailableError);
+
+    expect(triedModels).toEqual(["model-abort-429-1"]);
+  });
 });

@@ -8,6 +8,7 @@ import type {
 } from "@/dto/ai-reports";
 import { ReportSpecResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
+import type { DispatchContext } from "@/lib/api/dispatch";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
@@ -152,6 +153,7 @@ function createEntityResolver(
 
 async function createChatTurn(
   rawInput: unknown,
+  context?: DispatchContext,
 ): Promise<AiBuilderChatResponse> {
   const userId = await authSession.getUserId();
   const request: AiBuilderChatRequest = parseInput(
@@ -326,6 +328,7 @@ async function createChatTurn(
     anchorCycleSlug,
     resolveEntities,
     ...(allowedUserIds ? { allowedUserIds } : {}),
+    ...(context?.signal ? { signal: context.signal } : {}),
   });
 
   if (
@@ -534,7 +537,10 @@ async function createLivePreview(
   );
 }
 
-async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
+async function quickChat(
+  rawInput: unknown,
+  context?: DispatchContext,
+): Promise<AiQuickChatResponse> {
   const userId = await authSession.getUserId();
   const request: AiQuickChatRequest = parseInput(
     z.object({
@@ -599,6 +605,7 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
     activeGroupId: request.activeGroupId ?? null,
     anchorCycleSlug,
     resolveEntities: createEntityResolver(userId),
+    ...(context?.signal ? { signal: context.signal } : {}),
   });
 
   if (

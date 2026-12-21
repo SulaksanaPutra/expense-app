@@ -97,16 +97,28 @@ async function interpretReportPrompt(
       query: string;
     }) => Promise<Array<{ id: string; name: string }>>;
     allowedUserIds?: ReadonlySet<string>;
+    signal?: AbortSignal;
   },
 ): Promise<AiReportInterpretationOutput> {
   const startedAt = Date.now();
   let toolRounds = 0;
   let usage: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number } | undefined;
 
+  const throwIfClientAborted = (): void => {
+    if (input.signal?.aborted) {
+      throw new AiServiceUnavailableError({
+        reason: AI_SERVICE_ERROR_REASON.TIMEOUT,
+        cause: input.signal.reason,
+      });
+    }
+  };
+
   try {
     const apiKey = trimNonEmpty(process.env.GEMINI_API_KEY);
     if (!apiKey)
       throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.MISSING_API_KEY });
+
+    throwIfClientAborted();
 
     const deadlineMs = Date.now() + (input.timeoutMs ?? AI_GEMINI_CONFIG.DEFAULT_TIMEOUT_MS);
     const client = new GoogleGenAI({ apiKey });
@@ -161,6 +173,7 @@ async function interpretReportPrompt(
     >();
 
     for (let round = 0; round <= AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS; round++) {
+      throwIfClientAborted();
       const remainingForModel = Math.max(0, deadlineMs - Date.now());
       if (remainingForModel === 0) {
         throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT });
@@ -169,6 +182,7 @@ async function interpretReportPrompt(
       const candidateModels = selectModelOrder();
       let response: Awaited<ReturnType<typeof client.models.generateContent>> | undefined;
       for (let i = 0; i < candidateModels.length; i++) {
+        throwIfClientAborted();
         const candidateModel = candidateModels[i];
         if (!candidateModel) continue;
         const remainingForAttempt = Math.max(0, deadlineMs - Date.now());
@@ -182,17 +196,37 @@ async function interpretReportPrompt(
         );
         const hasNextModel = i < candidateModels.length - 1;
         const attemptController = new AbortController();
-        const attemptSignal = createAttemptSignal(attemptTimeoutMs, attemptController.signal);
+        const parentSignal = input.signal
+          ? AbortSignal.any([attemptController.signal, input.signal])
+          : attemptController.signal;
+        const attemptSignal = createAttemptSignal(attemptTimeoutMs, parentSignal);
         const thinkingConfig = candidateModel.startsWith(AI_GEMINI_CONFIG.THINKING_DISABLED_MODEL_PREFIX)
           ? { thinkingBudget: 0 }
           : undefined;
         let modelTimer: ReturnType<typeof setTimeout> | null = null;
+        let onParentAbort: (() => void) | null = null;
         try {
           const timeoutPromise = new Promise<never>((_, reject) => {
             modelTimer = setTimeout(() => {
               attemptController.abort();
               reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT }));
             }, attemptTimeoutMs);
+            if (input.signal) {
+              onParentAbort = () => {
+                attemptController.abort();
+                reject(
+                  new AiServiceUnavailableError({
+                    reason: AI_SERVICE_ERROR_REASON.TIMEOUT,
+                    cause: input.signal?.reason,
+                  }),
+                );
+              };
+              if (input.signal.aborted) {
+                onParentAbort();
+              } else {
+                input.signal.addEventListener("abort", onParentAbort, { once: true });
+              }
+            }
           });
           response = await Promise.race([
             client.models.generateContent({
@@ -216,6 +250,13 @@ async function interpretReportPrompt(
           ]);
           break;
         } catch (err) {
+          if (input.signal?.aborted) {
+            if (err instanceof AiServiceUnavailableError) throw err;
+            throw new AiServiceUnavailableError({
+              reason: AI_SERVICE_ERROR_REASON.TIMEOUT,
+              cause: err,
+            });
+          }
           const isAttemptTimeout =
             (err instanceof AiServiceUnavailableError &&
               isPlainRecord(err.details) &&
@@ -250,12 +291,16 @@ async function interpretReportPrompt(
               if (backoffMs > 0) {
                 await new Promise((resolve) => setTimeout(resolve, backoffMs));
               }
+              throwIfClientAborted();
               continue;
             }
           }
           throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.UPSTREAM_ERROR, cause: err });
         } finally {
           if (modelTimer !== null) clearTimeout(modelTimer);
+          if (input.signal && onParentAbort) {
+            input.signal.removeEventListener("abort", onParentAbort);
+          }
         }
       }
       if (!response)
@@ -265,6 +310,7 @@ async function interpretReportPrompt(
 
       const calls = response.functionCalls ?? [];
       if (calls.length > 0) {
+        throwIfClientAborted();
         if (round >= AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS)
           throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.MAX_TOOL_ROUNDS_EXCEEDED });
         const selectedCalls = calls.slice(0, MAX_TOOL_CALLS_PER_ROUND);
@@ -643,6 +689,7 @@ export const aiReportsService = {
     input: Omit<InterpretReportPromptRequest, "mode"> & {
       resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
       allowedUserIds?: ReadonlySet<string>;
+      signal?: AbortSignal;
     },
   ): Promise<AiReportInterpretationOutput> {
     return interpretReportPrompt({ ...input, mode: AI_CHAT_MODE.BUILDER });
@@ -650,6 +697,7 @@ export const aiReportsService = {
   interpretQuickChatPrompt(
     input: Omit<InterpretReportPromptRequest, "mode"> & {
       resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
+      signal?: AbortSignal;
     },
   ): Promise<AiReportInterpretationOutput> {
     return interpretReportPrompt({ ...input, mode: AI_CHAT_MODE.QUICK_CHAT });
