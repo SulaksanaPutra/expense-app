@@ -15,6 +15,7 @@ import {
   HELPER_GEMINI_CONFIG,
   HELPER_HTTP_METHOD,
   HELPER_LIMITS,
+  HELPER_MESSAGES,
   HELPER_PAGE_ID,
   HELPER_RESPONSE_KIND,
   HELPER_RESPONSE_SOURCE,
@@ -273,7 +274,7 @@ describe("aiHelperService — @google/genai client, tool loop & registry enforce
     expect(offPage.guidedFormHandoff).toBeNull();
   });
 
-  it("executes resolve_entities tool loop with LIMIT 10 slicing and caps at 3 rounds", async () => {
+  it("executes resolve_entities tool loop with LIMIT 10 slicing and caps at round > MAX_TOOL_ROUNDS", async () => {
     mockGenerateContent
       .mockResolvedValueOnce(
         makeGeminiToolCallResponse({
@@ -353,10 +354,110 @@ describe("aiHelperService — @google/genai client, tool loop & registry enforce
       loopResolver,
     );
 
-    expect(mockGenerateContent).toHaveBeenCalledTimes(3);
-    expect(loopResolver).toHaveBeenCalledTimes(3);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(
+      HELPER_LIMITS.MAX_TOOL_ROUNDS + 1,
+    );
+    expect(loopResolver).toHaveBeenCalledTimes(
+      HELPER_LIMITS.MAX_TOOL_ROUNDS + 1,
+    );
+    const finalTurnConfig = (
+      mockGenerateContent.mock.calls[HELPER_LIMITS.MAX_TOOL_ROUNDS]?.[0] as {
+        config: { tools?: unknown; responseMimeType?: string };
+      }
+    ).config;
+    expect(finalTurnConfig.tools).toBeUndefined();
+    expect(finalTurnConfig.responseMimeType).toBe(
+      HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON,
+    );
     expect(capped.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(capped.actionProposal).toBeNull();
+  });
+
+  it("enforces responseMimeType JSON without tools on final synthesis turn (round === MAX_TOOL_ROUNDS)", async () => {
+    const loopResolver = vi.fn(async () => ({
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+      items: [{ id: GROUP_ID, label: "Apartment 4B", detail: "ACTIVE" }],
+    }));
+
+    mockGenerateContent
+      .mockResolvedValueOnce(
+        makeGeminiToolCallResponse({ entityKind: HELPER_ENTITY_KIND.GROUPS }),
+      )
+      .mockResolvedValueOnce(
+        makeGeminiToolCallResponse({ entityKind: HELPER_ENTITY_KIND.MEMBERS }),
+      )
+      .mockResolvedValueOnce(
+        makeGeminiToolCallResponse({ entityKind: HELPER_ENTITY_KIND.EXPENSES }),
+      )
+      .mockResolvedValueOnce(
+        makeGeminiTextResponse({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Synthesized answer after 3 tool rounds.",
+          followUpChips: ["Summary"],
+        }),
+      );
+
+    const output = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Investigate my group expenses",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      loopResolver,
+    );
+
+    expect(mockGenerateContent).toHaveBeenCalledTimes(
+      HELPER_LIMITS.MAX_TOOL_ROUNDS + 1,
+    );
+    for (let round = 0; round < HELPER_LIMITS.MAX_TOOL_ROUNDS; round++) {
+      const config = (
+        mockGenerateContent.mock.calls[round]?.[0] as {
+          config: { tools?: unknown; responseMimeType?: string };
+        }
+      ).config;
+      expect(config.tools).toBeDefined();
+      expect(config.responseMimeType).toBeUndefined();
+    }
+    const finalConfig = (
+      mockGenerateContent.mock.calls[HELPER_LIMITS.MAX_TOOL_ROUNDS]?.[0] as {
+        config: { tools?: unknown; responseMimeType?: string };
+      }
+    ).config;
+    expect(finalConfig.tools).toBeUndefined();
+    expect(finalConfig.responseMimeType).toBe(
+      HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON,
+    );
+    expect(output.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(output.message).toBe("Synthesized answer after 3 tool rounds.");
+  });
+
+  it("returns DEFAULT_EXPLANATION instead of leaking malformed JSON starting with {", async () => {
+    const emptyResolver = async () => ({
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+      items: [],
+    });
+
+    for (const raw of [
+      "{not valid json}",
+      '{"kind":"EXPLANATION","message":"truncated',
+      '```json\n{"broken": }\n```',
+    ]) {
+      mockGenerateContent.mockResolvedValueOnce({ text: raw });
+      const output = await aiHelperService.generateReply(
+        {
+          request: {
+            message: "Explain equal splits",
+            pageSnapshot: buildSnapshot(),
+            history: [],
+          },
+        },
+        emptyResolver,
+      );
+      expect(output.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(output.message).toBe(HELPER_MESSAGES.DEFAULT_EXPLANATION);
+    }
   });
 
   it("serializes populated handoffContext into Gemini systemInstruction and omits it when empty", async () => {

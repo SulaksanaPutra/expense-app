@@ -379,7 +379,7 @@ describe("aiHelperService mutation coverage", () => {
       HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].quickChips,
     );
 
-    // Exhaust MAX_TOOL_ROUNDS -> TOOL_LOOP_LIMIT_FALLBACK
+    // Exhaust round > MAX_TOOL_ROUNDS -> TOOL_LOOP_LIMIT_FALLBACK
     mockGenerateContent.mockReset();
     mockGenerateContent.mockResolvedValue({
       functionCalls: [
@@ -400,7 +400,16 @@ describe("aiHelperService mutation coverage", () => {
       emptyResolver,
     );
     expect(mockGenerateContent).toHaveBeenCalledTimes(
-      HELPER_LIMITS.MAX_TOOL_ROUNDS,
+      HELPER_LIMITS.MAX_TOOL_ROUNDS + 1,
+    );
+    const finalConfig = (
+      mockGenerateContent.mock.calls[HELPER_LIMITS.MAX_TOOL_ROUNDS]?.[0] as {
+        config: { tools?: unknown; responseMimeType?: string };
+      }
+    ).config;
+    expect(finalConfig.tools).toBeUndefined();
+    expect(finalConfig.responseMimeType).toBe(
+      HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON,
     );
     expect(loopOut.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(loopOut.message).toBe(HELPER_MESSAGES.TOOL_LOOP_LIMIT_FALLBACK);
@@ -422,14 +431,16 @@ describe("aiHelperService mutation coverage", () => {
     const plain = await aiHelperService.generateReply(req(), emptyResolver);
     expect(plain.message).toBe("Plain helpful answer");
 
-    // Malformed JSON, JSON array, JSON null, and partial-brace text fall back to plain explanation
-    for (const raw of [
-      "{not valid json}",
-      "[1,2,3]",
-      "null",
-      "{starts only",
-      "ends only}",
-    ]) {
+    // Malformed JSON starting with "{" returns DEFAULT_EXPLANATION instead of leaking raw JSON
+    for (const raw of ["{not valid json}", "{starts only"]) {
+      mockGenerateContent.mockResolvedValueOnce(geminiTextResp(raw));
+      const fb = await aiHelperService.generateReply(req(), emptyResolver);
+      expect(fb.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(fb.message).toBe(HELPER_MESSAGES.DEFAULT_EXPLANATION);
+    }
+
+    // Non-object JSON array, JSON null, and trailing-brace text fall back to plain explanation
+    for (const raw of ["[1,2,3]", "null", "ends only}"]) {
       mockGenerateContent.mockResolvedValueOnce(geminiTextResp(raw));
       const fb = await aiHelperService.generateReply(req(), emptyResolver);
       expect(fb.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);

@@ -168,9 +168,11 @@ async function generateReply(
     contents: Content[],
     round: number,
   ): Promise<HelperChatOutput> => {
-    if (round >= HELPER_LIMITS.MAX_TOOL_ROUNDS) {
+    if (round > HELPER_LIMITS.MAX_TOOL_ROUNDS) {
       return makeExplanation(HELPER_MESSAGES.TOOL_LOOP_LIMIT_FALLBACK);
     }
+
+    const isFinalSynthesisTurn = round === HELPER_LIMITS.MAX_TOOL_ROUNDS;
 
     const candidateModels = selectModelOrder().filter(
       (model) => !isModelInCooldown(model),
@@ -221,7 +223,9 @@ async function generateReply(
           contents,
           config: {
             systemInstruction: systemPrompt,
-            tools: [{ functionDeclarations: [RESOLVE_ENTITIES_TOOL] }],
+            ...(isFinalSynthesisTurn
+              ? { responseMimeType: HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON }
+              : { tools: [{ functionDeclarations: [RESOLVE_ENTITIES_TOOL] }] }),
             temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE,
             ...(thinkingConfig ? { thinkingConfig } : {}),
             abortSignal: attemptSignal,
@@ -371,7 +375,12 @@ async function generateReply(
       }
     }
 
-    if (!structured) return makeExplanation(text);
+    if (!structured) {
+      if (jsonCandidate.startsWith(HELPER_GEMINI_CONFIG.OPEN_BRACE)) {
+        return makeExplanation(HELPER_MESSAGES.DEFAULT_EXPLANATION);
+      }
+      return makeExplanation(text);
+    }
 
     const replyMessage =
       typeof structured.message === "string" &&
