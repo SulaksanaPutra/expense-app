@@ -162,11 +162,6 @@ export function FloatingAiHelper() {
     setReconnectFeedback(null);
   }, []);
 
-  const handleEditProposal = React.useCallback((proposal: HelperActionProposalResource) => {
-    setDraft(`Update details for ${proposal.title}: `);
-    inputRef.current?.focus();
-  }, []);
-
   const handleEditInForm = React.useCallback(() => {
     if (!activeProposalEntry || !activeProposalEntry.resource.actionProposal || !effectiveSnapshot) {
       return;
@@ -581,7 +576,7 @@ export function FloatingAiHelper() {
                   </div>
                   {entry.resource.kind === "ACTION_PROPOSAL" && entry.resource.actionProposal ? (
                     <div className="w-full max-w-xs">
-                      <ActionPreviewCard id={`floating-ai-helper-action-${entry.id}`} proposal={{ ...entry.resource.actionProposal, previewFields: entry.resource.actionPreviewFields }} hideActions status={entry.proposalStatus ?? "READY"} errorMessage={entry.proposalError ?? null} onEditDetails={handleEditProposal} />
+                      <ActionPreviewCard id={`floating-ai-helper-action-${entry.id}`} proposal={{ ...entry.resource.actionProposal, previewFields: entry.resource.actionPreviewFields }} hideActions status={entry.proposalStatus ?? "READY"} errorMessage={entry.proposalError ?? null} />
                     </div>
                   ) : null}
                   {entry.resource.redirectProposal ? (

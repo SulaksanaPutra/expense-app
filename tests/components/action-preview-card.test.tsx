@@ -56,17 +56,41 @@ describe("ActionPreviewCard", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   });
 
-  it("hides inline action buttons and keeps no Ready badge when hideActions is true", () => {
+  it("hides inline action buttons and keeps no Ready badge when hideActions is true without onEditDetails", () => {
     const proposal = makeProposal();
-    render(
-      <ActionPreviewCard proposal={proposal} onEditDetails={vi.fn()} hideActions />,
-    );
+    render(<ActionPreviewCard proposal={proposal} hideActions />);
 
     expect(screen.queryByTestId("action-preview-card-status")).not.toBeInTheDocument();
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm & Run" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit Details" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+  });
+
+  it("safely ignores Edit Details and Revise in Chat clicks when onEditDetails is omitted", async () => {
+    const user = userEvent.setup();
+    const proposal = makeProposal();
+    const executeRequest = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      text: async () => JSON.stringify({ error: { message: "Validation failed." } }),
+    } as Response);
+
+    render(
+      <ActionPreviewCard proposal={proposal} executeRequest={executeRequest} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit Details" }));
+    expect(executeRequest).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Confirm & Run" }));
+    expect(
+      await screen.findByTestId("action-preview-card-error"),
+    ).toHaveTextContent("Validation failed.");
+
+    await user.click(screen.getByRole("button", { name: "Revise in Chat" }));
+    expect(screen.getByTestId("action-preview-card-status")).toHaveTextContent("Failed");
+    expect(executeRequest).toHaveBeenCalledTimes(1);
   });
 
   it("executes READY -> EXECUTING -> COMPLETED once, shows Saved badge, and enforces single-use", async () => {

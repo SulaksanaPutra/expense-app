@@ -13,7 +13,7 @@ export type { ActionPreviewStatus };
 
 export interface ActionPreviewCardProps {
   proposal: HelperActionProposalResource;
-  onEditDetails: (proposal: HelperActionProposalResource) => void;
+  onEditDetails?: (proposal: HelperActionProposalResource) => void;
   onExecuted?: (proposal: HelperActionProposalResource) => void;
   executeRequest?: (endpoint: string, init: RequestInit) => Promise<Response>;
   hideActions?: boolean;
@@ -177,7 +177,7 @@ export function ActionPreviewCard({
             aria-label="Edit Details"
             variant="secondary"
             size="sm"
-            onClick={() => onEditDetails(proposal)}
+            onClick={() => onEditDetails?.(proposal)}
           >
             Edit Details
           </Button>
@@ -250,7 +250,7 @@ export function ActionPreviewCard({
                 aria-label="Revise in Chat"
                 variant="secondary"
                 size="sm"
-                onClick={() => onEditDetails(proposal)}
+                onClick={() => onEditDetails?.(proposal)}
               >
                 Revise in Chat
               </Button>
