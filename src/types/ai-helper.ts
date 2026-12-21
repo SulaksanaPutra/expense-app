@@ -66,6 +66,7 @@ export type HelperInternalTurnStatus =
 export const HELPER_STATUS_REASON = {
   OK: "OK",
   MISSING_API_KEY: "MISSING_API_KEY",
+  ALL_MODELS_COOLING_DOWN: "ALL_MODELS_COOLING_DOWN",
 } as const;
 
 export type HelperStatusReason =

@@ -63,6 +63,10 @@ import type {
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
 import {
+  markModelCooldown,
+  resetGeminiRouterForTests,
+} from "@/lib/api/gemini-model-router";
+import {
   RecordNotFoundError,
   UnauthenticatedError,
   ValidationError,
@@ -113,9 +117,11 @@ function buildSnapshot(
 
 describe("aiHelperController — membership guard, proactive pre-checks & entity resolution", () => {
   const originalGeminiKey = process.env.GEMINI_API_KEY;
+  const originalGeminiModels = process.env.GEMINI_MODELS;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetGeminiRouterForTests();
     getUserIdMock.mockResolvedValue(USER_ID);
     getByGroupAndUserMock.mockResolvedValue({
       group_id: GROUP_ID,
@@ -133,10 +139,16 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
   });
 
   afterEach(() => {
+    resetGeminiRouterForTests();
     if (originalGeminiKey === undefined) {
       delete process.env.GEMINI_API_KEY;
     } else {
       process.env.GEMINI_API_KEY = originalGeminiKey;
+    }
+    if (originalGeminiModels === undefined) {
+      delete process.env.GEMINI_MODELS;
+    } else {
+      process.env.GEMINI_MODELS = originalGeminiModels;
     }
   });
 
@@ -851,6 +863,36 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
 
     expect(generateReplyMock).not.toHaveBeenCalled();
     expect(getUserIdMock).toHaveBeenCalledTimes(3);
+    expect(getByGroupAndUserMock).not.toHaveBeenCalled();
+    expect(getGroupByIdMock).not.toHaveBeenCalled();
+    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
+    expect(listByGroupMock).not.toHaveBeenCalled();
+    expect(listUsersByIdsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns ALL_MODELS_COOLING_DOWN when all configured models are in cooldown and OK when at least one is available", async () => {
+    process.env.GEMINI_API_KEY = "configured-key";
+    process.env.GEMINI_MODELS = "gemini-2.5-flash,gemini-2.0-flash";
+    markModelCooldown("gemini-2.5-flash");
+
+    const partialCooldown = await aiHelperController.status();
+    expect(partialCooldown).toEqual({
+      data: {
+        liveAvailable: true,
+        reason: HELPER_STATUS_REASON.OK,
+      },
+    });
+
+    markModelCooldown("gemini-2.0-flash");
+    const allCoolingDown = await aiHelperController.status();
+    expect(allCoolingDown).toEqual({
+      data: {
+        liveAvailable: false,
+        reason: HELPER_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+      },
+    });
+
+    expect(generateReplyMock).not.toHaveBeenCalled();
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
     expect(getGroupByIdMock).not.toHaveBeenCalled();
     expect(listCyclesByGroupMock).not.toHaveBeenCalled();

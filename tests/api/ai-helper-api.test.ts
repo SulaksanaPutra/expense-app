@@ -59,6 +59,10 @@ import type {
   HelperPageSnapshotRequest,
   HelperStatusResponse,
 } from "@/dto/ai-helper";
+import {
+  markModelCooldown,
+  resetGeminiRouterForTests,
+} from "@/lib/api/gemini-model-router";
 import { AiServiceUnavailableError, UnauthenticatedError } from "@/lib/errors";
 import {
   GROUP_STATUS,
@@ -239,9 +243,11 @@ describe("POST /api/ai-helper/chat — HTTP route, auth, validation & stacked ra
 
 describe("GET /api/ai-helper/status — readiness endpoint & rate-limit exemption", () => {
   const originalGeminiKey = process.env.GEMINI_API_KEY;
+  const originalGeminiModels = process.env.GEMINI_MODELS;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetGeminiRouterForTests();
     getUserIdMock.mockResolvedValue(USER_ID);
     checkRateLimitMock.mockResolvedValue({
       allowed: false,
@@ -250,10 +256,16 @@ describe("GET /api/ai-helper/status — readiness endpoint & rate-limit exemptio
   });
 
   afterEach(() => {
+    resetGeminiRouterForTests();
     if (originalGeminiKey === undefined) {
       delete process.env.GEMINI_API_KEY;
     } else {
       process.env.GEMINI_API_KEY = originalGeminiKey;
+    }
+    if (originalGeminiModels === undefined) {
+      delete process.env.GEMINI_MODELS;
+    } else {
+      process.env.GEMINI_MODELS = originalGeminiModels;
     }
   });
 
@@ -298,6 +310,32 @@ describe("GET /api/ai-helper/status — readiness endpoint & rate-limit exemptio
     expect(checkRateLimitMock).not.toHaveBeenCalled();
     expect(generateReplyMock).not.toHaveBeenCalled();
     expect(getUserIdMock).toHaveBeenCalledTimes(2);
+    expect(getByGroupAndUserMock).not.toHaveBeenCalled();
+    expect(getGroupByIdMock).not.toHaveBeenCalled();
+    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 200 with ALL_MODELS_COOLING_DOWN when every configured model is in cooldown", async () => {
+    process.env.GEMINI_API_KEY = "configured-key";
+    process.env.GEMINI_MODELS = "gemini-2.5-flash,gemini-2.0-flash";
+    markModelCooldown("gemini-2.5-flash");
+    markModelCooldown("gemini-2.0-flash");
+
+    const coolingRes = await app.request("/api/ai-helper/status", {
+      method: "GET",
+    });
+    expect(coolingRes.status).toBe(200);
+    expect(coolingRes.headers.get("Cache-Control")).toBe("no-store");
+    const coolingBody = (await coolingRes.json()) as HelperStatusResponse;
+    expect(coolingBody).toEqual({
+      data: {
+        liveAvailable: false,
+        reason: HELPER_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+      },
+    });
+
+    expect(checkRateLimitMock).not.toHaveBeenCalled();
+    expect(generateReplyMock).not.toHaveBeenCalled();
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
     expect(getGroupByIdMock).not.toHaveBeenCalled();
     expect(listCyclesByGroupMock).not.toHaveBeenCalled();

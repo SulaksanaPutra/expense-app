@@ -9,6 +9,7 @@ import {
   type HelperRedirectProposalResource,
   type HelperStatusResponse,
 } from "@/dto/ai-helper";
+import { getRouterHealthSnapshot } from "@/lib/api/gemini-model-router";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { parseInput } from "@/lib/validation";
@@ -67,12 +68,27 @@ function buildExplanationResponse(
 async function status(): Promise<HelperStatusResponse> {
   await authSession.getUserId();
   const hasKey = Boolean(process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim());
+  if (!hasKey) {
+    return {
+      data: HelperStatusResource.from({
+        liveAvailable: false,
+        reason: HELPER_STATUS_REASON.MISSING_API_KEY,
+      }),
+    };
+  }
+  const health = getRouterHealthSnapshot();
+  if (!health.isAnyModelAvailable) {
+    return {
+      data: HelperStatusResource.from({
+        liveAvailable: false,
+        reason: HELPER_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+      }),
+    };
+  }
   return {
     data: HelperStatusResource.from({
-      liveAvailable: hasKey,
-      reason: hasKey
-        ? HELPER_STATUS_REASON.OK
-        : HELPER_STATUS_REASON.MISSING_API_KEY,
+      liveAvailable: true,
+      reason: HELPER_STATUS_REASON.OK,
     }),
   };
 }
