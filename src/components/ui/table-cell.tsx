@@ -1,4 +1,5 @@
 import * as React from "react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/utils/cn";
 
 export { TableLoading } from "@/components/ui/table-loading";
@@ -7,7 +8,7 @@ export type { TableLoadingProps } from "@/components/ui/table-loading";
 export function TableCell({
   className,
   ...props
-}: React.TdHTMLAttributes<HTMLTableCellElement>) {
+}: React.TdHTMLAttributes<HTMLTableCellElement>): React.ReactElement {
   return (
     <td className={cn("px-4 py-3.5 align-middle", className)} {...props} />
   );
@@ -18,6 +19,7 @@ export interface TableEmptyProps extends Omit<
   "title"
 > {
   colSpan: number;
+  icon?: React.ReactNode;
   title?: string;
   description?: string;
   action?: React.ReactNode;
@@ -25,21 +27,22 @@ export interface TableEmptyProps extends Omit<
 
 export function TableEmpty({
   colSpan,
+  icon,
   title = "No records found",
   description,
   action,
+  "aria-label": ariaLabel,
   ...props
-}: TableEmptyProps) {
+}: TableEmptyProps): React.ReactElement {
   return (
-    <tr {...props}>
+    <tr aria-label={ariaLabel ?? title} {...props}>
       <td colSpan={colSpan} className="px-4 py-10 text-center">
-        <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
-          <p className="text-sm font-semibold text-on-surface">{title}</p>
-          {description && (
-            <p className="text-body-sm text-outline">{description}</p>
-          )}
-          {action && <div className="mt-2">{action}</div>}
-        </div>
+        <EmptyState
+          icon={icon}
+          title={title}
+          description={description}
+          action={action}
+        />
       </td>
     </tr>
   );

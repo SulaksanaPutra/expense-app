@@ -13,11 +13,17 @@
  *   - `<progress>`, `role="progressbar"` -> use `Progress` from `@/components/ui/progress`
  *   - `role="tablist"` -> use `SegmentedControl` from `@/components/ui/segmented-control`
  *   - Raw text/search/email/password/number/date `<input>` -> use `Input` / `DateInput` from `@/components/ui/*`
+ *   - `<Table>` state completeness & reachability:
+ *     - `table-missing-body` -> `<Table>` must render a `<TableBody>`
+ *     - `table-missing-loading-state` -> `<TableBody>` descendants must include `<TableLoading>`
+ *     - `table-missing-empty-state` -> `<TableBody>` descendants must include `<TableEmpty>`
+ *     - `table-unreachable-empty-or-loading` -> `<Table>` must not be wrapped in an ancestor JSX guard on `.length > 0` / `.length >= 1` / `!isLoading && .length === 0` that hides `<TableLoading>` or `<TableEmpty>`
+ *     - `table-empty-hardcoded-aria-label` -> `<TableEmpty>` must not hardcode a static string `aria-label` when `title` is a dynamic expression
  *   - Duplicate primitive component names exported outside `src/components/ui/**`
  *     (e.g. defining a custom `Switch`, `Dialog`, `Drawer`, `Select`, `MultiSelect`,
- *     `SegmentedControl`, `Table`, `Pagination`, `Progress`, `Badge`, `Button`,
- *     `Card`, `Input`, `DateInput`, `AlertBanner`, `ConfirmDialog`, `FilterPopover`,
- *     `FloatingPanel`, `InfoTooltip`, `Toast`, `Avatar`)
+ *     `SegmentedControl`, `Table`, `EmptyState`, `Pagination`, `Progress`, `Badge`,
+ *     `Button`, `Card`, `Input`, `DateInput`, `AlertBanner`, `ConfirmDialog`,
+ *     `FilterPopover`, `FloatingPanel`, `InfoTooltip`, `Toast`, `Avatar`)
  *
  * Exports:
  *   - auditUiPrimitives(rootDir)
@@ -53,6 +59,7 @@ const RESERVED_PRIMITIVE_NAMES = new Set([
   "Dialog",
   "Drawer",
   "Dropdown",
+  "EmptyState",
   "FilterPopover",
   "FloatingPanel",
   "InfoNote",
@@ -83,6 +90,8 @@ const BANNED_RAW_INPUT_TYPES = new Set([
   "tel",
   "date",
 ]);
+
+const COLUMN_GUARD_IDENTIFIERS = new Set(["columns", "cols", "headers"]);
 
 function walkSourceFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -131,28 +140,232 @@ function getJsxTagName(openingLike) {
   return null;
 }
 
-function getStringAttr(openingLike, attrName) {
+function getJsxAttr(openingLike, attrName) {
   for (const prop of openingLike.attributes.properties) {
     if (!ts.isJsxAttribute(prop)) continue;
     if (!ts.isIdentifier(prop.name) || prop.name.text !== attrName) continue;
-    if (!prop.initializer) return "";
-    if (ts.isStringLiteral(prop.initializer)) {
-      return prop.initializer.text;
-    }
-    if (
-      ts.isJsxExpression(prop.initializer) &&
-      prop.initializer.expression &&
-      ts.isStringLiteral(prop.initializer.expression)
-    ) {
-      return prop.initializer.expression.text;
-    }
+    return prop;
   }
   return null;
+}
+
+function getStringAttr(openingLike, attrName) {
+  const prop = getJsxAttr(openingLike, attrName);
+  if (!prop) return null;
+  if (!prop.initializer) return "";
+  if (ts.isStringLiteral(prop.initializer)) {
+    return prop.initializer.text;
+  }
+  if (
+    ts.isJsxExpression(prop.initializer) &&
+    prop.initializer.expression &&
+    (ts.isStringLiteral(prop.initializer.expression) ||
+      ts.isNoSubstitutionTemplateLiteral(prop.initializer.expression))
+  ) {
+    return prop.initializer.expression.text;
+  }
+  return null;
+}
+
+function hasDynamicExpressionAttr(openingLike, attrName) {
+  const prop = getJsxAttr(openingLike, attrName);
+  if (!prop || !prop.initializer) return false;
+  if (!ts.isJsxExpression(prop.initializer) || !prop.initializer.expression) {
+    return false;
+  }
+  const expr = prop.initializer.expression;
+  return !(
+    ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)
+  );
 }
 
 function hasSrOnlyClass(openingLike) {
   const cls = getStringAttr(openingLike, "className");
   return typeof cls === "string" && /\bsr-only\b/.test(cls);
+}
+
+function findAllDescendantElements(rootNode, targetTag) {
+  const matches = [];
+  const visit = (node) => {
+    if (ts.isJsxElement(node) && getJsxTagName(node.openingElement) === targetTag) {
+      matches.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(rootNode, visit);
+  return matches;
+}
+
+function findDescendantStateTags(rootNode, targetNames) {
+  const found = new Set();
+  const visit = (node) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = getJsxTagName(node);
+      if (tag && targetNames.has(tag)) {
+        found.add(tag);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(rootNode, visit);
+  return found;
+}
+
+function isColumnLengthExpr(expr) {
+  if (!expr) return false;
+  if (
+    ts.isPropertyAccessExpression(expr) &&
+    expr.name.text === "length" &&
+    (ts.isIdentifier(expr.expression) ||
+      ts.isPropertyAccessExpression(expr.expression))
+  ) {
+    const baseName = ts.isIdentifier(expr.expression)
+      ? expr.expression.text
+      : expr.expression.name.text;
+    return COLUMN_GUARD_IDENTIFIERS.has(baseName);
+  }
+  return false;
+}
+
+function isRowLengthGreaterThanZeroCheck(node) {
+  if (!ts.isBinaryExpression(node)) return false;
+  const op = node.operatorToken.kind;
+  const left = node.left;
+  const right = node.right;
+
+  if (
+    op === ts.SyntaxKind.GreaterThanToken &&
+    ts.isPropertyAccessExpression(left) &&
+    left.name.text === "length" &&
+    ts.isNumericLiteral(right) &&
+    right.text === "0" &&
+    !isColumnLengthExpr(left)
+  ) {
+    return true;
+  }
+
+  if (
+    op === ts.SyntaxKind.GreaterThanEqualsToken &&
+    ts.isPropertyAccessExpression(left) &&
+    left.name.text === "length" &&
+    ts.isNumericLiteral(right) &&
+    right.text === "1" &&
+    !isColumnLengthExpr(left)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function isRowLengthEqualsZeroCheck(node) {
+  if (!ts.isBinaryExpression(node)) return false;
+  const op = node.operatorToken.kind;
+  const left = node.left;
+  const right = node.right;
+
+  return (
+    (op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+      op === ts.SyntaxKind.EqualsEqualsToken) &&
+    ts.isPropertyAccessExpression(left) &&
+    left.name.text === "length" &&
+    ts.isNumericLiteral(right) &&
+    right.text === "0" &&
+    !isColumnLengthExpr(left)
+  );
+}
+
+function isNotLoadingCheck(node) {
+  if (!ts.isPrefixUnaryExpression(node)) return false;
+  if (node.operator !== ts.SyntaxKind.ExclamationToken) return false;
+  const operand = node.operand;
+  const name = ts.isIdentifier(operand)
+    ? operand.text
+    : ts.isPropertyAccessExpression(operand)
+      ? operand.name.text
+      : null;
+  if (!name) return false;
+  return /^(?:isLoading|loading|isFetching|isPending)$/i.test(name);
+}
+
+function containsUnreachableGuard(expr, branch = "truthy") {
+  if (!expr) return null;
+  if (ts.isParenthesizedExpression(expr)) {
+    return containsUnreachableGuard(expr.expression, branch);
+  }
+
+  if (branch === "truthy") {
+    if (isRowLengthGreaterThanZeroCheck(expr)) {
+      return ".length > 0 / .length >= 1";
+    }
+    if (
+      ts.isBinaryExpression(expr) &&
+      expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    ) {
+      const leftHit = containsUnreachableGuard(expr.left, "truthy");
+      if (leftHit) return leftHit;
+      return containsUnreachableGuard(expr.right, "truthy");
+    }
+  } else if (branch === "falsy") {
+    if (isRowLengthEqualsZeroCheck(expr)) {
+      return ".length === 0";
+    }
+    if (
+      ts.isBinaryExpression(expr) &&
+      expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    ) {
+      const hasNotLoading =
+        isNotLoadingCheck(expr.left) || isNotLoadingCheck(expr.right);
+      const hasLenZero =
+        isRowLengthEqualsZeroCheck(expr.left) ||
+        isRowLengthEqualsZeroCheck(expr.right);
+      if (hasNotLoading && hasLenZero) {
+        return "!isLoading && .length === 0";
+      }
+      const leftHit = containsUnreachableGuard(expr.left, "falsy");
+      if (leftHit) return leftHit;
+      return containsUnreachableGuard(expr.right, "falsy");
+    }
+    if (
+      ts.isBinaryExpression(expr) &&
+      expr.operatorToken.kind === ts.SyntaxKind.BarBarToken
+    ) {
+      const leftHit = containsUnreachableGuard(expr.left, "falsy");
+      if (leftHit) return leftHit;
+      return containsUnreachableGuard(expr.right, "falsy");
+    }
+  }
+
+  return null;
+}
+
+function findUnreachableAncestorGuard(tableNode) {
+  let current = tableNode;
+  let parent = tableNode.parent;
+
+  while (parent) {
+    if (
+      ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+      parent.right === current
+    ) {
+      const hit = containsUnreachableGuard(parent.left, "truthy");
+      if (hit) return hit;
+    } else if (ts.isConditionalExpression(parent)) {
+      if (parent.whenTrue === current) {
+        const hit = containsUnreachableGuard(parent.condition, "truthy");
+        if (hit) return hit;
+      } else if (parent.whenFalse === current) {
+        const hit = containsUnreachableGuard(parent.condition, "falsy");
+        if (hit) return hit;
+      }
+    }
+
+    current = parent;
+    parent = parent.parent;
+  }
+
+  return null;
 }
 
 function checkFile(absPath, relPath, addViolation) {
@@ -278,6 +491,81 @@ function checkFile(absPath, relPath, addViolation) {
             );
           }
         }
+      } else if (tag === "TableEmpty") {
+        const staticAriaLabel = getStringAttr(node, "aria-label");
+        if (
+          staticAriaLabel !== null &&
+          hasDynamicExpressionAttr(node, "title")
+        ) {
+          report(
+            "table-empty-hardcoded-aria-label",
+            node,
+            '<TableEmpty> uses a static string aria-label while title is dynamic. Bind aria-label to the same expression or omit it.',
+          );
+        }
+      }
+    }
+
+    // 3. Check <Table> state completeness and ancestor reachability guards
+    if (
+      ts.isJsxSelfClosingElement(node) &&
+      getJsxTagName(node) === "Table"
+    ) {
+      report(
+        "table-missing-body",
+        node,
+        "<Table> must render a <TableBody> with <TableLoading> and <TableEmpty> states.",
+      );
+      const guard = findUnreachableAncestorGuard(node);
+      if (guard) {
+        report(
+          "table-unreachable-empty-or-loading",
+          node,
+          `<Table> is guarded by an ancestor condition (${guard}) that makes <TableLoading> / <TableEmpty> unreachable.`,
+        );
+      }
+    } else if (
+      ts.isJsxElement(node) &&
+      getJsxTagName(node.openingElement) === "Table"
+    ) {
+      const tableBodies = findAllDescendantElements(node, "TableBody");
+      if (tableBodies.length === 0) {
+        report(
+          "table-missing-body",
+          node.openingElement,
+          "<Table> must render a <TableBody> with <TableLoading> and <TableEmpty> states.",
+        );
+      } else {
+        const stateTags = new Set();
+        const targetStateTags = new Set(["TableLoading", "TableEmpty"]);
+        for (const body of tableBodies) {
+          for (const found of findDescendantStateTags(body, targetStateTags)) {
+            stateTags.add(found);
+          }
+        }
+        if (!stateTags.has("TableLoading")) {
+          report(
+            "table-missing-loading-state",
+            node.openingElement,
+            "<Table> is missing a consistent <TableLoading> state inside <TableBody>.",
+          );
+        }
+        if (!stateTags.has("TableEmpty")) {
+          report(
+            "table-missing-empty-state",
+            node.openingElement,
+            "<Table> is missing a consistent <TableEmpty> state inside <TableBody>.",
+          );
+        }
+      }
+
+      const guard = findUnreachableAncestorGuard(node);
+      if (guard) {
+        report(
+          "table-unreachable-empty-or-loading",
+          node.openingElement,
+          `<Table> is guarded by an ancestor condition (${guard}) that makes <TableLoading> / <TableEmpty> unreachable.`,
+        );
       }
     }
 

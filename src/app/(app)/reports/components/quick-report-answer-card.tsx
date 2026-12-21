@@ -54,7 +54,7 @@ export function QuickReportAnswerCard({
   onSelectCandidate,
   onSaveTemplate,
   onOpenInBuilder,
-}: QuickReportAnswerCardProps) {
+}: QuickReportAnswerCardProps): React.JSX.Element {
   const entityMap = React.useMemo(
     () => indexReportEntities(data.entities),
     [data.entities],
@@ -138,41 +138,42 @@ export function QuickReportAnswerCard({
         )}
       </div>
 
-      {data.columns.length > 0 && previewRows.length > 0 && (
-        <div className="overflow-x-auto">
-          <Table
-            id={`quick-chat-table-${turnId}`}
-            aria-label={data.suggestedName ?? "Quick report results"}
-          >
-            <TableHeader>
-              <TableRow>
-                {data.columns.map((column) => (
-                  <TableHead
-                    key={column.key}
-                    className={cn(
-                      "whitespace-nowrap text-label-sm uppercase tracking-wider",
-                      getReportColumnAlignClass(column),
-                    )}
-                  >
-                    {column.label}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading ? (
-                <TableLoading
-                  colSpan={Math.max(1, data.columns.length)}
-                  rows={3}
-                  label="Loading quick report results..."
-                />
-              ) : previewRows.length === 0 ? (
-                <TableEmpty
-                  colSpan={Math.max(1, data.columns.length)}
-                  title="No matching rows"
-                />
-              ) : (
-                previewRows.map((row) => (
+      {data.columns.length > 0 && (
+        <Table
+          id={`quick-chat-table-${turnId}`}
+          aria-label={data.suggestedName ?? "Quick report results"}
+          bordered={false}
+        >
+          <TableHeader>
+            <TableRow>
+              {data.columns.map((column) => (
+                <TableHead
+                  key={column.key}
+                  className={cn(
+                    "whitespace-nowrap text-label-sm uppercase tracking-wider",
+                    getReportColumnAlignClass(column),
+                  )}
+                >
+                  {column.label}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {isLoading ? (
+              <TableLoading
+                colSpan={Math.max(1, data.columns.length)}
+                rows={3}
+                label="Loading quick report results..."
+              />
+            ) : previewRows.length === 0 ? (
+              <TableEmpty
+                aria-label="No matching rows"
+                colSpan={Math.max(1, data.columns.length)}
+                title="No matching rows"
+              />
+            ) : (
+              previewRows.map((row) => (
                 <TableRow key={row.rowKey}>
                   {data.columns.map((column) => (
                     <TableCell
@@ -191,10 +192,9 @@ export function QuickReportAnswerCard({
                   ))}
                 </TableRow>
               ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+            )}
+          </TableBody>
+        </Table>
       )}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-divider-soft bg-surface-pearl px-4 py-3">

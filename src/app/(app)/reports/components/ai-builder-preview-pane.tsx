@@ -284,6 +284,9 @@ export function AiBuilderPreviewPane({
             pageSize={pageSize}
             onPageChange={onPageChange}
             loading={previewLoading}
+            hasActiveFilters={hasFilters}
+            hasError={Boolean(previewError)}
+            onResetFilters={hasFilters ? onResetFilters : undefined}
             emptyTitle="No preview rows yet"
             emptyDescription="Send a prompt on the right or toggle Live Data to inspect matching expenses."
           />

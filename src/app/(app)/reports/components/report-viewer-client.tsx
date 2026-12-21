@@ -272,6 +272,8 @@ export function ReportViewerClient({
         pageSize={state.pageSize}
         onPageChange={state.setPage}
         loading={state.loading}
+        hasActiveFilters={state.hasActiveOverrides}
+        hasError={Boolean(state.errorMessage)}
         onResetFilters={state.hasActiveOverrides ? state.handleReset : undefined}
       />
       </div>
