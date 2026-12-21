@@ -12,6 +12,10 @@ import type { AiQuickChatDataResource } from "@/dto/ai-reports";
 import * as exportUtils from "@/utils/export";
 import { QuickReportChatDrawer } from "@/app/(app)/reports/components/quick-report-chat-drawer";
 import {
+  builderCooldownState,
+  isReportLiveCooldownActive,
+  quickChatCooldownState,
+  REPORT_FALLBACK_REASON,
   resetReportLiveCooldown,
   sendQuickReportChatMessage,
 } from "@/app/(app)/reports/utils/ai-report-client";
@@ -484,6 +488,63 @@ describe("QuickReportChatDrawer (#246)", () => {
       expect(offlineResult.description).toContain("offline");
     }
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("isolates Quick Chat cooldown from Builder cooldown and detects offline state on localhost", async () => {
+    // Cooldown set on Builder must not block Quick Chat live requests
+    builderCooldownState.untilMs = Date.now() + 60_000;
+    builderCooldownState.reason = REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE;
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: makeReadyData() }));
+
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={vi.fn()}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+      />,
+    );
+
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Explain why spending changed across groups" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Apartment 4B")).toBeTruthy();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(isReportLiveCooldownActive(Date.now(), builderCooldownState)).toBe(
+      true,
+    );
+    expect(isReportLiveCooldownActive(Date.now(), quickChatCooldownState)).toBe(
+      false,
+    );
+
+    // Offline detection on localhost respects navigator.onLine === false
+    const onLineSpy = vi
+      .spyOn(window.navigator, "onLine", "get")
+      .mockReturnValue(false);
+    try {
+      const offlineRes = await sendQuickReportChatMessage({
+        messages: [
+          {
+            role: "user",
+            content: "Explain why spending changed across groups",
+          },
+        ],
+        anchorCycleSlug: "2026-04",
+      });
+      expect(offlineRes.ok).toBe(true);
+      if (offlineRes.ok) {
+        expect(offlineRes.fallbackReason).toBe(REPORT_FALLBACK_REASON.OFFLINE);
+        expect(offlineRes.rejectedOffline).toBe(true);
+      }
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      onLineSpy.mockRestore();
+    }
   });
 
   it("restores user prompt input on non-abort error without overwriting newly typed text", async () => {

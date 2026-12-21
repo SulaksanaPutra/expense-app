@@ -17,6 +17,8 @@ import {
   REPORT_TIME_WINDOW,
 } from "@/types/report-templates";
 import {
+  builderCooldownState,
+  quickChatCooldownState,
   REPORT_FALLBACK_REASON,
   REPORT_RESPONSE_SOURCE,
   buildContextHandshakeMessages,
@@ -417,6 +419,124 @@ describe("ai-report-client", () => {
         expect(isReportLiveCooldownActive(Date.now(), cooldownState)).toBe(
           false,
         );
+      }
+    });
+  });
+
+  describe("per-surface cooldown isolation and localhost offline detection", () => {
+    it("isolates default cooldown state between Builder and Quick Chat", async () => {
+      globalThis.fetch = vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: "Unavailable" }), {
+            status: 503,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ) as unknown as typeof fetch;
+
+      await sendReportBuilderMessage({
+        messages: [
+          {
+            role: "user",
+            content: "why did spending spike and suggest where to cut back",
+          },
+        ],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        isOnline: () => true,
+        now: () => 1_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(isReportLiveCooldownActive(30_000, builderCooldownState)).toBe(
+        true,
+      );
+      expect(isReportLiveCooldownActive(30_000, quickChatCooldownState)).toBe(
+        false,
+      );
+
+      // Resetting builderCooldownState only should leave quickChatCooldownState untouched
+      await sendQuickReportChatMessage({
+        messages: [
+          {
+            role: "user",
+            content: "why did spending spike and suggest where to cut back",
+          },
+        ],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        isOnline: () => true,
+        now: () => 2_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(isReportLiveCooldownActive(30_000, quickChatCooldownState)).toBe(
+        true,
+      );
+      resetReportLiveCooldown(builderCooldownState);
+      expect(isReportLiveCooldownActive(30_000, builderCooldownState)).toBe(
+        false,
+      );
+      expect(isReportLiveCooldownActive(30_000, quickChatCooldownState)).toBe(
+        true,
+      );
+
+      // Calling resetReportLiveCooldown() without arguments resets both surfaces
+      resetReportLiveCooldown();
+      expect(isReportLiveCooldownActive(30_000, quickChatCooldownState)).toBe(
+        false,
+      );
+    });
+
+    it("respects navigator.onLine === false even on localhost without dev bypass", async () => {
+      const fetchMock = vi.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      const originalWindow = globalThis.window;
+      const originalNavigator = globalThis.navigator;
+
+      Object.defineProperty(globalThis, "window", {
+        value: { location: { hostname: "localhost" } },
+        configurable: true,
+      });
+      Object.defineProperty(globalThis, "navigator", {
+        value: { onLine: false },
+        configurable: true,
+      });
+
+      try {
+        const res = await sendReportBuilderMessage({
+          messages: [
+            {
+              role: "user",
+              content: "why did spending spike and suggest where to cut back",
+            },
+          ],
+          currentSpec: makeBaseSpec(),
+          anchorCycleSlug: ANCHOR_CYCLE,
+          now: () => 1_000,
+          cooldownMs: 60_000,
+        });
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(res.ok).toBe(true);
+        if (res.ok) {
+          expect(res.fallbackReason).toBe(REPORT_FALLBACK_REASON.OFFLINE);
+          expect(res.rejectedOffline).toBe(true);
+        }
+        expect(isReportLiveCooldownActive(30_000, builderCooldownState)).toBe(
+          true,
+        );
+        expect(isReportLiveCooldownActive(30_000, quickChatCooldownState)).toBe(
+          false,
+        );
+      } finally {
+        Object.defineProperty(globalThis, "window", {
+          value: originalWindow,
+          configurable: true,
+        });
+        Object.defineProperty(globalThis, "navigator", {
+          value: originalNavigator,
+          configurable: true,
+        });
       }
     });
   });

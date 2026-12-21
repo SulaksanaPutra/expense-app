@@ -36,6 +36,7 @@ import {
   toReportSpecRequest,
 } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 import {
+  builderCooldownState,
   probeReportLiveAi,
   resetReportLiveCooldown,
   sendReportBuilderMessage,
@@ -188,7 +189,7 @@ export function useAiReportBuilder(params: {
   const subscribeConnectivity = React.useCallback(() => {
     if (typeof window === "undefined") return () => {};
     const handleOnline = () => {
-      resetReportLiveCooldown();
+      resetReportLiveCooldown(builderCooldownState);
       setFallbackReason(null);
       setReconnectFeedback(null);
     };
@@ -385,6 +386,7 @@ export function useAiReportBuilder(params: {
           handshakeEntries,
           selectedTarget: effectiveTarget,
           pendingAction,
+          cooldownState: builderCooldownState,
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -512,12 +514,13 @@ export function useAiReportBuilder(params: {
     if (isReconnecting) return;
     setIsReconnecting(true);
     setReconnectFeedback(null);
-    resetReportLiveCooldown();
+    resetReportLiveCooldown(builderCooldownState);
     try {
       const probe = await probeReportLiveAi({
         anchorCycleSlug: cycle,
         groupId: activeGroupId,
         currentSpec: spec,
+        cooldownState: builderCooldownState,
       });
       if (probe.ok) {
         setFallbackReason(null);

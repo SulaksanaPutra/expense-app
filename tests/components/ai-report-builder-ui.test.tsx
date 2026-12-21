@@ -10,6 +10,10 @@ import { renderWithQuery as render } from "../helpers/query-wrapper";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
 import {
+  builderCooldownState,
+  isReportLiveCooldownActive,
+  quickChatCooldownState,
+  REPORT_FALLBACK_REASON,
   resetReportLiveCooldown,
   toSpecRequestFromDataSpec,
 } from "@/app/(app)/reports/utils/ai-report-client";
@@ -1150,6 +1154,62 @@ describe("AiReportBuilderModal", () => {
       screen.getByTestId("ai-builder-preview-pane").textContent,
     ).not.toContain("$111.11");
     expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("isolates Builder cooldown from Quick Chat cooldown and detects offline state on localhost", async () => {
+    // Cooldown set on Quick Chat must not block Builder live requests
+    quickChatCooldownState.untilMs = Date.now() + 60_000;
+    quickChatCooldownState.reason = REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE;
+
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), { status: 200 }),
+    );
+
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
+      target: { value: "Explain why our spending shifted and build a view" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(
+        (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
+      ).toBe("Alice Food Breakdown");
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(isReportLiveCooldownActive(Date.now(), quickChatCooldownState)).toBe(
+      true,
+    );
+    expect(isReportLiveCooldownActive(Date.now(), builderCooldownState)).toBe(
+      false,
+    );
+
+    // Offline detection on localhost respects navigator.onLine === false
+    const onLineSpy = vi
+      .spyOn(window.navigator, "onLine", "get")
+      .mockReturnValue(false);
+    try {
+      fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
+        target: { value: "Explain why our costs changed again" },
+      });
+      fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE,
+          ),
+        ).toBeTruthy();
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(isReportLiveCooldownActive(Date.now(), builderCooldownState)).toBe(
+        true,
+      );
+    } finally {
+      onLineSpy.mockRestore();
+    }
   });
 
   it("restores user prompt input on non-abort error without overwriting newly typed text", async () => {

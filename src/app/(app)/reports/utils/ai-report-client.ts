@@ -60,9 +60,13 @@ export type {
 } from "@/utils/ai-report-ui-types";
 
 const FALLBACK_HTTP_STATUSES = new Set([500, 502, 503, 504]);
-const LOCAL_DEV_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
-const defaultCooldownState: AiReportCooldownState = {
+export const builderCooldownState: AiReportCooldownState = {
+  untilMs: 0,
+  reason: null,
+};
+
+export const quickChatCooldownState: AiReportCooldownState = {
   untilMs: 0,
   reason: null,
 };
@@ -70,11 +74,6 @@ const defaultCooldownState: AiReportCooldownState = {
 function isReportClientOffline(override?: () => boolean): boolean {
   if (typeof override === "function") {
     return !override();
-  }
-  const hostname =
-    typeof window !== "undefined" ? (window.location?.hostname ?? "") : "";
-  if (LOCAL_DEV_HOSTS.has(hostname)) {
-    return false;
   }
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
@@ -89,23 +88,28 @@ function recordReportCooldown(
   state.reason = reason;
 }
 
-export function resetReportLiveCooldown(
-  state: AiReportCooldownState = defaultCooldownState,
-): void {
-  state.untilMs = 0;
-  state.reason = null;
+export function resetReportLiveCooldown(state?: AiReportCooldownState): void {
+  if (state) {
+    state.untilMs = 0;
+    state.reason = null;
+    return;
+  }
+  builderCooldownState.untilMs = 0;
+  builderCooldownState.reason = null;
+  quickChatCooldownState.untilMs = 0;
+  quickChatCooldownState.reason = null;
 }
 
 export function isReportLiveCooldownActive(
   nowMs: number = Date.now(),
-  state: AiReportCooldownState = defaultCooldownState,
+  state: AiReportCooldownState = builderCooldownState,
 ): boolean {
   return state.untilMs > nowMs;
 }
 
 export function getReportLiveCooldownReason(
   nowMs: number = Date.now(),
-  state: AiReportCooldownState = defaultCooldownState,
+  state: AiReportCooldownState = builderCooldownState,
 ): AiReportFallbackReason | null {
   if (state.untilMs <= nowMs) {
     return null;
@@ -460,7 +464,7 @@ export async function sendReportBuilderMessage(
   const timeoutMs = params.timeoutMs ?? REPORT_CLIENT_LIMITS.CLIENT_TIMEOUT_MS;
   const cooldownMs =
     params.cooldownMs ?? REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;
-  const cooldownState = params.cooldownState ?? defaultCooldownState;
+  const cooldownState = params.cooldownState ?? builderCooldownState;
   const latestUserText = getLatestUserMessage(params.messages);
 
   if (!params.forceLive) {
@@ -779,7 +783,7 @@ export async function sendQuickReportChatMessage(
   const timeoutMs = params.timeoutMs ?? REPORT_CLIENT_LIMITS.CLIENT_TIMEOUT_MS;
   const cooldownMs =
     params.cooldownMs ?? REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;
-  const cooldownState = params.cooldownState ?? defaultCooldownState;
+  const cooldownState = params.cooldownState ?? quickChatCooldownState;
   const latestUserText = getLatestUserMessage(params.messages);
   const currentSpec = params.currentSpec ?? createDefaultQuickSpec();
   const effectiveCycleSlug = params.anchorCycleSlug ?? "";
@@ -1006,7 +1010,7 @@ export async function probeReportLiveAi(
   params: ProbeReportLiveAiParams = {},
 ): Promise<ReportProbeResult> {
   const nowFn = params.now ?? Date.now;
-  const cooldownState = params.cooldownState ?? defaultCooldownState;
+  const cooldownState = params.cooldownState ?? builderCooldownState;
   const timeoutMs = params.timeoutMs ?? REPORT_CLIENT_LIMITS.PROBE_TIMEOUT_MS;
   const cooldownMs =
     params.cooldownMs ?? REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;

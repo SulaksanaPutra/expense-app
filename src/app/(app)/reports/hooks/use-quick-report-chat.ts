@@ -26,6 +26,7 @@ import {
 } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 import {
   probeReportLiveAi,
+  quickChatCooldownState,
   REPORT_RESPONSE_SOURCE,
   sendQuickReportChatMessage,
 } from "@/app/(app)/reports/utils/ai-report-client";
@@ -162,6 +163,7 @@ export function useQuickReportChat({
           anchorCycleSlug: cycleSlug || undefined,
           groups,
           handshakeEntries: handshakeEntriesRef.current,
+          cooldownState: quickChatCooldownState,
           timeoutMs: QUICK_REPORT_CHAT_TIMEOUT_MS,
           signal: controller.signal,
         });
@@ -289,6 +291,7 @@ export function useQuickReportChat({
         groupId:
           groupId && groupId !== ALL_GROUPS_VALUE ? groupId : undefined,
         currentSpec: currentSpecRef.current,
+        cooldownState: quickChatCooldownState,
       });
 
       if (probe.ok) {
