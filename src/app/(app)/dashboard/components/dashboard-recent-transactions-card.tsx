@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
+  EmptyState,
   Table,
   TableBody,
   TableCell,
@@ -131,17 +132,39 @@ export function DashboardRecentTransactionsCard({
         data-testid="dashboard-tx-mobile-list"
         className="divide-y divide-divider-soft lg:hidden"
       >
-        {recentExpenses.length === 0 ? (
-          <div className="rounded-panel border border-hairline bg-surface-pearl px-4 py-6 text-center">
-            <p className="text-sm font-semibold text-on-surface">
-              No shared transactions in this period
-            </p>
-            <p className="mt-1 text-xs text-outline">
-              {!hasAnyGroups
-                ? "Create a split group first, then use + Add Expense to log shared bills."
-                : `No expenses logged for ${cycleLabel}. Use + Add Expense to record your first split.`}
-            </p>
+        {isLoading ? (
+          <div
+            aria-busy="true"
+            aria-label="Loading recent transactions..."
+            className="divide-y divide-divider-soft"
+          >
+            {Array.from({ length: 5 }, (_, idx) => (
+              <div
+                key={`dashboard-tx-mobile-loading-${idx}`}
+                aria-hidden={idx > 0 ? true : undefined}
+                className="flex items-center justify-between gap-3 py-2.5"
+              >
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="h-3.5 w-32 animate-pulse rounded-full bg-hairline/80" />
+                  <div className="h-3 w-20 animate-pulse rounded-full bg-hairline/80" />
+                </div>
+                <div className="flex shrink-0 flex-col items-end space-y-1.5">
+                  <div className="h-3.5 w-14 animate-pulse rounded-full bg-hairline/80" />
+                  <div className="h-3 w-12 animate-pulse rounded-full bg-hairline/80" />
+                </div>
+              </div>
+            ))}
           </div>
+        ) : recentExpenses.length === 0 ? (
+          <EmptyState
+            title="No shared transactions in this period"
+            description={
+              !hasAnyGroups
+                ? "Create a split group first, then use + Add Expense to log shared bills."
+                : `No expenses logged for ${cycleLabel}. Use + Add Expense to record your first split.`
+            }
+            className="max-w-none rounded-panel border border-hairline bg-surface-pearl px-4 py-6"
+          />
         ) : (
           recentExpenses.map((exp) => {
             const dateParts = formatDateParts(exp.expenseDate);

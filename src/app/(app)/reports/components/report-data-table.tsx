@@ -38,6 +38,8 @@ export interface ReportDataTableProps {
   pageSize: number;
   onPageChange: (page: number) => void;
   loading?: boolean;
+  hasActiveFilters?: boolean;
+  hasError?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
   onResetFilters?: () => void;
@@ -60,12 +62,14 @@ export function ReportDataTable({
   pageSize,
   onPageChange,
   loading = false,
-  emptyTitle = "No matching report rows",
-  emptyDescription = "Try adjusting your inline filters or switching the active group or billing cycle.",
+  hasActiveFilters,
+  hasError = false,
+  emptyTitle,
+  emptyDescription,
   onResetFilters,
   scrollable = false,
   className,
-}: ReportDataTableProps) {
+}: ReportDataTableProps): React.JSX.Element | null {
   const entityMap = React.useMemo(
     () => indexReportEntities(entities),
     [entities],
@@ -75,6 +79,20 @@ export function ReportDataTable({
   const [dragOverColKey, setDragOverColKey] = React.useState<string | null>(
     null,
   );
+  const effectiveHasActiveFilters = hasActiveFilters ?? Boolean(onResetFilters);
+
+  const resolvedEmptyTitle =
+    emptyTitle ??
+    (effectiveHasActiveFilters ? "No matching report rows" : "No report rows");
+  const resolvedEmptyDescription =
+    emptyDescription ??
+    (effectiveHasActiveFilters
+      ? "Try adjusting your inline filters or clearing them to see more results."
+      : "No data matches this report in the active group or billing cycle.");
+
+  if (hasError && !loading && rows.length === 0) {
+    return null;
+  }
 
   return (
     <Card
@@ -98,115 +116,117 @@ export function ReportDataTable({
             : undefined
         }
       >
-        <TableHeader className={scrollable ? "sticky top-0 z-10" : undefined}>
-          <TableRow className="hover:bg-transparent">
-            {columns.map((column) => {
-              const targetSort = resolveReportSortField(column.key);
-              const inspectLabel = column.label;
-              const isSortable =
-                column.sortable &&
-                (!allowedSortFields || allowedSortFields.includes(targetSort));
-              const isSorted =
-                isSortable &&
-                (targetSort.toLowerCase() === sortField.toLowerCase() ||
-                  column.key.toLowerCase() === sortField.toLowerCase());
-              const dir = isSorted
-                ? sortDirection === "ASC"
-                  ? "asc"
-                  : "desc"
-                : null;
-              return (
-                <TableHead
-                  key={column.key}
-                  id={`report-table-col-${column.key}`}
-                  data-report-inspect="report-table-columns-sort"
-                  data-report-inspect-key={targetSort}
-                  data-report-inspect-label={`Column: ${inspectLabel}`}
-                  aria-label={column.label}
-                  sortable={isSortable}
-                  sortDirection={dir}
-                  onSort={
-                    isSortable && onSortChange
-                      ? () => onSortChange(targetSort)
-                      : undefined
-                  }
-                  draggable={Boolean(onReorderColumns)}
-                  onDragStart={
-                    onReorderColumns
-                      ? (e) => {
-                          draggedColKeyRef.current = column.key;
-                          e.dataTransfer.effectAllowed = "move";
-                          e.dataTransfer.setData("text/plain", column.key);
-                        }
-                      : undefined
-                  }
-                  onDragOver={
-                    onReorderColumns
-                      ? (e) => {
-                          if (
-                            !draggedColKeyRef.current ||
-                            draggedColKeyRef.current === column.key
-                          ) {
-                            return;
+        {columns.length > 0 && (
+          <TableHeader className={scrollable ? "sticky top-0 z-10" : undefined}>
+            <TableRow className="hover:bg-transparent">
+              {columns.map((column) => {
+                const targetSort = resolveReportSortField(column.key);
+                const inspectLabel = column.label;
+                const isSortable =
+                  column.sortable &&
+                  (!allowedSortFields || allowedSortFields.includes(targetSort));
+                const isSorted =
+                  isSortable &&
+                  (targetSort.toLowerCase() === sortField.toLowerCase() ||
+                    column.key.toLowerCase() === sortField.toLowerCase());
+                const dir = isSorted
+                  ? sortDirection === "ASC"
+                    ? "asc"
+                    : "desc"
+                  : null;
+                return (
+                  <TableHead
+                    key={column.key}
+                    id={`report-table-col-${column.key}`}
+                    data-report-inspect="report-table-columns-sort"
+                    data-report-inspect-key={targetSort}
+                    data-report-inspect-label={`Column: ${inspectLabel}`}
+                    aria-label={column.label}
+                    sortable={isSortable}
+                    sortDirection={dir}
+                    onSort={
+                      isSortable && onSortChange
+                        ? () => onSortChange(targetSort)
+                        : undefined
+                    }
+                    draggable={Boolean(onReorderColumns)}
+                    onDragStart={
+                      onReorderColumns
+                        ? (e) => {
+                            draggedColKeyRef.current = column.key;
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", column.key);
                           }
-                          e.preventDefault();
-                          e.dataTransfer.dropEffect = "move";
-                          if (dragOverColKey !== column.key) {
-                            setDragOverColKey(column.key);
+                        : undefined
+                    }
+                    onDragOver={
+                      onReorderColumns
+                        ? (e) => {
+                            if (
+                              !draggedColKeyRef.current ||
+                              draggedColKeyRef.current === column.key
+                            ) {
+                              return;
+                            }
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "move";
+                            if (dragOverColKey !== column.key) {
+                              setDragOverColKey(column.key);
+                            }
                           }
-                        }
-                      : undefined
-                  }
-                  onDragLeave={
-                    onReorderColumns
-                      ? () => {
-                          if (dragOverColKey === column.key) {
+                        : undefined
+                    }
+                    onDragLeave={
+                      onReorderColumns
+                        ? () => {
+                            if (dragOverColKey === column.key) {
+                              setDragOverColKey(null);
+                            }
+                          }
+                        : undefined
+                    }
+                    onDrop={
+                      onReorderColumns
+                        ? (e) => {
+                            e.preventDefault();
+                            const sourceKey =
+                              draggedColKeyRef.current ??
+                              e.dataTransfer.getData("text/plain");
+                            draggedColKeyRef.current = null;
+                            setDragOverColKey(null);
+                            if (!sourceKey || sourceKey === column.key) return;
+                            const keys = columns.map((c) => c.key);
+                            const fromIdx = keys.indexOf(sourceKey);
+                            const toIdx = keys.indexOf(column.key);
+                            if (fromIdx === -1 || toIdx === -1) return;
+                            const next = [...keys];
+                            next.splice(fromIdx, 1);
+                            next.splice(toIdx, 0, sourceKey);
+                            onReorderColumns(next);
+                          }
+                        : undefined
+                    }
+                    onDragEnd={
+                      onReorderColumns
+                        ? () => {
+                            draggedColKeyRef.current = null;
                             setDragOverColKey(null);
                           }
-                        }
-                      : undefined
-                  }
-                  onDrop={
-                    onReorderColumns
-                      ? (e) => {
-                          e.preventDefault();
-                          const sourceKey =
-                            draggedColKeyRef.current ??
-                            e.dataTransfer.getData("text/plain");
-                          draggedColKeyRef.current = null;
-                          setDragOverColKey(null);
-                          if (!sourceKey || sourceKey === column.key) return;
-                          const keys = columns.map((c) => c.key);
-                          const fromIdx = keys.indexOf(sourceKey);
-                          const toIdx = keys.indexOf(column.key);
-                          if (fromIdx === -1 || toIdx === -1) return;
-                          const next = [...keys];
-                          next.splice(fromIdx, 1);
-                          next.splice(toIdx, 0, sourceKey);
-                          onReorderColumns(next);
-                        }
-                      : undefined
-                  }
-                  onDragEnd={
-                    onReorderColumns
-                      ? () => {
-                          draggedColKeyRef.current = null;
-                          setDragOverColKey(null);
-                        }
-                      : undefined
-                  }
-                  className={cn(
-                    getReportColumnAlignClass(column),
-                    onReorderColumns && "cursor-grab active:cursor-grabbing",
-                    dragOverColKey === column.key && "bg-surface-container-low",
-                  )}
-                >
-                  {column.label}
-                </TableHead>
-              );
-            })}
-          </TableRow>
-        </TableHeader>
+                        : undefined
+                    }
+                    className={cn(
+                      getReportColumnAlignClass(column),
+                      onReorderColumns && "cursor-grab active:cursor-grabbing",
+                      dragOverColKey === column.key && "bg-surface-container-low",
+                    )}
+                  >
+                    {column.label}
+                  </TableHead>
+                );
+              })}
+            </TableRow>
+          </TableHeader>
+        )}
 
         <TableBody>
           {loading ? (
@@ -226,21 +246,21 @@ export function ReportDataTable({
           ) : rows.length === 0 ? (
             <TableEmpty
               id="report-data-table-empty"
-              aria-label="No matching report rows"
+              aria-label={resolvedEmptyTitle}
               colSpan={colSpan}
-              title={emptyTitle}
-              description={emptyDescription}
+              title={resolvedEmptyTitle}
+              description={resolvedEmptyDescription}
               action={
-                onResetFilters ? (
+                onResetFilters && effectiveHasActiveFilters ? (
                   <Button
                     id="report-table-empty-reset-btn"
                     type="button"
                     variant="secondary"
                     size="sm"
-                    aria-label="Reset Filters"
+                    aria-label="Clear all filters"
                     onClick={onResetFilters}
                   >
-                    Reset Filters
+                    Clear all filters
                   </Button>
                 ) : undefined
               }
