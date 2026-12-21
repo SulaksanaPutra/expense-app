@@ -587,6 +587,111 @@ describe("explainInspectedElement live-data explanations", () => {
     expect(lockedResult.body.toLowerCase()).toContain("adjustment");
   });
 
+  it("explains multi-currency expense rows, split group cards, KPI cards, report rows, member balances, and settlement transfers (EUR, GBP, S$, Rp)", () => {
+    // EUR expense row (European decimal comma + thousands dot)
+    const eurRow = document.createElement("tr");
+    eurRow.innerHTML = `
+      <td>Dec 10, 2026</td>
+      <td><div>Bistro Paris</div><div>Euro Trip</div></td>
+      <td>Dining</td>
+      <td>Marie</td>
+      <td>2-Way Equal</td>
+      <td><div>-€42,50</div><div>Total €85,00</div></td>
+      <td><span>Open</span></td>
+    `;
+    const eurRowRes = explainInspectedElement(
+      { registryId: "expense-row", label: "Expense Row", kind: "row", targetEl: eurRow },
+      makeSnapshot({ currency: "EUR", isCycleLocked: false }),
+    );
+    expect(eurRowRes.body).toContain("€85,00");
+    expect(eurRowRes.body).toContain("-€42,50");
+    expect(eurRowRes.body).toContain("Bistro Paris");
+    assertCleanCopy(eurRowRes.body);
+
+    // GBP split group card
+    const gbpCard = document.createElement("article");
+    gbpCard.innerHTML = `
+      <h3>London Flat</h3>
+      <span>Rent</span>
+      <span>2-Way Equal split</span>
+      <div><span>Cycle spend</span><span>£1,250.00</span></div>
+      <span>+£625.00</span>
+    `;
+    const gbpCardRes = explainInspectedElement(
+      { registryId: "split-group-card", label: "Split Group Card", kind: "card", targetEl: gbpCard },
+      makeSnapshot({ currency: "GBP" }),
+    );
+    expect(gbpCardRes.body).toContain("London Flat");
+    expect(gbpCardRes.body).toContain("£1,250.00");
+    expect(gbpCardRes.body).toContain("+£625.00");
+    assertCleanCopy(gbpCardRes.body);
+
+    // S$ (SGD) KPI cards (non-zero and zero-balance settled state)
+    const sgdKpiCard = document.createElement("article");
+    sgdKpiCard.innerHTML = `<span>Net Balance</span><strong>S$0.00</strong>`;
+    const sgdKpiRes = explainInspectedElement(
+      { registryId: "kpi-net-settlement-balance", label: "Net Settlement Balance", kind: "card", targetEl: sgdKpiCard },
+      makeSnapshot({ currency: "SGD" }),
+    );
+    expect(sgdKpiRes.body).toContain("S$0.00");
+    expect(sgdKpiRes.body).toContain("settled right now");
+    assertCleanCopy(sgdKpiRes.body);
+
+    const eurZeroKpiCard = document.createElement("article");
+    eurZeroKpiCard.innerHTML = `<span>Net Balance</span><strong>+€0,00</strong>`;
+    const eurZeroKpiRes = explainInspectedElement(
+      { registryId: "kpi-net-settlement-balance", label: "Net Settlement Balance", kind: "card", targetEl: eurZeroKpiCard },
+      makeSnapshot({ currency: "EUR" }),
+    );
+    expect(eurZeroKpiRes.body).toContain("+€0,00");
+    expect(eurZeroKpiRes.body).toContain("settled right now");
+    assertCleanCopy(eurZeroKpiRes.body);
+
+    // Rp (IDR) member balance card and settlement transfer row
+    const idrMemberCard = document.createElement("div");
+    idrMemberCard.innerHTML = `<h3>Putu Bali (You)</h3><p>Owner</p><span>Owed by group</span><div><span>Paid:</span><span>Rp 500.000</span></div><div><span>Share:</span><span>Rp 250.000</span></div><div><span>Net Position</span><span>+Rp 250.000</span></div>`;
+    const idrMemberRes = explainInspectedElement(
+      { registryId: "member-balance-card", label: "Member Balance Card", kind: "card", targetEl: idrMemberCard },
+      makeSnapshot({ currency: "IDR" }),
+    );
+    expect(idrMemberRes.body).toContain("paid Rp 500.000");
+    expect(idrMemberRes.body).toContain("share Rp 250.000");
+    expect(idrMemberRes.body).toContain("a net position of +Rp 250.000");
+    assertCleanCopy(idrMemberRes.body);
+
+    const idrTransferRow = document.createElement("div");
+    idrTransferRow.innerHTML = `<span>Budi</span><span>Putu</span><span>Rp 250.000</span><button>Mark Settled</button>`;
+    const idrTransferRes = explainInspectedElement(
+      { registryId: "settlement-transfer-row", label: "Settlement Transfer", kind: "row", targetEl: idrTransferRow },
+      makeSnapshot({ currency: "IDR" }),
+    );
+    expect(idrTransferRes.body).toBe("This row shows a Rp 250.000 settlement from Budi to Putu. Click Mark Settled once the payment is confirmed.");
+    assertCleanCopy(idrTransferRes.body);
+
+    // GBP report row (also exercises looksLikeAmount for non-USD cells)
+    const gbpReportRow = document.createElement("tr");
+    gbpReportRow.innerHTML = `<td>£45.00</td><td>Tube Pass</td><td>Transport</td>`;
+    const gbpReportRes = explainInspectedElement(
+      { registryId: "report-row", label: "Report Row", kind: "row", targetEl: gbpReportRow },
+      makeSnapshot({ currency: "GBP" }),
+    );
+    expect(gbpReportRes.body).toContain("Tube Pass");
+    expect(gbpReportRes.body).toContain("£45.00");
+    expect(gbpReportRes.body).toContain("Transport");
+    assertCleanCopy(gbpReportRes.body);
+
+    // Rp zero-balance KPI card
+    const idrZeroKpi = document.createElement("article");
+    idrZeroKpi.innerHTML = `<span>Net Balance</span><strong>Rp 0</strong>`;
+    const idrZeroRes = explainInspectedElement(
+      { registryId: "kpi-net-settlement-balance", label: "Net Settlement Balance", kind: "card", targetEl: idrZeroKpi },
+      makeSnapshot({ currency: "IDR" }),
+    );
+    expect(idrZeroRes.body).toContain("Rp 0");
+    expect(idrZeroRes.body).toContain("settled right now");
+    assertCleanCopy(idrZeroRes.body);
+  });
+
   it("falls back cleanly for unregistered opt-in elements", () => {
     const fallbackResult = explainInspectedElement({ label: "", kind: "section" }, makeSnapshot());
     expect(fallbackResult.title).toBe("Page Section");
