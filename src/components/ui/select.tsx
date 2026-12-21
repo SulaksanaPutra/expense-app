@@ -25,6 +25,7 @@ export interface SelectProps {
   label?: string;
   error?: string;
   variant?: "default" | "pill-select" | "searchable-select";
+  size?: "sm" | "md";
   menuPlacement?: "bottom" | "top";
   searchable?: boolean;
   searchPlaceholder?: string;
@@ -46,6 +47,7 @@ export function Select({
   label,
   error,
   variant = "default",
+  size = "md",
   menuPlacement = "bottom",
   searchable,
   searchPlaceholder = "Search options...",
@@ -321,9 +323,11 @@ export function Select({
         className={cn(
           "inline-flex items-center justify-between gap-2 border bg-canvas text-left text-sm text-on-surface motion-transition-field",
           "field-focus-visible-ring focus-visible:outline-none",
-          variant === "pill-select"
-            ? "h-10 rounded-pill px-4"
-            : "h-11 rounded-pill px-4",
+          size === "sm"
+            ? "h-8 rounded-pill px-3"
+            : variant === "pill-select"
+              ? "h-10 rounded-pill px-4"
+              : "h-11 rounded-pill px-4",
           error
             ? "border-danger field-focus-ring-error"
             : "border-hairline hover:bg-surface-pearl",

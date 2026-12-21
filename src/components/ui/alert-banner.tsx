@@ -6,8 +6,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Info,
-  X,
 } from "lucide-react";
+import { CloseButton } from "@/components/ui/close-button";
 import { cn } from "@/utils/cn";
 
 export interface AlertBannerProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -89,15 +89,12 @@ export function AlertBanner({
       </div>
       {action && <div className="shrink-0">{action}</div>}
       {onDismiss && (
-        <button
+        <CloseButton
           id={`${props.id ?? bannerId}-dismiss`}
-          type="button"
           onClick={onDismiss}
-          aria-label="Dismiss alert"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-70 hover:bg-black/5 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-primary-focus"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+          ariaLabel="Dismiss alert"
+          className="opacity-70 hover:bg-black/5 hover:opacity-100"
+        />
       )}
     </div>
   );

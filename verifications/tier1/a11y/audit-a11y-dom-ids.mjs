@@ -8,6 +8,8 @@
  *   1. Has a deterministic DOM identifier (`id` or `data-testid` or `idPrefix` for SegmentedControl)
  *   2. Has an accessible name (`aria-label`, `aria-labelledby`, `label`, `triggerAriaLabel`,
  *      `ariaLabel`, associated `<label htmlFor="...">`, or non-empty visible child text)
+ *   3. Does not place `aria-label` on any element with `aria-hidden="true"` / `aria-hidden={true}`
+ *   4. Does not place a static `aria-label` on `<Dialog>` / `<Drawer>` when `title` is also present (unless `bare={true}`)
  *
  * Usage:
  *   node verifications/tier1/a11y/audit-a11y-dom-ids.mjs [--root=.] [--json] [--fail-on-violation]
@@ -62,6 +64,31 @@ const DEFAULT_UI_INTERACTIVE_TAGS = new Set([
   "Combobox",
   "Link",
 ]);
+
+function isJsxTrueAttr(attr) {
+  if (!attr.initializer) return true;
+  if (ts.isStringLiteral(attr.initializer)) {
+    return attr.initializer.text === "true";
+  }
+  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
+    let expr = attr.initializer.expression;
+    while (
+      expr &&
+      (ts.isParenthesizedExpression(expr) ||
+        ts.isAsExpression(expr) ||
+        ts.isSatisfiesExpression(expr) ||
+        ts.isNonNullExpression(expr))
+    ) {
+      expr = expr.expression;
+    }
+    return (
+      expr.kind === ts.SyntaxKind.TrueKeyword ||
+      ((ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) &&
+        expr.text === "true")
+    );
+  }
+  return false;
+}
 
 function getReturnedRootJsxElements(fnNode) {
   const roots = [];
@@ -339,17 +366,7 @@ function jsxElementHasRealVisibleText(jsxElement) {
               p.name.text !== "aria-hidden"
             )
               return false;
-            if (!p.initializer) return true;
-            if (ts.isStringLiteral(p.initializer))
-              return p.initializer.text === "true";
-            if (ts.isJsxExpression(p.initializer) && p.initializer.expression) {
-              return (
-                p.initializer.expression.kind === ts.SyntaxKind.TrueKeyword ||
-                (ts.isStringLiteral(p.initializer.expression) &&
-                  p.initializer.expression.text === "true")
-              );
-            }
-            return false;
+            return isJsxTrueAttr(p);
           },
         );
         if (!isAriaHidden) walkChildren(child.children);
@@ -369,6 +386,7 @@ function findJsxOpeningTags(
 ) {
   const tags = [];
   const staticIdLines = new Map();
+  const extraViolations = [];
   const sf = ts.createSourceFile(
     filePath,
     source,
@@ -385,6 +403,8 @@ function findJsxOpeningTags(
 
       const attrMap = new Map();
       let hasSpreadProps = false;
+      let isAriaHiddenTrue = false;
+      let isBareTrue = false;
       for (const prop of node.attributes.properties) {
         if (ts.isJsxSpreadAttribute(prop)) {
           hasSpreadProps = true;
@@ -392,6 +412,12 @@ function findJsxOpeningTags(
           const pName = prop.name.getText(sf);
           const info = extractAstAttrValue(prop);
           attrMap.set(pName, info);
+          if (pName === "aria-hidden" && isJsxTrueAttr(prop)) {
+            isAriaHiddenTrue = true;
+          }
+          if (pName === "bare" && isJsxTrueAttr(prop)) {
+            isBareTrue = true;
+          }
           if (
             pName === "id" &&
             info.isStatic &&
@@ -402,6 +428,37 @@ function findJsxOpeningTags(
             lines.push(line);
             staticIdLines.set(info.staticValue, lines);
           }
+        }
+      }
+
+      const ariaLabelInfo = attrMap.get("aria-label");
+      const hasAriaLabel = Boolean(
+        ariaLabelInfo && ariaLabelInfo.present && !ariaLabelInfo.isEmpty,
+      );
+      if (isAriaHiddenTrue && hasAriaLabel) {
+        extraViolations.push({
+          line,
+          tag: tagName,
+          missing: ["remove aria-label from aria-hidden element"],
+        });
+      }
+
+      if (
+        (tagName === "Dialog" || tagName === "Drawer") &&
+        ariaLabelInfo &&
+        ariaLabelInfo.isStatic &&
+        !ariaLabelInfo.isEmpty &&
+        !isBareTrue
+      ) {
+        const titleInfo = attrMap.get("title");
+        if (titleInfo && titleInfo.present && !titleInfo.isEmpty) {
+          extraViolations.push({
+            line,
+            tag: tagName,
+            missing: [
+              `redundant static aria-label on <${tagName}> with title prop`,
+            ],
+          });
         }
       }
 
@@ -426,7 +483,7 @@ function findJsxOpeningTags(
   }
 
   visit(sf);
-  return { tags, staticIdLines };
+  return { tags, staticIdLines, extraViolations };
 }
 
 function collectLabelHtmlForIds(source) {
@@ -456,7 +513,7 @@ export function auditA11yDomIds(rootDir = process.cwd()) {
   for (const absPath of files) {
     const relPath = path.relative(root, absPath).split(path.sep).join("/");
     const source = fs.readFileSync(absPath, "utf8");
-    const { tags, staticIdLines } = findJsxOpeningTags(
+    const { tags, staticIdLines, extraViolations } = findJsxOpeningTags(
       source,
       absPath,
       uiPrimitives,
@@ -475,6 +532,15 @@ export function auditA11yDomIds(rootDir = process.cwd()) {
           ],
         });
       }
+    }
+
+    for (const ev of extraViolations) {
+      violations.push({
+        file: relPath,
+        line: ev.line,
+        tag: ev.tag,
+        missing: ev.missing,
+      });
     }
 
     const hasNonEmptyAttr = (attrMap, name) => {

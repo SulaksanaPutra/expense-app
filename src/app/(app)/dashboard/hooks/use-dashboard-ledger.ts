@@ -21,6 +21,7 @@ import type {
   SettlementResource,
 } from "@/dto/settlements";
 import {
+  dashboardKeys,
   invalidateGroupDomain,
   normalizeGroupScopeKey,
 } from "@/utils/query-keys";
@@ -118,12 +119,11 @@ export function useDashboardLedgerState(params: {
 
   const queryKey = React.useMemo(
     () =>
-      [
-        "dashboard-ledger",
+      dashboardKeys.ledger(
         activeGroupId,
         cycle,
         hasScopedGroups ? scopedGroupIdsKey : "",
-      ] as const,
+      ),
     [activeGroupId, cycle, hasScopedGroups, scopedGroupIdsKey],
   );
 

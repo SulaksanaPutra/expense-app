@@ -95,7 +95,6 @@ function RecordSettlementModalInner({
       open={open}
       onClose={state.isSubmitting ? () => {} : onClose}
       title="Record Settlement"
-      aria-label="Record Settlement"
       description="Log a full or partial payment within a single group ledger."
       size="md"
       closeOnBackdropClick={!state.isSubmitting}

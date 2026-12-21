@@ -6,8 +6,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Info,
-  X,
 } from "lucide-react";
+import { CloseButton } from "@/components/ui/close-button";
 import { cn } from "@/utils/cn";
 
 export interface ToastItemProps {
@@ -142,15 +142,11 @@ export function Toast({
         )}
       </div>
       {dismissible && (
-        <button
+        <CloseButton
           id={`${id}-close`}
-          type="button"
           onClick={handleDismiss}
-          aria-label="Close notification"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+          ariaLabel="Close notification"
+        />
       )}
     </div>
   );

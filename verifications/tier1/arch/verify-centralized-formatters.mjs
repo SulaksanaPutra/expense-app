@@ -3,9 +3,10 @@
  * verifications/tier1/arch/verify-centralized-formatters.mjs
  *
  * Deterministic Tier 1 AST guard banning direct `Intl.DateTimeFormat`,
- * `Intl.NumberFormat`, and `.toLocaleDateString()` / `.toLocaleTimeString()` /
- * `.toLocaleString()` calls inside frontend source files (`src/components/**`
- * and `src/app/**` excluding `src/app/api/**`).
+ * `Intl.NumberFormat`, `.toLocaleDateString()` / `.toLocaleTimeString()` /
+ * `.toLocaleString()`, and `.slice(0, 10)` ISO date truncation in `.tsx`/`.jsx`
+ * UI files inside frontend source files (`src/components/**`, `src/hooks/**`,
+ * and `src/app/**` excluding `src/app/api/**` and `src/utils/**`).
  *
  * Centralizing date and number formatting in `@/utils/date` and `@/utils/money`
  * eliminates SSR/client hydration mismatches caused by implicit host timezones
@@ -106,6 +107,9 @@ function checkFile(absPath, relPath, addViolation) {
     true,
     getScriptKind(absPath),
   );
+  const isUiComponentFile =
+    (absPath.endsWith(".tsx") || absPath.endsWith(".jsx")) &&
+    !relPath.startsWith("src/utils/");
 
   const record = (ruleId, node, message) => {
     const { line, column } = getLineAndCol(sf, node);
@@ -142,6 +146,24 @@ function checkFile(absPath, relPath, addViolation) {
       );
     }
 
+    if (
+      isUiComponentFile &&
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "slice" &&
+      node.arguments.length === 2 &&
+      ts.isNumericLiteral(node.arguments[0]) &&
+      node.arguments[0].text === "0" &&
+      ts.isNumericLiteral(node.arguments[1]) &&
+      node.arguments[1].text === "10"
+    ) {
+      record(
+        "no-iso-date-slice",
+        node,
+        'Direct .slice(0, 10) ISO date truncation is banned in UI files. Use centralized helpers from "@/utils/date".',
+      );
+    }
+
     ts.forEachChild(node, walk);
   };
 
@@ -154,6 +176,10 @@ export function auditCentralizedFormatters(rootDir = process.cwd()) {
     path.join(resolvedRoot, "src", "app"),
     path.join(resolvedRoot, "src", "components"),
   ];
+  const hooksDir = path.join(resolvedRoot, "src", "hooks");
+  if (fs.existsSync(hooksDir)) {
+    scanDirs.push(hooksDir);
+  }
 
   const targetFiles = scanDirs
     .flatMap((dir) => walkSourceFiles(dir))

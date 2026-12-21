@@ -100,7 +100,7 @@ function AiReportBuilderModalBody({
         open={open}
         onClose={handleRequestClose}
         title={dialogTitle}
-        aria-label="Report Template Builder"
+        aria-label={dialogTitle}
         size="wide"
         bare
         id="ai-report-builder-modal"

@@ -2,19 +2,20 @@
 /**
  * verifications/tier1/arch/verify-no-use-effect.mjs
  *
- * Deterministic Tier 1 AST guard that strictly bans `useEffect` across every
- * application source file under `src/` (pages, components, hooks, layouts,
- * libs, utils, controllers, services) with zero exemptions or allowlists.
+ * Deterministic Tier 1 AST guard that strictly bans `useEffect`,
+ * `useLayoutEffect`, and `useInsertionEffect` across every application source
+ * file under `src/` (pages, components, hooks, layouts, libs, utils,
+ * controllers, services) with zero exemptions or allowlists.
  *
  * Uses TypeScript's Compiler API (already installed in devDependencies) so
  * comments and ordinary string literals do not produce false positives, while
  * catching:
- *   - `useEffect(...)` calls (and aliased imports / destructured aliases)
- *   - `React.useEffect(...)` / `*.useEffect(...)` / `*["useEffect"](...)`
- *   - `import { useEffect } from "react"` and `import { useEffect as fx } from ...`
+ *   - `useEffect(...)` / `useLayoutEffect(...)` / `useInsertionEffect(...)` calls (and aliased imports / destructured aliases)
+ *   - `React.useEffect(...)` / `*.useLayoutEffect(...)` / `*["useInsertionEffect"](...)`
+ *   - `import { useEffect } from "react"` and `import { useLayoutEffect as fx } from ...`
  *   - `export { useEffect } from ...`
- *   - `const { useEffect } = React` / `const { useEffect: fx } = require("react")`
- *   - `require("react").useEffect`
+ *   - `const { useEffect } = React` / `const { useLayoutEffect: fx } = require("react")`
+ *   - `require("react").useInsertionEffect`
  *
  * Exports:
  *   - auditNoUseEffect(rootDir, options)
@@ -28,6 +29,12 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+
+const BANNED_HOOKS = new Set([
+  "useEffect",
+  "useLayoutEffect",
+  "useInsertionEffect",
+]);
 
 const CODE_EXTENSIONS = new Set([
   ".ts",
@@ -92,10 +99,10 @@ function getSnippet(sourceLines, line) {
   return trimmed.length > 160 ? `${trimmed.slice(0, 157)}...` : trimmed;
 }
 
-function isPropertyAccessUseEffect(expr) {
+function isPropertyAccessBannedHook(expr) {
   if (
     ts.isPropertyAccessExpression(expr) &&
-    expr.name.text === "useEffect"
+    BANNED_HOOKS.has(expr.name.text)
   ) {
     return true;
   }
@@ -103,7 +110,7 @@ function isPropertyAccessUseEffect(expr) {
     ts.isElementAccessExpression(expr) &&
     expr.argumentExpression &&
     ts.isStringLiteral(expr.argumentExpression) &&
-    expr.argumentExpression.text === "useEffect"
+    BANNED_HOOKS.has(expr.argumentExpression.text)
   ) {
     return true;
   }
@@ -169,7 +176,11 @@ function checkFile(absPath, relPath, addViolation) {
     getScriptKind(absPath),
   );
 
-  const localAliases = new Set(["useEffect"]);
+  const localAliases = new Map([
+    ["useEffect", "useEffect"],
+    ["useLayoutEffect", "useLayoutEffect"],
+    ["useInsertionEffect", "useInsertionEffect"],
+  ]);
   const reportedNodes = new Set();
 
   const record = (ruleId, node, message) => {
@@ -180,7 +191,7 @@ function checkFile(absPath, relPath, addViolation) {
     addViolation(ruleId, relPath, line, column, snippet, message);
   };
 
-  // Pass 1: collect imports, re-exports, and destructured aliases of `useEffect`.
+  // Pass 1: collect imports, re-exports, and destructured aliases of banned effect hooks.
   for (const stmt of sf.statements) {
     if (ts.isImportDeclaration(stmt) && stmt.importClause?.namedBindings) {
       const named = stmt.importClause.namedBindings;
@@ -191,14 +202,14 @@ function checkFile(absPath, relPath, addViolation) {
         for (const el of named.elements) {
           const importedName = (el.propertyName || el.name).text;
           const localName = el.name.text;
-          if (importedName === "useEffect") {
-            localAliases.add(localName);
+          if (BANNED_HOOKS.has(importedName)) {
+            localAliases.set(localName, importedName);
             const aliasNote =
-              localName !== "useEffect" ? ` as "${localName}"` : "";
+              localName !== importedName ? ` as "${localName}"` : "";
             record(
               "no-use-effect-import",
               el,
-              `Importing "useEffect"${aliasNote} from "${spec}" is strictly banned (zero exemptions).`,
+              `Importing "${importedName}"${aliasNote} from "${spec}" is strictly banned (zero exemptions).`,
             );
           }
         }
@@ -214,12 +225,12 @@ function checkFile(absPath, relPath, addViolation) {
           : null;
       for (const el of stmt.exportClause.elements) {
         const exportedFrom = (el.propertyName || el.name).text;
-        if (exportedFrom === "useEffect") {
+        if (BANNED_HOOKS.has(exportedFrom)) {
           const fromNote = spec ? ` from "${spec}"` : "";
           record(
             "no-use-effect-import",
             el,
-            `Re-exporting "useEffect"${fromNote} is strictly banned (zero exemptions).`,
+            `Re-exporting "${exportedFrom}"${fromNote} is strictly banned (zero exemptions).`,
           );
         }
       }
@@ -237,9 +248,9 @@ function checkFile(absPath, relPath, addViolation) {
         : ts.isIdentifier(el.name)
           ? el.name.text
           : null;
-      if (propName === "useEffect") {
+      if (propName && BANNED_HOOKS.has(propName)) {
         if (ts.isIdentifier(el.name)) {
-          localAliases.add(el.name.text);
+          localAliases.set(el.name.text, propName);
         }
         const sourceNote = isReactRequire
           ? ' from require("react")'
@@ -247,7 +258,7 @@ function checkFile(absPath, relPath, addViolation) {
         record(
           "no-use-effect-destructure",
           el,
-          `Destructuring "useEffect"${sourceNote} is strictly banned (zero exemptions).`,
+          `Destructuring "${propName}"${sourceNote} is strictly banned (zero exemptions).`,
         );
       }
     }
@@ -269,16 +280,17 @@ function checkFile(absPath, relPath, addViolation) {
     if (ts.isCallExpression(node)) {
       const expr = node.expression;
       if (ts.isIdentifier(expr) && localAliases.has(expr.text)) {
+        const hookName = localAliases.get(expr.text);
         const aliasNote =
-          expr.text !== "useEffect" ? ` (alias "${expr.text}")` : "";
+          expr.text !== hookName ? ` (alias "${expr.text}")` : "";
         record(
           "no-use-effect-call",
           node,
-          `Calling useEffect${aliasNote} is strictly banned across all source files (zero exemptions).`,
+          `Calling ${hookName}${aliasNote} is strictly banned across all source files (zero exemptions).`,
         );
         // Avoid double-reporting the callee expression
         reportedNodes.add(expr);
-      } else if (isPropertyAccessUseEffect(expr)) {
+      } else if (isPropertyAccessBannedHook(expr)) {
         record(
           "no-use-effect-call",
           node,
@@ -286,7 +298,7 @@ function checkFile(absPath, relPath, addViolation) {
         );
         reportedNodes.add(expr);
       }
-    } else if (isPropertyAccessUseEffect(node)) {
+    } else if (isPropertyAccessBannedHook(node)) {
       // Skip if parent is a CallExpression that already reported this access
       if (
         !(ts.isCallExpression(node.parent) && node.parent.expression === node)
@@ -421,7 +433,7 @@ function main() {
     console.log(JSON.stringify(result, null, 2));
   } else if (result.ok) {
     console.log(
-      `[tier1:no-use-effect] PASS — scanned ${result.filesScanned} file(s) with 0 useEffect violations.`,
+      `[tier1:no-use-effect] PASS — scanned ${result.filesScanned} file(s) with 0 useEffect/useLayoutEffect/useInsertionEffect violations.`,
     );
   } else {
     const byRule = new Map();

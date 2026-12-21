@@ -235,11 +235,11 @@ export function NotificationBell({
               id="topbar-notifications-filter"
               idPrefix="topbar-notifications-filter"
               variant="pill-tabs"
+              size="sm"
               ariaLabel="Filter notifications"
               options={filterOptions}
               value={notifFilter}
               onChange={setNotifFilter}
-              className="[&>button]:px-3 [&>button]:py-1 [&>button]:text-xs"
             />
           </div>
 

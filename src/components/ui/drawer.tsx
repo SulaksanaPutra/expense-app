@@ -82,7 +82,6 @@ export function Drawer({
   id,
   className,
   bodyClassName,
-  "aria-label": ariaLabel,
   "data-testid": dataTestId,
 }: DrawerProps) {
   const panelRef = React.useRef<HTMLDivElement>(null);
@@ -248,7 +247,6 @@ export function Drawer({
         ref={backdropRef}
         id={id ? `${id}-backdrop` : `${titleId}-backdrop`}
         data-testid={dataTestId ? `${dataTestId}-backdrop` : "drawer-backdrop"}
-        aria-label="Close drawer"
         onPointerDown={handleBackdropPointerDown}
         onClick={handleBackdropClick}
         aria-hidden="true"
@@ -263,7 +261,6 @@ export function Drawer({
         data-testid={dataTestId}
         role="dialog"
         aria-modal="true"
-        aria-label={ariaLabel}
         aria-labelledby={titleId}
         aria-describedby={
           ariaDescribedBy ?? (description ? descriptionId : undefined)
