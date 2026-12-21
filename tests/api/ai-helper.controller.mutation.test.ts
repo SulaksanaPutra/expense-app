@@ -27,12 +27,14 @@ import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 const {
   getUserIdMock,
   getByGroupAndUserMock,
+  getGroupByIdMock,
   listByGroupMock,
   listUsersByIdsMock,
   generateReplyMock,
 } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
+  getGroupByIdMock: vi.fn(),
   listByGroupMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
   generateReplyMock: vi.fn(),
@@ -46,6 +48,12 @@ vi.mock("@/services/group-members.service", () => ({
   groupMembersService: {
     getByGroupAndUser: getByGroupAndUserMock,
     listByGroup: listByGroupMock,
+  },
+}));
+
+vi.mock("@/services/groups.service", () => ({
+  groupsService: {
+    getById: getGroupByIdMock,
   },
 }));
 
@@ -133,6 +141,10 @@ describe("aiHelperController mutation coverage", () => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(USER_ID);
     getByGroupAndUserMock.mockResolvedValue(makeMember(GROUP_ID, USER_ID));
+    getGroupByIdMock.mockResolvedValue({
+      id: GROUP_ID,
+      status: GROUP_STATUS.ACTIVE,
+    });
     listByGroupMock.mockResolvedValue({ members: [], totalCount: 0 });
     listUsersByIdsMock.mockResolvedValue([]);
     generateReplyMock.mockResolvedValue({
@@ -159,6 +171,7 @@ describe("aiHelperController mutation coverage", () => {
       history: [{ role: HELPER_CHAT_ROLE.USER, content: "Hi" }],
     });
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
+    expect(getGroupByIdMock).not.toHaveBeenCalled();
     expect(generateReplyMock).toHaveBeenCalledWith(
       expect.objectContaining({
         request: expect.objectContaining({

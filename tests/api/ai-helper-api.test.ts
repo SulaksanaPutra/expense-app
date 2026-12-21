@@ -4,12 +4,14 @@ const {
   getUserIdMock,
   resolveRateLimitActorKeyMock,
   getByGroupAndUserMock,
+  getGroupByIdMock,
   generateReplyMock,
   checkRateLimitMock,
 } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
   resolveRateLimitActorKeyMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
+  getGroupByIdMock: vi.fn(),
   generateReplyMock: vi.fn(),
   checkRateLimitMock: vi.fn(),
 }));
@@ -25,6 +27,12 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@/services/group-members.service", () => ({
   groupMembersService: {
     getByGroupAndUser: getByGroupAndUserMock,
+  },
+}));
+
+vi.mock("@/services/groups.service", () => ({
+  groupsService: {
+    getById: getGroupByIdMock,
   },
 }));
 
@@ -94,6 +102,10 @@ describe("POST /api/ai-helper/chat — HTTP route, auth, validation & stacked ra
       user_id: USER_ID,
       role: MEMBER_ROLE.ADMIN,
       status: MEMBER_STATUS.ACTIVE,
+    });
+    getGroupByIdMock.mockResolvedValue({
+      id: GROUP_ID,
+      status: GROUP_STATUS.ACTIVE,
     });
     checkRateLimitMock.mockResolvedValue({
       allowed: true,
@@ -278,5 +290,6 @@ describe("GET /api/ai-helper/status — readiness endpoint & rate-limit exemptio
     expect(generateReplyMock).not.toHaveBeenCalled();
     expect(getUserIdMock).toHaveBeenCalledTimes(2);
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
+    expect(getGroupByIdMock).not.toHaveBeenCalled();
   });
 });

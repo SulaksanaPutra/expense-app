@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const {
   getUserIdMock,
   getByGroupAndUserMock,
+  getGroupByIdMock,
   listByGroupMock,
   listUsersByIdsMock,
   generateReplyMock,
 } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
+  getGroupByIdMock: vi.fn(),
   listByGroupMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
   generateReplyMock: vi.fn(),
@@ -24,6 +26,12 @@ vi.mock("@/services/group-members.service", () => ({
   groupMembersService: {
     getByGroupAndUser: getByGroupAndUserMock,
     listByGroup: listByGroupMock,
+  },
+}));
+
+vi.mock("@/services/groups.service", () => ({
+  groupsService: {
+    getById: getGroupByIdMock,
   },
 }));
 
@@ -106,6 +114,10 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
       role: MEMBER_ROLE.ADMIN,
       status: MEMBER_STATUS.ACTIVE,
     });
+    getGroupByIdMock.mockResolvedValue({
+      id: GROUP_ID,
+      status: GROUP_STATUS.ACTIVE,
+    });
     listByGroupMock.mockResolvedValue({ members: [], totalCount: 0 });
     listUsersByIdsMock.mockResolvedValue([]);
   });
@@ -130,7 +142,93 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     ).rejects.toBeInstanceOf(RecordNotFoundError);
 
     expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_ID, USER_ID);
+    expect(getGroupByIdMock).not.toHaveBeenCalled();
     expect(generateReplyMock).not.toHaveBeenCalled();
+  });
+
+  it("declines admin actions when client spoofs ADMIN role but server membership is MEMBER", async () => {
+    getByGroupAndUserMock.mockResolvedValueOnce({
+      group_id: GROUP_ID,
+      user_id: USER_ID,
+      role: MEMBER_ROLE.MEMBER,
+      status: MEMBER_STATUS.ACTIVE,
+    });
+
+    const res = await aiHelperController.chat({
+      message: "Close the billing cycle now",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        pathname: "/split-groups",
+        currentUserRole: MEMBER_ROLE.ADMIN,
+      }),
+      history: [],
+    });
+
+    expect(res.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(res.data.message).toContain("Admin");
+    expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_ID, USER_ID);
+    expect(getGroupByIdMock).toHaveBeenCalledWith(GROUP_ID);
+    expect(
+      getByGroupAndUserMock.mock.invocationCallOrder[0],
+    ).toBeLessThan(getGroupByIdMock.mock.invocationCallOrder[0]!);
+    expect(generateReplyMock).not.toHaveBeenCalled();
+  });
+
+  it("declines mutations when client spoofs ACTIVE status but server group is ARCHIVED, and passes serverVerifiedSnapshot to aiHelperService", async () => {
+    getGroupByIdMock.mockResolvedValueOnce({
+      id: GROUP_ID,
+      status: GROUP_STATUS.ARCHIVED,
+    });
+
+    const archivedRes = await aiHelperController.chat({
+      message: "Add a $30 dinner expense",
+      pageSnapshot: buildSnapshot({
+        activeGroupStatus: GROUP_STATUS.ACTIVE,
+      }),
+      history: [],
+    });
+    expect(archivedRes.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(archivedRes.data.message.toLowerCase()).toContain("archived");
+    expect(generateReplyMock).not.toHaveBeenCalled();
+
+    getByGroupAndUserMock.mockResolvedValueOnce({
+      group_id: GROUP_ID,
+      user_id: USER_ID,
+      role: MEMBER_ROLE.MEMBER,
+      status: MEMBER_STATUS.ACTIVE,
+    });
+    getGroupByIdMock.mockResolvedValueOnce({
+      id: GROUP_ID,
+      status: GROUP_STATUS.NEEDS_RATIO_UPDATE,
+    });
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.EXPLANATION,
+      message: "Explained.",
+      capabilities: [],
+      followUpChips: [],
+      actionProposal: null,
+      actionPreviewFields: [],
+      redirectProposal: null,
+    });
+
+    await aiHelperController.chat({
+      message: "Explain my balances",
+      pageSnapshot: buildSnapshot({
+        currentUserRole: MEMBER_ROLE.ADMIN,
+        activeGroupStatus: GROUP_STATUS.ACTIVE,
+      }),
+      history: [],
+    });
+
+    const forwardedInput = generateReplyMock.mock.calls[0]?.[0] as {
+      request: { pageSnapshot: HelperPageSnapshotRequest };
+    };
+    expect(forwardedInput.request.pageSnapshot.currentUserRole).toBe(
+      MEMBER_ROLE.MEMBER,
+    );
+    expect(forwardedInput.request.pageSnapshot.activeGroupStatus).toBe(
+      GROUP_STATUS.NEEDS_RATIO_UPDATE,
+    );
   });
 
   it("short-circuits analytical reports, non-Admin, Archived group, Danger-Zone, and locked expense edit pre-checks", async () => {
@@ -145,6 +243,12 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     );
     expect(reportRes.data.redirectProposal?.label).toBe("Open Reports →");
 
+    getByGroupAndUserMock.mockResolvedValueOnce({
+      group_id: GROUP_ID,
+      user_id: USER_ID,
+      role: MEMBER_ROLE.MEMBER,
+      status: MEMBER_STATUS.ACTIVE,
+    });
     const nonAdminRes = await aiHelperController.chat({
       message: "Close the billing cycle now",
       pageSnapshot: buildSnapshot({
@@ -157,6 +261,10 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(nonAdminRes.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(nonAdminRes.data.message).toContain("Admin");
 
+    getGroupByIdMock.mockResolvedValueOnce({
+      id: GROUP_ID,
+      status: GROUP_STATUS.ARCHIVED,
+    });
     const archivedRes = await aiHelperController.chat({
       message: "Add a $30 dinner expense",
       pageSnapshot: buildSnapshot({
@@ -583,6 +691,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(generateReplyMock).not.toHaveBeenCalled();
     expect(getUserIdMock).toHaveBeenCalledTimes(3);
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
+    expect(getGroupByIdMock).not.toHaveBeenCalled();
     expect(listByGroupMock).not.toHaveBeenCalled();
     expect(listUsersByIdsMock).not.toHaveBeenCalled();
   });

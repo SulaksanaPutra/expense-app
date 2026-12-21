@@ -14,6 +14,7 @@ import { authSession } from "@/lib/auth/session";
 import { parseInput } from "@/lib/validation";
 import { aiHelperService } from "@/services/ai-helper.service";
 import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
 import { usersService } from "@/services/users.service";
 import {
   GROUP_STATUS,
@@ -266,17 +267,28 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
 
   const request = parseInput(helperChatRequestSchema, rawInput);
 
-  const activeGroupId = request.pageSnapshot.activeGroupId;
-  if (activeGroupId && activeGroupId !== ALL_GROUPS_VALUE) {
-    await assertActiveGroupMember(
-      async () => userId,
-      (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
-    );
-  }
-
   const pageEntry = HELPER_PAGE_REGISTRY[request.pageSnapshot.pageId];
   const message = request.message.trim();
   const snapshot = request.pageSnapshot;
+
+  const activeGroupId = snapshot.activeGroupId;
+  let verifiedRole = snapshot.currentUserRole;
+  let verifiedGroupStatus = snapshot.activeGroupStatus;
+  if (activeGroupId && activeGroupId !== ALL_GROUPS_VALUE) {
+    const membership = await assertActiveGroupMember(
+      async () => userId,
+      (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
+    );
+    const group = await groupsService.getById(activeGroupId);
+    verifiedRole = membership.role;
+    verifiedGroupStatus = group.status;
+  }
+
+  const serverVerifiedSnapshot = {
+    ...snapshot,
+    currentUserRole: verifiedRole,
+    activeGroupStatus: verifiedGroupStatus,
+  };
 
   const dangerPattern = new RegExp(
     HELPER_INTENT_PATTERN_SOURCE.DANGER_ZONE,
@@ -318,10 +330,7 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
     HELPER_INTENT_PATTERN_SOURCE.ADMIN_ACTION,
     HELPER_REGEX_FLAGS.CASE_INSENSITIVE,
   );
-  if (
-    snapshot.currentUserRole === MEMBER_ROLE.MEMBER &&
-    adminPattern.test(message)
-  ) {
+  if (verifiedRole === MEMBER_ROLE.MEMBER && adminPattern.test(message)) {
     return buildExplanationResponse(
       pageEntry,
       HELPER_MESSAGES.ADMIN_ROLE_DECLINE,
@@ -333,7 +342,7 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
     HELPER_REGEX_FLAGS.CASE_INSENSITIVE,
   );
   if (
-    snapshot.activeGroupStatus === GROUP_STATUS.ARCHIVED &&
+    verifiedGroupStatus === GROUP_STATUS.ARCHIVED &&
     snapshot.pageId !== HELPER_PAGE_ID.SETTINGS &&
     mutationPattern.test(message)
   ) {
@@ -365,7 +374,12 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
   }
 
   const output = await aiHelperService.generateReply(
-    { request },
+    {
+      request: {
+        ...request,
+        pageSnapshot: serverVerifiedSnapshot,
+      },
+    },
     async (
       query: HelperEntityLookupRequest,
     ): Promise<HelperEntityLookupOutput> => {
