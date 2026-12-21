@@ -20,6 +20,7 @@ vi.mock("@google/genai", () => ({
 }));
 
 import { aiReportsService } from "@/services/ai-reports.service";
+import { AI_GEMINI_CONFIG } from "@/types";
 
 const ALICE_UUID = "11111111-1111-4111-8111-111111111111";
 const ALICE_2_UUID = "22222222-2222-4222-8222-222222222222";
@@ -334,6 +335,7 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(result.status).toBe("CLARIFY");
+    expect(result.assistantMessage).toBe(AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE);
     expect(result.spec).toBeNull();
     expect(result.clarificationCandidates).toEqual([
       { entityType: "USER", id: ALICE_UUID, label: "Alice Chen" },
@@ -376,6 +378,7 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(ambiguousResult.status).toBe("CLARIFY");
+    expect(ambiguousResult.assistantMessage).toBe("Which Alice did you mean?");
     expect(ambiguousResult.spec).toBeNull();
     expect(ambiguousResult.clarificationCandidates).toEqual([
       { entityType: "USER", id: ALICE_UUID, label: "Alice Chen" },
@@ -417,6 +420,7 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(unmatchedResult.status).toBe("CLARIFY");
+    expect(unmatchedResult.assistantMessage).toBe(AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE);
     expect(unmatchedResult.spec).toBeNull();
     expect(unmatchedResult.clarificationCandidates).toEqual([]);
   });
@@ -447,6 +451,7 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(result.status).toBe("CLARIFY");
+    expect(result.assistantMessage).toBe(AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE);
     expect(result.spec).toBeNull();
   });
 
@@ -487,6 +492,7 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(unauthorizedResult.status).toBe("CLARIFY");
+    expect(unauthorizedResult.assistantMessage).toBe(AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE);
     expect(unauthorizedResult.spec).toBeNull();
 
     mockGenerateContent.mockResolvedValueOnce({
@@ -525,6 +531,7 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(allowedResult.status).toBe("READY");
+    expect(allowedResult.assistantMessage).toBe("Here are Alice's expenses.");
     expect(allowedResult.spec?.filters.paidByIds).toEqual([ALICE_UUID]);
   });
 

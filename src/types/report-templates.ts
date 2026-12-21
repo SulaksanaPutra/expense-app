@@ -268,6 +268,8 @@ export const AI_GEMINI_CONFIG = {
   CAPABILITIES_LABEL: "Capabilities JSON: ",
   ANCHOR_CYCLE_LABEL: "Current anchor cycle: ",
   CURRENT_SPEC_LABEL: "Current template spec: ",
+  CLARIFY_DOWNGRADE_MESSAGE:
+    "I couldn't verify one or more people or groups referenced in this report. Please confirm who you meant before I generate it.",
   RESPONSE_MIME_TYPE_JSON: "application/json",
   TELEMETRY_EVENT: "ai_report_interpretation",
   TELEMETRY_ERROR_STATUS: "ERROR",

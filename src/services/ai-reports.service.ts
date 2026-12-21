@@ -609,9 +609,14 @@ async function interpretReportPrompt(
         }
       }
 
+      const finalAssistantMessage =
+        rawStatus === AI_CHAT_STATUS.READY && finalStatus === AI_CHAT_STATUS.CLARIFY
+          ? AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE
+          : assistantMessage;
+
       const normalized: AiReportInterpretationOutput = {
         status: finalStatus,
-        assistantMessage,
+        assistantMessage: finalAssistantMessage,
         suggestedName: trimNonEmpty(parsed.suggestedName),
         suggestedDescription: trimNonEmpty(parsed.suggestedDescription),
         spec,
