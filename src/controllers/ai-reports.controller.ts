@@ -509,9 +509,15 @@ async function createLivePreview(
     }),
     rawInput,
   );
+  let verifiedMembership: GroupMember | null = null;
   if (request.groupId) {
+    const targetGroupId = request.groupId;
     try {
-      await groupMembersService.getByGroupAndUser(request.groupId, userId);
+      verifiedMembership = await assertActiveGroupMember(
+        async () => userId,
+        (uid) => groupMembersService.getByGroupAndUser(targetGroupId, uid),
+        GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+      );
     } catch (err) {
       if (err instanceof RecordNotFoundError)
         throw new AccessDeniedError({
@@ -532,7 +538,10 @@ async function createLivePreview(
       exportAll: request.export === true,
     },
     {
-      getByGroupAndUser: groupMembersService.getByGroupAndUser,
+      getByGroupAndUser: (gid, uid) =>
+        verifiedMembership && gid === request.groupId && uid === userId
+          ? Promise.resolve(verifiedMembership)
+          : groupMembersService.getByGroupAndUser(gid, uid),
       listMembersByUser: groupMembersService.listByUser,
       listGroupsByIds: groupsService.listByIds,
       listUsersByIds: usersService.listByIds,
@@ -585,10 +594,12 @@ async function quickChat(
     rawInput,
   );
   if (request.activeGroupId) {
+    const activeGroupId = request.activeGroupId;
     try {
-      await groupMembersService.getByGroupAndUser(
-        request.activeGroupId,
-        userId,
+      await assertActiveGroupMember(
+        async () => userId,
+        (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
+        GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
       );
     } catch (err) {
       if (err instanceof RecordNotFoundError)
@@ -622,7 +633,11 @@ async function quickChat(
       undefined;
     if (effectiveGroupId && effectiveGroupId !== request.activeGroupId) {
       try {
-        await groupMembersService.getByGroupAndUser(effectiveGroupId, userId);
+        await assertActiveGroupMember(
+          async () => userId,
+          (uid) => groupMembersService.getByGroupAndUser(effectiveGroupId, uid),
+          GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+        );
       } catch (err) {
         if (err instanceof RecordNotFoundError)
           throw new AccessDeniedError({

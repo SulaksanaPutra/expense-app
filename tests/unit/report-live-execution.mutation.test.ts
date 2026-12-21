@@ -552,4 +552,65 @@ describe("executeLiveReportQuery (mutation)", () => {
       executeLiveReportQuery(USER_1, makeSpec(), { exportAll: false }, errDeps),
     ).rejects.toThrow("unscoped fail");
   });
+
+  it("rejects inactive (FORMER_MEMBER) membership on single groupId and groupIds scoping", async () => {
+    const inactiveSingleDeps = makeDeps({
+      getByGroupAndUser: vi.fn(async (groupId) =>
+        makeMember(groupId, MEMBER_STATUS.FORMER_MEMBER),
+      ),
+    });
+    await expect(
+      executeLiveReportQuery(
+        USER_1,
+        makeSpec(),
+        { groupId: GROUP_1, cycleSlug: "2026-04", exportAll: false },
+        inactiveSingleDeps,
+      ),
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof AccessDeniedError &&
+        err.details?.code === GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+    );
+    expect(inactiveSingleDeps.runExpenseReportQuery).not.toHaveBeenCalled();
+
+    const inactiveMultiDeps = makeDeps({
+      listMembersByUser: vi.fn(async () => [
+        makeMember(GROUP_1, MEMBER_STATUS.ACTIVE),
+        makeMember(GROUP_2, MEMBER_STATUS.FORMER_MEMBER),
+      ]),
+    });
+    await expect(
+      executeLiveReportQuery(
+        USER_1,
+        makeSpec(),
+        {
+          groupIds: [GROUP_1, GROUP_2],
+          cycleSlug: "2026-04",
+          exportAll: false,
+        },
+        inactiveMultiDeps,
+      ),
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof AccessDeniedError &&
+        err.details?.code === GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+    );
+    expect(inactiveMultiDeps.runExpenseReportQuery).not.toHaveBeenCalled();
+
+    const activeSubsetDeps = makeDeps({
+      listMembersByUser: vi.fn(async () => [
+        makeMember(GROUP_1, MEMBER_STATUS.ACTIVE),
+        makeMember(GROUP_2, MEMBER_STATUS.FORMER_MEMBER),
+      ]),
+    });
+    await executeLiveReportQuery(
+      USER_1,
+      makeSpec(),
+      { groupIds: [GROUP_1], cycleSlug: "2026-04", exportAll: false },
+      activeSubsetDeps,
+    );
+    expect(activeSubsetDeps.runExpenseReportQuery).toHaveBeenCalledWith(
+      expect.objectContaining({ groupIds: [GROUP_1] }),
+    );
+  });
 });

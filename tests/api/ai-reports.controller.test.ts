@@ -20,6 +20,7 @@ import {
   AI_REPORT_STATUS_REASON,
   EXPENSE_CATEGORY,
   GROUP_CATEGORY,
+  GROUP_MEMBER_ERROR_CODES,
   GROUP_STATUS,
   GROUP_TYPE,
   MEMBER_ROLE,
@@ -780,6 +781,28 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
       }),
     );
   });
+
+  it("rejects inactive (FORMER_MEMBER) groupId with AccessDeniedError (HTTP 403) before running live query", async () => {
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    serviceMocks.getMemberByGroupAndUser.mockResolvedValueOnce(
+      makeMember(GROUP_ACTIVE_ID, USER_ID, MEMBER_STATUS.FORMER_MEMBER),
+    );
+
+    const forbiddenErr = await aiReportsController
+      .createLivePreview({
+        groupId: GROUP_ACTIVE_ID,
+        cycleSlug: "2026-12",
+        spec: makeBaseSpec(),
+      })
+      .catch((caught: unknown) => caught);
+
+    expect(forbiddenErr).toBeInstanceOf(AccessDeniedError);
+    expect((forbiddenErr as AccessDeniedError).details?.code).toBe(
+      GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+    );
+    expect(mapDomainErrorToHttp(forbiddenErr).status).toBe(403);
+    expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
+  });
 });
 
 describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () => {
@@ -799,6 +822,62 @@ describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () =
     expect(err).toBeInstanceOf(AccessDeniedError);
     expect(mapDomainErrorToHttp(err).status).toBe(403);
     expect(serviceMocks.interpretQuickChatPrompt).not.toHaveBeenCalled();
+  });
+
+  it("rejects inactive (FORMER_MEMBER) activeGroupId with AccessDeniedError (HTTP 403) before calling Gemini", async () => {
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    serviceMocks.getMemberByGroupAndUser.mockResolvedValueOnce(
+      makeMember(GROUP_ACTIVE_ID, USER_ID, MEMBER_STATUS.FORMER_MEMBER),
+    );
+
+    const err = await aiReportsController
+      .quickChat({
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "Show spend" }],
+        activeGroupId: GROUP_ACTIVE_ID,
+      })
+      .catch((caught: unknown) => caught);
+
+    expect(err).toBeInstanceOf(AccessDeniedError);
+    expect((err as AccessDeniedError).details?.code).toBe(
+      GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+    );
+    expect(mapDomainErrorToHttp(err).status).toBe(403);
+    expect(serviceMocks.interpretQuickChatPrompt).not.toHaveBeenCalled();
+    expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
+  });
+
+  it("rejects inactive (FORMER_MEMBER) scopeOverride.groupId with AccessDeniedError (HTTP 403) before running live query", async () => {
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    serviceMocks.getMemberByGroupAndUser
+      .mockResolvedValueOnce(
+        makeMember(GROUP_ACTIVE_ID, USER_ID, MEMBER_STATUS.ACTIVE),
+      )
+      .mockResolvedValueOnce(
+        makeMember(GROUP_OVERRIDE_ID, USER_ID, MEMBER_STATUS.FORMER_MEMBER),
+      );
+    serviceMocks.interpretQuickChatPrompt.mockResolvedValueOnce(
+      makeReadyInterpretation({
+        scopeOverride: {
+          groupId: GROUP_OVERRIDE_ID,
+          cycleSlug: "2026-10",
+        },
+      }),
+    );
+
+    const err = await aiReportsController
+      .quickChat({
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "Show override group" }],
+        activeGroupId: GROUP_ACTIVE_ID,
+        anchorCycleSlug: "2026-12",
+      })
+      .catch((caught: unknown) => caught);
+
+    expect(err).toBeInstanceOf(AccessDeniedError);
+    expect((err as AccessDeniedError).details?.code).toBe(
+      GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+    );
+    expect(mapDomainErrorToHttp(err).status).toBe(403);
+    expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
   });
 
   it("caps execution to 10 rows, honors ad-hoc scopeOverride, and returns normalized saveable spec", async () => {
