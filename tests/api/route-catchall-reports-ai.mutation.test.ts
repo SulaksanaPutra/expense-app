@@ -153,4 +153,30 @@ describe("route-catchall-reports-ai", () => {
       }
     }
   });
+
+  it("forwards Request.signal in DispatchContext to POST /api/ai-helper/chat", async () => {
+    const controller = new AbortController();
+    const request = new Request("http://localhost:3000/api/ai-helper/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages: [] }),
+      signal: controller.signal,
+    });
+    ctrl.aiHelperChat.mockResolvedValueOnce({ ok: true });
+
+    const res = await app.request(request);
+
+    expect(res.status).toBe(200);
+    expect(ctrl.aiHelperChat).toHaveBeenCalledTimes(1);
+    const [, context] = ctrl.aiHelperChat.mock.calls[0] as [
+      unknown,
+      { signal?: AbortSignal } | undefined,
+    ];
+    expect(context).toBeDefined();
+    expect(context?.signal).toBe(request.signal);
+    expect(context?.signal?.aborted).toBe(false);
+
+    controller.abort();
+    expect(context?.signal?.aborted).toBe(true);
+  });
 });

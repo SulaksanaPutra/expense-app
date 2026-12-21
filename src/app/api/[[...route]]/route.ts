@@ -32,6 +32,7 @@ import { settlementsController } from "@/controllers/settlements.controller";
 import { shellController } from "@/controllers/shell.controller";
 import { userSettingsController } from "@/controllers/user-settings.controller";
 import type { ApiErrorResponse } from "@/dto/common";
+import type { DispatchContext } from "@/lib/api/dispatch";
 import { RateLimitExceededError, ValidationDomainError } from "@/lib/errors";
 import { mapDomainErrorToHttp } from "@/lib/errors/http";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -191,12 +192,12 @@ function extractDeviceMeta(c: Context): {
 }
 
 function dispatch<T>(
-  controllerFn: (rawInput: unknown) => Promise<T>,
+  controllerFn: (rawInput: unknown, context?: DispatchContext) => Promise<T>,
   successStatus: ContentfulStatusCode = 200,
 ): (c: Context) => Promise<Response> {
   return async (c: Context): Promise<Response> => {
     const rawInput = await extractRawInput(c);
-    const result = await controllerFn(rawInput);
+    const result = await controllerFn(rawInput, { signal: c.req.raw.signal });
     return c.json(result, successStatus);
   };
 }
