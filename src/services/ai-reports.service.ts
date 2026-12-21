@@ -702,6 +702,7 @@ export const aiReportsService = {
   interpretQuickChatPrompt(
     input: Omit<InterpretReportPromptRequest, "mode"> & {
       resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
+      allowedUserIds?: ReadonlySet<string>;
       signal?: AbortSignal;
     },
   ): Promise<AiReportInterpretationOutput> {

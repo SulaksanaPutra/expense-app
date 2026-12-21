@@ -330,6 +330,7 @@ describe("aiReportsService mutation coverage", () => {
       ],
       activeGroupId: GROUP_1,
       anchorCycleSlug: "2026-12",
+      allowedUserIds: new Set([USER_1]),
       currentSpec: {
         schemaVersion: 1,
         dataset: REPORT_DATASET.EXPENSE_REPORTS,

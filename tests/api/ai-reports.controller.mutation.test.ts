@@ -562,8 +562,8 @@ describe("aiReportsController mutation coverage", () => {
       ],
     });
     expect(okRes.data.rows).toEqual([]);
-    // Controller checks membership once before calling executeLiveReportQuery (which checks again)
-    expect(getByGroupAndUserMock).toHaveBeenCalledTimes(2);
+    // Controller checks membership once and reuses verifiedMembership in executeLiveReportQuery
+    expect(getByGroupAndUserMock).toHaveBeenCalledTimes(1);
   });
 
   it("quickChat() validates inputs, enforces activeGroupId and scopeOverride.groupId guards, and builds meta accurately", async () => {
