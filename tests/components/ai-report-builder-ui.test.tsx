@@ -655,6 +655,103 @@ describe("AiReportBuilderModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("warns via console.warn and still completes save when lastRunAt/lastRunRowCount PATCH returns non-ok", async () => {
+    const onClose = vi.fn();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.mocked(fetch);
+    const editTemplate: ReportTemplateResource = {
+      ...MOCK_TEMPLATE,
+      spec: { ...MOCK_TEMPLATE.spec, filterCategories: ["Groceries"] },
+    };
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: editTemplate }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "metadata write failed" }), {
+          status: 500,
+        }),
+      );
+
+    render(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={editTemplate}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("ai-builder-save-btn"));
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith(
+        "/reports/tpl-existing?group=grp-1&cycle=2026-08",
+      );
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[saveAndRunReportTemplate] Failed to update template run metadata",
+      expect.objectContaining({
+        templateId: "tpl-existing",
+        status: 500,
+      }),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
+  });
+
+  it("warns via console.warn and still completes save when post-save metadata PATCH throws", async () => {
+    const onClose = vi.fn();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.mocked(fetch);
+    const editTemplate: ReportTemplateResource = {
+      ...MOCK_TEMPLATE,
+      spec: { ...MOCK_TEMPLATE.spec, filterCategories: ["Groceries"] },
+    };
+    const networkErr = new Error("Network failure during PATCH");
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: editTemplate }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+          status: 200,
+        }),
+      )
+      .mockRejectedValueOnce(networkErr);
+
+    render(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={editTemplate}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("ai-builder-save-btn"));
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith(
+        "/reports/tpl-existing?group=grp-1&cycle=2026-08",
+      );
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[saveAndRunReportTemplate] Post-save run metadata update failed",
+      expect.objectContaining({
+        templateId: "tpl-existing",
+        error: networkErr,
+      }),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
+  });
+
   it("surfaces 409 quota AlertBanner on save without closing modal", async () => {
     const onClose = vi.fn();
     const fetchMock = vi.mocked(fetch);
