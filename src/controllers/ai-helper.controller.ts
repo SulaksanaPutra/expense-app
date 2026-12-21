@@ -38,7 +38,10 @@ import {
   SETTLEMENT_HANDLE_PROVIDER,
   SETTLEMENT_STATUS,
 } from "@/types";
-import { isDangerZoneAction } from "@/utils/ai-helper-action-registry";
+import {
+  HELPER_ACTION_REGISTRY,
+  isDangerZoneAction,
+} from "@/utils/ai-helper-action-registry";
 import {
   HELPER_PAGE_REGISTRY,
   buildHelperRedirectProposal,
@@ -575,21 +578,78 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
       cycleSlug: snapshot.cycleSlug,
     });
     if (guardCheck.ok) {
-      const proposedGroupId =
+      const validatedProposal: HelperActionProposalResource =
+        guardCheck.proposal;
+      const payloadObj =
         parsedPayload &&
         typeof parsedPayload === "object" &&
-        !Array.isArray(parsedPayload) &&
-        typeof (parsedPayload as { groupId?: unknown }).groupId === "string"
-          ? (parsedPayload as { groupId: string }).groupId
+        !Array.isArray(parsedPayload)
+          ? (parsedPayload as Record<string, unknown>)
           : null;
+      const proposedGroupId =
+        typeof payloadObj?.groupId === "string" ? payloadObj.groupId : null;
       if (proposedGroupId && proposedGroupId !== activeGroupId) {
-        await assertActiveGroupMember(
+        const proposedMembership = await assertActiveGroupMember(
           async () => userId,
           (uid) => groupMembersService.getByGroupAndUser(proposedGroupId, uid),
         );
+        const entry = HELPER_ACTION_REGISTRY[validatedProposal.actionType];
+        const targetCycleSlug =
+          typeof payloadObj?.cycleSlug === "string"
+            ? payloadObj.cycleSlug
+            : typeof payloadObj?.expenseDate === "string" &&
+                /^\d{4}-\d{2}-\d{2}$/.test(payloadObj.expenseDate)
+              ? payloadObj.expenseDate.slice(0, 7)
+              : snapshot.cycleSlug;
+        const [proposedGroup, proposedCycles] = await Promise.all([
+          groupsService.getById(proposedGroupId),
+          entry.blockedWhenLocked && targetCycleSlug !== null
+            ? billingCyclesService.listByGroup(proposedGroupId)
+            : null,
+        ]);
+        if (
+          entry.requiresAdmin &&
+          proposedMembership.role === MEMBER_ROLE.MEMBER
+        ) {
+          return buildExplanationResponse(
+            pageEntry,
+            HELPER_MESSAGES.ADMIN_ROLE_DECLINE,
+          );
+        }
+        if (
+          entry.blockedWhenArchived &&
+          proposedGroup.status === GROUP_STATUS.ARCHIVED
+        ) {
+          return buildExplanationResponse(
+            pageEntry,
+            HELPER_MESSAGES.ARCHIVED_GROUP_DECLINE,
+          );
+        }
+        if (
+          entry.blockedWhenLocked &&
+          targetCycleSlug !== null &&
+          proposedCycles !== null
+        ) {
+          const matchingCycle = proposedCycles.find((cycle) =>
+            cycle.period_start.startsWith(targetCycleSlug),
+          );
+          if (matchingCycle?.status === BILLING_CYCLE_STATUS.CLOSED) {
+            const isExpenses = snapshot.pageId === HELPER_PAGE_ID.EXPENSES;
+            return buildExplanationResponse(
+              pageEntry,
+              isExpenses
+                ? HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE
+                : HELPER_MESSAGES.LOCKED_CYCLE_DECLINE,
+              isExpenses
+                ? [
+                    HELPER_MESSAGES.LOCKED_CHIP_ADJUST,
+                    HELPER_MESSAGES.LOCKED_CHIP_EXPLAIN,
+                  ]
+                : pageEntry.quickChips,
+            );
+          }
+        }
       }
-      const validatedProposal: HelperActionProposalResource =
-        guardCheck.proposal;
       return {
         data: HelperChatResource.from({
           ...output,

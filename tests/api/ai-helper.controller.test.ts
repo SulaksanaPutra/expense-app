@@ -699,6 +699,379 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     );
   });
 
+  it("declines cross-group admin action proposals when user is MEMBER in proposedGroupId", async () => {
+    getByGroupAndUserMock
+      .mockResolvedValueOnce({
+        group_id: GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      })
+      .mockResolvedValueOnce({
+        group_id: OTHER_GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.MEMBER,
+        status: MEMBER_STATUS.ACTIVE,
+      });
+    getGroupByIdMock
+      .mockResolvedValueOnce({
+        id: GROUP_ID,
+        status: GROUP_STATUS.ACTIVE,
+      })
+      .mockResolvedValueOnce({
+        id: OTHER_GROUP_ID,
+        status: GROUP_STATUS.ACTIVE,
+      });
+
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      message: "Ready to update group settings.",
+      capabilities: ["Update group settings"],
+      followUpChips: [],
+      actionProposal: {
+        actionType: HELPER_ACTION_TYPE.UPDATE_GROUP_SETTINGS,
+        title: "Update Group Settings",
+        targetMethod: HELPER_HTTP_METHOD.PATCH,
+        targetEndpoint: `/api/groups/${OTHER_GROUP_ID}/settings`,
+        confirmLabel: "Save Group Settings",
+        payloadJson: JSON.stringify({
+          groupId: OTHER_GROUP_ID,
+          autoSettleOnReset: true,
+        }),
+      },
+      actionPreviewFields: [{ label: "Auto Settle", value: "On" }],
+      redirectProposal: null,
+    });
+
+    const res = await aiHelperController.chat({
+      message: "Enable auto settle on the other group",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        pathname: "/split-groups",
+        currentUserRole: MEMBER_ROLE.ADMIN,
+        activeGroupStatus: GROUP_STATUS.ACTIVE,
+        cycleSlug: null,
+      }),
+      history: [],
+    });
+
+    expect(res.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(res.data.message).toContain("Admin");
+    expect(res.data.actionProposal).toBeNull();
+    expect(getByGroupAndUserMock).toHaveBeenNthCalledWith(
+      2,
+      OTHER_GROUP_ID,
+      USER_ID,
+    );
+    expect(getGroupByIdMock).toHaveBeenNthCalledWith(2, OTHER_GROUP_ID);
+    expect(
+      getByGroupAndUserMock.mock.invocationCallOrder[1],
+    ).toBeLessThan(getGroupByIdMock.mock.invocationCallOrder[1]!);
+  });
+
+  it("declines cross-group mutation proposals when proposedGroupId is ARCHIVED", async () => {
+    getByGroupAndUserMock
+      .mockResolvedValueOnce({
+        group_id: GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      })
+      .mockResolvedValueOnce({
+        group_id: OTHER_GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      });
+    getGroupByIdMock
+      .mockResolvedValueOnce({
+        id: GROUP_ID,
+        status: GROUP_STATUS.ACTIVE,
+      })
+      .mockResolvedValueOnce({
+        id: OTHER_GROUP_ID,
+        status: GROUP_STATUS.ARCHIVED,
+      });
+
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      message: "Ready to remind Sam.",
+      capabilities: ["Send a payment reminder to a debtor"],
+      followUpChips: [],
+      actionProposal: {
+        actionType: HELPER_ACTION_TYPE.SEND_REMINDER,
+        title: "Send Payment Reminder",
+        targetMethod: HELPER_HTTP_METHOD.POST,
+        targetEndpoint: "/api/reminders",
+        confirmLabel: "Send Reminder",
+        payloadJson: JSON.stringify({
+          groupId: OTHER_GROUP_ID,
+          debtorId: OTHER_USER_ID,
+        }),
+      },
+      actionPreviewFields: [{ label: "Debtor", value: "Sam Rivera" }],
+      redirectProposal: null,
+    });
+
+    const res = await aiHelperController.chat({
+      message: "Remind Sam in the archived group",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.DASHBOARD,
+        pathname: "/dashboard",
+        activeGroupStatus: GROUP_STATUS.ACTIVE,
+        cycleSlug: null,
+      }),
+      history: [],
+    });
+
+    expect(res.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(res.data.message.toLowerCase()).toContain("archived");
+    expect(res.data.actionProposal).toBeNull();
+    expect(getGroupByIdMock).toHaveBeenNthCalledWith(2, OTHER_GROUP_ID);
+  });
+
+  it("declines cross-group locked-cycle proposals when the target group cycle is CLOSED and allows when OPEN", async () => {
+    getByGroupAndUserMock
+      .mockResolvedValueOnce({
+        group_id: GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      })
+      .mockResolvedValueOnce({
+        group_id: OTHER_GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      });
+    getGroupByIdMock
+      .mockResolvedValueOnce({
+        id: GROUP_ID,
+        status: GROUP_STATUS.ACTIVE,
+      })
+      .mockResolvedValueOnce({
+        id: OTHER_GROUP_ID,
+        status: GROUP_STATUS.ACTIVE,
+      });
+    listCyclesByGroupMock
+      .mockResolvedValueOnce([
+        {
+          id: "active-cycle-open",
+          group_id: GROUP_ID,
+          period_start: "2026-12-01",
+          period_end: "2026-12-31",
+          status: BILLING_CYCLE_STATUS.OPEN,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "other-cycle-closed",
+          group_id: OTHER_GROUP_ID,
+          period_start: "2026-12-01",
+          period_end: "2026-12-31",
+          status: BILLING_CYCLE_STATUS.CLOSED,
+        },
+      ]);
+
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      message: "Ready to update expense.",
+      capabilities: ["Update an expense"],
+      followUpChips: [],
+      actionProposal: {
+        actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+        title: "Update Expense",
+        targetMethod: HELPER_HTTP_METHOD.PATCH,
+        targetEndpoint: `/api/expenses/${EXPENSE_ID}`,
+        confirmLabel: "Save Expense",
+        payloadJson: JSON.stringify({
+          groupId: OTHER_GROUP_ID,
+          expenseId: EXPENSE_ID,
+          amountCents: 5000,
+        }),
+      },
+      actionPreviewFields: [{ label: "Amount", value: "$50.00" }],
+      redirectProposal: null,
+    });
+
+    const declined = await aiHelperController.chat({
+      message: "Update grocery expense in other group",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.EXPENSES,
+        pathname: "/expenses",
+        cycleSlug: "2026-12",
+        isCycleLocked: false,
+      }),
+      history: [],
+    });
+
+    expect(declined.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(declined.data.message).toContain("ExpenseAdjustment");
+    expect(declined.data.actionProposal).toBeNull();
+    expect(listCyclesByGroupMock).toHaveBeenNthCalledWith(2, OTHER_GROUP_ID);
+    expect(
+      getByGroupAndUserMock.mock.invocationCallOrder[1],
+    ).toBeLessThan(listCyclesByGroupMock.mock.invocationCallOrder[1]!);
+
+    getByGroupAndUserMock
+      .mockResolvedValueOnce({
+        group_id: GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      })
+      .mockResolvedValueOnce({
+        group_id: OTHER_GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      });
+    getGroupByIdMock
+      .mockResolvedValueOnce({
+        id: GROUP_ID,
+        status: GROUP_STATUS.ACTIVE,
+      })
+      .mockResolvedValueOnce({
+        id: OTHER_GROUP_ID,
+        status: GROUP_STATUS.ACTIVE,
+      });
+    listCyclesByGroupMock
+      .mockResolvedValueOnce([
+        {
+          id: "active-cycle-open-2",
+          group_id: GROUP_ID,
+          period_start: "2026-12-01",
+          period_end: "2026-12-31",
+          status: BILLING_CYCLE_STATUS.OPEN,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "other-cycle-open",
+          group_id: OTHER_GROUP_ID,
+          period_start: "2026-12-01",
+          period_end: "2026-12-31",
+          status: BILLING_CYCLE_STATUS.OPEN,
+        },
+      ]);
+
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      message: "Ready to update expense.",
+      capabilities: ["Update an expense"],
+      followUpChips: [],
+      actionProposal: {
+        actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+        title: "Update Expense",
+        targetMethod: HELPER_HTTP_METHOD.PATCH,
+        targetEndpoint: `/api/expenses/${EXPENSE_ID}`,
+        confirmLabel: "Save Expense",
+        payloadJson: JSON.stringify({
+          groupId: OTHER_GROUP_ID,
+          expenseId: EXPENSE_ID,
+          amountCents: 5000,
+        }),
+      },
+      actionPreviewFields: [{ label: "Amount", value: "$50.00" }],
+      redirectProposal: null,
+    });
+
+    const allowed = await aiHelperController.chat({
+      message: "Update grocery expense in other group",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.EXPENSES,
+        pathname: "/expenses",
+        cycleSlug: "2026-12",
+        isCycleLocked: false,
+      }),
+      history: [],
+    });
+
+    expect(allowed.data.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+    expect(allowed.data.actionProposal?.targetEndpoint).toBe(
+      `/api/expenses/${EXPENSE_ID}`,
+    );
+  });
+
+  it("declines cross-group CLOSE_BILLING_CYCLE using payload cycleSlug when target cycle is CLOSED", async () => {
+    getByGroupAndUserMock
+      .mockResolvedValueOnce({
+        group_id: GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      })
+      .mockResolvedValueOnce({
+        group_id: OTHER_GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      });
+    getGroupByIdMock
+      .mockResolvedValueOnce({
+        id: GROUP_ID,
+        status: GROUP_STATUS.ACTIVE,
+      })
+      .mockResolvedValueOnce({
+        id: OTHER_GROUP_ID,
+        status: GROUP_STATUS.ACTIVE,
+      });
+    listCyclesByGroupMock
+      .mockResolvedValueOnce([
+        {
+          id: "active-cycle-open-3",
+          group_id: GROUP_ID,
+          period_start: "2026-12-01",
+          period_end: "2026-12-31",
+          status: BILLING_CYCLE_STATUS.OPEN,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "other-nov-closed",
+          group_id: OTHER_GROUP_ID,
+          period_start: "2026-11-01",
+          period_end: "2026-11-30",
+          status: BILLING_CYCLE_STATUS.CLOSED,
+        },
+      ]);
+
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      message: "Ready to close billing cycle.",
+      capabilities: ["Close a billing cycle"],
+      followUpChips: [],
+      actionProposal: {
+        actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
+        title: "Close Billing Cycle",
+        targetMethod: HELPER_HTTP_METHOD.POST,
+        targetEndpoint: "/api/billing-cycles/close",
+        confirmLabel: "Close Cycle",
+        payloadJson: JSON.stringify({
+          groupId: OTHER_GROUP_ID,
+          cycleSlug: "2026-11",
+        }),
+      },
+      actionPreviewFields: [{ label: "Cycle", value: "2026-11" }],
+      redirectProposal: null,
+    });
+
+    const res = await aiHelperController.chat({
+      message: "Close November cycle in other group",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        pathname: "/split-groups",
+        cycleSlug: "2026-12",
+        isCycleLocked: false,
+      }),
+      history: [],
+    });
+
+    expect(res.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(res.data.message.toLowerCase()).toContain("locked");
+    expect(res.data.actionProposal).toBeNull();
+  });
+
   it("accepts a valid handoffContext and forwards it to aiHelperService.generateReply", async () => {
     const handoffContext: HelperHandoffContextRequest = {
       lastInspectedElement: {
