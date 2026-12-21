@@ -13,7 +13,9 @@ import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
   EXPENSE_CATEGORY,
+  GROUP_CATEGORY,
   GROUP_STATUS,
+  GROUP_TYPE,
   MEMBER_ROLE,
   MEMBER_STATUS,
   REPORT_DATASET,
@@ -24,6 +26,8 @@ import {
   REPORT_SORT_FIELD,
   REPORT_TEMPLATE_LIMITS,
   REPORT_TIME_WINDOW,
+  SPLIT_MODE,
+  type Group,
   type GroupMember,
   type ReportTemplate,
   type User,
@@ -36,6 +40,7 @@ const serviceMocks = vi.hoisted(() => ({
   getMemberByGroupAndUser: vi.fn(),
   listMembersByUser: vi.fn(),
   listMembersByGroups: vi.fn(),
+  listGroupsByIds: vi.fn(),
   listUsersByIds: vi.fn(),
   runExpenseReportQuery: vi.fn(),
 }));
@@ -58,6 +63,12 @@ vi.mock("@/services/group-members.service", () => ({
     getByGroupAndUser: serviceMocks.getMemberByGroupAndUser,
     listByUser: serviceMocks.listMembersByUser,
     listByGroups: serviceMocks.listMembersByGroups,
+  },
+}));
+
+vi.mock("@/services/groups.service", () => ({
+  groupsService: {
+    listByIds: serviceMocks.listGroupsByIds,
   },
 }));
 
@@ -111,6 +122,39 @@ function makeMember(
     share_percentage: 50,
     share_units: 1,
     joined_at: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+function makeGroup(
+  id: string,
+  name: string,
+  status: Group["status"] = GROUP_STATUS.ACTIVE,
+  baseCurrency = "USD",
+): Group {
+  return {
+    id,
+    name,
+    slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    group_type: GROUP_TYPE.RESIDENTIAL,
+    category: GROUP_CATEGORY.HOME,
+    status,
+    base_currency: baseCurrency,
+    split_mode: SPLIT_MODE.EQUAL,
+    operational_budget_cents: null,
+    billing_cycle_anchor_day: 1,
+    cycle_reset_day: 1,
+    trip_auto_archive_enabled: false,
+    trip_auto_archive_days: 30,
+    residential_lease_prompt_enabled: false,
+    zero_balance_since: null,
+    lease_prompt_snoozed_until: null,
+    archived_at: status === GROUP_STATUS.ARCHIVED ? "2026-06-01T00:00:00.000Z" : null,
+    archived_by: status === GROUP_STATUS.ARCHIVED ? USER_ID : null,
+    invite_token: "token",
+    invite_token_version: 1,
+    created_by: USER_ID,
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
   };
 }
 
@@ -437,11 +481,15 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
     expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
   });
 
-  it("scopes all-groups live preview to membership-validated non-archived groups and hydrates labels from client groups", async () => {
+  it("scopes all-groups live preview to membership-validated non-archived groups and hydrates labels from server groupsService.listByIds while ignoring spoofed client groups", async () => {
     serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
     serviceMocks.listMembersByUser.mockResolvedValueOnce([
       makeMember(GROUP_ACTIVE_ID),
       makeMember(GROUP_ARCHIVED_ID),
+    ]);
+    serviceMocks.listGroupsByIds.mockResolvedValueOnce([
+      makeGroup(GROUP_ACTIVE_ID, "Apartment 4B", GROUP_STATUS.ACTIVE, "USD"),
+      makeGroup(GROUP_ARCHIVED_ID, "Old Trip", GROUP_STATUS.ARCHIVED, "EUR"),
     ]);
     serviceMocks.runExpenseReportQuery.mockResolvedValueOnce({
       rows: [
@@ -465,14 +513,14 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
       groups: [
         {
           id: GROUP_ACTIVE_ID,
-          name: "Apartment 4B",
+          name: "Spoofed Apartment Name",
           status: GROUP_STATUS.ACTIVE,
-          baseCurrency: "USD",
+          baseCurrency: "JPY",
         },
         {
           id: GROUP_ARCHIVED_ID,
-          name: "Old Trip",
-          status: GROUP_STATUS.ARCHIVED,
+          name: "Spoofed Unarchived Trip",
+          status: GROUP_STATUS.ACTIVE,
           baseCurrency: "EUR",
         },
         {
@@ -484,6 +532,10 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
       ],
     });
 
+    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledWith([
+      GROUP_ACTIVE_ID,
+      GROUP_ARCHIVED_ID,
+    ]);
     expect(serviceMocks.runExpenseReportQuery).toHaveBeenCalledWith(
       expect.objectContaining({
         groupIds: [GROUP_ACTIVE_ID],
@@ -628,6 +680,76 @@ describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () =
     expect(result.data.spec).not.toBeNull();
     expect("groupId" in (result.data.spec ?? {})).toBe(false);
     expect("cycleSlug" in (result.data.spec ?? {})).toBe(false);
+  });
+
+  it("uses server-fetched groupsService.listByIds and ignores spoofed request.groups in all-groups quickChat", async () => {
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    serviceMocks.listMembersByUser.mockResolvedValueOnce([
+      makeMember(GROUP_ACTIVE_ID),
+      makeMember(GROUP_ARCHIVED_ID),
+    ]);
+    serviceMocks.listGroupsByIds.mockResolvedValueOnce([
+      makeGroup(GROUP_ACTIVE_ID, "Apartment 4B", GROUP_STATUS.ACTIVE, "USD"),
+      makeGroup(GROUP_ARCHIVED_ID, "Old Trip", GROUP_STATUS.ARCHIVED, "EUR"),
+    ]);
+    serviceMocks.interpretQuickChatPrompt.mockResolvedValueOnce(
+      makeReadyInterpretation({
+        spec: makeBaseSpec({ groupBy: [REPORT_GROUP_BY.GROUP_ID] }),
+      }),
+    );
+    serviceMocks.runExpenseReportQuery.mockResolvedValueOnce({
+      rows: [
+        {
+          rowKey: `${GROUP_ACTIVE_ID}|USD`,
+          groupId: GROUP_ACTIVE_ID,
+          currency: "USD",
+          sumAmountCents: 12000,
+          count: 2,
+        },
+      ],
+      totalCount: 1,
+      truncated: false,
+      lastSyncedAt: "2026-12-10T01:00:00.000Z",
+    });
+    serviceMocks.listUsersByIds.mockResolvedValueOnce([]);
+
+    const result = await aiReportsController.quickChat({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Compare groups" }],
+      anchorCycleSlug: "2026-12",
+      groups: [
+        {
+          id: GROUP_ACTIVE_ID,
+          name: "Spoofed Apartment",
+          status: GROUP_STATUS.ACTIVE,
+          baseCurrency: "JPY",
+        },
+        {
+          id: GROUP_ARCHIVED_ID,
+          name: "Spoofed Active Trip",
+          status: GROUP_STATUS.ACTIVE,
+          baseCurrency: "EUR",
+        },
+      ],
+    });
+
+    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledWith([
+      GROUP_ACTIVE_ID,
+      GROUP_ARCHIVED_ID,
+    ]);
+    expect(serviceMocks.runExpenseReportQuery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupIds: [GROUP_ACTIVE_ID],
+      }),
+    );
+    expect(result.data.entities).toEqual([
+      {
+        entityType: REPORT_ENTITY_TYPE.GROUP,
+        id: GROUP_ACTIVE_ID,
+        label: "Apartment 4B",
+        secondaryLabel: "USD",
+        avatarUrl: null,
+      },
+    ]);
   });
 
   it("propagates AiServiceUnavailableError (HTTP 503)", async () => {

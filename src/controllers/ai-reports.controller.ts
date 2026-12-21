@@ -19,6 +19,7 @@ import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
 import { aiReportsService } from "@/services/ai-reports.service";
 import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
@@ -46,50 +47,6 @@ import {
   type ReportEntityType,
   type User,
 } from "@/types";
-
-function createClientGroupLookup(
-  clientGroups?: Array<{
-    id: string;
-    name: string;
-    status: GroupStatus;
-    baseCurrency?: string;
-  }>,
-):
-  | ((groupIds: string[]) => Promise<
-      Array<{
-        id: string;
-        name: string;
-        status: GroupStatus;
-        base_currency: string | null;
-      }>
-    >)
-  | undefined {
-  if (!clientGroups) return undefined;
-  const byId = new Map(
-    clientGroups.map((g) => [
-      g.id,
-      {
-        id: g.id,
-        name: g.name,
-        status: g.status,
-        base_currency: g.baseCurrency ?? null,
-      },
-    ]),
-  );
-  return async (groupIds: string[]) =>
-    groupIds
-      .map((id) => byId.get(id))
-      .filter(
-        (
-          item,
-        ): item is {
-          id: string;
-          name: string;
-          status: GroupStatus;
-          base_currency: string | null;
-        } => item !== undefined,
-      );
-}
 
 function createEntityResolver(
   userId: string,
@@ -508,7 +465,7 @@ async function createLivePreview(
     {
       getByGroupAndUser: groupMembersService.getByGroupAndUser,
       listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: createClientGroupLookup(request.groups),
+      listGroupsByIds: groupsService.listByIds,
       listUsersByIds: usersService.listByIds,
       runExpenseReportQuery: transactionsService.runExpenseReportQuery,
     },
@@ -616,7 +573,7 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
       {
         getByGroupAndUser: groupMembersService.getByGroupAndUser,
         listMembersByUser: groupMembersService.listByUser,
-        listGroupsByIds: createClientGroupLookup(request.groups),
+        listGroupsByIds: groupsService.listByIds,
         listUsersByIds: usersService.listByIds,
         runExpenseReportQuery: transactionsService.runExpenseReportQuery,
       },
