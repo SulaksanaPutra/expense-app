@@ -11,6 +11,7 @@ import type { ReportExecutionResponse } from "@/dto/reports";
 import {
   AI_REPORT_CLIENT_LIMITS,
   AI_REPORT_FALLBACK_REASON,
+  AI_REPORT_LIMITS,
   AI_REPORT_RESPONSE_SOURCE,
   type AiReportContextHandshakeEntry,
   type AiReportCooldownState,
@@ -327,19 +328,27 @@ export function buildContextHandshakeMessages(
     );
   }
 
+  const maxLen = AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH;
   const handshakeNote = `[Context handshake]\n${parts.join("\n")}`;
 
   for (let idx = cloned.length - 1; idx >= 0; idx -= 1) {
     if (cloned[idx].role === "user") {
+      const base = cloned[idx].content;
+      const separator = "\n\n";
+      const budget = maxLen - base.length - separator.length;
+      const content =
+        budget <= 0
+          ? base.slice(0, maxLen)
+          : `${base}${separator}${handshakeNote.slice(0, budget)}`;
       cloned[idx] = {
         role: "user",
-        content: `${cloned[idx].content}\n\n${handshakeNote}`,
+        content,
       };
       return cloned;
     }
   }
 
-  cloned.push({ role: "user", content: handshakeNote });
+  cloned.push({ role: "user", content: handshakeNote.slice(0, maxLen) });
   return cloned;
 }
 

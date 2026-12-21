@@ -10,6 +10,7 @@ import { renderWithQuery as render } from "../helpers/query-wrapper";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
 import {
+  buildContextHandshakeMessages,
   builderCooldownState,
   isReportLiveCooldownActive,
   quickChatCooldownState,
@@ -23,7 +24,10 @@ import type {
   ReportTemplateResource,
 } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
-import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
+import {
+  AI_REPORT_CLIENT_MESSAGES,
+  AI_REPORT_LIMITS,
+} from "@/utils/ai-report-ui-types";
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
@@ -1271,6 +1275,95 @@ describe("AiReportBuilderModal", () => {
       );
     });
     expect(chatInput.value).toBe("New draft prompt");
+  });
+});
+
+describe("buildContextHandshakeMessages clamping", () => {
+  it("clamps a 1995-char user prompt + handshake note to MAX_MESSAGE_LENGTH (2000)", () => {
+    const prompt = "a".repeat(1995);
+    const result = buildContextHandshakeMessages(
+      [{ role: "user", content: prompt }],
+      [
+        {
+          source: "USER_SELECTION",
+          summary: "Filtered by Groceries",
+          timestamp: "2026-12-21T00:00:00Z",
+        },
+      ],
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].content.length).toBe(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH);
+    expect(result[0].content.startsWith(`${prompt}\n\n[Co`)).toBe(true);
+  });
+
+  it("keeps base prompt unchanged (clamped to MAX_MESSAGE_LENGTH) when remaining budget is <= 0", () => {
+    const exact1998 = "b".repeat(1998);
+    const resultExact = buildContextHandshakeMessages(
+      [{ role: "user", content: exact1998 }],
+      [
+        {
+          source: "INTERNAL",
+          summary: "Selected report component",
+          timestamp: "2026-12-21T00:00:00Z",
+        },
+      ],
+    );
+    expect(resultExact[0].content).toBe(exact1998);
+    expect(resultExact[0].content.includes("[Context handshake]")).toBe(false);
+
+    const overLimit = "c".repeat(2050);
+    const resultOver = buildContextHandshakeMessages(
+      [{ role: "user", content: overLimit }],
+      [
+        {
+          source: "INTERNAL",
+          summary: "Selected report component",
+          timestamp: "2026-12-21T00:00:00Z",
+        },
+      ],
+    );
+    expect(resultOver[0].content.length).toBe(
+      AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH,
+    );
+    expect(resultOver[0].content).toBe("c".repeat(2000));
+  });
+
+  it("clamps a 1500-char prompt + 800-char handshake note to MAX_MESSAGE_LENGTH (2000)", () => {
+    const prompt = "p".repeat(1500);
+    const longSummary = "s".repeat(800);
+    const result = buildContextHandshakeMessages(
+      [{ role: "user", content: prompt }],
+      [
+        {
+          source: "USER_SELECTION",
+          summary: longSummary,
+          timestamp: "2026-12-21T00:00:00Z",
+        },
+      ],
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].content.length).toBe(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH);
+    expect(result[0].content.startsWith(`${prompt}\n\n[Context handshake]\n`)).toBe(
+      true,
+    );
+  });
+
+  it("clamps the push-only fallback to MAX_MESSAGE_LENGTH (2000) for empty history", () => {
+    const hugeSummary = "x".repeat(2500);
+    const result = buildContextHandshakeMessages([], [
+      {
+        source: "INSPECT_TARGET",
+        summary: hugeSummary,
+        timestamp: "2026-12-21T00:00:00Z",
+      },
+    ]);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].role).toBe("user");
+    expect(result[0].content.length).toBe(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH);
+    expect(result[0].content.startsWith("[Context handshake]\n")).toBe(true);
   });
 });
 
