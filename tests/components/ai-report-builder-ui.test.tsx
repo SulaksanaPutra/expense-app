@@ -995,6 +995,144 @@ describe("AiReportBuilderModal", () => {
       (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
     ).toBe("Food Spend by Member");
   });
+
+  it("preserves Live Data mode and aborts stale live preview when Builder AI returns READY", async () => {
+    let executeCallCount = 0;
+    let staleSignal: AbortSignal | null = null;
+    let resolveStalePreview: ((value: Response) => void) | null = null;
+    let refreshedExecuteBody: {
+      spec?: { filters?: { search?: string } };
+    } | null = null;
+
+    const freshLiveResponse: ReportExecutionResponse = {
+      ...MOCK_LIVE_PREVIEW_RESPONSE,
+      data: {
+        ...MOCK_LIVE_PREVIEW_RESPONSE.data,
+        rows: [
+          {
+            rowKey: "row-fresh",
+            paidById: "usr-alice",
+            currency: "USD",
+            sumAmountCents: 99900,
+          },
+        ],
+      },
+      meta: {
+        ...MOCK_LIVE_PREVIEW_RESPONSE.meta,
+        isMock: false,
+      },
+    };
+
+    const staleLiveResponse: ReportExecutionResponse = {
+      ...MOCK_LIVE_PREVIEW_RESPONSE,
+      data: {
+        ...MOCK_LIVE_PREVIEW_RESPONSE.data,
+        rows: [
+          {
+            rowKey: "row-stale",
+            paidById: "usr-alice",
+            currency: "USD",
+            sumAmountCents: 11111,
+          },
+        ],
+      },
+      meta: {
+        ...MOCK_LIVE_PREVIEW_RESPONSE.meta,
+        isMock: false,
+      },
+    };
+
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/reports/execute")) {
+        executeCallCount += 1;
+        if (executeCallCount === 1) {
+          return Promise.resolve(
+            new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+              status: 200,
+            }),
+          );
+        }
+        if (executeCallCount === 2) {
+          staleSignal = init?.signal ?? null;
+          return new Promise<Response>((resolve) => {
+            resolveStalePreview = resolve;
+          });
+        }
+        refreshedExecuteBody = JSON.parse(String(init?.body ?? "{}")) as {
+          spec?: { filters?: { search?: string } };
+        };
+        return Promise.resolve(
+          new Response(JSON.stringify(freshLiveResponse), { status: 200 }),
+        );
+      }
+      if (url.includes("/api/ai/reports/builder")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), { status: 200 }),
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch URL: ${url}`));
+    });
+
+    render(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={MOCK_TEMPLATE}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const liveSwitch = screen.getByTestId("ai-builder-test-live-btn");
+    fireEvent.click(liveSwitch);
+
+    await waitFor(() => {
+      expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
+      expect(executeCallCount).toBe(1);
+    });
+
+    // Trigger a slow in-flight live preview request via filter change
+    fireEvent.change(screen.getByLabelText(/^Search$/i), {
+      target: { value: "coffee" },
+    });
+
+    await waitFor(() => {
+      expect(executeCallCount).toBe(2);
+      expect(staleSignal).not.toBeNull();
+      expect(staleSignal?.aborted).toBe(false);
+    });
+
+    // Send an interpretive prompt that returns READY while Live Data is active
+    fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
+      target: { value: "Explain why our spending shifted and build a view" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(staleSignal?.aborted).toBe(true);
+      expect(executeCallCount).toBe(3);
+      expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
+      expect(
+        screen.getByTestId("ai-builder-preview-pane").textContent,
+      ).toContain("$999.00");
+    });
+
+    expect(refreshedExecuteBody?.spec?.filters?.search).toBe("market");
+
+    // Even if the aborted stale preview resolves later, it must not overwrite the newer live result
+    resolveStalePreview?.(
+      new Response(JSON.stringify(staleLiveResponse), { status: 200 }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByTestId("ai-builder-preview-pane").textContent).toContain(
+      "$999.00",
+    );
+    expect(
+      screen.getByTestId("ai-builder-preview-pane").textContent,
+    ).not.toContain("$111.11");
+    expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
+  });
 });
 
 describe("404 RECORD_NOT_FOUND empty-collection contract", () => {

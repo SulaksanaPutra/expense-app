@@ -208,6 +208,49 @@ export function useAiReportBuilder(params: {
     getZeroSnapshot,
   );
 
+  const handleTestLiveData = React.useCallback(
+    async (targetPage = 1, overrideSpec?: ReportSpecRequest) => {
+      activeControllerRef.current?.abort();
+      const controller = new AbortController();
+      activeControllerRef.current = controller;
+      const seq = ++previewSeqRef.current;
+
+      setPreviewLoading(true);
+      setPreviewError(null);
+      try {
+        const payload = await postLivePreview(
+          {
+            spec: overrideSpec ?? spec,
+            activeGroupId,
+            anchorCycleSlug: cycle,
+            page: targetPage,
+            groups,
+          },
+          controller.signal,
+        );
+        if (controller.signal.aborted || seq !== previewSeqRef.current) return;
+        setPreview(payload);
+        setPage(targetPage);
+      } catch (err: unknown) {
+        if (
+          controller.signal.aborted ||
+          seq !== previewSeqRef.current ||
+          isAbortError(err)
+        ) {
+          return;
+        }
+        setPreviewError(
+          err instanceof Error ? err.message : "Failed to load live preview.",
+        );
+      } finally {
+        if (seq === previewSeqRef.current) {
+          setPreviewLoading(false);
+        }
+      }
+    },
+    [activeGroupId, cycle, groups, spec],
+  );
+
   const handleSendMessage = React.useCallback(
     async (
       overridePrompt?: string,
@@ -408,12 +451,20 @@ export function useAiReportBuilder(params: {
           setPendingAction(null);
         }
         if (result.data.status === "READY") {
-          setPreview(
-            toPreviewExecution(
-              { data: result.data, meta: result.meta },
-              cycle,
-            ),
-          );
+          const wasLive = Boolean(preview && !preview.meta?.isMock);
+          activeControllerRef.current?.abort();
+          previewSeqRef.current += 1;
+          if (wasLive && result.data.spec) {
+            void handleTestLiveData(1, toReportSpecRequest(result.data.spec));
+          } else {
+            setPreviewLoading(false);
+            setPreview(
+              toPreviewExecution(
+                { data: result.data, meta: result.meta },
+                cycle,
+              ),
+            );
+          }
           setPage(1);
           setSelectedTarget(null);
         }
@@ -440,9 +491,11 @@ export function useAiReportBuilder(params: {
       cycle,
       enabledSortFields.length,
       groups,
+      handleTestLiveData,
       handshakeEntries,
       messages,
       pendingAction,
+      preview,
       selectedTarget,
       spec,
       title,
@@ -471,49 +524,6 @@ export function useAiReportBuilder(params: {
       setIsReconnecting(false);
     }
   }, [activeGroupId, cycle, isReconnecting, spec]);
-
-  const handleTestLiveData = React.useCallback(
-    async (targetPage = 1, overrideSpec?: ReportSpecRequest) => {
-      activeControllerRef.current?.abort();
-      const controller = new AbortController();
-      activeControllerRef.current = controller;
-      const seq = ++previewSeqRef.current;
-
-      setPreviewLoading(true);
-      setPreviewError(null);
-      try {
-        const payload = await postLivePreview(
-          {
-            spec: overrideSpec ?? spec,
-            activeGroupId,
-            anchorCycleSlug: cycle,
-            page: targetPage,
-            groups,
-          },
-          controller.signal,
-        );
-        if (controller.signal.aborted || seq !== previewSeqRef.current) return;
-        setPreview(payload);
-        setPage(targetPage);
-      } catch (err: unknown) {
-        if (
-          controller.signal.aborted ||
-          seq !== previewSeqRef.current ||
-          isAbortError(err)
-        ) {
-          return;
-        }
-        setPreviewError(
-          err instanceof Error ? err.message : "Failed to load live preview.",
-        );
-      } finally {
-        if (seq === previewSeqRef.current) {
-          setPreviewLoading(false);
-        }
-      }
-    },
-    [activeGroupId, cycle, groups, spec],
-  );
 
   const handleToggleLiveData = React.useCallback(async () => {
     const currentlyLive = Boolean(preview && !preview.meta?.isMock);
