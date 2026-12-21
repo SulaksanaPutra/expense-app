@@ -5,6 +5,7 @@ import type {
   HelperGenerateReplyRequest,
 } from "@/dto/ai-helper";
 import {
+  isModelInCooldown,
   isRetryableGeminiStatus,
   markModelCooldown,
   selectModelOrder,
@@ -165,11 +166,18 @@ async function generateReply(
       },
     ];
 
-    const candidateModels = selectModelOrder();
-    const totalAttempts = Math.max(
+    const candidateModels = selectModelOrder().filter(
+      (model) => !isModelInCooldown(model),
+    );
+    if (candidateModels.length === 0) {
+      throw new AiServiceUnavailableError();
+    }
+
+    const totalAttempts = Math.min(
       candidateModels.length,
       HELPER_LIMITS.MAX_GEMINI_ATTEMPTS,
     );
+    const cooledDownThisRound = new Set<string>();
     let response: Response | undefined;
     let lastErrorName: string = HELPER_GEMINI_CONFIG.EMPTY_STRING;
 
@@ -181,9 +189,8 @@ async function generateReply(
         });
       }
 
-      const candidateModel =
-        candidateModels[attempt % candidateModels.length];
-      if (!candidateModel) continue;
+      const candidateModel = candidateModels[attempt];
+      if (!candidateModel || cooledDownThisRound.has(candidateModel)) continue;
 
       const generationConfig = candidateModel.startsWith(
         HELPER_GEMINI_CONFIG.THINKING_MODEL_PREFIX,
@@ -256,6 +263,7 @@ async function generateReply(
 
       if (isRouterRetryable) {
         markModelCooldown(candidateModel);
+        cooledDownThisRound.add(candidateModel);
       }
 
       console.error({

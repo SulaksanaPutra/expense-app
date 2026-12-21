@@ -3,6 +3,10 @@ import type {
   HelperHandoffContextRequest,
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
+import {
+  markModelCooldown,
+  resetGeminiRouterForTests,
+} from "@/lib/api/gemini-model-router";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import { aiHelperService } from "@/services/ai-helper.service";
 import {
@@ -88,6 +92,7 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
   const originalGeminiModels = process.env.GEMINI_MODELS;
 
   beforeEach(() => {
+    resetGeminiRouterForTests();
     process.env.GEMINI_API_KEY = "test-gemini-api-key";
     process.env.GEMINI_MODEL = "gemini-2.5-flash";
     delete process.env.GEMINI_MODELS;
@@ -147,6 +152,8 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         async () => makeJsonResponse({ error: "quota" }, 500),
       ),
     ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+
+    resetGeminiRouterForTests();
 
     await expect(
       aiHelperService.generateReply(
@@ -596,5 +603,56 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
     expect(calledUrls[0]).toContain("/model-fast:generateContent");
     expect(calledUrls[1]).toContain("/model-backup:generateContent");
     expect(output.message).toBe("Recovered via fallback model.");
+  });
+
+  it("attempts a single-model pool only once on 429 instead of retrying cooled-down model", async () => {
+    process.env.GEMINI_MODEL = "single-model";
+    const fetcher = vi.fn(async () =>
+      makeJsonResponse({ error: "rate limited" }, 429),
+    );
+
+    await expect(
+      aiHelperService.generateReply(
+        {
+          request: {
+            message: "Hello",
+            pageSnapshot: buildSnapshot(),
+            history: [],
+          },
+        },
+        async () => ({ entityKind: HELPER_ENTITY_KIND.GROUPS, items: [] }),
+        fetcher,
+      ),
+    ).rejects.toMatchObject({ details: { upstreamStatus: 429 } });
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws AiServiceUnavailableError with zero calls when all models are already cooled down", async () => {
+    process.env.GEMINI_MODELS = "model-a:10,model-b:10";
+    markModelCooldown("model-a");
+    markModelCooldown("model-b");
+    const fetcher = vi.fn(async () =>
+      makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.EXPLANATION,
+        message: "Should never be called.",
+      }),
+    );
+
+    await expect(
+      aiHelperService.generateReply(
+        {
+          request: {
+            message: "Hello",
+            pageSnapshot: buildSnapshot(),
+            history: [],
+          },
+        },
+        async () => ({ entityKind: HELPER_ENTITY_KIND.GROUPS, items: [] }),
+        fetcher,
+      ),
+    ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+
+    expect(fetcher).toHaveBeenCalledTimes(0);
   });
 });

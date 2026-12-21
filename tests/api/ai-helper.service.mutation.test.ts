@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import { resetGeminiRouterForTests } from "@/lib/api/gemini-model-router";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import { aiHelperService } from "@/services/ai-helper.service";
 import {
@@ -67,6 +68,7 @@ const originalEnv = { ...process.env };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetGeminiRouterForTests();
   process.env.GEMINI_API_KEY = "test-api-key";
   delete process.env.GEMINI_MODEL;
 });
@@ -257,6 +259,8 @@ describe("aiHelperService mutation coverage", () => {
         jsonResp({ error: "rate" }, 502),
       ),
     ).rejects.toMatchObject({ details: { upstreamStatus: 502 } });
+
+    resetGeminiRouterForTests();
 
     // Null response
     await expect(
