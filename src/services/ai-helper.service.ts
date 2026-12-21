@@ -1,3 +1,9 @@
+import {
+  GoogleGenAI,
+  Type,
+  type Content,
+  type FunctionDeclaration,
+} from "@google/genai";
 import type {
   HelperChatOutput,
   HelperEntityLookupOutput,
@@ -5,6 +11,7 @@ import type {
   HelperGenerateReplyRequest,
 } from "@/dto/ai-helper";
 import {
+  createAttemptSignal,
   isModelInCooldown,
   isRetryableGeminiStatus,
   markModelCooldown,
@@ -17,7 +24,6 @@ import {
   HELPER_ENTITY_KIND,
   HELPER_GEMINI_CONFIG,
   HELPER_GUIDED_FLOW_ACTIONS,
-  HELPER_HTTP_METHOD,
   HELPER_INTENT_PATTERN_SOURCE,
   HELPER_LIMITS,
   HELPER_MESSAGES,
@@ -42,22 +48,45 @@ import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validat
 
 const GUIDED_FLOW_ACTION_ALLOWLIST = new Set<string>(HELPER_GUIDED_FLOW_ACTIONS);
 
+const RESOLVE_ENTITIES_TOOL: FunctionDeclaration = {
+  name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+  description: HELPER_GEMINI_CONFIG.TOOL_DESCRIPTION,
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      entityKind: {
+        type: Type.STRING,
+        enum: Object.values(HELPER_ENTITY_KIND),
+      },
+      groupId: { type: Type.STRING },
+      search: { type: Type.STRING },
+    },
+    required: [HELPER_GEMINI_CONFIG.ENTITY_KIND_FIELD],
+  },
+};
+
+function extractUpstreamStatus(err: unknown): number {
+  if (!err || typeof err !== "object") return 0;
+  const record = err as { status?: unknown; code?: unknown };
+  if (typeof record.status === "number" && Number.isFinite(record.status)) {
+    return record.status;
+  }
+  if (typeof record.code === "number" && Number.isFinite(record.code)) {
+    return record.code;
+  }
+  return 0;
+}
+
 async function generateReply(
   input: HelperGenerateReplyRequest,
   resolveEntities: (
     query: HelperEntityLookupRequest,
   ) => Promise<HelperEntityLookupOutput>,
-  fetcher?: (url: string, init?: RequestInit) => Promise<Response>,
 ): Promise<HelperChatOutput> {
   const apiKey = process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim();
   if (!apiKey) throw new AiServiceUnavailableError();
 
-  const headers: Record<string, string> = {
-    [HELPER_GEMINI_CONFIG.CONTENT_TYPE_HEADER]:
-      HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON,
-    [HELPER_GEMINI_CONFIG.API_KEY_HEADER]: apiKey,
-  };
-
+  const client = new GoogleGenAI({ apiKey });
   const deadlineMs = Date.now() + HELPER_LIMITS.TOTAL_DEADLINE_MS;
   const { request } = input;
   const snapshot = request.pageSnapshot;
@@ -84,7 +113,7 @@ async function generateReply(
     HELPER_GEMINI_CONFIG.SYSTEM_PROMPT_RULES,
   ].join(HELPER_GEMINI_CONFIG.LINE_SEPARATOR);
 
-  const initialContents: Array<{ role: string; parts: Array<object> }> = [
+  const initialContents: Content[] = [
     ...request.history.map((turn) => ({
       role:
         turn.role === HELPER_CHAT_ROLE.ASSISTANT
@@ -136,35 +165,12 @@ async function generateReply(
   });
 
   const runRound = async (
-    contents: Array<{ role: string; parts: Array<object> }>,
+    contents: Content[],
     round: number,
   ): Promise<HelperChatOutput> => {
     if (round >= HELPER_LIMITS.MAX_TOOL_ROUNDS) {
       return makeExplanation(HELPER_MESSAGES.TOOL_LOOP_LIMIT_FALLBACK);
     }
-
-    const baseTools = [
-      {
-        functionDeclarations: [
-          {
-            name: HELPER_GEMINI_CONFIG.TOOL_NAME,
-            description: HELPER_GEMINI_CONFIG.TOOL_DESCRIPTION,
-            parameters: {
-              type: HELPER_GEMINI_CONFIG.PARAM_TYPE_OBJECT,
-              properties: {
-                entityKind: {
-                  type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING,
-                  enum: Object.values(HELPER_ENTITY_KIND),
-                },
-                groupId: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
-                search: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
-              },
-              required: [HELPER_GEMINI_CONFIG.ENTITY_KIND_FIELD],
-            },
-          },
-        ],
-      },
-    ];
 
     const candidateModels = selectModelOrder().filter(
       (model) => !isModelInCooldown(model),
@@ -178,8 +184,11 @@ async function generateReply(
       HELPER_LIMITS.MAX_GEMINI_ATTEMPTS,
     );
     const cooledDownThisRound = new Set<string>();
-    let response: Response | undefined;
+    let response:
+      | Awaited<ReturnType<typeof client.models.generateContent>>
+      | undefined;
     let lastErrorName: string = HELPER_GEMINI_CONFIG.EMPTY_STRING;
+    let lastStatus = 0;
 
     for (let attempt = 0; attempt < totalAttempts; attempt++) {
       const remainingMs = deadlineMs - Date.now();
@@ -192,148 +201,102 @@ async function generateReply(
       const candidateModel = candidateModels[attempt];
       if (!candidateModel || cooledDownThisRound.has(candidateModel)) continue;
 
-      const generationConfig = candidateModel.startsWith(
+      const thinkingConfig = candidateModel.startsWith(
         HELPER_GEMINI_CONFIG.THINKING_MODEL_PREFIX,
       )
         ? {
-            temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE,
-            thinkingConfig: {
-              thinkingBudget: HELPER_LIMITS.DEFAULT_THINKING_BUDGET,
-            },
+            thinkingBudget: HELPER_LIMITS.DEFAULT_THINKING_BUDGET,
           }
-        : { temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE };
+        : undefined;
 
-      const requestBody = JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents,
-        tools: baseTools,
-        generationConfig,
-      });
-
-      const endpointUrl = `${HELPER_GEMINI_CONFIG.API_BASE}/${encodeURIComponent(candidateModel)}${HELPER_GEMINI_CONFIG.GENERATE_CONTENT_SUFFIX}`;
       const attemptTimeoutMs = Math.min(
         HELPER_LIMITS.GEMINI_TIMEOUT_MS,
         remainingMs,
       );
-      const fetchInit: RequestInit = {
-        method: HELPER_HTTP_METHOD.POST,
-        headers,
-        body: requestBody,
-        signal: AbortSignal.timeout(attemptTimeoutMs),
-      };
+      const attemptSignal = createAttemptSignal(attemptTimeoutMs);
 
       try {
-        response = fetcher
-          ? await fetcher(endpointUrl, fetchInit)
-          : await fetch(endpointUrl, fetchInit);
+        response = await client.models.generateContent({
+          model: candidateModel,
+          contents,
+          config: {
+            systemInstruction: systemPrompt,
+            tools: [{ functionDeclarations: [RESOLVE_ENTITIES_TOOL] }],
+            temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE,
+            ...(thinkingConfig ? { thinkingConfig } : {}),
+            abortSignal: attemptSignal,
+          },
+        });
         lastErrorName = HELPER_GEMINI_CONFIG.EMPTY_STRING;
+        lastStatus = 0;
+        break;
       } catch (err) {
         response = undefined;
+        const status = extractUpstreamStatus(err);
+        lastStatus = status;
         lastErrorName = err instanceof Error ? err.name : String(err);
+
+        const isRouterRetryable = status > 0 && isRetryableGeminiStatus(status);
+        const isTransientStatus =
+          isRouterRetryable ||
+          status >= HELPER_LIMITS.HTTP_SERVER_ERROR_MIN;
+
+        if (isRouterRetryable) {
+          markModelCooldown(candidateModel);
+          cooledDownThisRound.add(candidateModel);
+        }
+
         console.error({
           event: HELPER_GEMINI_CONFIG.LOG_FAILURE_EVENT,
           round,
           attempt: attempt + 1,
           model: candidateModel,
-          status: 0,
-          errorName: lastErrorName,
+          status,
+          errorName: status > 0 ? HELPER_GEMINI_CONFIG.EMPTY_STRING : lastErrorName,
           remainingMs: Math.max(0, deadlineMs - Date.now()),
         });
-        if (attempt >= totalAttempts - 1) {
+
+        if (status > 0) {
+          if (!isTransientStatus || attempt >= totalAttempts - 1) {
+            throw new AiServiceUnavailableError({
+              upstreamStatus: status,
+            });
+          }
+          if (isRouterRetryable && attempt + 1 < candidateModels.length) {
+            continue;
+          }
+        } else if (attempt >= totalAttempts - 1) {
           throw new AiServiceUnavailableError({ cause: lastErrorName });
         }
+
         const delayMs =
           HELPER_LIMITS.RETRY_BASE_DELAY_MS +
           Math.floor(Math.random() * HELPER_LIMITS.RETRY_JITTER_MS);
         const postRemainingMs = deadlineMs - Date.now();
         if (postRemainingMs <= delayMs) {
-          throw new AiServiceUnavailableError({ cause: lastErrorName });
+          throw new AiServiceUnavailableError(
+            status > 0
+              ? { upstreamStatus: status }
+              : { cause: lastErrorName },
+          );
         }
         await new Promise((resolve) => setTimeout(resolve, delayMs));
-        continue;
       }
-
-      if (!response) break;
-      if (response.ok) break;
-
-      const isRouterRetryable = isRetryableGeminiStatus(response.status);
-      const isTransientStatus =
-        isRouterRetryable ||
-        response.status >= HELPER_LIMITS.HTTP_SERVER_ERROR_MIN;
-
-      if (isRouterRetryable) {
-        markModelCooldown(candidateModel);
-        cooledDownThisRound.add(candidateModel);
-      }
-
-      console.error({
-        event: HELPER_GEMINI_CONFIG.LOG_FAILURE_EVENT,
-        round,
-        attempt: attempt + 1,
-        model: candidateModel,
-        status: response.status,
-        errorName: HELPER_GEMINI_CONFIG.EMPTY_STRING,
-        remainingMs: Math.max(0, deadlineMs - Date.now()),
-      });
-
-      if (!isTransientStatus || attempt >= totalAttempts - 1) break;
-
-      if (isRouterRetryable && attempt + 1 < candidateModels.length) {
-        continue;
-      }
-
-      const delayMs =
-        HELPER_LIMITS.RETRY_BASE_DELAY_MS +
-        Math.floor(Math.random() * HELPER_LIMITS.RETRY_JITTER_MS);
-      const postRemainingMs = deadlineMs - Date.now();
-      if (postRemainingMs <= delayMs) break;
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
 
-    if (!response || !response.ok) {
+    if (!response) {
       throw new AiServiceUnavailableError({
-        upstreamStatus: response ? response.status : 0,
+        upstreamStatus: lastStatus,
+        ...(lastErrorName ? { cause: lastErrorName } : {}),
       });
     }
 
-    let rawJson: unknown;
-    try {
-      rawJson = await response.json();
-    } catch (err) {
-      const errorName = err instanceof Error ? err.name : String(err);
-      console.error({
-        event: HELPER_GEMINI_CONFIG.LOG_FAILURE_EVENT,
-        round,
-        attempt: 0,
-        model: HELPER_GEMINI_CONFIG.EMPTY_STRING,
-        status: response.status,
-        errorName,
-        remainingMs: Math.max(0, deadlineMs - Date.now()),
-      });
-      throw new AiServiceUnavailableError({ cause: errorName });
-    }
-
-    const candidates =
-      rawJson && typeof rawJson === "object"
-        ? (rawJson as { candidates?: unknown }).candidates
-        : undefined;
-    if (!Array.isArray(candidates) || candidates.length === 0)
-      throw new AiServiceUnavailableError();
-
-    const firstCandidate = candidates[0] as { content?: { parts?: unknown } };
-    const parts = Array.isArray(firstCandidate?.content?.parts)
-      ? (firstCandidate.content.parts as Array<{
-          text?: string;
-          functionCall?: { name: string; args?: Record<string, unknown> };
-        }>)
-      : [];
-    if (parts.length === 0) throw new AiServiceUnavailableError();
-
-    const toolPart = parts.find(
-      (part) => part.functionCall?.name === HELPER_GEMINI_CONFIG.TOOL_NAME,
+    const functionCalls = response.functionCalls ?? [];
+    const toolCall = functionCalls.find(
+      (call) => call.name === HELPER_GEMINI_CONFIG.TOOL_NAME,
     );
-    if (toolPart?.functionCall) {
-      const args = toolPart.functionCall.args ?? {};
+    if (toolCall) {
+      const args = (toolCall.args ?? {}) as Record<string, unknown>;
       const rawKind =
         typeof args.entityKind === "string"
           ? args.entityKind
@@ -354,7 +317,10 @@ async function generateReply(
       return runRound(
         [
           ...contents,
-          { role: HELPER_GEMINI_CONFIG.ROLE_MODEL, parts: [toolPart] },
+          {
+            role: HELPER_GEMINI_CONFIG.ROLE_MODEL,
+            parts: [{ functionCall: { name: toolCall.name, args } }],
+          },
           {
             role: HELPER_GEMINI_CONFIG.ROLE_USER,
             parts: [
@@ -377,12 +343,11 @@ async function generateReply(
       );
     }
 
-    const text = parts
-      .map((p) =>
-        typeof p.text === "string" ? p.text : HELPER_GEMINI_CONFIG.EMPTY_STRING,
-      )
-      .join(HELPER_GEMINI_CONFIG.EMPTY_STRING)
-      .trim();
+    const text = (
+      typeof response.text === "string"
+        ? response.text
+        : HELPER_GEMINI_CONFIG.EMPTY_STRING
+    ).trim();
     if (text.length === 0) throw new AiServiceUnavailableError();
 
     const fenced = text.match(fencePattern);

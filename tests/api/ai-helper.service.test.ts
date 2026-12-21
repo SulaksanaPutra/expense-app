@@ -8,7 +8,6 @@ import {
   resetGeminiRouterForTests,
 } from "@/lib/api/gemini-model-router";
 import { AiServiceUnavailableError } from "@/lib/errors";
-import { aiHelperService } from "@/services/ai-helper.service";
 import {
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
@@ -22,6 +21,26 @@ import {
   HELPER_SECURITY_DIRECTIVE,
   MEMBER_ROLE,
 } from "@/types";
+
+const mockGenerateContent = vi.fn();
+const mockGoogleGenAIConstructor = vi.fn();
+
+vi.mock("@google/genai", () => ({
+  GoogleGenAI: class MockGoogleGenAI {
+    models = {
+      generateContent: mockGenerateContent,
+    };
+    constructor(options: { apiKey: string }) {
+      mockGoogleGenAIConstructor(options);
+    }
+  },
+  Type: {
+    OBJECT: "OBJECT",
+    STRING: "STRING",
+  },
+}));
+
+import { aiHelperService } from "@/services/ai-helper.service";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const GROUP_ID = "22222222-2222-4222-8222-222222222222";
@@ -46,52 +65,39 @@ function buildSnapshot(
   };
 }
 
-function makeJsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
+function makeGeminiTextResponse(payload: unknown): { text: string } {
+  return { text: JSON.stringify(payload) };
 }
 
-function makeGeminiTextResponse(payload: unknown): Response {
-  return makeJsonResponse({
-    candidates: [
+function makeGeminiToolCallResponse(args: Record<string, unknown>): {
+  functionCalls: Array<{ name: string; args: Record<string, unknown> }>;
+} {
+  return {
+    functionCalls: [
       {
-        content: {
-          role: "model",
-          parts: [{ text: JSON.stringify(payload) }],
-        },
+        name: "resolve_entities",
+        args,
       },
     ],
-  });
+  };
 }
 
-function makeGeminiToolCallResponse(args: Record<string, unknown>): Response {
-  return makeJsonResponse({
-    candidates: [
-      {
-        content: {
-          role: "model",
-          parts: [
-            {
-              functionCall: {
-                name: "resolve_entities",
-                args,
-              },
-            },
-          ],
-        },
-      },
-    ],
-  });
+function makeStatusError(status: number, message = "upstream error"): Error & {
+  status: number;
+} {
+  const err = new Error(message) as Error & { status: number };
+  err.status = status;
+  return err;
 }
 
-describe("aiHelperService — Gemini REST client, tool loop & registry enforcement", () => {
+describe("aiHelperService — @google/genai client, tool loop & registry enforcement", () => {
   const originalGeminiKey = process.env.GEMINI_API_KEY;
   const originalGeminiModel = process.env.GEMINI_MODEL;
   const originalGeminiModels = process.env.GEMINI_MODELS;
 
   beforeEach(() => {
+    mockGenerateContent.mockReset();
+    mockGoogleGenAIConstructor.mockReset();
     resetGeminiRouterForTests();
     process.env.GEMINI_API_KEY = "test-gemini-api-key";
     process.env.GEMINI_MODEL = "gemini-2.5-flash";
@@ -136,9 +142,11 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         emptyResolver,
       ),
     ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+    expect(mockGoogleGenAIConstructor).not.toHaveBeenCalled();
 
     process.env.GEMINI_API_KEY = "test-gemini-api-key";
 
+    mockGenerateContent.mockRejectedValueOnce(makeStatusError(500, "quota"));
     await expect(
       aiHelperService.generateReply(
         {
@@ -149,12 +157,12 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
           },
         },
         emptyResolver,
-        async () => makeJsonResponse({ error: "quota" }, 500),
       ),
     ).rejects.toBeInstanceOf(AiServiceUnavailableError);
 
     resetGeminiRouterForTests();
 
+    mockGenerateContent.mockRejectedValueOnce(new TypeError("network down"));
     await expect(
       aiHelperService.generateReply(
         {
@@ -165,9 +173,6 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
           },
         },
         emptyResolver,
-        async () => {
-          throw new TypeError("network down");
-        },
       ),
     ).rejects.toBeInstanceOf(AiServiceUnavailableError);
   });
@@ -178,6 +183,13 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
       items: [],
     });
 
+    mockGenerateContent.mockResolvedValueOnce(
+      makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.EXPLANATION,
+        message: "Log shared costs and track cycle totals on Expenses.",
+        followUpChips: ["Add a shared expense", "Explain equal split"],
+      }),
+    );
     const explanation = await aiHelperService.generateReply(
       {
         request: {
@@ -187,12 +199,6 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       emptyResolver,
-      async () =>
-        makeGeminiTextResponse({
-          kind: HELPER_RESPONSE_KIND.EXPLANATION,
-          message: "Log shared costs and track cycle totals on Expenses.",
-          followUpChips: ["Add a shared expense", "Explain equal split"],
-        }),
     );
     expect(explanation.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(explanation.capabilities.length).toBeGreaterThan(0);
@@ -202,6 +208,23 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
     ]);
     expect(explanation.guidedFormHandoff).toBeNull();
 
+    mockGenerateContent.mockResolvedValueOnce(
+      makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+        message: "Ready to add the $45.00 groceries expense.",
+        actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+        payload: {
+          groupId: GROUP_ID,
+          description: "Whole Foods",
+          category: "Groceries",
+          amountCents: 4500,
+        },
+        previewFields: [
+          { label: "Description", value: "Whole Foods" },
+          { label: "Amount", value: "$45.00" },
+        ],
+      }),
+    );
     const proposal = await aiHelperService.generateReply(
       {
         request: {
@@ -211,22 +234,6 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       emptyResolver,
-      async () =>
-        makeGeminiTextResponse({
-          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-          message: "Ready to add the $45.00 groceries expense.",
-          actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
-          payload: {
-            groupId: GROUP_ID,
-            description: "Whole Foods",
-            category: "Groceries",
-            amountCents: 4500,
-          },
-          previewFields: [
-            { label: "Description", value: "Whole Foods" },
-            { label: "Amount", value: "$45.00" },
-          ],
-        }),
     );
     expect(proposal.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
     expect(proposal.actionProposal?.targetMethod).toBe(HELPER_HTTP_METHOD.POST);
@@ -234,6 +241,20 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
     expect(proposal.actionPreviewFields).toHaveLength(2);
     expect(proposal.guidedFormHandoff).toBeNull();
 
+    mockGenerateContent.mockResolvedValueOnce(
+      makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+        message: "Let's record that settlement.",
+        actionType: HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
+        payload: {
+          groupId: GROUP_ID,
+          payerId: USER_ID,
+          recipientId: OTHER_USER_ID,
+          amountCents: 2000,
+        },
+        previewFields: [{ label: "Amount", value: "$20.00" }],
+      }),
+    );
     const offPage = await aiHelperService.generateReply(
       {
         request: {
@@ -243,19 +264,6 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       emptyResolver,
-      async () =>
-        makeGeminiTextResponse({
-          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-          message: "Let's record that settlement.",
-          actionType: HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
-          payload: {
-            groupId: GROUP_ID,
-            payerId: USER_ID,
-            recipientId: OTHER_USER_ID,
-            amountCents: 2000,
-          },
-          previewFields: [{ label: "Amount", value: "$20.00" }],
-        }),
     );
     expect(offPage.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
     expect(offPage.actionProposal).toBeNull();
@@ -266,8 +274,7 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
   });
 
   it("executes resolve_entities tool loop with LIMIT 10 slicing and caps at 3 rounds", async () => {
-    const fetcher = vi
-      .fn()
+    mockGenerateContent
       .mockResolvedValueOnce(
         makeGeminiToolCallResponse({
           entityKind: HELPER_ENTITY_KIND.MEMBERS,
@@ -311,23 +318,23 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       resolveEntities,
-      fetcher,
     );
 
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
     expect(resolveEntities).toHaveBeenCalledTimes(1);
-    const secondBody = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body)) as {
+    const secondRequest = mockGenerateContent.mock.calls[1]?.[0] as {
       contents: Array<{
         parts: Array<{ functionResponse?: { response: { items: unknown[] } } }>;
       }>;
     };
     const toolResponseItems =
-      secondBody.contents[2]?.parts[0]?.functionResponse?.response.items;
+      secondRequest.contents[2]?.parts[0]?.functionResponse?.response.items;
     expect(toolResponseItems).toHaveLength(10);
     expect(output.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
     expect(output.actionProposal?.targetEndpoint).toBe("/api/reminders");
 
-    const loopFetcher = vi.fn(async () =>
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValue(
       makeGeminiToolCallResponse({ entityKind: HELPER_ENTITY_KIND.GROUPS }),
     );
     const loopResolver = vi.fn(async () => ({
@@ -344,10 +351,9 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       loopResolver,
-      loopFetcher,
     );
 
-    expect(loopFetcher).toHaveBeenCalledTimes(3);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(3);
     expect(loopResolver).toHaveBeenCalledTimes(3);
     expect(capped.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(capped.actionProposal).toBeNull();
@@ -378,9 +384,7 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
       lastDeterministicSummary: "Prepared Dinner expense proposal.",
     };
 
-    const fetcher = vi.fn<
-      (url: string, init?: RequestInit) => Promise<Response>
-    >(async () =>
+    mockGenerateContent.mockResolvedValue(
       makeGeminiTextResponse({
         kind: HELPER_RESPONSE_KIND.EXPLANATION,
         message: "Updated the details.",
@@ -397,15 +401,12 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       emptyResolver,
-      fetcher,
     );
 
-    const populatedBody = JSON.parse(
-      String(fetcher.mock.calls[0]?.[1]?.body),
-    ) as {
-      systemInstruction: { parts: Array<{ text: string }> };
+    const populatedRequest = mockGenerateContent.mock.calls[0]?.[0] as {
+      config: { systemInstruction: string };
     };
-    const populatedPrompt = populatedBody.systemInstruction.parts[0]?.text ?? "";
+    const populatedPrompt = populatedRequest.config.systemInstruction;
     expect(populatedPrompt).toContain(HELPER_SECURITY_DIRECTIVE);
     expect(
       populatedPrompt.startsWith(
@@ -430,13 +431,12 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       emptyResolver,
-      fetcher,
     );
 
-    const emptyBody = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body)) as {
-      systemInstruction: { parts: Array<{ text: string }> };
+    const emptyRequest = mockGenerateContent.mock.calls[1]?.[0] as {
+      config: { systemInstruction: string };
     };
-    const emptyPrompt = emptyBody.systemInstruction.parts[0]?.text ?? "";
+    const emptyPrompt = emptyRequest.config.systemInstruction;
     expect(emptyPrompt).toContain(HELPER_SECURITY_DIRECTIVE);
     expect(emptyPrompt).not.toContain(
       `${HELPER_GEMINI_CONFIG.HANDOFF_CONTEXT_PREFIX}${HELPER_GEMINI_CONFIG.OPEN_BRACE}`,
@@ -449,6 +449,23 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
       items: [],
     });
 
+    mockGenerateContent.mockResolvedValueOnce(
+      makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.EXPLANATION,
+        message: "I captured the description and amount — fill in the rest.",
+        guidedFormHandoff: {
+          action: "CREATE_EXPENSE",
+          values: {
+            description: "  Dinner  ",
+            amountCents: 4500,
+            confirmed: true,
+            ignoredNull: null,
+            ignoredBlank: "   ",
+            ignoredObj: { nested: true },
+          },
+        },
+      }),
+    );
     const validRes = await aiHelperService.generateReply(
       {
         request: {
@@ -458,22 +475,6 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       emptyResolver,
-      async () =>
-        makeGeminiTextResponse({
-          kind: HELPER_RESPONSE_KIND.EXPLANATION,
-          message: "I captured the description and amount — fill in the rest.",
-          guidedFormHandoff: {
-            action: "CREATE_EXPENSE",
-            values: {
-              description: "  Dinner  ",
-              amountCents: 4500,
-              confirmed: true,
-              ignoredNull: null,
-              ignoredBlank: "   ",
-              ignoredObj: { nested: true },
-            },
-          },
-        }),
     );
     expect(validRes.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(validRes.guidedFormHandoff).toEqual({
@@ -485,6 +486,16 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
       }),
     });
 
+    mockGenerateContent.mockResolvedValueOnce(
+      makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.EXPLANATION,
+        message: "Cannot do that.",
+        guidedFormHandoff: {
+          action: "DELETE_ACCOUNT",
+          values: { reason: "oops" },
+        },
+      }),
+    );
     const unknownActionRes = await aiHelperService.generateReply(
       {
         request: {
@@ -494,15 +505,6 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       emptyResolver,
-      async () =>
-        makeGeminiTextResponse({
-          kind: HELPER_RESPONSE_KIND.EXPLANATION,
-          message: "Cannot do that.",
-          guidedFormHandoff: {
-            action: "DELETE_ACCOUNT",
-            values: { reason: "oops" },
-          },
-        }),
     );
     expect(unknownActionRes.guidedFormHandoff).toBeNull();
 
@@ -512,6 +514,16 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         HELPER_LIMITS.MAX_HANDOFF_TEXT_LENGTH + 50,
       );
     }
+    mockGenerateContent.mockResolvedValueOnce(
+      makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.EXPLANATION,
+        message: "Truncated handoff.",
+        guidedFormHandoff: {
+          action: "EDIT_EXPENSE",
+          values: oversizedValues,
+        },
+      }),
+    );
     const oversizedRes = await aiHelperService.generateReply(
       {
         request: {
@@ -521,15 +533,6 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       emptyResolver,
-      async () =>
-        makeGeminiTextResponse({
-          kind: HELPER_RESPONSE_KIND.EXPLANATION,
-          message: "Truncated handoff.",
-          guidedFormHandoff: {
-            action: "EDIT_EXPENSE",
-            values: oversizedValues,
-          },
-        }),
     );
     expect(oversizedRes.guidedFormHandoff).not.toBeNull();
     const sanitizedValues = JSON.parse(
@@ -552,6 +555,13 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
       },
     ];
     for (const guidedFormHandoff of malformedHandoffs) {
+      mockGenerateContent.mockResolvedValueOnce(
+        makeGeminiTextResponse({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Fallback explanation.",
+          guidedFormHandoff,
+        }),
+      );
       const malformedRes = await aiHelperService.generateReply(
         {
           request: {
@@ -561,12 +571,6 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
           },
         },
         emptyResolver,
-        async () =>
-          makeGeminiTextResponse({
-            kind: HELPER_RESPONSE_KIND.EXPLANATION,
-            message: "Fallback explanation.",
-            guidedFormHandoff,
-          }),
       );
       expect(malformedRes.guidedFormHandoff).toBeNull();
     }
@@ -574,11 +578,11 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
 
   it("rotates across GEMINI_MODELS proactively and falls back on 429", async () => {
     process.env.GEMINI_MODELS = "model-fast:15,model-backup:5";
-    const calledUrls: string[] = [];
-    const fetcher = vi.fn(async (url: string) => {
-      calledUrls.push(url);
-      if (calledUrls.length === 1) {
-        return makeJsonResponse({ error: "rate limited" }, 429);
+    const calledModels: string[] = [];
+    mockGenerateContent.mockImplementation(async (params: { model: string }) => {
+      calledModels.push(params.model);
+      if (calledModels.length === 1) {
+        throw makeStatusError(429, "rate limited");
       }
       return makeGeminiTextResponse({
         kind: HELPER_RESPONSE_KIND.EXPLANATION,
@@ -596,20 +600,15 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
         },
       },
       async () => ({ entityKind: HELPER_ENTITY_KIND.GROUPS, items: [] }),
-      fetcher,
     );
 
-    expect(calledUrls).toHaveLength(2);
-    expect(calledUrls[0]).toContain("/model-fast:generateContent");
-    expect(calledUrls[1]).toContain("/model-backup:generateContent");
+    expect(calledModels).toEqual(["model-fast", "model-backup"]);
     expect(output.message).toBe("Recovered via fallback model.");
   });
 
   it("attempts a single-model pool only once on 429 instead of retrying cooled-down model", async () => {
     process.env.GEMINI_MODEL = "single-model";
-    const fetcher = vi.fn(async () =>
-      makeJsonResponse({ error: "rate limited" }, 429),
-    );
+    mockGenerateContent.mockRejectedValue(makeStatusError(429, "rate limited"));
 
     await expect(
       aiHelperService.generateReply(
@@ -621,18 +620,17 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
           },
         },
         async () => ({ entityKind: HELPER_ENTITY_KIND.GROUPS, items: [] }),
-        fetcher,
       ),
     ).rejects.toMatchObject({ details: { upstreamStatus: 429 } });
 
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
   });
 
   it("throws AiServiceUnavailableError with zero calls when all models are already cooled down", async () => {
     process.env.GEMINI_MODELS = "model-a:10,model-b:10";
     markModelCooldown("model-a");
     markModelCooldown("model-b");
-    const fetcher = vi.fn(async () =>
+    mockGenerateContent.mockResolvedValue(
       makeGeminiTextResponse({
         kind: HELPER_RESPONSE_KIND.EXPLANATION,
         message: "Should never be called.",
@@ -649,10 +647,9 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
           },
         },
         async () => ({ entityKind: HELPER_ENTITY_KIND.GROUPS, items: [] }),
-        fetcher,
       ),
     ).rejects.toBeInstanceOf(AiServiceUnavailableError);
 
-    expect(fetcher).toHaveBeenCalledTimes(0);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(0);
   });
 });
