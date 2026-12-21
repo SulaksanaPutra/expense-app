@@ -283,7 +283,7 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
   });
 
-  it("supplies a memoized, membership-validated LIMIT 10 entity resolver rejecting spoofed group IDs and handling zero-group RecordNotFoundError", async () => {
+  it("supplies a memoized, membership-validated LIMIT 10 entity resolver backed by groupsService.listByIds rejecting spoofed group IDs and short-circuiting empty memberships", async () => {
     serviceMocks.getUserId.mockResolvedValue(USER_ID);
 
     const groupIds = Array.from(
@@ -299,6 +299,11 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
 
     serviceMocks.listMembersByUser.mockResolvedValue(
       groupIds.map((gid) => makeMember(gid, USER_ID)),
+    );
+    serviceMocks.listGroupsByIds.mockResolvedValue(
+      groupIds.map((gid, i) =>
+        makeGroup(gid, `Trip Group ${i + 1}`, GROUP_STATUS.ACTIVE),
+      ),
     );
     serviceMocks.listMembersByGroups.mockResolvedValue(
       userIds.map((uid) => makeMember(groupIds[0], uid)),
@@ -318,7 +323,7 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
       },
       ...groupIds.map((gid, i) => ({
         id: gid,
-        name: `Trip Group ${i + 1}`,
+        name: `Client Spoofed Trip ${i + 1}`,
         status: GROUP_STATUS.ACTIVE,
       })),
     ];
@@ -356,9 +361,12 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     expect(resolvedGroups).toHaveLength(
       REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES,
     );
+    expect(resolvedGroups[0].name).toBe("Trip Group 1");
     expect(resolvedGroups.some((g) => g.id === GROUP_UNAUTHORIZED_ID)).toBe(
       false,
     );
+    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledTimes(1);
+    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledWith(groupIds);
     expect(resolvedUsers).toHaveLength(
       REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES,
     );
@@ -368,6 +376,7 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     expect(result.data.spec).toBeNull();
     expect(result.data.previewRows).toEqual([]);
 
+    serviceMocks.listGroupsByIds.mockClear();
     serviceMocks.listMembersByUser.mockRejectedValueOnce(
       new RecordNotFoundError(),
     );
@@ -405,8 +414,75 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
       ],
     });
     expect(zeroGroups).toEqual([]);
+    expect(serviceMocks.listGroupsByIds).not.toHaveBeenCalled();
     expect(soloUsers).toEqual([{ id: USER_ID, name: "Solo User" }]);
     expect(zeroGroupResult.data.status).toBe(AI_CHAT_STATUS.CLARIFY);
+  });
+
+  it("resolves GROUP entities from groupsService.listByIds when request.groups is omitted and filters out FORMER_MEMBER rows", async () => {
+    const activeCoMemberId = "33333333-3333-4333-8333-333333333301";
+    const formerCoMemberId = "33333333-3333-4333-8333-333333333302";
+
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    serviceMocks.listMembersByUser.mockResolvedValueOnce([
+      makeMember(GROUP_ACTIVE_ID, USER_ID, MEMBER_STATUS.ACTIVE),
+      makeMember(GROUP_ARCHIVED_ID, USER_ID, MEMBER_STATUS.FORMER_MEMBER),
+    ]);
+    serviceMocks.listGroupsByIds.mockResolvedValueOnce([
+      makeGroup(GROUP_ACTIVE_ID, "Server Apartment 4B", GROUP_STATUS.ACTIVE),
+    ]);
+    serviceMocks.listMembersByGroups.mockResolvedValueOnce([
+      makeMember(GROUP_ACTIVE_ID, activeCoMemberId, MEMBER_STATUS.ACTIVE),
+      makeMember(
+        GROUP_ACTIVE_ID,
+        formerCoMemberId,
+        MEMBER_STATUS.FORMER_MEMBER,
+      ),
+    ]);
+    serviceMocks.listUsersByIds.mockResolvedValueOnce([
+      makeUser(USER_ID, "Alex Owner", "owner@example.com"),
+      makeUser(activeCoMemberId, "Sam Active", "sam@example.com"),
+    ]);
+
+    let resolvedGroups: Array<{ id: string; name: string }> = [];
+    let resolvedUsers: Array<{ id: string; name: string }> = [];
+    serviceMocks.interpretBuilderPrompt.mockImplementationOnce(
+      async (input) => {
+        resolvedGroups = await input.resolveEntities({
+          entityType: REPORT_ENTITY_TYPE.GROUP,
+          query: "apartment",
+        });
+        resolvedUsers = await input.resolveEntities({
+          entityType: REPORT_ENTITY_TYPE.USER,
+          query: "",
+        });
+        return makeReadyInterpretation({
+          status: AI_CHAT_STATUS.CLARIFY,
+          spec: null,
+        });
+      },
+    );
+
+    const result = await aiReportsController.createChatTurn({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Apartment spend" }],
+    });
+
+    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledWith([GROUP_ACTIVE_ID]);
+    expect(serviceMocks.listMembersByGroups).toHaveBeenCalledWith([
+      GROUP_ACTIVE_ID,
+    ]);
+    expect(serviceMocks.listUsersByIds).toHaveBeenCalledWith([
+      USER_ID,
+      activeCoMemberId,
+    ]);
+    expect(resolvedGroups).toEqual([
+      { id: GROUP_ACTIVE_ID, name: "Server Apartment 4B" },
+    ]);
+    expect(resolvedUsers).toEqual([
+      { id: USER_ID, name: "Alex Owner" },
+      { id: activeCoMemberId, name: "Sam Active" },
+    ]);
+    expect(result.data.status).toBe(AI_CHAT_STATUS.CLARIFY);
   });
 
   it("propagates AiServiceUnavailableError (HTTP 503)", async () => {

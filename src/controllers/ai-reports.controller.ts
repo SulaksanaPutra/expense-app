@@ -28,6 +28,7 @@ import {
   AI_REPORT_LIMITS,
   GROUP_MEMBER_ERROR_CODES,
   GROUP_STATUS,
+  MEMBER_STATUS,
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_FILTER_CONTROL,
@@ -50,12 +51,6 @@ import {
 
 function createEntityResolver(
   userId: string,
-  clientGroups?: Array<{
-    id: string;
-    name: string;
-    status: GroupStatus;
-    baseCurrency?: string;
-  }>,
 ): (input: {
   entityType: ReportEntityType;
   query: string;
@@ -70,7 +65,9 @@ function createEntityResolver(
     if (!membershipsPromise) {
       membershipsPromise = loadOptionalRecord(() =>
         groupMembersService.listByUser(userId),
-      ).then((rows) => rows ?? []);
+      ).then((rows) =>
+        (rows ?? []).filter((m) => m.status === MEMBER_STATUS.ACTIVE),
+      );
     }
     return membershipsPromise;
   };
@@ -79,11 +76,19 @@ function createEntityResolver(
     Map<string, { id: string; name: string; status: GroupStatus }>
   > => {
     if (!groupsPromise) {
-      groupsPromise = getMemberships().then((memberships) => {
-        const allowedGroupIds = new Set(memberships.map((m) => m.group_id));
-        return (clientGroups ?? [])
-          .filter((group) => allowedGroupIds.has(group.id))
-          .reduce((verified, group) => {
+      groupsPromise = getMemberships().then(async (memberships) => {
+        const allowedGroupIds = Array.from(
+          new Set(memberships.map((m) => m.group_id)),
+        );
+        if (allowedGroupIds.length === 0) {
+          return new Map<
+            string,
+            { id: string; name: string; status: GroupStatus }
+          >();
+        }
+        const groups = await groupsService.listByIds(allowedGroupIds);
+        return groups.reduce(
+          (verified, group) => {
             if (!verified.has(group.id)) {
               verified.set(group.id, {
                 id: group.id,
@@ -92,7 +97,9 @@ function createEntityResolver(
               });
             }
             return verified;
-          }, new Map<string, { id: string; name: string; status: GroupStatus }>());
+          },
+          new Map<string, { id: string; name: string; status: GroupStatus }>(),
+        );
       });
     }
     return groupsPromise;
@@ -104,9 +111,11 @@ function createEntityResolver(
         const accessibleGroupIds = memberships.map((m) => m.group_id);
         const coMembers =
           accessibleGroupIds.length > 0
-            ? ((await loadOptionalRecord(() =>
-                groupMembersService.listByGroups(accessibleGroupIds),
-              )) ?? [])
+            ? (
+                (await loadOptionalRecord(() =>
+                  groupMembersService.listByGroups(accessibleGroupIds),
+                )) ?? []
+              ).filter((m) => m.status === MEMBER_STATUS.ACTIVE)
             : [];
         return hydrateMapById(
           Array.from(new Set([userId, ...coMembers.map((m) => m.user_id)])),
@@ -267,7 +276,7 @@ async function createChatTurn(
   );
   const anchorCycleSlug =
     request.anchorCycleSlug ?? getDefaultAnchorCycleSlug();
-  const resolveEntities = createEntityResolver(userId, request.groups);
+  const resolveEntities = createEntityResolver(userId);
   const interpretation = await aiReportsService.interpretBuilderPrompt({
     messages: recentMessages,
     currentSpec: request.currentSpec ?? null,
@@ -536,7 +545,7 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
     messages: recentMessages,
     activeGroupId: request.activeGroupId ?? null,
     anchorCycleSlug,
-    resolveEntities: createEntityResolver(userId, request.groups),
+    resolveEntities: createEntityResolver(userId),
   });
 
   if (
