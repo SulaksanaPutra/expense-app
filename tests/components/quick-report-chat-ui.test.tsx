@@ -485,4 +485,61 @@ describe("QuickReportChatDrawer (#246)", () => {
     }
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+
+  it("restores user prompt input on non-abort error without overwriting newly typed text", async () => {
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={vi.fn()}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+      />,
+    );
+
+    const input = screen.getByTestId(
+      "quick-chat-composer-input",
+    ) as HTMLTextAreaElement;
+
+    // 1. Restore typed prompt when request returns 429
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: "Rate limit exceeded." }, 429),
+    );
+    fireEvent.change(input, {
+      target: { value: "Explain why our dining spend jumped" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("quick-chat-banner").textContent).toContain(
+        "AI rate limit reached",
+      );
+      expect(input.value).toBe("Explain why our dining spend jumped");
+    });
+
+    // 2. Do not overwrite newly typed prompt when an in-flight request fails
+    let resolveDeferred: ((res: Response) => void) | null = null;
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        resolveDeferred = resolve;
+      }),
+    );
+    fireEvent.change(input, {
+      target: { value: "First failing question" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      expect(input.value).toBe("");
+    });
+
+    fireEvent.change(input, {
+      target: { value: "New draft question" },
+    });
+    resolveDeferred?.(jsonResponse({ error: "Server error." }, 500));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("quick-chat-banner").textContent).toContain(
+        "Server error.",
+      );
+    });
+    expect(input.value).toBe("New draft question");
+  });
 });

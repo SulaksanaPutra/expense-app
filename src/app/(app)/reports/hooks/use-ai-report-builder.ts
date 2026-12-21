@@ -393,6 +393,9 @@ export function useAiReportBuilder(params: {
           setMessages((prev) =>
             prev.filter((item) => item.id !== userMessageId),
           );
+          if (!overridePrompt) {
+            setChatInput((prev) => (prev.trim().length === 0 ? text : prev));
+          }
           setAiError({
             title: result.title,
             message: result.description,
@@ -471,6 +474,9 @@ export function useAiReportBuilder(params: {
       } catch (err: unknown) {
         if (controller.signal.aborted || isAbortError(err)) return;
         setMessages((prev) => prev.filter((item) => item.id !== userMessageId));
+        if (!overridePrompt) {
+          setChatInput((prev) => (prev.trim().length === 0 ? text : prev));
+        }
         setAiError({
           title: "AI assistant unavailable",
           message:

@@ -1133,6 +1133,65 @@ describe("AiReportBuilderModal", () => {
     ).not.toContain("$111.11");
     expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
   });
+
+  it("restores user prompt input on non-abort error without overwriting newly typed text", async () => {
+    const fetchMock = vi.mocked(fetch);
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    const chatInput = screen.getByTestId(
+      "ai-builder-chat-input",
+    ) as HTMLTextAreaElement;
+
+    // 1. Restore typed prompt when request returns 429
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "Slow down please." }), {
+        status: 429,
+      }),
+    );
+    fireEvent.change(chatInput, {
+      target: { value: "Explain why our dining costs spiked" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-chat-error").textContent).toContain(
+        "AI rate limit reached",
+      );
+      expect(chatInput.value).toBe("Explain why our dining costs spiked");
+    });
+
+    // 2. Do not overwrite newly typed prompt when an in-flight request fails
+    let resolveDeferred: ((res: Response) => void) | null = null;
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        resolveDeferred = resolve;
+      }),
+    );
+    fireEvent.change(chatInput, {
+      target: { value: "First failing prompt" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(chatInput.value).toBe("");
+    });
+
+    fireEvent.change(chatInput, {
+      target: { value: "New draft prompt" },
+    });
+    resolveDeferred?.(
+      new Response(JSON.stringify({ error: "Server exploded." }), {
+        status: 500,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-chat-error").textContent).toContain(
+        "Server exploded.",
+      );
+    });
+    expect(chatInput.value).toBe("New draft prompt");
+  });
 });
 
 describe("404 RECORD_NOT_FOUND empty-collection contract", () => {
