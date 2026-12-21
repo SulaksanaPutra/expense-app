@@ -72,7 +72,11 @@ app.use("*", async (c, next) => {
   return next();
 });
 
-const RATE_LIMIT_EXEMPT_PATHS = new Set<string>(["/api/health", "/api/ready"]);
+const RATE_LIMIT_EXEMPT_PATHS = new Set<string>([
+  "/api/health",
+  "/api/ready",
+  "/api/ai-helper/status",
+]);
 
 function rateLimit(
   bucket: string,
@@ -466,6 +470,11 @@ app.post("/receipts", async (c) => {
 });
 
 app.get("/fx", dispatch(fxController.getRate));
+app.get("/ai-helper/status", async (c) => {
+  c.header("Cache-Control", "no-store");
+  const result = await aiHelperController.status();
+  return c.json(result, 200);
+});
 app.post("/ai-helper/chat", dispatch(aiHelperController.chat));
 
 app.post("/cron/reports", async (c) => {

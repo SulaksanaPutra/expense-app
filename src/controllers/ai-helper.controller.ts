@@ -1,11 +1,13 @@
 import { z } from "zod";
 import {
   HelperChatResource,
+  HelperStatusResource,
   type HelperActionProposalResource,
-  type HelperRedirectProposalResource,
   type HelperChatResponse,
   type HelperEntityLookupOutput,
   type HelperEntityLookupRequest,
+  type HelperRedirectProposalResource,
+  type HelperStatusResponse,
 } from "@/dto/ai-helper";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
@@ -15,8 +17,10 @@ import { groupMembersService } from "@/services/group-members.service";
 import { usersService } from "@/services/users.service";
 import {
   GROUP_STATUS,
+  HELPER_ACTION_TYPE,
   HELPER_CHAT_ROLE,
   HELPER_ENTITY_KIND,
+  HELPER_GEMINI_CONFIG,
   HELPER_INTENT_PATTERN_SOURCE,
   HELPER_LIMITS,
   HELPER_MESSAGES,
@@ -24,6 +28,8 @@ import {
   HELPER_PROPOSAL_REJECT_REASON,
   HELPER_REGEX_FLAGS,
   HELPER_RESPONSE_KIND,
+  HELPER_RESPONSE_SOURCE,
+  HELPER_STATUS_REASON,
   MEMBER_ROLE,
   SETTLEMENT_HANDLE_PROVIDER,
   SETTLEMENT_STATUS,
@@ -51,6 +57,19 @@ function buildExplanationResponse(
       actionProposal: null,
       actionPreviewFields: [],
       redirectProposal: null,
+    }),
+  };
+}
+
+async function status(): Promise<HelperStatusResponse> {
+  await authSession.getUserId();
+  const hasKey = Boolean(process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim());
+  return {
+    data: HelperStatusResource.from({
+      liveAvailable: hasKey,
+      reason: hasKey
+        ? HELPER_STATUS_REASON.OK
+        : HELPER_STATUS_REASON.MISSING_API_KEY,
     }),
   };
 }
@@ -182,6 +201,66 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
             .strict(),
         )
         .max(HELPER_LIMITS.MAX_HISTORY_TURNS),
+      handoffContext: z
+        .object({
+          lastInspectedElement: z
+            .object({
+              label: z.string().trim().min(1).max(120),
+              kind: z.string().trim().min(1).max(40),
+              sectionTitle: z.string().trim().min(1).max(120).optional(),
+              textSnippet: z
+                .string()
+                .trim()
+                .max(HELPER_LIMITS.MAX_HANDOFF_TEXT_LENGTH)
+                .optional(),
+              explanation: z
+                .string()
+                .trim()
+                .max(HELPER_LIMITS.MAX_HANDOFF_EXPLANATION_LENGTH)
+                .optional(),
+            })
+            .strict()
+            .nullable()
+            .optional(),
+          activeProposal: z
+            .object({
+              actionType: z.enum(HELPER_ACTION_TYPE),
+              title: z.string().trim().min(1).max(120),
+              payloadJson: z
+                .string()
+                .max(HELPER_LIMITS.MAX_HANDOFF_PAYLOAD_JSON_LENGTH),
+              previewFields: z
+                .array(
+                  z
+                    .object({
+                      label: z.string().trim().min(1).max(80),
+                      value: z
+                        .string()
+                        .trim()
+                        .max(HELPER_LIMITS.MAX_HANDOFF_TEXT_LENGTH),
+                    })
+                    .strict(),
+                )
+                .max(HELPER_LIMITS.MAX_HANDOFF_PREVIEW_FIELDS),
+              source: z
+                .enum([
+                  HELPER_RESPONSE_SOURCE.GEMINI,
+                  HELPER_RESPONSE_SOURCE.INTERNAL,
+                ])
+                .optional(),
+            })
+            .strict()
+            .nullable()
+            .optional(),
+          lastDeterministicSummary: z
+            .string()
+            .trim()
+            .max(HELPER_LIMITS.MAX_HANDOFF_EXPLANATION_LENGTH)
+            .nullable()
+            .optional(),
+        })
+        .strict()
+        .optional(),
     })
     .strict();
 
@@ -500,4 +579,5 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
 
 export const aiHelperController = {
   chat,
+  status,
 };

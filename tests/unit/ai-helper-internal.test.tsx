@@ -8,6 +8,7 @@ import {
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
   HELPER_FALLBACK_REASON,
+  HELPER_INTERNAL_TURN_STATUS,
   HELPER_PAGE_ID,
   HELPER_RESPONSE_KIND,
   HELPER_RESPONSE_SOURCE,
@@ -77,44 +78,42 @@ function assertPlainLanguage(text: string): void {
   expect(text).not.toContain("(ACTIVE)");
 }
 
-describe("generateInternalHelperReply", () => {
-  describe("operational page explanations", () => {
+describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
+  describe("discriminated outcomes and EXPLAIN_RE removal", () => {
     it.each([
-      { pageId: HELPER_PAGE_ID.DASHBOARD, pathname: "/dashboard", label: "Dashboard" },
-      { pageId: HELPER_PAGE_ID.EXPENSES, pathname: "/expenses", label: "Expenses" },
-      { pageId: HELPER_PAGE_ID.SPLIT_GROUPS, pathname: "/split-groups", label: "Split Groups" },
-      { pageId: HELPER_PAGE_ID.SETTINGS, pathname: "/settings", label: "Settings" },
-    ])(
-      "explains $pageId in crisp plain language with zero bullets or jargon",
-      ({ pageId, pathname, label }) => {
-        const reply = generateInternalHelperReply(
-          makeRequest("Explain this page", { pageId, pathname }),
-        );
+      "Explain this page",
+      "overview",
+      "explain balances",
+      "summary",
+      "why is my balance higher",
+      "blargh fizzbuzz unknown query",
+    ])("returns UNRECOGNIZED for free-form chatbox prompt: %s", (prompt) => {
+      const outcome = generateInternalHelperTurn(makeRequest(prompt));
 
-        expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-        expect(reply.message).toContain(label);
-        expect(reply.message).toContain("Apt 4B Roommates");
-        expect(reply.message).toContain("December 2026");
-        expect(reply.message).toContain("+$42.50");
-        assertPlainLanguage(reply.message);
-      },
-    );
-
-    it("handles all-groups view with null activeGroupName", () => {
-      const reply = generateInternalHelperReply(
-        makeRequest("overview", {
-          activeGroupId: null,
-          activeGroupName: null,
-          activeGroupStatus: null,
-        }),
-      );
-
-      expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(reply.message).toContain("all of your groups");
-      assertPlainLanguage(reply.message);
+      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.UNRECOGNIZED);
+      expect(outcome.summaryForHandoff).toBeNull();
+      expect(outcome.result.nextSession).toBeNull();
+      expect(outcome.result.promptMeta).toBeNull();
+      expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(outcome.result.reply.message).toContain("I did not catch that request");
+      expect(outcome.result.reply.actionProposal).toBeNull();
+      assertPlainLanguage(outcome.result.reply.message);
     });
 
-    it("returns plain-language fallback for unknown top-level prompts", () => {
+    it.each([
+      "Show spending trends for next quarter",
+      "compare month over month",
+      "forecast my expenses",
+    ])("returns OUT_OF_SCOPE for analytical prompt: %s", (prompt) => {
+      const outcome = generateInternalHelperTurn(makeRequest(prompt));
+
+      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.OUT_OF_SCOPE);
+      expect(outcome.summaryForHandoff).toBeNull();
+      expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(outcome.result.reply.message).toContain("I did not catch that request");
+    });
+
+    it("keeps generateInternalHelperReply backwards compatible", () => {
       const reply = generateInternalHelperReply(
         makeRequest("blargh fizzbuzz unknown query"),
       );
@@ -134,28 +133,31 @@ describe("generateInternalHelperReply", () => {
       "remove a member",
       "revoke all sessions",
       "DELETE_GROUP",
-    ])("declines danger-zone request: %s", (prompt) => {
-      const reply = generateInternalHelperReply(makeRequest(prompt));
-      expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(reply.message).toContain("cannot be run here");
-      expect(reply.actionProposal).toBeNull();
-      assertPlainLanguage(reply.message);
+    ])("declines danger-zone request with HANDLED status: %s", (prompt) => {
+      const outcome = generateInternalHelperTurn(makeRequest(prompt));
+      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(outcome.summaryForHandoff).toBe(outcome.result.reply.message);
+      expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(outcome.result.reply.message).toContain("cannot be run here");
+      expect(outcome.result.reply.actionProposal).toBeNull();
+      assertPlainLanguage(outcome.result.reply.message);
     });
 
     it("redirects report/export requests to /reports preserving group and cycle", () => {
-      const reply = generateInternalHelperReply(
+      const outcome = generateInternalHelperTurn(
         makeRequest("export csv report for this month"),
       );
 
-      expect(reply.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
-      expect(reply.redirectProposal?.targetPageId).toBe(HELPER_PAGE_ID.REPORTS);
-      expect(reply.redirectProposal?.targetPath).toBe(
+      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
+      expect(outcome.result.reply.redirectProposal?.targetPageId).toBe(HELPER_PAGE_ID.REPORTS);
+      expect(outcome.result.reply.redirectProposal?.targetPath).toBe(
         `/reports?group=${GROUP_ID}&cycle=2026-12`,
       );
     });
 
     it("declines admin-only actions when currentUserRole is MEMBER", () => {
-      const reply = generateInternalHelperReply(
+      const outcome = generateInternalHelperTurn(
         makeRequest("close the billing cycle", {
           pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
           pathname: "/split-groups",
@@ -163,13 +165,14 @@ describe("generateInternalHelperReply", () => {
         }),
       );
 
-      expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(reply.message).toContain("requires a group Admin");
-      expect(reply.actionProposal).toBeNull();
+      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(outcome.result.reply.message).toContain("requires a group Admin");
+      expect(outcome.result.reply.actionProposal).toBeNull();
     });
 
-    it("declines mutating requests on an archived group", () => {
-      const reply = generateInternalHelperReply(
+    it("declines mutating requests on an archived group on non-settings pages", () => {
+      const outcome = generateInternalHelperTurn(
         makeRequest('Add expense "Coffee" $5.00', {
           pageId: HELPER_PAGE_ID.EXPENSES,
           pathname: "/expenses",
@@ -177,13 +180,44 @@ describe("generateInternalHelperReply", () => {
         }),
       );
 
-      expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(reply.message).toContain("archived and read-only");
-      expect(reply.actionProposal).toBeNull();
+      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(outcome.result.reply.message).toContain("archived and read-only");
+      expect(outcome.result.reply.actionProposal).toBeNull();
+    });
+
+    it("exempts SETTINGS page from archived-group mutation guard", () => {
+      const handleOutcome = generateInternalHelperTurn(
+        makeRequest("Add Venmo handle @alex-smith default", {
+          pageId: HELPER_PAGE_ID.SETTINGS,
+          pathname: "/settings",
+          activeGroupStatus: GROUP_STATUS.ARCHIVED,
+        }),
+      );
+
+      expect(handleOutcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(handleOutcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+      expect(handleOutcome.result.reply.actionProposal?.actionType).toBe(
+        HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE,
+      );
+
+      const settingsOutcome = generateInternalHelperTurn(
+        makeRequest("Enable SMS nudges and set default split method to PERCENTAGE", {
+          pageId: HELPER_PAGE_ID.SETTINGS,
+          pathname: "/settings",
+          activeGroupStatus: GROUP_STATUS.ARCHIVED,
+        }),
+      );
+
+      expect(settingsOutcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(settingsOutcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+      expect(settingsOutcome.result.reply.actionProposal?.actionType).toBe(
+        HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS,
+      );
     });
 
     it("declines direct expense edit on a locked cycle", () => {
-      const reply = generateInternalHelperReply(
+      const outcome = generateInternalHelperTurn(
         makeRequest("edit the groceries expense", {
           pageId: HELPER_PAGE_ID.EXPENSES,
           pathname: "/expenses",
@@ -191,26 +225,28 @@ describe("generateInternalHelperReply", () => {
         }),
       );
 
-      expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(reply.message).toContain("locked");
-      expect(reply.message).toContain("adjustment");
-      assertPlainLanguage(reply.message);
+      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(outcome.result.reply.message).toContain("locked");
+      expect(outcome.result.reply.message).toContain("adjustment");
+      assertPlainLanguage(outcome.result.reply.message);
     });
   });
 
   describe("delegation to guided and edit-row flows", () => {
-    it("starts CREATE_EXPENSE guided flow and uses clean fieldLabel", () => {
-      const turn = generateInternalHelperTurn(
+    it("starts CREATE_EXPENSE guided flow with HANDLED status and clean fieldLabel", () => {
+      const outcome = generateInternalHelperTurn(
         makeRequest("Add a shared expense", {
           pageId: HELPER_PAGE_ID.EXPENSES,
           pathname: "/expenses",
         }),
       );
 
-      expect(turn.nextSession?.action).toBe("CREATE_EXPENSE");
-      expect(turn.promptMeta?.inputKind).toBe("text");
-      expect(turn.promptMeta?.fieldLabel).toBe("Merchant or description");
-      assertPlainLanguage(turn.reply.message);
+      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(outcome.result.nextSession?.action).toBe("CREATE_EXPENSE");
+      expect(outcome.result.promptMeta?.inputKind).toBe("text");
+      expect(outcome.result.promptMeta?.fieldLabel).toBe("Merchant or description");
+      assertPlainLanguage(outcome.result.reply.message);
     });
 
     it("delegates Edit an expense to EDIT_EXPENSE edit-row flow and advances search step", () => {
@@ -222,71 +258,78 @@ describe("generateInternalHelperReply", () => {
         makeRequest("Edit an expense", snapshotOverrides),
       );
 
-      expect(s0.nextSession?.action).toBe("EDIT_EXPENSE");
-      expect(s0.promptMeta?.inputKind).toBe("text");
-      assertPlainLanguage(s0.reply.message);
+      expect(s0.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(s0.result.nextSession?.action).toBe("EDIT_EXPENSE");
+      expect(s0.result.promptMeta?.inputKind).toBe("text");
+      assertPlainLanguage(s0.result.reply.message);
 
       const s1 = generateInternalHelperTurn(
         makeRequest("groceries", snapshotOverrides),
-        s0.nextSession,
+        s0.result.nextSession,
       );
-      expect(s1.nextSession?.action).toBe("EDIT_EXPENSE");
-      expect(s1.nextSession?.stepIndex).toBe(1);
-      expect(s1.promptMeta?.inputKind).toBe("select");
-      expect(s1.promptMeta?.options).toHaveLength(1);
+      expect(s1.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(s1.result.nextSession?.action).toBe("EDIT_EXPENSE");
+      expect(s1.result.nextSession?.stepIndex).toBe(1);
+      expect(s1.result.promptMeta?.inputKind).toBe("select");
+      expect(s1.result.promptMeta?.options).toHaveLength(1);
     });
 
     it("delegates Edit a group to EDIT_GROUP edit-row flow", () => {
-      const turn = generateInternalHelperTurn(
+      const outcome = generateInternalHelperTurn(
         makeRequest("Edit a group", {
           pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
           pathname: "/split-groups",
         }),
       );
 
-      expect(turn.nextSession?.action).toBe("EDIT_GROUP");
-      expect(turn.promptMeta?.inputKind).toBe("text");
-      assertPlainLanguage(turn.reply.message);
+      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(outcome.result.nextSession?.action).toBe("EDIT_GROUP");
+      expect(outcome.result.promptMeta?.inputKind).toBe("text");
+      assertPlainLanguage(outcome.result.reply.message);
     });
 
     it("proposes CREATE_EXPENSE, CREATE_GROUP, ADD_SETTLEMENT_HANDLE, UPDATE_USER_SETTINGS, and CONFIRM_SETTLEMENT", () => {
-      const expense = generateInternalHelperReply(
+      const expense = generateInternalHelperTurn(
         makeRequest('Add expense "Team dinner" $45', {
           pageId: HELPER_PAGE_ID.EXPENSES,
           pathname: "/expenses",
         }),
       );
-      expect(expense.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(expense.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CREATE_EXPENSE);
+      expect(expense.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(expense.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+      expect(expense.result.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CREATE_EXPENSE);
 
-      const group = generateInternalHelperReply(
+      const group = generateInternalHelperTurn(
         makeRequest('Create group "Bali Trip" USD anchor 1 equal trip', {
           pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
           pathname: "/split-groups",
         }),
       );
-      expect(group.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(group.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CREATE_GROUP);
+      expect(group.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(group.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+      expect(group.result.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CREATE_GROUP);
 
-      const handle = generateInternalHelperReply(
+      const handle = generateInternalHelperTurn(
         makeRequest("Add Venmo handle @alex-smith default", {
           pageId: HELPER_PAGE_ID.SETTINGS,
           pathname: "/settings",
         }),
       );
-      expect(handle.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(handle.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE);
+      expect(handle.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(handle.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+      expect(handle.result.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE);
 
-      const settings = generateInternalHelperReply(
+      const settings = generateInternalHelperTurn(
         makeRequest("Enable SMS nudges and set default split method to PERCENTAGE", {
           pageId: HELPER_PAGE_ID.SETTINGS,
           pathname: "/settings",
         }),
       );
-      expect(settings.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(settings.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS);
+      expect(settings.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(settings.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+      expect(settings.result.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS);
 
-      const settlement = generateInternalHelperReply(
+      const settlement = generateInternalHelperTurn(
         makeRequest("Confirm the settlement $25.00", {
           pageId: HELPER_PAGE_ID.DASHBOARD,
           pathname: "/dashboard",
@@ -306,8 +349,9 @@ describe("generateInternalHelperReply", () => {
           ],
         }),
       );
-      expect(settlement.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(settlement.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CONFIRM_SETTLEMENT);
+      expect(settlement.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(settlement.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+      expect(settlement.result.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CONFIRM_SETTLEMENT);
     });
   });
 
@@ -319,11 +363,13 @@ describe("generateInternalHelperReply", () => {
       { prompt: "Why is my settlement pending confirmation?", expectedSnippet: "pending" },
       { prompt: "What is the anchor day?", expectedSnippet: "1 to 28" },
       { prompt: "What can the offline internal helper do?", expectedSnippet: "offline" },
-    ])("answers domain question cleanly: $prompt", ({ prompt, expectedSnippet }) => {
-      const reply = generateInternalHelperReply(makeRequest(prompt));
-      expect(reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(reply.message.toLowerCase()).toContain(expectedSnippet.toLowerCase());
-      assertPlainLanguage(reply.message);
+    ])("answers domain question cleanly with HANDLED status: $prompt", ({ prompt, expectedSnippet }) => {
+      const outcome = generateInternalHelperTurn(makeRequest(prompt));
+      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+      expect(outcome.summaryForHandoff).toBe(outcome.result.reply.message);
+      expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(outcome.result.reply.message.toLowerCase()).toContain(expectedSnippet.toLowerCase());
+      assertPlainLanguage(outcome.result.reply.message);
     });
   });
 });
@@ -392,7 +438,7 @@ describe("sendHelperChatMessage and cooldown helpers", () => {
     };
 
     const cached = await sendHelperChatMessage({
-      request: makeRequest("Explain this page"),
+      request: makeRequest("explain balances"),
       isOnline: () => true,
       now: () => 1_000,
       cooldownState,
@@ -401,7 +447,7 @@ describe("sendHelperChatMessage and cooldown helpers", () => {
     expect(cached.ok && cached.responseSource).toBe(HELPER_RESPONSE_SOURCE.INTERNAL);
 
     const retried = await sendHelperChatMessage({
-      request: makeRequest("Explain this page"),
+      request: makeRequest("explain balances"),
       forceLive: true,
       isOnline: () => true,
       now: () => 2_000,

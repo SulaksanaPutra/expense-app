@@ -10,6 +10,7 @@ import {
   HELPER_CHAT_ROLE,
   HELPER_ENTITY_KIND,
   HELPER_GEMINI_CONFIG,
+  HELPER_GUIDED_FLOW_ACTIONS,
   HELPER_HTTP_METHOD,
   HELPER_INTENT_PATTERN_SOURCE,
   HELPER_LIMITS,
@@ -31,6 +32,8 @@ import {
   buildHelperRedirectProposal,
 } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
+
+const GUIDED_FLOW_ACTION_ALLOWLIST = new Set<string>(HELPER_GUIDED_FLOW_ACTIONS);
 
 async function generateReply(
   input: HelperGenerateReplyRequest,
@@ -55,11 +58,24 @@ async function generateReply(
   const { request } = input;
   const snapshot = request.pageSnapshot;
   const pageEntry = HELPER_PAGE_REGISTRY[snapshot.pageId];
+  const handoffContext = request.handoffContext;
+  const hasHandoffContext = Boolean(
+    handoffContext &&
+      (handoffContext.lastInspectedElement ||
+        handoffContext.activeProposal ||
+        (typeof handoffContext.lastDeterministicSummary === "string" &&
+          handoffContext.lastDeterministicSummary.trim().length > 0)),
+  );
   const systemPrompt = [
     HELPER_GEMINI_CONFIG.SYSTEM_PROMPT_INTRO,
     `${pageEntry.displayName} (${pageEntry.pageId}): ${pageEntry.purpose}`,
     pageEntry.allowlistedActionTypes.join(HELPER_GEMINI_CONFIG.LIST_SEPARATOR),
     JSON.stringify(snapshot),
+    ...(hasHandoffContext
+      ? [
+          `${HELPER_GEMINI_CONFIG.HANDOFF_CONTEXT_PREFIX}${JSON.stringify(handoffContext)}`,
+        ]
+      : []),
     HELPER_GEMINI_CONFIG.SYSTEM_PROMPT_RULES,
   ].join(HELPER_GEMINI_CONFIG.LINE_SEPARATOR);
 
@@ -87,6 +103,7 @@ async function generateReply(
   const makeExplanation = (
     message: string,
     followUpChips: string[] = [...pageEntry.quickChips],
+    guidedFormHandoff: { action: string; valuesJson: string } | null = null,
   ): HelperChatOutput => ({
     kind: HELPER_RESPONSE_KIND.EXPLANATION,
     message,
@@ -95,6 +112,7 @@ async function generateReply(
     actionProposal: null,
     actionPreviewFields: [],
     redirectProposal: null,
+    guidedFormHandoff,
   });
 
   const makeRedirect = (
@@ -109,6 +127,7 @@ async function generateReply(
     actionProposal: null,
     actionPreviewFields: [],
     redirectProposal,
+    guidedFormHandoff: null,
   });
 
   const runRound = async (
@@ -390,6 +409,7 @@ async function generateReply(
           actionProposal,
           actionPreviewFields: validation.proposal.previewFields,
           redirectProposal: null,
+          guidedFormHandoff: null,
         };
       }
 
@@ -409,7 +429,66 @@ async function generateReply(
       );
     }
 
-    return makeExplanation(replyMessage, followUpChips);
+    let guidedFormHandoff: { action: string; valuesJson: string } | null = null;
+    const rawHandoff = structured.guidedFormHandoff;
+    if (
+      rawHandoff &&
+      typeof rawHandoff === "object" &&
+      !Array.isArray(rawHandoff)
+    ) {
+      const candidate = rawHandoff as { action?: unknown; values?: unknown };
+      if (
+        typeof candidate.action === "string" &&
+        GUIDED_FLOW_ACTION_ALLOWLIST.has(candidate.action) &&
+        candidate.values &&
+        typeof candidate.values === "object" &&
+        !Array.isArray(candidate.values)
+      ) {
+        const sanitizedValues: Record<string, string> = {};
+        for (const [rawKey, rawValue] of Object.entries(
+          candidate.values as Record<string, unknown>,
+        )) {
+          if (
+            Object.keys(sanitizedValues).length >=
+            HELPER_LIMITS.MAX_HANDOFF_FORM_VALUES
+          ) {
+            break;
+          }
+
+          const key = rawKey.trim();
+          if (key.length === 0) {
+            continue;
+          }
+
+          let coerced: string | null = null;
+          if (typeof rawValue === "string") {
+            coerced = rawValue.trim();
+          } else if (typeof rawValue === "number" && Number.isFinite(rawValue)) {
+            coerced = String(rawValue);
+          } else if (typeof rawValue === "boolean") {
+            coerced = String(rawValue);
+          }
+
+          if (coerced === null || coerced.length === 0) {
+            continue;
+          }
+
+          sanitizedValues[key] = coerced.slice(
+            0,
+            HELPER_LIMITS.MAX_HANDOFF_TEXT_LENGTH,
+          );
+        }
+
+        if (Object.keys(sanitizedValues).length > 0) {
+          guidedFormHandoff = {
+            action: candidate.action,
+            valuesJson: JSON.stringify(sanitizedValues),
+          };
+        }
+      }
+    }
+
+    return makeExplanation(replyMessage, followUpChips, guidedFormHandoff);
   };
 
   return runRound(initialContents, 0);

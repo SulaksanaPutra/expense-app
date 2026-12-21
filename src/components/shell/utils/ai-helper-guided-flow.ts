@@ -1,4 +1,7 @@
-import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import type {
+  HelperActionProposalResource,
+  HelperPageSnapshotRequest,
+} from "@/dto/ai-helper";
 import { HELPER_PAGE_REGISTRY } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 import {
@@ -8,6 +11,7 @@ import {
   matchHelperFlowOption,
 } from "@/utils/ai-helper-shared";
 import type {
+  EditFlowAction,
   GuidedFlowAction,
   GuidedFlowOption,
   GuidedFlowPromptMeta,
@@ -15,6 +19,7 @@ import type {
   GuidedFlowStepResult,
   GuidedInputKind,
 } from "@/utils/ai-helper-ui-types";
+import { hydrateEditFlow } from "./ai-helper-edit-flow";
 
 export type {
   GuidedFlowAction,
@@ -29,6 +34,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const POSITIVE_AMOUNT_RE = /^\$?\s*(\d+)(?:\.(\d{1,2}))?$/;
 const SIGNED_AMOUNT_RE = /^([+-])?\s*\$?\s*(\d+)(?:\.(\d{1,2}))?$/;
 const ISO_CURRENCY_RE = /^[A-Za-z]{3}$/;
+const INTEGER_STRING_RE = /^[+-]?\d+$/;
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
 
 const EXPENSE_CATEGORY_OPTIONS: readonly GuidedFlowOption[] = [
@@ -100,6 +106,26 @@ const VALIDATOR_ACTION_TYPE: Partial<Record<GuidedFlowAction, string>> = {
   CONFIRM_SETTLEMENT: "CONFIRM_SETTLEMENT",
 };
 
+const PROPOSAL_TO_FLOW_ACTION: Readonly<Record<string, GuidedFlowAction>> = {
+  CREATE_EXPENSE: "CREATE_EXPENSE",
+  ADD_EXPENSE_ADJUSTMENT: "CREATE_EXPENSE_ADJUSTMENT",
+  CREATE_GROUP: "CREATE_GROUP",
+  ADD_SETTLEMENT_HANDLE: "ADD_SETTLEMENT_HANDLE",
+  UPDATE_USER_SETTINGS: "UPDATE_USER_SETTINGS",
+  CONFIRM_SETTLEMENT: "CONFIRM_SETTLEMENT",
+  UPDATE_EXPENSE: "EDIT_EXPENSE",
+  UPDATE_GROUP: "EDIT_GROUP",
+  UPDATE_SETTLEMENT_HANDLE: "EDIT_SETTLEMENT_HANDLE",
+};
+
+function isEditFlowAction(action: GuidedFlowAction): action is EditFlowAction {
+  return (
+    action === "EDIT_EXPENSE" ||
+    action === "EDIT_GROUP" ||
+    action === "EDIT_SETTLEMENT_HANDLE"
+  );
+}
+
 function todayIso(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -119,6 +145,23 @@ function parseStrictMinorUnits(raw: string, currency: string | null, allowSigned
   const absMinor = isZeroDec ? whole : whole * 100 + Number((fracRaw ?? "").padEnd(2, "0").slice(0, 2));
   if (!Number.isSafeInteger(absMinor) || absMinor === 0) return null;
   return sign * absMinor;
+}
+
+function formatMinorUnitsAsInput(minor: number, currency: string | null): string {
+  const isZeroDec = currency ? ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) : false;
+  if (isZeroDec) return String(minor);
+  const sign = minor < 0 ? "-" : "";
+  const abs = Math.abs(minor);
+  const whole = Math.floor(abs / 100);
+  const frac = String(abs % 100).padStart(2, "0");
+  return `${sign}${whole}.${frac}`;
+}
+
+function parseBooleanInput(raw: string): boolean | null {
+  const trimmed = raw.trim();
+  if (/^(true|yes|on|enable|enabled)$/i.test(trimmed)) return true;
+  if (/^(false|no|off|disable|disabled)$/i.test(trimmed)) return false;
+  return null;
 }
 
 function buildExpenseOptions(snapshot: HelperPageSnapshotRequest): GuidedFlowOption[] {
@@ -142,6 +185,7 @@ function stepPrompt(
   action: GuidedFlowAction,
   stepIndex: number,
   snapshot: HelperPageSnapshotRequest,
+  values?: Record<string, string>,
 ): { meta: GuidedFlowPromptMeta; message: string } {
   const flowTitle = FLOW_TITLE[action];
   const make = (
@@ -156,38 +200,131 @@ function stepPrompt(
   });
 
   if (action === "CREATE_EXPENSE") {
-    if (stepIndex === 0) return make(4, "Merchant or description", "text", "What is the merchant or description for this expense?", { placeholder: "Trader Joe's groceries" });
-    if (stepIndex === 1) return make(4, "Amount", "amount", `Enter the total amount in ${snapshot.currency ?? "USD"}.`, { placeholder: "42.50", step: "0.01", min: 0.01 });
-    if (stepIndex === 2) return make(4, "Category", "select", "Choose a category for this expense.", { options: [...EXPENSE_CATEGORY_OPTIONS], placeholder: "Select a category" });
-    return make(4, "Expense date", "date", "Choose the date for this expense.", { defaultValue: todayIso() });
+    if (stepIndex === 0) {
+      return make(4, "Merchant or description", "text", "What is the merchant or description for this expense?", {
+        placeholder: "Trader Joe's groceries",
+        ...(values?.description ? { defaultValue: values.description } : {}),
+      });
+    }
+    if (stepIndex === 1) {
+      const minorNum = values?.amountCents && INTEGER_STRING_RE.test(values.amountCents) ? Number(values.amountCents) : NaN;
+      return make(4, "Amount", "amount", `Enter the total amount in ${snapshot.currency ?? "USD"}.`, {
+        placeholder: "42.50",
+        step: "0.01",
+        min: 0.01,
+        ...(Number.isSafeInteger(minorNum) && minorNum > 0
+          ? { defaultValue: formatMinorUnitsAsInput(minorNum, snapshot.currency) }
+          : {}),
+      });
+    }
+    if (stepIndex === 2) {
+      return make(4, "Category", "select", "Choose a category for this expense.", {
+        options: [...EXPENSE_CATEGORY_OPTIONS],
+        placeholder: "Select a category",
+        ...(values?.category ? { defaultValue: values.category } : {}),
+      });
+    }
+    return make(4, "Expense date", "date", "Choose the date for this expense.", {
+      defaultValue: values?.expenseDate ?? todayIso(),
+    });
   }
   if (action === "CREATE_EXPENSE_ADJUSTMENT") {
-    if (stepIndex === 0) return make(3, "Target expense", "select", "Which expense should be adjusted?", { options: buildExpenseOptions(snapshot), placeholder: "Select an expense" });
-    if (stepIndex === 1) return make(3, "Adjustment amount", "amount", "Enter a non-zero adjustment amount (use a minus sign for a credit).", { placeholder: "-5.00 or 12.50", step: "0.01" });
-    return make(3, "Reason", "text", "What is the reason for this adjustment?", { placeholder: "Returned damaged item" });
+    if (stepIndex === 0) {
+      return make(3, "Target expense", "select", "Which expense should be adjusted?", {
+        options: buildExpenseOptions(snapshot),
+        placeholder: "Select an expense",
+        ...(values?.expenseId ? { defaultValue: values.expenseId } : {}),
+      });
+    }
+    if (stepIndex === 1) {
+      const deltaNum = values?.deltaCents && INTEGER_STRING_RE.test(values.deltaCents) ? Number(values.deltaCents) : NaN;
+      return make(3, "Adjustment amount", "amount", "Enter a non-zero adjustment amount (use a minus sign for a credit).", {
+        placeholder: "-5.00 or 12.50",
+        step: "0.01",
+        ...(Number.isSafeInteger(deltaNum) && deltaNum !== 0
+          ? { defaultValue: formatMinorUnitsAsInput(deltaNum, snapshot.currency) }
+          : {}),
+      });
+    }
+    return make(3, "Reason", "text", "What is the reason for this adjustment?", {
+      placeholder: "Returned damaged item",
+      ...(values?.reason ? { defaultValue: values.reason } : {}),
+    });
   }
   if (action === "CREATE_GROUP") {
-    if (stepIndex === 0) return make(5, "Group name", "text", "What should we name this split group?", { placeholder: "Bali Trip" });
-    if (stepIndex === 1) return make(5, "Currency", "select", "Choose the group currency.", { options: [...CURRENCY_OPTIONS], placeholder: "Select a currency", defaultValue: "USD" });
-    if (stepIndex === 2) return make(5, "Category", "select", "Choose a category for this group.", { options: [...GROUP_CATEGORY_OPTIONS], placeholder: "Select a category" });
-    if (stepIndex === 3) return make(5, "Split mode", "segmented", "Choose the default split mode.", { options: [...SPLIT_MODE_OPTIONS], defaultValue: "EQUAL" });
-    return make(5, "Billing cycle day", "number", "Enter the billing cycle anchor day from 1 to 28.", { placeholder: "1", min: 1, max: 28, step: "1", defaultValue: "1" });
+    if (stepIndex === 0) {
+      return make(5, "Group name", "text", "What should we name this split group?", {
+        placeholder: "Bali Trip",
+        ...(values?.name ? { defaultValue: values.name } : {}),
+      });
+    }
+    if (stepIndex === 1) {
+      return make(5, "Currency", "select", "Choose the group currency.", {
+        options: [...CURRENCY_OPTIONS],
+        placeholder: "Select a currency",
+        defaultValue: values?.baseCurrency ?? "USD",
+      });
+    }
+    if (stepIndex === 2) {
+      return make(5, "Category", "select", "Choose a category for this group.", {
+        options: [...GROUP_CATEGORY_OPTIONS],
+        placeholder: "Select a category",
+        ...(values?.category ? { defaultValue: values.category } : {}),
+      });
+    }
+    if (stepIndex === 3) {
+      return make(5, "Split mode", "segmented", "Choose the default split mode.", {
+        options: [...SPLIT_MODE_OPTIONS],
+        defaultValue: values?.splitMode ?? "EQUAL",
+      });
+    }
+    return make(5, "Billing cycle day", "number", "Enter the billing cycle anchor day from 1 to 28.", {
+      placeholder: "1",
+      min: 1,
+      max: 28,
+      step: "1",
+      defaultValue: values?.billingCycleAnchorDay ?? "1",
+    });
   }
   if (action === "ADD_SETTLEMENT_HANDLE") {
-    if (stepIndex === 0) return make(2, "Provider", "select", "Choose a payout provider.", { options: [...HANDLE_PROVIDER_OPTIONS], placeholder: "Select a provider" });
-    return make(2, "Handle or account", "text", "Enter your handle or account identifier.", { placeholder: "@alex-smith" });
+    if (stepIndex === 0) {
+      return make(2, "Provider", "select", "Choose a payout provider.", {
+        options: [...HANDLE_PROVIDER_OPTIONS],
+        placeholder: "Select a provider",
+        ...(values?.provider ? { defaultValue: values.provider } : {}),
+      });
+    }
+    return make(2, "Handle or account", "text", "Enter your handle or account identifier.", {
+      placeholder: "@alex-smith",
+      ...(values?.handle ? { defaultValue: values.handle } : {}),
+    });
   }
   if (action === "UPDATE_USER_SETTINGS") {
-    if (stepIndex === 0) return make(2, "Setting", "select", "Which setting would you like to change?", { options: [...USER_SETTING_OPTIONS], placeholder: "Select a setting" });
-    return make(2, "Enabled", "switch", "Toggle whether this setting should be turned on or off.", { switchLabel: "Enable this setting", defaultValue: "true" });
+    if (stepIndex === 0) {
+      return make(2, "Setting", "select", "Which setting would you like to change?", {
+        options: [...USER_SETTING_OPTIONS],
+        placeholder: "Select a setting",
+        ...(values?.settingKey ? { defaultValue: values.settingKey } : {}),
+      });
+    }
+    return make(2, "Enabled", "switch", "Toggle whether this setting should be turned on or off.", {
+      switchLabel: "Enable this setting",
+      defaultValue: values?.enabled ?? "true",
+    });
   }
-  return make(1, "Pending settlement", "select", "Which pending settlement did you receive?", { options: buildPendingSettlementOptions(snapshot), placeholder: "Select a pending settlement" });
+  return make(1, "Pending settlement", "select", "Which pending settlement did you receive?", {
+    options: buildPendingSettlementOptions(snapshot),
+    placeholder: "Select a pending settlement",
+    ...(values?.settlementId ? { defaultValue: values.settlementId } : {}),
+  });
 }
 
 function invalidStepReply(session: GuidedFlowSession, snapshot: HelperPageSnapshotRequest, expected: string): GuidedFlowStepResult {
-  const { meta } = stepPrompt(session.action, session.stepIndex, snapshot);
+  const { meta } = stepPrompt(session.action, session.stepIndex, snapshot, session.values);
   return {
-    reply: makeHelperExplanation(`Please check ${meta.fieldLabel}. ${expected}.`),
+    reply: makeHelperExplanation(
+      `Please check ${meta.fieldLabel}. ${expected}. Would you like to exit this guided form? Click Cancel or type "exit" to return to chat.`,
+    ),
     nextSession: session,
     promptMeta: meta,
   };
@@ -198,8 +335,9 @@ function abortReply(message: string, chips: string[] = []): GuidedFlowStepResult
 }
 
 function nextStep(session: GuidedFlowSession, updates: Record<string, string>, snapshot: HelperPageSnapshotRequest): GuidedFlowStepResult {
-  const updated: GuidedFlowSession = { ...session, stepIndex: session.stepIndex + 1, values: { ...session.values, ...updates } };
-  const { meta, message } = stepPrompt(updated.action, updated.stepIndex, snapshot);
+  const mergedValues = { ...session.values, ...updates };
+  const updated: GuidedFlowSession = { ...session, stepIndex: session.stepIndex + 1, values: mergedValues };
+  const { meta, message } = stepPrompt(updated.action, updated.stepIndex, snapshot, mergedValues);
   return { reply: makeHelperExplanation(message), nextSession: updated, promptMeta: meta };
 }
 
@@ -244,6 +382,38 @@ function finalizeProposal(
   };
 }
 
+function checkPreconditions(
+  action: GuidedFlowAction,
+  snapshot: HelperPageSnapshotRequest,
+): GuidedFlowStepResult | null {
+  const needsGroup =
+    action === "CREATE_EXPENSE" ||
+    action === "CREATE_EXPENSE_ADJUSTMENT" ||
+    action === "CONFIRM_SETTLEMENT";
+  if (needsGroup && snapshot.activeGroupStatus === "ARCHIVED") {
+    return abortReply("This group is archived and read-only, so changes cannot be proposed while it is archived.");
+  }
+  if (needsGroup && (!snapshot.activeGroupId || !UUID_RE.test(snapshot.activeGroupId))) {
+    return abortReply("Select a specific split group first so I know which group this action belongs to.");
+  }
+  if (action === "CREATE_EXPENSE" && snapshot.isCycleLocked) {
+    return abortReply(
+      "This billing cycle is locked, so new expenses cannot be added directly. You can add an expense adjustment instead.",
+      ["Add an expense adjustment", "Explain locked billing cycles"],
+    );
+  }
+  if (action === "CREATE_EXPENSE_ADJUSTMENT" && (!snapshot.expenses || snapshot.expenses.length === 0)) {
+    return abortReply("There are no expenses loaded in the current view to adjust yet.");
+  }
+  if (
+    action === "CONFIRM_SETTLEMENT" &&
+    !(snapshot.settlements ?? []).some((s) => s.status === "PENDING_CONFIRMATION")
+  ) {
+    return abortReply("There are no pending settlements in the current page snapshot to confirm.");
+  }
+  return null;
+}
+
 export function detectGuidedFlowIntent(message: string, pageId: string): GuidedFlowAction | null {
   const trimmed = message.trim().toLowerCase();
   if (!trimmed) return null;
@@ -261,25 +431,453 @@ export function detectGuidedFlowIntent(message: string, pageId: string): GuidedF
 }
 
 export function startGuidedFlow(action: GuidedFlowAction, snapshot: HelperPageSnapshotRequest): GuidedFlowStepResult {
-  const needsGroup = action === "CREATE_EXPENSE" || action === "CREATE_EXPENSE_ADJUSTMENT" || action === "CONFIRM_SETTLEMENT";
-  if (needsGroup && snapshot.activeGroupStatus === "ARCHIVED") {
-    return abortReply("This group is archived and read-only, so changes cannot be proposed while it is archived.");
-  }
-  if (needsGroup && (!snapshot.activeGroupId || !UUID_RE.test(snapshot.activeGroupId))) {
-    return abortReply("Select a specific split group first so I know which group this action belongs to.");
-  }
-  if (action === "CREATE_EXPENSE" && snapshot.isCycleLocked) {
-    return abortReply("This billing cycle is locked, so new expenses cannot be added directly. You can add an expense adjustment instead.", ["Add an expense adjustment", "Explain locked billing cycles"]);
-  }
-  if (action === "CREATE_EXPENSE_ADJUSTMENT" && (!snapshot.expenses || snapshot.expenses.length === 0)) {
-    return abortReply("There are no expenses loaded in the current view to adjust yet.");
-  }
-  if (action === "CONFIRM_SETTLEMENT" && !(snapshot.settlements ?? []).some((s) => s.status === "PENDING_CONFIRMATION")) {
-    return abortReply("There are no pending settlements in the current page snapshot to confirm.");
-  }
+  const preconditionError = checkPreconditions(action, snapshot);
+  if (preconditionError) return preconditionError;
   const nextSession: GuidedFlowSession = { action, pageId: snapshot.pageId, stepIndex: 0, values: {} };
   const { meta, message } = stepPrompt(action, 0, snapshot);
   return { reply: makeHelperExplanation(message), nextSession, promptMeta: meta };
+}
+
+function hydrateCreateFlowInternal(
+  action: GuidedFlowAction,
+  partialValues: Record<string, string>,
+  snapshot: HelperPageSnapshotRequest,
+  startAtStepZero: boolean,
+): GuidedFlowStepResult {
+  if (isEditFlowAction(action)) {
+    return hydrateEditFlow(action, partialValues, snapshot);
+  }
+  const preconditionError = checkPreconditions(action, snapshot);
+  if (preconditionError) return preconditionError;
+
+  const normalized: Record<string, string> = {};
+  let firstMissingStep: number | null = null;
+
+  if (action === "CREATE_EXPENSE") {
+    const rawDesc = (partialValues.description ?? "").trim();
+    if (rawDesc.length >= 2 && rawDesc.length <= 120) {
+      normalized.description = rawDesc;
+    } else {
+      firstMissingStep ??= 0;
+    }
+
+    let amountCents: number | null = null;
+    if (partialValues.amountCents && INTEGER_STRING_RE.test(partialValues.amountCents.trim())) {
+      const parsed = Number(partialValues.amountCents.trim());
+      if (Number.isSafeInteger(parsed) && parsed > 0) amountCents = parsed;
+    } else if (partialValues.amount) {
+      amountCents = parseStrictMinorUnits(partialValues.amount, snapshot.currency, false);
+    }
+    if (amountCents !== null) {
+      normalized.amountCents = String(amountCents);
+    } else {
+      firstMissingStep ??= 1;
+    }
+
+    const catRaw = (partialValues.category ?? "").trim();
+    const matchedCat = catRaw ? matchHelperFlowOption(catRaw, EXPENSE_CATEGORY_OPTIONS) : null;
+    if (matchedCat) {
+      normalized.category = matchedCat.value;
+      normalized.categoryLabel = matchedCat.label;
+    } else {
+      firstMissingStep ??= 2;
+    }
+
+    const dateRaw = (partialValues.expenseDate ?? "").trim();
+    if (dateRaw && isValidHelperIsoDate(dateRaw)) {
+      normalized.expenseDate = dateRaw;
+    } else {
+      firstMissingStep ??= 3;
+    }
+
+    const session: GuidedFlowSession = {
+      action,
+      pageId: snapshot.pageId,
+      stepIndex: startAtStepZero ? 0 : (firstMissingStep ?? 0),
+      values: normalized,
+    };
+
+    if (!startAtStepZero && firstMissingStep === null && amountCents !== null) {
+      const groupId = snapshot.activeGroupId ?? "";
+      return finalizeProposal(
+        session,
+        snapshot,
+        {
+          groupId,
+          description: normalized.description,
+          category: normalized.category,
+          amountCents,
+          expenseDate: normalized.expenseDate,
+        },
+        [
+          { label: "Group", value: snapshot.activeGroupName ?? groupId },
+          { label: "Description", value: normalized.description },
+          { label: "Category", value: normalized.categoryLabel ?? normalized.category },
+          { label: "Amount", value: formatHelperMinorUnits(amountCents, snapshot.currency) },
+          { label: "Date", value: normalized.expenseDate },
+        ],
+        "Review this expense proposal and confirm to save it.",
+      );
+    }
+
+    const { meta, message } = stepPrompt(action, session.stepIndex, snapshot, normalized);
+    return { reply: makeHelperExplanation(message), nextSession: session, promptMeta: meta };
+  }
+
+  if (action === "CREATE_EXPENSE_ADJUSTMENT") {
+    const expOptions = buildExpenseOptions(snapshot);
+    const expRaw = (partialValues.expenseId ?? "").trim();
+    const matchedExp = expRaw ? matchHelperFlowOption(expRaw, expOptions, true) : null;
+    if (matchedExp) {
+      normalized.expenseId = matchedExp.value;
+    } else {
+      firstMissingStep ??= 0;
+    }
+
+    let deltaCents: number | null = null;
+    if (partialValues.deltaCents && INTEGER_STRING_RE.test(partialValues.deltaCents.trim())) {
+      const parsed = Number(partialValues.deltaCents.trim());
+      if (Number.isSafeInteger(parsed) && parsed !== 0) deltaCents = parsed;
+    } else if (partialValues.amount) {
+      deltaCents = parseStrictMinorUnits(partialValues.amount, snapshot.currency, true);
+    }
+    if (deltaCents !== null) {
+      normalized.deltaCents = String(deltaCents);
+    } else {
+      firstMissingStep ??= 1;
+    }
+
+    const reasonRaw = (partialValues.reason ?? "").trim();
+    if (reasonRaw.length >= 2 && reasonRaw.length <= 120) {
+      normalized.reason = reasonRaw;
+    } else {
+      firstMissingStep ??= 2;
+    }
+
+    const session: GuidedFlowSession = {
+      action,
+      pageId: snapshot.pageId,
+      stepIndex: startAtStepZero ? 0 : (firstMissingStep ?? 0),
+      values: normalized,
+    };
+
+    if (!startAtStepZero && firstMissingStep === null && deltaCents !== null) {
+      const groupId = snapshot.activeGroupId ?? "";
+      const expense = (snapshot.expenses ?? []).find((e) => e.id === normalized.expenseId);
+      return finalizeProposal(
+        session,
+        snapshot,
+        { groupId, expenseId: normalized.expenseId, reason: normalized.reason, deltaCents },
+        [
+          { label: "Group", value: snapshot.activeGroupName ?? groupId },
+          { label: "Expense", value: expense?.description ?? normalized.expenseId },
+          { label: "Adjustment", value: formatHelperMinorUnits(deltaCents, snapshot.currency) },
+          { label: "Reason", value: normalized.reason },
+        ],
+        "Review this expense adjustment and confirm to save it.",
+      );
+    }
+
+    const { meta, message } = stepPrompt(action, session.stepIndex, snapshot, normalized);
+    return { reply: makeHelperExplanation(message), nextSession: session, promptMeta: meta };
+  }
+
+  if (action === "CREATE_GROUP") {
+    const nameRaw = (partialValues.name ?? "").trim();
+    if (nameRaw.length >= 1 && nameRaw.length <= 120) {
+      normalized.name = nameRaw;
+    } else {
+      firstMissingStep ??= 0;
+    }
+
+    const currRaw = (partialValues.baseCurrency ?? partialValues.currency ?? "").trim().toUpperCase();
+    if (ISO_CURRENCY_RE.test(currRaw)) {
+      normalized.baseCurrency = currRaw;
+    } else {
+      firstMissingStep ??= 1;
+    }
+
+    const catRaw = (partialValues.category ?? "").trim();
+    const matchedCat = catRaw ? matchHelperFlowOption(catRaw, GROUP_CATEGORY_OPTIONS) : null;
+    if (matchedCat) {
+      normalized.category = matchedCat.value;
+    } else {
+      firstMissingStep ??= 2;
+    }
+
+    const splitRaw = (partialValues.splitMode ?? "").trim();
+    const matchedSplit = splitRaw ? matchHelperFlowOption(splitRaw, SPLIT_MODE_OPTIONS) : null;
+    if (matchedSplit) {
+      normalized.splitMode = matchedSplit.value;
+    } else {
+      firstMissingStep ??= 3;
+    }
+
+    const anchorRaw = (
+      partialValues.billingCycleAnchorDay ??
+      partialValues.cycleAnchorDay ??
+      partialValues.cycleResetDay ??
+      ""
+    ).trim();
+    const anchor = /^\d{1,2}$/.test(anchorRaw) ? Number(anchorRaw) : NaN;
+    if (Number.isInteger(anchor) && anchor >= 1 && anchor <= 28) {
+      normalized.billingCycleAnchorDay = String(anchor);
+    } else {
+      firstMissingStep ??= 4;
+    }
+
+    const session: GuidedFlowSession = {
+      action,
+      pageId: snapshot.pageId,
+      stepIndex: startAtStepZero ? 0 : (firstMissingStep ?? 0),
+      values: normalized,
+    };
+
+    if (!startAtStepZero && firstMissingStep === null && Number.isInteger(anchor)) {
+      return finalizeProposal(
+        session,
+        snapshot,
+        {
+          name: normalized.name,
+          baseCurrency: normalized.baseCurrency,
+          category: normalized.category,
+          splitMode: normalized.splitMode,
+          billingCycleAnchorDay: anchor,
+        },
+        [
+          { label: "Name", value: normalized.name },
+          { label: "Currency", value: normalized.baseCurrency },
+          { label: "Category", value: normalized.category },
+          { label: "Split Mode", value: normalized.splitMode },
+          { label: "Cycle Anchor Day", value: String(anchor) },
+        ],
+        "Review this split group proposal and confirm to create it.",
+      );
+    }
+
+    const { meta, message } = stepPrompt(action, session.stepIndex, snapshot, normalized);
+    return { reply: makeHelperExplanation(message), nextSession: session, promptMeta: meta };
+  }
+
+  if (action === "ADD_SETTLEMENT_HANDLE") {
+    const providerRaw = (partialValues.provider ?? "").trim();
+    const matchedProvider = providerRaw ? matchHelperFlowOption(providerRaw, HANDLE_PROVIDER_OPTIONS) : null;
+    if (matchedProvider) {
+      normalized.provider = matchedProvider.value;
+      normalized.providerLabel = matchedProvider.label;
+    } else {
+      firstMissingStep ??= 0;
+    }
+
+    const handleRaw = (partialValues.handle ?? "").trim();
+    if (handleRaw.length >= 1 && handleRaw.length <= 120) {
+      normalized.handle = handleRaw;
+    } else {
+      firstMissingStep ??= 1;
+    }
+
+    const session: GuidedFlowSession = {
+      action,
+      pageId: snapshot.pageId,
+      stepIndex: startAtStepZero ? 0 : (firstMissingStep ?? 0),
+      values: normalized,
+    };
+
+    if (!startAtStepZero && firstMissingStep === null) {
+      return finalizeProposal(
+        session,
+        snapshot,
+        { provider: normalized.provider, handle: normalized.handle },
+        [
+          { label: "Provider", value: normalized.providerLabel ?? normalized.provider },
+          { label: "Handle", value: normalized.handle },
+        ],
+        "Review this payout handle proposal and confirm to save it.",
+      );
+    }
+
+    const { meta, message } = stepPrompt(action, session.stepIndex, snapshot, normalized);
+    return { reply: makeHelperExplanation(message), nextSession: session, promptMeta: meta };
+  }
+
+  if (action === "UPDATE_USER_SETTINGS") {
+    let settingRaw = (partialValues.settingKey ?? partialValues.setting ?? "").trim();
+    let enabledRaw = partialValues.enabled;
+    if (!settingRaw) {
+      for (const opt of USER_SETTING_OPTIONS) {
+        if (partialValues[opt.value] !== undefined) {
+          settingRaw = opt.value;
+          enabledRaw ??= partialValues[opt.value];
+          break;
+        }
+      }
+    }
+    const matchedSetting = settingRaw ? matchHelperFlowOption(settingRaw, USER_SETTING_OPTIONS) : null;
+    if (matchedSetting) {
+      normalized.settingKey = matchedSetting.value;
+      normalized.settingLabel = matchedSetting.label;
+    } else {
+      firstMissingStep ??= 0;
+    }
+
+    const parsedEnabled = enabledRaw !== undefined ? parseBooleanInput(enabledRaw) : null;
+    if (parsedEnabled !== null) {
+      normalized.enabled = String(parsedEnabled);
+    } else {
+      firstMissingStep ??= 1;
+    }
+
+    const session: GuidedFlowSession = {
+      action,
+      pageId: snapshot.pageId,
+      stepIndex: startAtStepZero ? 0 : (firstMissingStep ?? 0),
+      values: normalized,
+    };
+
+    if (!startAtStepZero && firstMissingStep === null && parsedEnabled !== null) {
+      const key = normalized.settingKey;
+      const rawPayload =
+        key === "autoIncludeInExpenses"
+          ? { autoIncludeInExpenses: parsedEnabled }
+          : { notificationPrefs: { [key]: parsedEnabled } };
+      return finalizeProposal(
+        session,
+        snapshot,
+        rawPayload,
+        [{ label: normalized.settingLabel ?? key, value: parsedEnabled ? "Enabled" : "Disabled" }],
+        "Review your settings update and confirm to apply it.",
+      );
+    }
+
+    const { meta, message } = stepPrompt(action, session.stepIndex, snapshot, normalized);
+    return { reply: makeHelperExplanation(message), nextSession: session, promptMeta: meta };
+  }
+
+  const settlementRaw = (partialValues.settlementId ?? "").trim();
+  const settlementOptions = buildPendingSettlementOptions(snapshot);
+  const matchedSettlement = settlementRaw ? matchHelperFlowOption(settlementRaw, settlementOptions, true) : null;
+  if (matchedSettlement) {
+    normalized.settlementId = matchedSettlement.value;
+  } else {
+    firstMissingStep ??= 0;
+  }
+
+  const session: GuidedFlowSession = {
+    action,
+    pageId: snapshot.pageId,
+    stepIndex: 0,
+    values: normalized,
+  };
+
+  if (!startAtStepZero && firstMissingStep === null && matchedSettlement) {
+    const target = (snapshot.settlements ?? []).find((s) => s.id === matchedSettlement.value);
+    const groupId = target?.groupId ?? snapshot.activeGroupId ?? "";
+    return finalizeProposal(
+      session,
+      snapshot,
+      { groupId, settlementId: matchedSettlement.value },
+      [
+        { label: "Group", value: snapshot.activeGroupName ?? groupId },
+        { label: "Settlement ID", value: matchedSettlement.value },
+        { label: "Amount", value: target ? formatHelperMinorUnits(target.amountCents, snapshot.currency) : "" },
+        { label: "Current Status", value: target?.status ?? "PENDING_CONFIRMATION" },
+      ],
+      "Review this pending settlement and confirm receipt.",
+    );
+  }
+
+  const { meta, message } = stepPrompt(action, 0, snapshot, normalized);
+  return { reply: makeHelperExplanation(message), nextSession: session, promptMeta: meta };
+}
+
+export function hydrateGuidedFlow(
+  action: GuidedFlowAction,
+  partialValues: Record<string, string>,
+  snapshot: HelperPageSnapshotRequest,
+): GuidedFlowStepResult {
+  return hydrateCreateFlowInternal(action, partialValues, snapshot, false);
+}
+
+function toStringRecord(payload: Record<string, unknown>): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(payload)) {
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      result[key] = String(value);
+    }
+  }
+  return result;
+}
+
+export function hydrateFlowFromProposal(
+  proposal: HelperActionProposalResource,
+  snapshot: HelperPageSnapshotRequest,
+): GuidedFlowStepResult | null {
+  const flowAction = PROPOSAL_TO_FLOW_ACTION[proposal.actionType];
+  if (!flowAction) return null;
+
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(proposal.payloadJson);
+  } catch (parseErr) {
+    console.warn("Failed to parse action proposal payloadJson", parseErr);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  const payload = parsed as Record<string, unknown>;
+
+  if (isEditFlowAction(flowAction)) {
+    const editValues = toStringRecord(payload);
+    if (flowAction === "EDIT_EXPENSE") {
+      const candidates = ["description", "amountCents", "category", "expenseDate"] as const;
+      for (const field of candidates) {
+        if (payload[field] !== undefined) {
+          editValues.field = field;
+          editValues.value = String(payload[field]);
+          break;
+        }
+      }
+    } else if (flowAction === "EDIT_GROUP") {
+      const candidates = ["name", "splitMode", "cycleResetDay"] as const;
+      for (const field of candidates) {
+        if (payload[field] !== undefined) {
+          editValues.field = field;
+          editValues.value = String(payload[field]);
+          break;
+        }
+      }
+    } else if (flowAction === "EDIT_SETTLEMENT_HANDLE") {
+      const candidates = ["handle", "displayNote", "isDefault"] as const;
+      for (const field of candidates) {
+        if (payload[field] !== undefined) {
+          editValues.field = field;
+          editValues.value = String(payload[field]);
+          break;
+        }
+      }
+    }
+    return hydrateEditFlow(flowAction, editValues, snapshot);
+  }
+
+  const values = toStringRecord(payload);
+  if (flowAction === "UPDATE_USER_SETTINGS") {
+    if (typeof payload.autoIncludeInExpenses === "boolean") {
+      values.settingKey = "autoIncludeInExpenses";
+      values.enabled = String(payload.autoIncludeInExpenses);
+    } else if (
+      payload.notificationPrefs &&
+      typeof payload.notificationPrefs === "object" &&
+      !Array.isArray(payload.notificationPrefs)
+    ) {
+      const entries = Object.entries(payload.notificationPrefs as Record<string, unknown>);
+      if (entries.length > 0 && typeof entries[0][1] === "boolean") {
+        values.settingKey = entries[0][0];
+        values.enabled = String(entries[0][1]);
+      }
+    }
+  }
+
+  return hydrateCreateFlowInternal(flowAction, values, snapshot, true);
 }
 
 export function advanceGuidedFlow(session: GuidedFlowSession, input: string, snapshot: HelperPageSnapshotRequest): GuidedFlowStepResult {
@@ -383,10 +981,9 @@ export function advanceGuidedFlow(session: GuidedFlowSession, input: string, sna
       const matched = matchHelperFlowOption(trimmed, USER_SETTING_OPTIONS);
       return !matched ? invalidStepReply(session, snapshot, "Choose one of the listed settings") : nextStep(session, { settingKey: matched.value, settingLabel: matched.label }, snapshot);
     }
-    const isTrue = /^(true|yes|on|enable|enabled)$/i.test(trimmed);
-    const isFalse = /^(false|no|off|disable|disabled)$/i.test(trimmed);
-    if (!isTrue && !isFalse) return invalidStepReply(session, snapshot, "Toggle the switch to On or Off");
-    const enabled = isTrue;
+    const parsed = parseBooleanInput(trimmed);
+    if (parsed === null) return invalidStepReply(session, snapshot, "Toggle the switch to On or Off");
+    const enabled = parsed;
     const key = session.values.settingKey ?? "";
     const rawPayload = key === "autoIncludeInExpenses" ? { autoIncludeInExpenses: enabled } : { notificationPrefs: { [key]: enabled } };
     return finalizeProposal(session, snapshot, rawPayload, [

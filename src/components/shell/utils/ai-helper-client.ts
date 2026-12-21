@@ -1,19 +1,23 @@
 import type {
-  HelperChatRequest,
   HelperChatResponse,
   HelperPageSnapshotRequest,
+  HelperStatusResponse,
 } from "@/dto/ai-helper";
 import type { ApiErrorResponse } from "@/dto/common";
-import type {
-  HelperChatClientResult,
-  HelperCooldownState,
-  HelperFallbackReason,
-  HelperProbeResult,
-  HelperResponseSource,
-  SendHelperChatMessageOptions,
+import {
+  HELPER_INTERNAL_TURN_STATUS,
+  HELPER_UI_INTENT_PATTERN_SOURCE,
+  HELPER_UI_REGEX_FLAGS,
+  type GuidedFlowStepResult,
+  type HelperChatClientResult,
+  type HelperCooldownState,
+  type HelperFallbackReason,
+  type HelperProbeResult,
+  type HelperResponseSource,
+  type InternalHelperTurnOutcome,
+  type SendHelperChatMessageOptions,
 } from "@/utils/ai-helper-ui-types";
 import { fetchResponse, parseJsonSafe } from "@/utils/http";
-import type { GuidedFlowSession } from "./ai-helper-guided-flow";
 import { generateInternalHelperTurn } from "./ai-helper-internal";
 
 export const HELPER_RESPONSE_SOURCE = {
@@ -60,6 +64,11 @@ export type {
 };
 
 const FALLBACK_HTTP_STATUSES = new Set([500, 502, 503, 504]);
+const RETWEAK_CANCEL_RE = /^(cancel|stop|exit|never\s*mind)$/i;
+const DANGER_ZONE_RE = new RegExp(
+  HELPER_UI_INTENT_PATTERN_SOURCE.DANGER_ZONE,
+  HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE,
+);
 
 const defaultCooldownState: HelperCooldownState = {
   untilMs: 0,
@@ -91,11 +100,9 @@ function recordCooldown(
 }
 
 function buildInternalResult(
-  request: HelperChatRequest,
-  guidedSession: GuidedFlowSession | null | undefined,
-  fallbackReason: HelperFallbackReason,
+  turn: GuidedFlowStepResult,
+  fallbackReason: HelperFallbackReason | null,
 ): Extract<HelperChatClientResult, { ok: true }> {
-  const turn = generateInternalHelperTurn(request, guidedSession ?? null);
   return {
     ok: true,
     data: turn.reply,
@@ -121,7 +128,7 @@ export function isHelperLiveCooldownActive(
 }
 
 export async function probeLiveAi(
-  snapshot: HelperPageSnapshotRequest,
+  _snapshot?: HelperPageSnapshotRequest,
   options?: { timeoutMs?: number; cooldownState?: HelperCooldownState; isOnline?: () => boolean },
 ): Promise<HelperProbeResult> {
   const cooldownState = options?.cooldownState ?? defaultCooldownState;
@@ -138,13 +145,16 @@ export async function probeLiveAi(
   }, timeoutMs);
 
   try {
-    const response = await fetchResponse("/api/ai-helper/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: "ping", pageSnapshot: snapshot, history: [] }),
+    const response = await fetchResponse("/api/ai-helper/status", {
+      method: "GET",
       signal: controller.signal,
     });
-    if (response.ok) {
+    const payload = await parseJsonSafe<Partial<HelperStatusResponse> | null>(
+      response,
+      null,
+      "ai-helper-status",
+    );
+    if (response.ok && payload?.data?.liveAvailable === true) {
       resetHelperLiveCooldown(cooldownState);
       return { ok: true };
     }
@@ -168,24 +178,49 @@ export async function sendHelperChatMessage(
   const timeoutMs = options.timeoutMs ?? HELPER_CLIENT_LIMITS.CLIENT_TIMEOUT_MS;
   const cooldownMs = options.cooldownMs ?? HELPER_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;
   const cooldownState = options.cooldownState ?? defaultCooldownState;
+  const activeCooldownReason = isHelperLiveCooldownActive(nowMs, cooldownState)
+    ? cooldownState.reason
+    : null;
 
-  if (!options.forceLive && options.guidedSession) {
-    return buildInternalResult(
+  let cachedOutcome: InternalHelperTurnOutcome | null = null;
+  const getFallbackResult = (reason: HelperFallbackReason) => {
+    const outcome =
+      cachedOutcome ??
+      generateInternalHelperTurn(options.request, options.guidedSession ?? null);
+    cachedOutcome = outcome;
+    return buildInternalResult(outcome.result, reason);
+  };
+
+  if (!options.forceLive && !options.preferLiveForRetweak) {
+    const outcome = generateInternalHelperTurn(
       options.request,
-      options.guidedSession,
-      cooldownState.reason ?? HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      options.guidedSession ?? null,
     );
+    cachedOutcome = outcome;
+    if (outcome.status === HELPER_INTERNAL_TURN_STATUS.HANDLED) {
+      return buildInternalResult(outcome.result, activeCooldownReason);
+    }
+  } else if (!options.forceLive && options.preferLiveForRetweak) {
+    const trimmedMessage = options.request.message.trim();
+    if (RETWEAK_CANCEL_RE.test(trimmedMessage) || DANGER_ZONE_RE.test(trimmedMessage)) {
+      const outcome = generateInternalHelperTurn(
+        options.request,
+        options.guidedSession ?? null,
+      );
+      cachedOutcome = outcome;
+      if (outcome.status === HELPER_INTERNAL_TURN_STATUS.HANDLED) {
+        return buildInternalResult(outcome.result, activeCooldownReason);
+      }
+    }
   }
 
   if (!readIsOnline(options.isOnline)) {
     recordCooldown(cooldownState, HELPER_FALLBACK_REASON.OFFLINE, nowMs, cooldownMs);
-    return buildInternalResult(options.request, options.guidedSession, HELPER_FALLBACK_REASON.OFFLINE);
+    return getFallbackResult(HELPER_FALLBACK_REASON.OFFLINE);
   }
 
   if (!options.forceLive && isHelperLiveCooldownActive(nowMs, cooldownState)) {
-    return buildInternalResult(
-      options.request,
-      options.guidedSession,
+    return getFallbackResult(
       cooldownState.reason ?? HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
     );
   }
@@ -232,7 +267,7 @@ export async function sendHelperChatMessage(
 
     if (FALLBACK_HTTP_STATUSES.has(response.status) || errorCode === "AI_SERVICE_UNAVAILABLE") {
       recordCooldown(cooldownState, HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE, nowFn(), cooldownMs);
-      return buildInternalResult(options.request, options.guidedSession, HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE);
+      return getFallbackResult(HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE);
     }
 
     if (!response.ok) {
@@ -246,7 +281,7 @@ export async function sendHelperChatMessage(
 
     if (!rawPayload?.data || typeof rawPayload.data !== "object") {
       recordCooldown(cooldownState, HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE, nowFn(), cooldownMs);
-      return buildInternalResult(options.request, options.guidedSession, HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE);
+      return getFallbackResult(HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE);
     }
 
     resetHelperLiveCooldown(cooldownState);
@@ -262,7 +297,7 @@ export async function sendHelperChatMessage(
     const isAbort = timedOut || (err instanceof Error && err.name === "AbortError");
     const reason = isAbort ? HELPER_FALLBACK_REASON.TIMEOUT : HELPER_FALLBACK_REASON.NETWORK_ERROR;
     recordCooldown(cooldownState, reason, nowFn(), cooldownMs);
-    return buildInternalResult(options.request, options.guidedSession, reason);
+    return getFallbackResult(reason);
   } finally {
     clearTimeout(timerId);
   }

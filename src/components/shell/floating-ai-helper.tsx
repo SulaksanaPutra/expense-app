@@ -8,17 +8,9 @@ import { ArrowRight, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { FloatingPanel } from "@/components/ui/floating-panel";
-import type {
-  HelperActionProposalResource,
-  HelperChatTurnRequest,
-  HelperPageSnapshotRequest,
-} from "@/dto/ai-helper";
-import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import {
-  ActionPreviewCard,
-  executeHelperActionProposal,
-  type ActionPreviewStatus,
-} from "./action-preview-card";
+import type { HelperActionProposalResource, HelperHandoffContextRequest } from "@/dto/ai-helper";
+import type { AssistantChatEntry, ChatEntry, UserChatEntry } from "@/utils/ai-helper-ui-types";
+import { ActionPreviewCard, executeHelperActionProposal, type ActionPreviewStatus } from "./action-preview-card";
 import { useActiveGroup } from "./active-group-context";
 import { AiHelperChatController, type ChatControllerMode } from "./ai-helper-chat-controller";
 import { AiHelperInspectOverlay } from "./ai-helper-inspect-overlay";
@@ -33,31 +25,28 @@ import {
   type HelperFallbackReason,
 } from "./utils/ai-helper-client";
 import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
-import type { GuidedFlowPromptMeta, GuidedFlowSession } from "./utils/ai-helper-guided-flow";
 import {
-  captureElementPreview,
-  explainInspectedElement,
-  type InspectedTargetInfo,
-} from "./utils/ai-helper-inspector";
-
-const MAX_HISTORY_TURNS = 10;
-const MAX_SNAPSHOT_ENTITIES = 50;
-const EXPLAIN_PAGE_TRIGGER_RE = /^(explain\s+this\s+page|inspect\s+this\s+page)$/i;
-
-import type { AssistantChatEntry, ChatEntry, UserChatEntry } from "@/utils/ai-helper-ui-types";
-
-function getFallbackNotice(reason: HelperFallbackReason): string {
-  switch (reason) {
-    case HELPER_FALLBACK_REASON.OFFLINE:
-      return HELPER_CLIENT_MESSAGES.INTERNAL_OFFLINE_NOTICE;
-    case HELPER_FALLBACK_REASON.TIMEOUT:
-      return HELPER_CLIENT_MESSAGES.INTERNAL_TIMEOUT_NOTICE;
-    case HELPER_FALLBACK_REASON.NETWORK_ERROR:
-      return HELPER_CLIENT_MESSAGES.INTERNAL_NETWORK_NOTICE;
-    case HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE:
-      return HELPER_CLIENT_MESSAGES.INTERNAL_UNAVAILABLE_NOTICE;
-  }
-}
+  hydrateFlowFromProposal,
+  hydrateGuidedFlow,
+  type GuidedFlowPromptMeta,
+  type GuidedFlowSession,
+} from "./utils/ai-helper-guided-flow";
+import {
+  EDITABLE_PROPOSAL_ACTION_TYPES,
+  EXPLAIN_PAGE_TRIGGER_RE,
+  HELPER_UI_LIMITS,
+  buildActiveProposalContext,
+  buildEffectiveSnapshot,
+  buildHandoffContext,
+  buildHistoryTurns,
+  buildInspectedElementContext,
+  buildShellGroupSummaries,
+  getFallbackNotice,
+  isGuidedFlowAction,
+  parseGuidedFormValuesJson,
+  truncateHandoffText,
+} from "./utils/ai-helper-handoff";
+import { captureElementPreview, explainInspectedElement, type InspectedTargetInfo } from "./utils/ai-helper-inspector";
 
 export function FloatingAiHelper() {
   const router = useRouter();
@@ -77,11 +66,9 @@ export function FloatingAiHelper() {
   const [fallbackReason, setFallbackReason] = React.useState<HelperFallbackReason | null>(null);
   const [guidedSession, setGuidedSession] = React.useState<GuidedFlowSession | null>(null);
   const [guidedPromptMeta, setGuidedPromptMeta] = React.useState<GuidedFlowPromptMeta | null>(null);
-  const [errorBanner, setErrorBanner] = React.useState<{
-    tone: "warning" | "error";
-    title: string;
-    description: string;
-  } | null>(null);
+  const [lastInspectedElement, setLastInspectedElement] = React.useState<NonNullable<HelperHandoffContextRequest["lastInspectedElement"]> | null>(null);
+  const [lastDeterministicSummary, setLastDeterministicSummary] = React.useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = React.useState<{ tone: "warning" | "error"; title: string; description: string } | null>(null);
 
   const requestSequenceRef = React.useRef(0);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -95,6 +82,8 @@ export function FloatingAiHelper() {
     setIsInspecting(false);
     setGuidedSession(null);
     setGuidedPromptMeta(null);
+    setLastInspectedElement(null);
+    setLastDeterministicSummary(null);
     setReconnectFeedback(null);
   }
 
@@ -115,45 +104,18 @@ export function FloatingAiHelper() {
   }, []);
   React.useSyncExternalStore(subscribeConnectivity, () => 0, () => 0);
 
-  const contextSyncRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      void contextKey;
-      if (!node) return;
-      requestSequenceRef.current += 1;
-    },
-    [contextKey],
-  );
+  const contextSyncRef = React.useCallback((node: HTMLDivElement | null) => {
+    void contextKey;
+    if (!node) return;
+    requestSequenceRef.current += 1;
+  }, [contextKey]);
 
-  const shellGroupSummaries = React.useMemo<NonNullable<HelperPageSnapshotRequest["groups"]>>(
-    () =>
-      groups
-        .filter((group) => group.name.trim().length > 0)
-        .slice(0, MAX_SNAPSHOT_ENTITIES)
-        .map((group) => ({ id: group.id, name: group.name.trim(), status: group.status })),
-    [groups],
-  );
+  const shellGroupSummaries = React.useMemo(() => buildShellGroupSummaries(groups), [groups]);
 
-  const effectiveSnapshot = React.useMemo<HelperPageSnapshotRequest | null>(() => {
-    if (!pageConfig) return null;
-    if (snapshot && snapshot.pageId === pageConfig.pageId && snapshot.pathname === pageConfig.pathname) {
-      return snapshot.groups ? snapshot : { ...snapshot, groups: shellGroupSummaries };
-    }
-    const normalizedGroupId = !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
-    return {
-      pageId: pageConfig.pageId,
-      pathname: pageConfig.pathname,
-      activeGroupId: normalizedGroupId,
-      activeGroupName: activeGroup?.name ?? null,
-      activeGroupStatus: activeGroup?.status ?? null,
-      currentUserRole: activeGroup?.currentUserRole ?? null,
-      cycleSlug: cycle || null,
-      currency: activeGroup?.baseCurrency ?? user?.displayCurrency ?? user?.baseCurrency ?? null,
-      isCycleLocked: false,
-      visibleKpis: [],
-      activeFilterSummary: null,
-      groups: shellGroupSummaries,
-    };
-  }, [activeGroup, activeGroupId, cycle, pageConfig, shellGroupSummaries, snapshot, user]);
+  const effectiveSnapshot = React.useMemo(
+    () => buildEffectiveSnapshot({ pageConfig, snapshot, shellGroupSummaries, activeGroupId, activeGroup, cycle, user }),
+    [activeGroup, activeGroupId, cycle, pageConfig, shellGroupSummaries, snapshot, user],
+  );
 
   const activeProposalEntry = React.useMemo(() => {
     const last = [...messages].reverse().find(
@@ -166,6 +128,11 @@ export function FloatingAiHelper() {
     const status = last.proposalStatus ?? "READY";
     return status === "COMPLETED" || status === "CANCELLED" ? null : last;
   }, [messages]);
+
+  const canEditInForm = Boolean(
+    activeProposalEntry?.resource.actionProposal &&
+      EDITABLE_PROPOSAL_ACTION_TYPES.has(activeProposalEntry.resource.actionProposal.actionType),
+  );
 
   const controllerMode: ChatControllerMode = activeProposalEntry
     ? "CONFIRMATION"
@@ -185,6 +152,8 @@ export function FloatingAiHelper() {
     setIsSending(false);
     setGuidedSession(null);
     setGuidedPromptMeta(null);
+    setLastInspectedElement(null);
+    setLastDeterministicSummary(null);
     setReconnectFeedback(null);
   }, []);
 
@@ -192,6 +161,44 @@ export function FloatingAiHelper() {
     setDraft(`Update details for ${proposal.title}: `);
     inputRef.current?.focus();
   }, []);
+
+  const handleEditInForm = React.useCallback(() => {
+    if (!activeProposalEntry || !activeProposalEntry.resource.actionProposal || !effectiveSnapshot) {
+      return;
+    }
+    const proposal: HelperActionProposalResource = {
+      ...activeProposalEntry.resource.actionProposal,
+      previewFields: activeProposalEntry.resource.actionPreviewFields,
+    };
+    const hydrated = hydrateFlowFromProposal(proposal, effectiveSnapshot);
+    if (!hydrated) return;
+
+    const entryId = activeProposalEntry.id;
+    const reqSeq = ++requestSequenceRef.current;
+    setGuidedSession(hydrated.nextSession);
+    setGuidedPromptMeta(hydrated.promptMeta);
+    setLastDeterministicSummary(
+      truncateHandoffText(
+        hydrated.reply.message.trim(),
+        HELPER_UI_LIMITS.MAX_HANDOFF_EXPLANATION_LENGTH,
+      ) || null,
+    );
+    setMessages((prev) => [
+      ...prev.map((entry) =>
+        entry.id === entryId && entry.role === "assistant"
+          ? { ...entry, proposalStatus: "CANCELLED" as const, proposalError: null }
+          : entry,
+      ),
+      {
+        id: `assistant-${reqSeq}`,
+        role: "assistant",
+        responseSource: HELPER_RESPONSE_SOURCE.INTERNAL,
+        resource: hydrated.reply,
+        proposalStatus: hydrated.reply.kind === "ACTION_PROPOSAL" ? "READY" : undefined,
+        proposalError: null,
+      },
+    ]);
+  }, [activeProposalEntry, effectiveSnapshot]);
 
   const handleInspectSelect = React.useCallback(
     (info: InspectedTargetInfo, previewDataUrl?: string | null) => {
@@ -210,6 +217,7 @@ export function FloatingAiHelper() {
       setIsOpen(true);
       setGuidedSession(null);
       setGuidedPromptMeta(null);
+      setLastInspectedElement(buildInspectedElementContext(info, explanation));
       setMessages((prev) => [
         ...prev,
         {
@@ -271,13 +279,13 @@ export function FloatingAiHelper() {
       }
 
       const reqSeq = ++requestSequenceRef.current;
-      const history: HelperChatTurnRequest[] = messages
-        .map<HelperChatTurnRequest>((entry) =>
-          entry.role === "user"
-            ? { role: "user", content: entry.content }
-            : { role: "assistant", content: entry.resource.message },
-        )
-        .slice(-MAX_HISTORY_TURNS);
+      const history = buildHistoryTurns(messages);
+      const activeProposalContext = buildActiveProposalContext(activeProposalEntry);
+      const handoffContext = buildHandoffContext({
+        lastInspectedElement,
+        activeProposal: activeProposalContext,
+        lastDeterministicSummary,
+      });
 
       const userSnapshot = { guidedSession, guidedPromptMeta };
       setMessages((prev) => [
@@ -290,8 +298,14 @@ export function FloatingAiHelper() {
 
       try {
         const result = await sendHelperChatMessage({
-          request: { message: trimmed, pageSnapshot: effectiveSnapshot, history },
+          request: {
+            message: trimmed,
+            pageSnapshot: effectiveSnapshot,
+            history,
+            ...(handoffContext ? { handoffContext } : {}),
+          },
           guidedSession,
+          ...(activeProposalContext ? { preferLiveForRetweak: true } : {}),
         });
         if (reqSeq !== requestSequenceRef.current) return;
         if (!result.ok) {
@@ -300,15 +314,45 @@ export function FloatingAiHelper() {
         }
         setFallbackReason(result.fallbackReason);
         setReconnectFeedback(null);
+
         if (result.responseSource === HELPER_RESPONSE_SOURCE.GEMINI) {
-          setGuidedSession(null);
-          setGuidedPromptMeta(null);
+          const handoff = result.data.guidedFormHandoff;
+          const parsedValues =
+            handoff && isGuidedFlowAction(handoff.action)
+              ? parseGuidedFormValuesJson(handoff.valuesJson)
+              : null;
+          if (handoff && isGuidedFlowAction(handoff.action) && parsedValues) {
+            const hydrated = hydrateGuidedFlow(handoff.action, parsedValues, effectiveSnapshot);
+            setGuidedSession(hydrated.nextSession && hydrated.promptMeta ? hydrated.nextSession : null);
+            setGuidedPromptMeta(hydrated.nextSession && hydrated.promptMeta ? hydrated.promptMeta : null);
+          } else {
+            setGuidedSession(null);
+            setGuidedPromptMeta(null);
+          }
         } else {
           setGuidedSession(result.nextGuidedSession);
           setGuidedPromptMeta(result.guidedPromptMeta);
+          setLastDeterministicSummary(
+            truncateHandoffText(
+              result.data.message.trim(),
+              HELPER_UI_LIMITS.MAX_HANDOFF_EXPLANATION_LENGTH,
+            ) || null,
+          );
         }
+
+        const supersededProposalId =
+          activeProposalEntry && result.data.kind === "ACTION_PROPOSAL"
+            ? activeProposalEntry.id
+            : null;
+
         setMessages((prev) => [
-          ...prev,
+          ...(supersededProposalId
+            ? prev.map((entry) =>
+                entry.id === supersededProposalId && entry.role === "assistant"
+                  ? { ...entry, proposalStatus: "CANCELLED" as const, proposalError: null }
+                  : entry,
+              )
+            : prev),
           {
             id: `assistant-${reqSeq}`,
             role: "assistant",
@@ -322,7 +366,16 @@ export function FloatingAiHelper() {
         if (reqSeq === requestSequenceRef.current) setIsSending(false);
       }
     },
-    [effectiveSnapshot, guidedPromptMeta, guidedSession, isSending, messages],
+    [
+      activeProposalEntry,
+      effectiveSnapshot,
+      guidedPromptMeta,
+      guidedSession,
+      isSending,
+      lastDeterministicSummary,
+      lastInspectedElement,
+      messages,
+    ],
   );
 
   const handleRevertMessage = React.useCallback(
@@ -440,6 +493,8 @@ export function FloatingAiHelper() {
               confirmFailed={confirmFailed}
               onConfirmAction={() => void handleConfirmAction()}
               onCancelAction={handleCancelAction}
+              canEditInForm={canEditInForm}
+              onEditInForm={handleEditInForm}
             />
           }
           id="floating-ai-helper-panel"

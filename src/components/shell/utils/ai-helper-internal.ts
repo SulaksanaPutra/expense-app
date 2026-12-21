@@ -5,9 +5,15 @@ import type {
   HelperRedirectProposalResource,
 } from "@/dto/ai-helper";
 import { isDangerZoneAction } from "@/utils/ai-helper-action-registry";
-import { HELPER_PAGE_REGISTRY, buildHelperRedirectProposal } from "@/utils/ai-helper-page-registry";
+import { buildHelperRedirectProposal } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 import { formatHelperMinorUnits, makeHelperExplanation } from "@/utils/ai-helper-shared";
+import {
+  HELPER_INTERNAL_TURN_STATUS,
+  HELPER_UI_INTENT_PATTERN_SOURCE,
+  HELPER_UI_REGEX_FLAGS,
+  type InternalHelperTurnOutcome,
+} from "@/utils/ai-helper-ui-types";
 import {
   advanceEditFlow,
   detectEditFlowIntent,
@@ -21,7 +27,6 @@ import {
   type GuidedFlowSession,
   type GuidedFlowStepResult,
 } from "./ai-helper-guided-flow";
-import { formatCycleLabel } from "./ai-helper-inspector";
 
 const PAGE_ID = { DASHBOARD: "dashboard", EXPENSES: "expenses", SPLIT_GROUPS: "split-groups", SETTINGS: "settings", REPORTS: "reports" } as const;
 const ACTION_TYPE = {
@@ -57,14 +62,15 @@ const MESSAGES = {
 } as const;
 
 const EDIT_ACTIONS = new Set<string>(["EDIT_EXPENSE", "EDIT_GROUP", "EDIT_SETTLEMENT_HANDLE"]);
-const REPORT_RE = /\b(report|reports|export\s+(?:csv|pdf)|download\s+(?:csv|pdf|report)|monthly\s+summary|spending\s+chart|analytics|category\s+breakdown|export\s+expenses)\b/i;
-const DANGER_ZONE_RE = /\b(delete\s+(?:my\s+)?account|remove\s+(?:my\s+)?account|hard[\s-]?delete|delete\s+(?:the\s+|this\s+)?group|delete\s+(?:the\s+|this\s+)?expense|remove\s+(?:a\s+|this\s+)?member|kick\s+member|revoke\s+(?:all\s+|other\s+)?sessions?)\b/i;
-const ADMIN_ACTION_RE = /\b(close\s+(?:the\s+|this\s+)?(?:billing\s+)?cycle|update\s+group\s+settings|change\s+group\s+settings|rename\s+(?:the\s+|this\s+)?group|update\s+(?:the\s+|this\s+)?group|invite\s+(?:a\s+)?(?:new\s+)?member|send\s+(?:an?\s+)?invite)\b/i;
-const MUTATION_RE = /\b(add|create|record|confirm|send|update|edit|change|close|invite|adjust|modify|set)\b/i;
-const EXPENSE_EDIT_RE = /\b(edit|update|change|modify|fix)\s+(?:[^\s]+\s+){0,5}expenses?\b/i;
-const EXPENSE_ADJUSTMENT_RE = /\b(adjustment|adjust|offset)\b/i;
+const REPORT_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.REPORT, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
+const DANGER_ZONE_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.DANGER_ZONE, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
+const ADMIN_ACTION_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.ADMIN_ACTION, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
+const MUTATION_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.MUTATION, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
+const EXPENSE_EDIT_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.EXPENSE_EDIT, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
+const EXPENSE_ADJUSTMENT_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.EXPENSE_ADJUSTMENT, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
 const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
-const EXPLAIN_RE = /\b(explain|what\s+is\s+this|what\s+can\s+i\s+do|overview|summary|summarize|help|guide|kpi|totals?|balance|balances)\b/i;
+const OUT_OF_SCOPE_RE =
+  /\b(trends?|forecast(?:s|ing)?|predict(?:ion|ions)?|project(?:ion|ions)?|compar(?:e|ison|ing)|year[\s-]over[\s-]year|month[\s-]over[\s-]month|percentage\s+change|tax(?:es)?|invest(?:ment|ing|ments)?|stock(?:s)?|crypto|weather)\b/i;
 const CREATE_EXPENSE_RE = /\b(add|create|log|record|new)\s+(?:an?\s+|shared\s+)?expense\b/i;
 const CREATE_GROUP_RE = /\b(create|new|start|make)\s+(?:an?\s+|split\s+)?group\b/i;
 const ADD_HANDLE_RE = /\b(add|create|new|save|register)\s+(?:(?:an?|my|payout|settlement|payment|venmo|zelle|cash\s*app|paypal|wise|revolut|bank(?:\s+transfer)?|custom)\s+){0,3}handle\b/i;
@@ -97,6 +103,15 @@ const HANDLE_PROVIDER_KEYWORDS = [
 
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
 const wrapReply = (reply: HelperChatResource): GuidedFlowStepResult => ({ reply, nextSession: null, promptMeta: null });
+
+const wrapHandledResult = (result: GuidedFlowStepResult): InternalHelperTurnOutcome => ({
+  status: HELPER_INTERNAL_TURN_STATUS.HANDLED,
+  result,
+  summaryForHandoff: result.reply.message,
+});
+
+const wrapHandled = (reply: HelperChatResource): InternalHelperTurnOutcome =>
+  wrapHandledResult(wrapReply(reply));
 
 function makeRedirect(message: string, redirectProposal: HelperRedirectProposalResource): HelperChatResource {
   return { kind: "REDIRECT_PROPOSAL", message, capabilities: [], followUpChips: [], actionProposal: null, actionPreviewFields: [], redirectProposal };
@@ -147,18 +162,6 @@ function parseMinorUnits(rawText: string, currency: string | null): { amountCent
 }
 
 const extractQuotedText = (message: string): string | null => message.match(/["“]([^"”]{1,120})["”]/)?.[1]?.trim() || null;
-
-function formatPageExplanation(snapshot: HelperPageSnapshotRequest): string {
-  const entry = HELPER_PAGE_REGISTRY[snapshot.pageId];
-  const groupPhrase = snapshot.activeGroupName ? snapshot.activeGroupName : "all of your groups";
-  const cyclePhrase = formatCycleLabel(snapshot.cycleSlug);
-  const statePhrase = snapshot.isCycleLocked ? "locked" : "open";
-  const firstKpi = snapshot.visibleKpis[0];
-  if (firstKpi) {
-    return `${entry.displayName} shows ${groupPhrase} for ${cyclePhrase}. Your ${firstKpi.label.toLowerCase()} is currently ${firstKpi.value} while this cycle is ${statePhrase}.`;
-  }
-  return `${entry.displayName} lets you manage ${groupPhrase} for ${cyclePhrase}. This billing cycle is currently ${statePhrase}.`;
-}
 
 function answerDomainQuestion(message: string): HelperChatResource | null {
   if (/\b(split\s+modes?|split\s+methods?|equal\s+vs|custom\s+split|ratio|percentage\s+split|shares\s+split)\b/i.test(message)) {
@@ -308,68 +311,107 @@ function tryOneShotConfirmSettlement(message: string, snapshot: HelperPageSnapsh
   return validation.ok ? makeProposalResponse("Review this pending settlement and confirm receipt.", validation.proposal) : null;
 }
 
-export function generateInternalHelperTurn(request: HelperChatRequest, activeSession: GuidedFlowSession | null = null): GuidedFlowStepResult {
+export function generateInternalHelperTurn(
+  request: HelperChatRequest,
+  activeSession: GuidedFlowSession | null = null,
+): InternalHelperTurnOutcome {
   const message = request.message.trim();
   const snapshot = request.pageSnapshot;
   const pageId = snapshot.pageId;
 
   if (activeSession && activeSession.pageId === pageId) {
     if (EDIT_ACTIONS.has(activeSession.action)) {
-      return advanceEditFlow(
-        { ...activeSession, action: activeSession.action as EditFlowAction },
-        message,
-        snapshot,
+      return wrapHandledResult(
+        advanceEditFlow(
+          { ...activeSession, action: activeSession.action as EditFlowAction },
+          message,
+          snapshot,
+        ),
       );
     }
-    return advanceGuidedFlow(activeSession, message, snapshot);
+    return wrapHandledResult(advanceGuidedFlow(activeSession, message, snapshot));
   }
-  if (DANGER_ZONE_RE.test(message) || isDangerZoneAction(message)) return wrapReply(makeHelperExplanation(MESSAGES.DANGER_ZONE_DECLINE));
+  if (DANGER_ZONE_RE.test(message) || isDangerZoneAction(message)) {
+    return wrapHandled(makeHelperExplanation(MESSAGES.DANGER_ZONE_DECLINE));
+  }
   if (REPORT_RE.test(message)) {
-    return wrapReply(makeRedirect(MESSAGES.REPORTS_REDIRECT_MESSAGE, buildHelperRedirectProposal(PAGE_ID.REPORTS, MESSAGES.REPORTS_REDIRECT_REASON, { activeGroupId: snapshot.activeGroupId, cycleSlug: snapshot.cycleSlug })));
+    return wrapHandled(
+      makeRedirect(
+        MESSAGES.REPORTS_REDIRECT_MESSAGE,
+        buildHelperRedirectProposal(PAGE_ID.REPORTS, MESSAGES.REPORTS_REDIRECT_REASON, {
+          activeGroupId: snapshot.activeGroupId,
+          cycleSlug: snapshot.cycleSlug,
+        }),
+      ),
+    );
   }
-  if (ADMIN_ACTION_RE.test(message) && snapshot.currentUserRole === "MEMBER") return wrapReply(makeHelperExplanation(MESSAGES.ADMIN_ROLE_DECLINE));
-  if (snapshot.activeGroupStatus === "ARCHIVED" && MUTATION_RE.test(message)) return wrapReply(makeHelperExplanation(MESSAGES.ARCHIVED_GROUP_DECLINE));
-  if (snapshot.isCycleLocked && pageId === PAGE_ID.EXPENSES && EXPENSE_EDIT_RE.test(message) && !EXPENSE_ADJUSTMENT_RE.test(message)) {
-    return wrapReply(makeHelperExplanation(MESSAGES.LOCKED_EXPENSE_DECLINE));
+  if (ADMIN_ACTION_RE.test(message) && snapshot.currentUserRole === "MEMBER") {
+    return wrapHandled(makeHelperExplanation(MESSAGES.ADMIN_ROLE_DECLINE));
+  }
+  if (
+    snapshot.activeGroupStatus === "ARCHIVED" &&
+    pageId !== PAGE_ID.SETTINGS &&
+    MUTATION_RE.test(message)
+  ) {
+    return wrapHandled(makeHelperExplanation(MESSAGES.ARCHIVED_GROUP_DECLINE));
+  }
+  if (
+    snapshot.isCycleLocked &&
+    pageId === PAGE_ID.EXPENSES &&
+    EXPENSE_EDIT_RE.test(message) &&
+    !EXPENSE_ADJUSTMENT_RE.test(message)
+  ) {
+    return wrapHandled(makeHelperExplanation(MESSAGES.LOCKED_EXPENSE_DECLINE));
   }
 
   const editAction = detectEditFlowIntent(message, pageId);
-  if (editAction) return startEditFlow(editAction, snapshot);
+  if (editAction) return wrapHandledResult(startEditFlow(editAction, snapshot));
 
   if (pageId === PAGE_ID.EXPENSES && CREATE_EXPENSE_RE.test(message)) {
     const oneShot = tryOneShotExpense(message, snapshot);
-    return oneShot ? wrapReply(oneShot) : startGuidedFlow("CREATE_EXPENSE", snapshot);
+    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("CREATE_EXPENSE", snapshot));
   }
   if (pageId === PAGE_ID.SPLIT_GROUPS && CREATE_GROUP_RE.test(message)) {
     const oneShot = tryOneShotGroup(message, snapshot);
-    return oneShot ? wrapReply(oneShot) : startGuidedFlow("CREATE_GROUP", snapshot);
+    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("CREATE_GROUP", snapshot));
   }
   if (pageId === PAGE_ID.SETTINGS && ADD_HANDLE_RE.test(message)) {
     const oneShot = tryOneShotHandle(message, snapshot);
-    return oneShot ? wrapReply(oneShot) : startGuidedFlow("ADD_SETTLEMENT_HANDLE", snapshot);
+    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("ADD_SETTLEMENT_HANDLE", snapshot));
   }
   if (pageId === PAGE_ID.SETTINGS && UPDATE_SETTINGS_RE.test(message)) {
     const oneShot = tryOneShotSettings(message, snapshot);
-    return oneShot ? wrapReply(oneShot) : startGuidedFlow("UPDATE_USER_SETTINGS", snapshot);
+    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("UPDATE_USER_SETTINGS", snapshot));
   }
   if (pageId === PAGE_ID.DASHBOARD && CONFIRM_SETTLEMENT_RE.test(message)) {
     const oneShot = tryOneShotConfirmSettlement(message, snapshot);
-    return oneShot ? wrapReply(oneShot) : startGuidedFlow("CONFIRM_SETTLEMENT", snapshot);
+    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("CONFIRM_SETTLEMENT", snapshot));
   }
 
   const guidedAction = detectGuidedFlowIntent(message, pageId);
-  if (guidedAction) return startGuidedFlow(guidedAction, snapshot);
+  if (guidedAction) return wrapHandledResult(startGuidedFlow(guidedAction, snapshot));
 
   const domainReply = answerDomainQuestion(message);
-  if (domainReply) return wrapReply(domainReply);
+  if (domainReply) return wrapHandled(domainReply);
 
   const redirectReply = resolveCrossPageRedirect(message, snapshot);
-  if (redirectReply) return wrapReply(redirectReply);
+  if (redirectReply) return wrapHandled(redirectReply);
 
-  if (EXPLAIN_RE.test(message)) return wrapReply(makeHelperExplanation(formatPageExplanation(snapshot)));
-  return wrapReply(makeHelperExplanation(MESSAGES.UNRECOGNIZED_FALLBACK));
+  if (OUT_OF_SCOPE_RE.test(message)) {
+    return {
+      status: HELPER_INTERNAL_TURN_STATUS.OUT_OF_SCOPE,
+      result: wrapReply(makeHelperExplanation(MESSAGES.UNRECOGNIZED_FALLBACK)),
+      summaryForHandoff: null,
+    };
+  }
+
+  return {
+    status: HELPER_INTERNAL_TURN_STATUS.UNRECOGNIZED,
+    result: wrapReply(makeHelperExplanation(MESSAGES.UNRECOGNIZED_FALLBACK)),
+    summaryForHandoff: null,
+  };
 }
 
 export function generateInternalHelperReply(request: HelperChatRequest): HelperChatResource {
-  return generateInternalHelperTurn(request, null).reply;
+  return generateInternalHelperTurn(request, null).result.reply;
 }

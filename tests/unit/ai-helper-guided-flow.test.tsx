@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import type {
+  HelperActionProposalResource,
+  HelperPageSnapshotRequest,
+} from "@/dto/ai-helper";
 import {
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
@@ -11,12 +14,17 @@ import {
 import {
   advanceGuidedFlow,
   detectGuidedFlowIntent,
+  hydrateFlowFromProposal,
+  hydrateGuidedFlow,
   startGuidedFlow,
 } from "@/components/shell/utils/ai-helper-guided-flow";
 
 const GROUP_ID = "11111111-1111-4111-8111-111111111111";
 const EXPENSE_ID_1 = "22222222-2222-4222-8222-222222222222";
 const SETTLEMENT_ID_1 = "44444444-4444-4444-8444-444444444444";
+
+const EXIT_PROMPT_FRAGMENT =
+  'Would you like to exit this guided form? Click Cancel or type "exit" to return to chat.';
 
 function makeSnapshot(
   overrides: Partial<HelperPageSnapshotRequest> = {},
@@ -272,7 +280,7 @@ describe("guided flow happy paths and inputKinds", () => {
 });
 
 describe("strict validation, re-ask loops, cancellation, and missing prerequisites", () => {
-  it("re-asks on short/empty description and keeps stepIndex and promptMeta", () => {
+  it("re-asks on short/empty description, keeps stepIndex/promptMeta, and asks whether to exit", () => {
     const snapshot = makeSnapshot();
     const s0 = startGuidedFlow("CREATE_EXPENSE", snapshot);
 
@@ -280,12 +288,13 @@ describe("strict validation, re-ask loops, cancellation, and missing prerequisit
       const retry = advanceGuidedFlow(s0.nextSession!, bad, snapshot);
       expect(retry.nextSession?.stepIndex).toBe(0);
       expect(retry.promptMeta?.fieldLabel).toBe("Merchant or description");
+      expect(retry.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
       assertCleanPrompt(retry.reply.message, retry.promptMeta?.fieldLabel);
     }
   });
 
   it.each(["abc", "-5", "0"])(
-    "re-asks on invalid CREATE_EXPENSE amount: %s",
+    "re-asks on invalid CREATE_EXPENSE amount (%s) with explicit exit prompt",
     (badAmount) => {
       const snapshot = makeSnapshot();
       const s0 = startGuidedFlow("CREATE_EXPENSE", snapshot);
@@ -294,11 +303,12 @@ describe("strict validation, re-ask loops, cancellation, and missing prerequisit
       const retry = advanceGuidedFlow(s1.nextSession!, badAmount, snapshot);
       expect(retry.nextSession?.stepIndex).toBe(1);
       expect(retry.promptMeta?.fieldLabel).toBe("Amount");
+      expect(retry.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
       assertCleanPrompt(retry.reply.message, retry.promptMeta?.fieldLabel);
     },
   );
 
-  it("re-asks on invalid category and keeps promptMeta options", () => {
+  it("re-asks on invalid category, keeps promptMeta options, and asks whether to exit", () => {
     const snapshot = makeSnapshot();
     const s0 = startGuidedFlow("CREATE_EXPENSE", snapshot);
     const s1 = advanceGuidedFlow(s0.nextSession!, "Sushi Bar", snapshot);
@@ -308,10 +318,11 @@ describe("strict validation, re-ask loops, cancellation, and missing prerequisit
     expect(retry.nextSession?.stepIndex).toBe(2);
     expect(retry.promptMeta?.inputKind).toBe("select");
     expect(retry.promptMeta?.options?.length).toBeGreaterThan(0);
+    expect(retry.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
     assertCleanPrompt(retry.reply.message, retry.promptMeta?.fieldLabel);
   });
 
-  it("re-asks on invalid date in CREATE_EXPENSE step 4", () => {
+  it("re-asks on invalid date in CREATE_EXPENSE step 4 with explicit exit prompt", () => {
     const snapshot = makeSnapshot();
     const s0 = startGuidedFlow("CREATE_EXPENSE", snapshot);
     const s1 = advanceGuidedFlow(s0.nextSession!, "Sushi Bar", snapshot);
@@ -321,11 +332,12 @@ describe("strict validation, re-ask loops, cancellation, and missing prerequisit
     const retry = advanceGuidedFlow(s3.nextSession!, "2026-02-31", snapshot);
     expect(retry.nextSession?.stepIndex).toBe(3);
     expect(retry.promptMeta?.inputKind).toBe("date");
+    expect(retry.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
     assertCleanPrompt(retry.reply.message, retry.promptMeta?.fieldLabel);
   });
 
   it.each(["0", "29", "abc"])(
-    "re-asks on invalid billingCycleAnchorDay: %s",
+    "re-asks on invalid billingCycleAnchorDay (%s) with explicit exit prompt",
     (badDay) => {
       const snapshot = makeSnapshot({
         pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
@@ -340,6 +352,7 @@ describe("strict validation, re-ask loops, cancellation, and missing prerequisit
       const retry = advanceGuidedFlow(s4.nextSession!, badDay, snapshot);
       expect(retry.nextSession?.stepIndex).toBe(4);
       expect(retry.promptMeta?.fieldLabel).toBe("Billing cycle day");
+      expect(retry.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
       assertCleanPrompt(retry.reply.message, retry.promptMeta?.fieldLabel);
     },
   );
@@ -393,5 +406,201 @@ describe("strict validation, re-ask loops, cancellation, and missing prerequisit
     );
     expect(lockedExpense.nextSession).toBeNull();
     expect(lockedExpense.reply.message).toContain("locked");
+  });
+});
+
+describe("hydrateGuidedFlow", () => {
+  it("pre-fills valid partial CREATE_EXPENSE fields and jumps to the first missing step", () => {
+    const snapshot = makeSnapshot();
+    const res = hydrateGuidedFlow(
+      "CREATE_EXPENSE",
+      {
+        description: "Trader Joe's",
+        amount: "42.50",
+      },
+      snapshot,
+    );
+
+    expect(res.nextSession?.stepIndex).toBe(2);
+    expect(res.nextSession?.values).toMatchObject({
+      description: "Trader Joe's",
+      amountCents: "4250",
+    });
+    expect(res.promptMeta?.fieldLabel).toBe("Category");
+    expect(res.promptMeta?.inputKind).toBe("select");
+  });
+
+  it("lands on the first invalid step when a supplied partial field fails validation", () => {
+    const snapshot = makeSnapshot();
+    const res = hydrateGuidedFlow(
+      "CREATE_EXPENSE",
+      {
+        description: "Coffee Shop",
+        amount: "-5.00",
+        category: "Dining & Social",
+        expenseDate: "2026-12-18",
+      },
+      snapshot,
+    );
+
+    expect(res.nextSession?.stepIndex).toBe(1);
+    expect(res.promptMeta?.fieldLabel).toBe("Amount");
+    expect(res.nextSession?.values.amountCents).toBeUndefined();
+  });
+
+  it("finalizes directly into ACTION_PROPOSAL when all CREATE_EXPENSE fields are valid", () => {
+    const snapshot = makeSnapshot();
+    const res = hydrateGuidedFlow(
+      "CREATE_EXPENSE",
+      {
+        description: "Ramen Shop",
+        amountCents: "2800",
+        category: "Dining & Social",
+        expenseDate: "2026-12-18",
+      },
+      snapshot,
+    );
+
+    expect(res.nextSession).toBeNull();
+    expect(res.promptMeta).toBeNull();
+    expect(res.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+    expect(res.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CREATE_EXPENSE);
+    expect(JSON.parse(res.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
+      groupId: GROUP_ID,
+      description: "Ramen Shop",
+      amountCents: 2800,
+      category: "Dining & Social",
+      expenseDate: "2026-12-18",
+    });
+  });
+
+  it("respects preconditions such as locked cycle on CREATE_EXPENSE", () => {
+    const res = hydrateGuidedFlow(
+      "CREATE_EXPENSE",
+      { description: "Milk", amount: "4.00" },
+      makeSnapshot({ isCycleLocked: true }),
+    );
+    expect(res.nextSession).toBeNull();
+    expect(res.promptMeta).toBeNull();
+    expect(res.reply.message).toContain("locked");
+  });
+
+  it("pre-fills CREATE_GROUP and jumps to the first missing field", () => {
+    const snapshot = makeSnapshot({
+      pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+      pathname: "/split-groups",
+    });
+    const res = hydrateGuidedFlow(
+      "CREATE_GROUP",
+      {
+        name: "Ski Trip",
+        baseCurrency: "EUR",
+      },
+      snapshot,
+    );
+    expect(res.nextSession?.stepIndex).toBe(2);
+    expect(res.promptMeta?.fieldLabel).toBe("Category");
+    expect(res.nextSession?.values).toMatchObject({
+      name: "Ski Trip",
+      baseCurrency: "EUR",
+    });
+  });
+});
+
+describe("hydrateFlowFromProposal", () => {
+  it("hydrates a CREATE_EXPENSE proposal back into step 0 with defaultValue pre-populated", () => {
+    const snapshot = makeSnapshot();
+    const proposal: HelperActionProposalResource = {
+      actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+      title: "Add shared expense",
+      targetMethod: "POST",
+      targetEndpoint: "/api/expenses",
+      confirmLabel: "Save expense",
+      payloadJson: JSON.stringify({
+        groupId: GROUP_ID,
+        description: "Sushi Bar",
+        category: "Dining & Social",
+        amountCents: 4550,
+        expenseDate: "2026-12-18",
+      }),
+      previewFields: [],
+    };
+
+    const hydrated = hydrateFlowFromProposal(proposal, snapshot);
+    expect(hydrated).not.toBeNull();
+    expect(hydrated?.nextSession?.action).toBe("CREATE_EXPENSE");
+    expect(hydrated?.nextSession?.stepIndex).toBe(0);
+    expect(hydrated?.promptMeta?.fieldLabel).toBe("Merchant or description");
+    expect(hydrated?.promptMeta?.defaultValue).toBe("Sushi Bar");
+
+    const step1 = advanceGuidedFlow(hydrated!.nextSession!, "Sushi Bar", snapshot);
+    expect(step1.promptMeta?.defaultValue).toBe("45.50");
+  });
+
+  it("hydrates UPDATE_USER_SETTINGS notificationPrefs proposal into step 0", () => {
+    const snapshot = makeSnapshot({
+      pageId: HELPER_PAGE_ID.SETTINGS,
+      pathname: "/settings",
+    });
+    const proposal: HelperActionProposalResource = {
+      actionType: HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS,
+      title: "Update user settings",
+      targetMethod: "PATCH",
+      targetEndpoint: "/api/users/me/settings",
+      confirmLabel: "Save settings",
+      payloadJson: JSON.stringify({
+        notificationPrefs: { smsNudgesOptIn: true },
+      }),
+      previewFields: [],
+    };
+
+    const hydrated = hydrateFlowFromProposal(proposal, snapshot);
+    expect(hydrated?.nextSession?.action).toBe("UPDATE_USER_SETTINGS");
+    expect(hydrated?.nextSession?.stepIndex).toBe(0);
+    expect(hydrated?.promptMeta?.defaultValue).toBe("smsNudgesOptIn");
+  });
+
+  it("delegates UPDATE_EXPENSE proposal to hydrateEditFlow at step 3 with formatted defaultValue", () => {
+    const snapshot = makeSnapshot();
+    const proposal: HelperActionProposalResource = {
+      actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+      title: "Edit expense",
+      targetMethod: "PATCH",
+      targetEndpoint: `/api/expenses/${EXPENSE_ID_1}`,
+      confirmLabel: "Save changes",
+      payloadJson: JSON.stringify({
+        groupId: GROUP_ID,
+        expenseId: EXPENSE_ID_1,
+        amountCents: 12000,
+      }),
+      previewFields: [],
+    };
+
+    const hydrated = hydrateFlowFromProposal(proposal, snapshot);
+    expect(hydrated?.nextSession?.action).toBe("EDIT_EXPENSE");
+    expect(hydrated?.nextSession?.stepIndex).toBe(3);
+    expect(hydrated?.promptMeta?.fieldLabel).toBe("New amount");
+    expect(hydrated?.promptMeta?.defaultValue).toBe("120.00");
+  });
+
+  it("returns null for invalid JSON or unknown actionType", () => {
+    const snapshot = makeSnapshot();
+    const badJson: HelperActionProposalResource = {
+      actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+      title: "Broken",
+      targetMethod: "POST",
+      targetEndpoint: "/api/expenses",
+      confirmLabel: "Save",
+      payloadJson: "{not-json",
+      previewFields: [],
+    };
+    expect(hydrateFlowFromProposal(badJson, snapshot)).toBeNull();
+
+    const unknownAction = {
+      ...badJson,
+      actionType: "UNKNOWN_ACTION" as HelperActionProposalResource["actionType"],
+      payloadJson: "{}",
+    };
+    expect(hydrateFlowFromProposal(unknownAction, snapshot)).toBeNull();
   });
 });

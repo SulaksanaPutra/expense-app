@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   getUserIdMock,
@@ -39,13 +39,17 @@ vi.mock("@/lib/security/rate-limit", () => ({
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
-import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import type {
+  HelperPageSnapshotRequest,
+  HelperStatusResponse,
+} from "@/dto/ai-helper";
 import { AiServiceUnavailableError, UnauthenticatedError } from "@/lib/errors";
 import {
   GROUP_STATUS,
   HELPER_CHAT_ROLE,
   HELPER_PAGE_ID,
   HELPER_RESPONSE_KIND,
+  HELPER_STATUS_REASON,
   MEMBER_ROLE,
   MEMBER_STATUS,
 } from "@/types";
@@ -209,5 +213,70 @@ describe("POST /api/ai-helper/chat — HTTP route, auth, validation & stacked ra
     });
     expect(dailyRes.status).toBe(429);
     expect(dailyRes.headers.get("Retry-After")).toBe("43200");
+  });
+});
+
+describe("GET /api/ai-helper/status — readiness endpoint & rate-limit exemption", () => {
+  const originalGeminiKey = process.env.GEMINI_API_KEY;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getUserIdMock.mockResolvedValue(USER_ID);
+    checkRateLimitMock.mockResolvedValue({
+      allowed: false,
+      retryAfterSeconds: 3600,
+    });
+  });
+
+  afterEach(() => {
+    if (originalGeminiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalGeminiKey;
+    }
+  });
+
+  it("returns 401 when unauthenticated", async () => {
+    getUserIdMock.mockRejectedValueOnce(new UnauthenticatedError());
+
+    const res = await app.request("/api/ai-helper/status", { method: "GET" });
+    expect(res.status).toBe(401);
+    const json = (await res.json()) as { code: string };
+    expect(json.code).toBe("UNAUTHENTICATED");
+    expect(checkRateLimitMock).not.toHaveBeenCalled();
+    expect(generateReplyMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 200 with Cache-Control: no-store and is exempt from rate limits and LLM calls", async () => {
+    process.env.GEMINI_API_KEY = "configured-key";
+    const okRes = await app.request("/api/ai-helper/status", { method: "GET" });
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("Cache-Control")).toBe("no-store");
+    const okBody = (await okRes.json()) as HelperStatusResponse;
+    expect(okBody).toEqual({
+      data: {
+        liveAvailable: true,
+        reason: HELPER_STATUS_REASON.OK,
+      },
+    });
+
+    delete process.env.GEMINI_API_KEY;
+    const missingRes = await app.request("/api/ai-helper/status", {
+      method: "GET",
+    });
+    expect(missingRes.status).toBe(200);
+    expect(missingRes.headers.get("Cache-Control")).toBe("no-store");
+    const missingBody = (await missingRes.json()) as HelperStatusResponse;
+    expect(missingBody).toEqual({
+      data: {
+        liveAvailable: false,
+        reason: HELPER_STATUS_REASON.MISSING_API_KEY,
+      },
+    });
+
+    expect(checkRateLimitMock).not.toHaveBeenCalled();
+    expect(generateReplyMock).not.toHaveBeenCalled();
+    expect(getUserIdMock).toHaveBeenCalledTimes(2);
+    expect(getByGroupAndUserMock).not.toHaveBeenCalled();
   });
 });

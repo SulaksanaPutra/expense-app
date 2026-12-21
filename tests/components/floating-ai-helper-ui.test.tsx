@@ -45,6 +45,7 @@ import {
 import { resetHelperLiveCooldown } from "@/components/shell/utils/ai-helper-client";
 import * as inspectorUtils from "@/components/shell/utils/ai-helper-inspector";
 import type {
+  HelperChatRequest,
   HelperChatResponse,
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
@@ -109,7 +110,7 @@ function installChatFetchMock(
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (!url.includes("/api/ai-helper/chat")) {
-      return new Response(JSON.stringify({ data: { events: [] } }), {
+      return new Response(JSON.stringify({ data: { liveAvailable: false, reason: "MISSING_API_KEY" } }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -290,7 +291,11 @@ describe("FloatingAiHelper", () => {
 
     renderHelper();
     await user.click(screen.getByTestId("floating-ai-helper-launcher"));
-    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-1"));
+    await user.type(
+      screen.getByTestId("floating-ai-helper-input"),
+      "Why is my balance higher this month?",
+    );
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
 
     const welcome = await screen.findByTestId("floating-ai-helper-welcome");
     await waitFor(() => {
@@ -330,7 +335,7 @@ describe("FloatingAiHelper", () => {
     expect(screen.queryByTestId("floating-ai-helper-mode-banner")).not.toBeInTheDocument();
   });
 
-  it("hides quick chips during GUIDED_FORM/CONFIRMATION, renders flat sibling proposal with no Ready badge, and restores chips after Cancel and Confirm", async () => {
+  it("hides quick chips during GUIDED_FORM/CONFIRMATION, renders Edit in form button and active retweak input, and restores chips after Cancel and Confirm", async () => {
     const user = userEvent.setup();
     mockPathname = "/expenses";
     mockSearchParams = new URLSearchParams(`group=${UUID_GROUP_ID}&cycle=2026-11`);
@@ -388,6 +393,29 @@ describe("FloatingAiHelper", () => {
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     expect(screen.queryByTestId("action-preview-card-confirm")).not.toBeInTheDocument();
 
+    // CONFIRMATION mode exposes "Edit in form" and active chat-to-retweak input
+    expect(screen.getByTestId("floating-ai-helper-edit-in-form")).toHaveTextContent(
+      "Edit in form",
+    );
+    expect(screen.getByTestId("floating-ai-helper-input")).toHaveAttribute(
+      "placeholder",
+      "Request a change (e.g. change amount to $25)",
+    );
+
+    // Clicking "Edit in form" supersedes the proposal and opens hydrated GUIDED_FORM
+    await user.click(screen.getByTestId("floating-ai-helper-edit-in-form"));
+    expect(await screen.findByTestId("ai-helper-controller-guided")).toBeInTheDocument();
+    expect(screen.queryByTestId("ai-helper-controller-confirmation")).not.toBeInTheDocument();
+    expect(screen.getByTestId("floating-ai-helper-guided-input")).toHaveValue("Sushi Bar");
+
+    await user.click(screen.getByTestId("floating-ai-helper-cancel-flow"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("ai-helper-controller-guided")).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId("ai-helper-controller-chat")).toBeInTheDocument();
+    expect(screen.getByTestId("floating-ai-helper-quick-chip-0")).toBeVisible();
+
+    await runGuidedExpenseFlow("Ramen Shop", "28.00");
     await user.click(screen.getByTestId("floating-ai-helper-cancel-action"));
     await waitFor(() => {
       expect(screen.queryByTestId("ai-helper-controller-confirmation")).not.toBeInTheDocument();
@@ -402,6 +430,167 @@ describe("FloatingAiHelper", () => {
     });
     expect(screen.getByTestId("ai-helper-controller-chat")).toBeInTheDocument();
     expect(screen.getByTestId("floating-ai-helper-quick-chip-0")).toBeVisible();
+  });
+
+  it("hydrates GUIDED_FORM at the first missing step when AI-live returns guidedFormHandoff", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/expenses";
+    mockSearchParams = new URLSearchParams(`group=${UUID_GROUP_ID}&cycle=2026-11`);
+
+    const snapshot: HelperPageSnapshotRequest = {
+      pageId: "expenses",
+      pathname: "/expenses",
+      activeGroupId: UUID_GROUP_ID,
+      activeGroupName: "Apt 4B Roommates",
+      activeGroupStatus: "ACTIVE",
+      currentUserRole: "ADMIN",
+      cycleSlug: "2026-11",
+      currency: "USD",
+      isCycleLocked: false,
+      visibleKpis: [],
+      activeFilterSummary: null,
+    };
+
+    installChatFetchMock([
+      {
+        status: 200,
+        body: {
+          data: {
+            kind: "EXPLANATION",
+            message: "I filled in the description and amount. Choose a category next.",
+            capabilities: [],
+            followUpChips: [],
+            actionProposal: null,
+            actionPreviewFields: [],
+            redirectProposal: null,
+            guidedFormHandoff: {
+              action: "CREATE_EXPENSE",
+              valuesJson: JSON.stringify({
+                description: "Trader Joe's",
+                amount: "42.50",
+              }),
+            },
+          },
+        } satisfies HelperChatResponse,
+      },
+    ]);
+
+    renderHelper({ initialGroupId: UUID_GROUP_ID, snapshot });
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.type(
+      screen.getByTestId("floating-ai-helper-input"),
+      "Spent 42.50 at Trader Joe's",
+    );
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+
+    expect(await screen.findByTestId("ai-helper-controller-guided")).toBeInTheDocument();
+    expect(screen.getByText(/Step 3 of 4/i)).toBeInTheDocument();
+    expect(screen.getByTestId("floating-ai-helper-guided-select")).toBeInTheDocument();
+  });
+
+  it("propagates lastInspectedElement and activeProposal inside handoffContext to AI-live", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/expenses";
+    mockSearchParams = new URLSearchParams(`group=${UUID_GROUP_ID}&cycle=2026-11`);
+
+    const snapshot: HelperPageSnapshotRequest = {
+      pageId: "expenses",
+      pathname: "/expenses",
+      activeGroupId: UUID_GROUP_ID,
+      activeGroupName: "Apt 4B Roommates",
+      activeGroupStatus: "ACTIVE",
+      currentUserRole: "ADMIN",
+      cycleSlug: "2026-11",
+      currency: "USD",
+      isCycleLocked: false,
+      visibleKpis: [],
+      activeFilterSummary: null,
+    };
+
+    const capturedRequests: HelperChatRequest[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/ai-helper/chat") && typeof init?.body === "string") {
+        capturedRequests.push(JSON.parse(init.body) as HelperChatRequest);
+        return new Response(
+          JSON.stringify({
+            data: {
+              kind: "EXPLANATION",
+              message: "Got your context.",
+              capabilities: [],
+              followUpChips: [],
+              actionProposal: null,
+              actionPreviewFields: [],
+              redirectProposal: null,
+            },
+          } satisfies HelperChatResponse),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ data: { events: [] } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    renderHelper({
+      initialGroupId: UUID_GROUP_ID,
+      snapshot,
+      pageContent: (
+        <section data-testid="kpi-net-settlement-balance">+$42.50</section>
+      ),
+    });
+
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await user.click(screen.getByTestId("kpi-net-settlement-balance"));
+
+    expect(
+      await screen.findByTestId("floating-ai-helper-inspect-preview-chip"),
+    ).toBeInTheDocument();
+
+    // Ask a free-form follow-up referencing the inspected element
+    await user.type(
+      screen.getByTestId("floating-ai-helper-input"),
+      "Why is this number positive?",
+    );
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+
+    await waitFor(() => {
+      expect(capturedRequests).toHaveLength(1);
+    });
+    expect(capturedRequests[0]?.handoffContext?.lastInspectedElement).toMatchObject({
+      label: "Net Settlement Balance",
+    });
+
+    // Build a deterministic expense proposal and send a chat-to-retweak message
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-1"));
+    await user.type(screen.getByTestId("floating-ai-helper-guided-input"), "Sushi Bar");
+    await user.click(screen.getByTestId("floating-ai-helper-guided-submit"));
+    await user.type(screen.getByTestId("floating-ai-helper-guided-input"), "45.50");
+    await user.click(screen.getByTestId("floating-ai-helper-guided-submit"));
+    await user.click(screen.getByTestId("floating-ai-helper-guided-select"));
+    await user.click(await screen.findByRole("option", { name: "Dining & Social" }));
+    await user.click(screen.getByTestId("floating-ai-helper-guided-submit"));
+    await user.click(screen.getByTestId("floating-ai-helper-guided-submit"));
+
+    expect(await screen.findByTestId("ai-helper-controller-confirmation")).toBeInTheDocument();
+
+    await user.type(
+      screen.getByTestId("floating-ai-helper-input"),
+      "Change the amount to $25",
+    );
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+
+    await waitFor(() => {
+      expect(capturedRequests).toHaveLength(2);
+    });
+    expect(capturedRequests[1]?.handoffContext?.activeProposal).toMatchObject({
+      actionType: "CREATE_EXPENSE",
+      title: "Add shared expense",
+    });
   });
 
   it("renders tour-spotlight Inspect overlay with section label, explains clicked registered target, and restores quick chips", async () => {
