@@ -6,6 +6,8 @@
  * Tailwind arbitrary value token (e.g. `text-[13px]`, `bg-[#0066cc]`,
  * `rounded-[18px]`, `shadow-[...]`, `w-[248px]`, etc.), grouped by utility
  * category with exact counts, unique values, and `file:line` references.
+ * Also bans Tailwind `!important` utility overrides (e.g. `!h-8`, `!px-3`)
+ * and arbitrary child selectors (e.g. `[&>button]:...`) inside JSX className strings.
  *
  * Usage:
  *   node verifications/tier1/a11y/audit-arbitrary-classes.mjs [--root=.] [--json] [--fail-on-match] [--category=rounded,bg,text]
@@ -28,6 +30,16 @@ const ARBITRARY_TOKEN_RE =
 // Matches Tailwind arbitrary CSS property tokens like `[background:#ff00aa]` or `hover:[color:red]`
 const ARBITRARY_PROP_RE =
   /(?<![A-Za-z0-9_])((?:[a-z0-9-]+:)*\[[a-z][a-z0-9-]*:[^\]\s"'`]+\])/g;
+
+// Matches Tailwind `!important` utility overrides (e.g. `!h-8`, `!px-3`, `!px-0`, `sm:!p-2`)
+// ONLY evaluated inside JSX className string literals / template literal text chunks so JS `!isFoo` is never flagged.
+const IMPORTANT_UTILITY_RE =
+  /(?:^|\s)((?:[a-z0-9[\]>:&-]+:)*!-?[a-z][a-z0-9-]*(?:\/[0-9.]+|\[[^\]\s"'`]+\])?)(?=\s|$)/g;
+
+// Matches Tailwind arbitrary child selectors like `[&>button]:h-8` or `sm:[&_svg]:size-4`
+// inside JSX className string literals / template literal text chunks.
+const ARBITRARY_CHILD_SELECTOR_RE =
+  /(?:^|\s)((?:[a-z0-9-]+:)*\[&[^\s\]"'`]*\]:[^\s"'`]*)/g;
 
 const VISUAL_INLINE_STYLE_KEYS = new Set([
   "color",
@@ -149,6 +161,7 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
     });
 
     // TSX AST pass: flag static visual keys inside JSX style={{ ... }}
+    // and check JSX className strings for `!important` overrides & arbitrary child selectors.
     // Skip stylesheet-less root document error boundaries (components rendering <html> without importing CSS)
     if (absPath.endsWith(".tsx")) {
       const sf = ts.createSourceFile(
@@ -178,6 +191,131 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
         ts.forEachChild(node, detectRootDocBoundary);
       };
       detectRootDocBoundary(sf);
+
+      const scanClassString = (text, node) => {
+        const lineNum =
+          sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+
+        IMPORTANT_UTILITY_RE.lastIndex = 0;
+        let impMatch;
+        while ((impMatch = IMPORTANT_UTILITY_RE.exec(text)) !== null) {
+          const token = impMatch[1];
+          const category = "important-override";
+          if (allowedCategories && !allowedCategories.has(category)) continue;
+          occurrences.push({
+            file: relPath,
+            line: lineNum,
+            token,
+            category,
+          });
+        }
+
+        ARBITRARY_CHILD_SELECTOR_RE.lastIndex = 0;
+        let childMatch;
+        while ((childMatch = ARBITRARY_CHILD_SELECTOR_RE.exec(text)) !== null) {
+          const token = childMatch[1];
+          const category = "arbitrary-child-selector";
+          if (allowedCategories && !allowedCategories.has(category)) continue;
+          occurrences.push({
+            file: relPath,
+            line: lineNum,
+            token,
+            category,
+          });
+        }
+      };
+
+      const visitClassNameExpr = (expr) => {
+        if (!expr) return;
+        if (
+          ts.isStringLiteral(expr) ||
+          ts.isNoSubstitutionTemplateLiteral(expr)
+        ) {
+          scanClassString(expr.text, expr);
+          return;
+        }
+        if (ts.isTemplateExpression(expr)) {
+          scanClassString(expr.head.text, expr.head);
+          for (const span of expr.templateSpans) {
+            visitClassNameExpr(span.expression);
+            scanClassString(span.literal.text, span.literal);
+          }
+          return;
+        }
+        if (ts.isConditionalExpression(expr)) {
+          visitClassNameExpr(expr.whenTrue);
+          visitClassNameExpr(expr.whenFalse);
+          return;
+        }
+        if (ts.isBinaryExpression(expr)) {
+          const kind = expr.operatorToken.kind;
+          if (
+            kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+            kind === ts.SyntaxKind.BarBarToken ||
+            kind === ts.SyntaxKind.QuestionQuestionToken
+          ) {
+            visitClassNameExpr(expr.right);
+          } else if (kind === ts.SyntaxKind.PlusToken) {
+            visitClassNameExpr(expr.left);
+            visitClassNameExpr(expr.right);
+          }
+          return;
+        }
+        if (
+          ts.isParenthesizedExpression(expr) ||
+          ts.isAsExpression(expr) ||
+          ts.isSatisfiesExpression(expr) ||
+          ts.isNonNullExpression(expr)
+        ) {
+          visitClassNameExpr(expr.expression);
+          return;
+        }
+        if (ts.isArrayLiteralExpression(expr)) {
+          for (const el of expr.elements) {
+            visitClassNameExpr(el);
+          }
+          return;
+        }
+        if (ts.isCallExpression(expr)) {
+          for (const arg of expr.arguments) {
+            visitClassNameExpr(arg);
+          }
+          return;
+        }
+        if (ts.isObjectLiteralExpression(expr)) {
+          for (const prop of expr.properties) {
+            if (ts.isPropertyAssignment(prop)) {
+              if (
+                ts.isStringLiteral(prop.name) ||
+                ts.isNoSubstitutionTemplateLiteral(prop.name)
+              ) {
+                scanClassString(prop.name.text, prop.name);
+              }
+            }
+          }
+        }
+      };
+
+      const visitClassNames = (node) => {
+        if (
+          ts.isJsxAttribute(node) &&
+          ts.isIdentifier(node.name) &&
+          node.name.text === "className" &&
+          node.initializer
+        ) {
+          if (ts.isStringLiteral(node.initializer)) {
+            scanClassString(node.initializer.text, node.initializer);
+          } else if (
+            ts.isJsxExpression(node.initializer) &&
+            node.initializer.expression
+          ) {
+            visitClassNameExpr(node.initializer.expression);
+          }
+        }
+        ts.forEachChild(node, visitClassNames);
+      };
+      visitClassNames(sf);
+
       if (rendersHtmlRoot && !importsCss) {
         continue;
       }
@@ -306,7 +444,7 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
   }
 
   const sortedCategories = [...byCategory.entries()]
-    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+    .sort((a, b) => b[1].count - a[1] || a[0].localeCompare(b[0]))
     .map(([category, data]) => ({
       category,
       count: data.count,

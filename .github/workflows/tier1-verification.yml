@@ -111,7 +111,7 @@ jobs:
         run: |
           mkdir -p reports/tier1
           node _trusted_verifications/verifications/tier1/run-tier1-local.mjs \
-            --gate=typecheck,lint,knip,a11y-dom-ids,arbitrary-classes,design-tokens,dependency-cruiser,verify-layer-boundaries,verify-architecture-patterns,verify-error-contracts,verify-client-http-contracts,verify-typed-constants,verify-ledger-atomicity,verify-ui-primitives,migration-audit,squawk,schema-contracts,openapi-contract-audit,controller-auth-guards,suppression-gate,production-stub-scan \
+            --gate=typecheck,lint,knip,a11y-dom-ids,arbitrary-classes,design-tokens,dependency-cruiser,verify-layer-boundaries,verify-architecture-patterns,verify-error-contracts,verify-client-http-contracts,verify-typed-constants,verify-ledger-atomicity,migration-audit,squawk,schema-contracts,openapi-contract-audit,controller-auth-guards,suppression-gate,production-stub-scan,verify-no-use-effect,verify-query-key-factories,verify-no-raw-client-fetch,verify-route-loading,verify-centralized-formatters \
             --strict \
             --root=. \
             --baseline-allowlist=_trusted_verifications/verifications \
