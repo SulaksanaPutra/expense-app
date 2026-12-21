@@ -431,7 +431,9 @@ describe("aiHelperService — Gemini REST client, tool loop & registry enforceme
     };
     const emptyPrompt = emptyBody.systemInstruction.parts[0]?.text ?? "";
     expect(emptyPrompt).toContain(HELPER_SECURITY_DIRECTIVE);
-    expect(emptyPrompt).not.toContain("[HANDOFF_CONTEXT] ");
+    expect(emptyPrompt).not.toContain(
+      `${HELPER_GEMINI_CONFIG.HANDOFF_CONTEXT_PREFIX}${HELPER_GEMINI_CONFIG.OPEN_BRACE}`,
+    );
   });
 
   it("sanitizes valid guidedFormHandoff on EXPLANATION replies and drops malformed or unknown-action handoffs", async () => {

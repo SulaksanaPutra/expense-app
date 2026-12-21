@@ -105,6 +105,7 @@ describe("Security Hardening Verification", () => {
       remaining: 1,
       retryAfterSeconds: 0,
       backend: "memory",
+      degraded: false,
     });
 
     const second = await checkRateLimit({ key, limit: 2, windowSeconds: 60 });
@@ -113,6 +114,7 @@ describe("Security Hardening Verification", () => {
       remaining: 0,
       retryAfterSeconds: 0,
       backend: "memory",
+      degraded: false,
     });
 
     const third = await checkRateLimit({ key, limit: 2, windowSeconds: 60 });

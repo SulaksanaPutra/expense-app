@@ -833,7 +833,9 @@ export function hydrateFlowFromProposal(
       for (const field of candidates) {
         if (payload[field] !== undefined) {
           editValues.field = field;
-          editValues.value = String(payload[field]);
+          if (field !== "amountCents") {
+            editValues.value = String(payload[field]);
+          }
           break;
         }
       }

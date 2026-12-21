@@ -589,7 +589,7 @@ describe("FloatingAiHelper", () => {
     });
     expect(capturedRequests[1]?.handoffContext?.activeProposal).toMatchObject({
       actionType: "CREATE_EXPENSE",
-      title: "Add shared expense",
+      title: "Create Expense",
     });
   });
 

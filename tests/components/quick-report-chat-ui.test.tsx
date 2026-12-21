@@ -516,10 +516,12 @@ describe("QuickReportChatDrawer (#246)", () => {
     });
 
     // 2. Do not overwrite newly typed prompt when an in-flight request fails
-    let resolveDeferred: ((res: Response) => void) | null = null;
+    const deferred: { resolve: ((res: Response) => void) | null } = {
+      resolve: null,
+    };
     fetchMock.mockReturnValueOnce(
       new Promise<Response>((resolve) => {
-        resolveDeferred = resolve;
+        deferred.resolve = resolve;
       }),
     );
     fireEvent.change(input, {
@@ -533,11 +535,11 @@ describe("QuickReportChatDrawer (#246)", () => {
     fireEvent.change(input, {
       target: { value: "New draft question" },
     });
-    resolveDeferred?.(jsonResponse({ error: "Server error." }, 500));
+    deferred.resolve?.(jsonResponse({ error: "Bad request." }, 400));
 
     await waitFor(() => {
       expect(screen.getByTestId("quick-chat-banner").textContent).toContain(
-        "Server error.",
+        "Bad request.",
       );
     });
     expect(input.value).toBe("New draft question");

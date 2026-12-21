@@ -57,7 +57,7 @@ import type {
 import {
   RecordNotFoundError,
   UnauthenticatedError,
-  ValidationDomainError,
+  ValidationError,
 } from "@/lib/errors";
 import {
   GROUP_STATUS,
@@ -575,7 +575,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(forwardedInput.request.handoffContext).toEqual(handoffContext);
   });
 
-  it("rejects unknown keys and oversized fields in handoffContext with ValidationDomainError", async () => {
+  it("rejects unknown keys and oversized fields in handoffContext with ValidationError", async () => {
     const baseInput = {
       message: "Change the amount to $25",
       pageSnapshot: buildSnapshot(),
@@ -589,7 +589,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
           extraKey: "not allowed",
         },
       }),
-    ).rejects.toBeInstanceOf(ValidationDomainError);
+    ).rejects.toBeInstanceOf(ValidationError);
 
     await expect(
       aiHelperController.chat({
@@ -602,7 +602,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
           },
         },
       }),
-    ).rejects.toBeInstanceOf(ValidationDomainError);
+    ).rejects.toBeInstanceOf(ValidationError);
 
     await expect(
       aiHelperController.chat({
@@ -618,7 +618,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
           },
         },
       }),
-    ).rejects.toBeInstanceOf(ValidationDomainError);
+    ).rejects.toBeInstanceOf(ValidationError);
 
     await expect(
       aiHelperController.chat({
@@ -635,7 +635,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
           },
         },
       }),
-    ).rejects.toBeInstanceOf(ValidationDomainError);
+    ).rejects.toBeInstanceOf(ValidationError);
 
     await expect(
       aiHelperController.chat({
@@ -646,7 +646,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
           ),
         },
       }),
-    ).rejects.toBeInstanceOf(ValidationDomainError);
+    ).rejects.toBeInstanceOf(ValidationError);
 
     expect(generateReplyMock).not.toHaveBeenCalled();
   });

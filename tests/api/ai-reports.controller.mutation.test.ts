@@ -9,8 +9,10 @@ import {
   AI_CHAT_STATUS,
   AI_REPORT_LIMITS,
   EXPENSE_CATEGORY,
+  GROUP_CATEGORY,
   GROUP_MEMBER_ERROR_CODES,
   GROUP_STATUS,
+  GROUP_TYPE,
   MEMBER_ROLE,
   MEMBER_STATUS,
   REPORT_DATASET,
@@ -22,6 +24,8 @@ import {
   REPORT_TEMPLATE_LIMITS,
   REPORT_TIME_WINDOW,
   SPLIT_METHOD,
+  SPLIT_MODE,
+  type Group,
   type GroupMember,
   type ReportTemplate,
   type User,
@@ -34,6 +38,7 @@ const {
   getByGroupAndUserMock,
   listMembersByUserMock,
   listMembersByGroupsMock,
+  listGroupsByIdsMock,
   listUsersByIdsMock,
   runExpenseReportQueryMock,
 } = vi.hoisted(() => ({
@@ -43,6 +48,7 @@ const {
   getByGroupAndUserMock: vi.fn(),
   listMembersByUserMock: vi.fn(),
   listMembersByGroupsMock: vi.fn(),
+  listGroupsByIdsMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
   runExpenseReportQueryMock: vi.fn(),
 }));
@@ -64,6 +70,10 @@ vi.mock("@/services/group-members.service", () => ({
     listByUser: listMembersByUserMock,
     listByGroups: listMembersByGroupsMock,
   },
+}));
+
+vi.mock("@/services/groups.service", () => ({
+  groupsService: { listByIds: listGroupsByIdsMock },
 }));
 
 vi.mock("@/services/users.service", () => ({
@@ -137,6 +147,39 @@ function makeUser(id: string, fullName: string, email: string): User {
   };
 }
 
+function makeGroup(
+  id: string,
+  name: string,
+  baseCurrency = "USD",
+  status: Group["status"] = GROUP_STATUS.ACTIVE,
+): Group {
+  return {
+    id,
+    name,
+    slug: name.toLowerCase().replace(/\s+/g, "-"),
+    group_type: GROUP_TYPE.TRIP,
+    category: GROUP_CATEGORY.TRIP,
+    status,
+    base_currency: baseCurrency,
+    split_mode: SPLIT_MODE.EQUAL,
+    operational_budget_cents: null,
+    billing_cycle_anchor_day: 1,
+    cycle_reset_day: 1,
+    trip_auto_archive_enabled: false,
+    trip_auto_archive_days: 30,
+    residential_lease_prompt_enabled: false,
+    zero_balance_since: null,
+    lease_prompt_snoozed_until: null,
+    archived_at: null,
+    archived_by: null,
+    invite_token: "invite-token",
+    invite_token_version: 1,
+    created_by: USER_ID,
+    created_at: TS,
+    updated_at: TS,
+  };
+}
+
 describe("aiReportsController mutation coverage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -150,6 +193,15 @@ describe("aiReportsController mutation coverage", () => {
       makeMember(GROUP_A, USER_ID),
       makeMember(GROUP_A, CO_USER_ID),
     ]);
+    listGroupsByIdsMock.mockImplementation(async (ids: string[]) => {
+      const serverGroups = [
+        makeGroup(GROUP_A, "Bali Villa", "USD"),
+        makeGroup(GROUP_A, "Bali Villa Dup", "USD"),
+        makeGroup(GROUP_B, "Tokyo Trip", "USD"),
+        makeGroup(UNAUTHORIZED_GROUP, "Secret", "USD"),
+      ];
+      return serverGroups.filter((group) => ids.includes(group.id));
+    });
     listUsersByIdsMock.mockResolvedValue([
       makeUser(USER_ID, "Alex Putra", "alex@example.com"),
       makeUser(CO_USER_ID, "Budi Santoso", "budi@example.com"),
