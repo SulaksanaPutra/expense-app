@@ -7,6 +7,7 @@ const { ctrl } = vi.hoisted(() => ({
     aiReportsChatTurn: vi.fn(),
     aiReportsLivePreview: vi.fn(),
     aiReportsQuickChat: vi.fn(),
+    aiReportsStatus: vi.fn(),
     reportTemplatesList: vi.fn(),
     reportTemplatesGet: vi.fn(),
     reportTemplatesCreate: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("@/controllers/ai-reports.controller", () => ({
     createChatTurn: ctrl.aiReportsChatTurn,
     createLivePreview: ctrl.aiReportsLivePreview,
     quickChat: ctrl.aiReportsQuickChat,
+    status: ctrl.aiReportsStatus,
   },
 }));
 vi.mock("@/controllers/report-templates.controller", () => ({
@@ -62,7 +64,7 @@ describe("route-catchall-reports-ai", () => {
   });
 
   it("wires domain REST endpoints with expected methods, paths, status codes, and origin forwarding", async () => {
-    const cases: Array<{ method: string; path: string; status: number; mock: ReturnType<typeof vi.fn>; expectOrigin?: boolean }> = [
+    const cases: Array<{ method: string; path: string; status: number; mock: ReturnType<typeof vi.fn>; expectOrigin?: boolean; expectNoStore?: boolean }> = [
       {
         method: "POST",
         path: "/api/reports/preview",
@@ -74,6 +76,13 @@ describe("route-catchall-reports-ai", () => {
         path: "/api/reports/execute",
         status: 200,
         mock: ctrl.reportsExecuteUnsaved,
+      },
+      {
+        method: "GET",
+        path: "/api/ai/reports/status",
+        status: 200,
+        mock: ctrl.aiReportsStatus,
+        expectNoStore: true,
       },
       {
         method: "POST",
@@ -150,6 +159,9 @@ describe("route-catchall-reports-ai", () => {
         expect(tc.mock).toHaveBeenCalledWith(
           expect.objectContaining({ origin: "http://localhost:3000" }),
         );
+      }
+      if (tc.expectNoStore) {
+        expect(res.headers.get("Cache-Control")).toBe("no-store");
       }
     }
   });

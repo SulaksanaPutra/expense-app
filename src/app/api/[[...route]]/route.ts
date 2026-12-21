@@ -83,6 +83,7 @@ const RATE_LIMIT_EXEMPT_PATHS = new Set<string>([
   "/api/health",
   "/api/ready",
   "/api/ai-helper/status",
+  "/api/ai/reports/status",
 ]);
 
 function rateLimit(
@@ -332,6 +333,11 @@ app.post(
 app.post("/reports/preview", dispatch(reportsController.preview));
 app.post("/reports/execute", dispatch(reportsController.executeUnsaved));
 
+app.get("/ai/reports/status", async (c) => {
+  c.header("Cache-Control", "no-store");
+  const result = await aiReportsController.status();
+  return c.json(result, 200);
+});
 app.post("/ai/reports/builder", dispatch(aiReportsController.createChatTurn));
 app.post(
   "/ai/reports/preview",

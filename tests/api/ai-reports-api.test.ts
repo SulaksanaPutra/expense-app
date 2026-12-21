@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "@/app/api/[[...route]]/route";
-import { AiServiceUnavailableError, DOMAIN_ERROR_CODES } from "@/lib/errors";
+import type { AiReportStatusResponse } from "@/dto/ai-reports";
+import {
+  AiServiceUnavailableError,
+  DOMAIN_ERROR_CODES,
+  UnauthenticatedError,
+} from "@/lib/errors";
 import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
+  AI_REPORT_STATUS_REASON,
   EXPENSE_CATEGORY,
   REPORT_DATASET,
   REPORT_GROUP_BY,
@@ -20,6 +26,7 @@ const routeMocks = vi.hoisted(() => ({
   createChatTurn: vi.fn(),
   createLivePreview: vi.fn(),
   quickChat: vi.fn(),
+  status: vi.fn(),
 }));
 
 vi.mock("@/lib/security/rate-limit", () => ({
@@ -37,6 +44,7 @@ vi.mock("@/controllers/ai-reports.controller", () => ({
     createChatTurn: routeMocks.createChatTurn,
     createLivePreview: routeMocks.createLivePreview,
     quickChat: routeMocks.quickChat,
+    status: routeMocks.status,
   },
 }));
 
@@ -312,5 +320,67 @@ describe("AI Reports API stacked rate limits & Hono routing (/api/ai/reports/*)"
     expect(res.status).toBe(503);
     const json = (await res.json()) as { code: string };
     expect(json.code).toBe(DOMAIN_ERROR_CODES.AI_SERVICE_UNAVAILABLE);
+  });
+});
+
+describe("GET /api/ai/reports/status — readiness endpoint & rate-limit exemption", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    routeMocks.checkRateLimit.mockResolvedValue({
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: 3600,
+      backend: "memory",
+    });
+  });
+
+  it("returns 200 with Cache-Control: no-store and is exempt from rate limits", async () => {
+    const okPayload: AiReportStatusResponse = {
+      data: {
+        liveAvailable: true,
+        reason: AI_REPORT_STATUS_REASON.OK,
+      },
+    };
+    routeMocks.status.mockResolvedValueOnce(okPayload);
+
+    const res = await app.request("/api/ai/reports/status", { method: "GET" });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await res.json()).toEqual(okPayload);
+    expect(routeMocks.status).toHaveBeenCalledTimes(1);
+    expect(routeMocks.checkRateLimit).not.toHaveBeenCalled();
+    expect(routeMocks.resolveRateLimitActorKey).not.toHaveBeenCalled();
+    expect(routeMocks.createChatTurn).not.toHaveBeenCalled();
+    expect(routeMocks.createLivePreview).not.toHaveBeenCalled();
+    expect(routeMocks.quickChat).not.toHaveBeenCalled();
+  });
+
+  it("returns degraded status payload with Cache-Control: no-store when unavailable", async () => {
+    const cooldownPayload: AiReportStatusResponse = {
+      data: {
+        liveAvailable: false,
+        reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+      },
+    };
+    routeMocks.status.mockResolvedValueOnce(cooldownPayload);
+
+    const res = await app.request("/api/ai/reports/status", { method: "GET" });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await res.json()).toEqual(cooldownPayload);
+    expect(routeMocks.checkRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("maps UnauthenticatedError to HTTP 401 without calling checkRateLimit", async () => {
+    routeMocks.status.mockRejectedValueOnce(new UnauthenticatedError());
+
+    const res = await app.request("/api/ai/reports/status", { method: "GET" });
+
+    expect(res.status).toBe(401);
+    const json = (await res.json()) as { code: string };
+    expect(json.code).toBe(DOMAIN_ERROR_CODES.UNAUTHENTICATED);
+    expect(routeMocks.checkRateLimit).not.toHaveBeenCalled();
   });
 });
