@@ -8,7 +8,7 @@ import { shellController } from "@/controllers/shell.controller";
 import { userSettingsController } from "@/controllers/user-settings.controller";
 import type { UserSettingResource } from "@/dto/user-settings";
 import { handleSsrError } from "@/lib/errors/ssr";
-import { RecordNotFoundError, UnauthenticatedError } from "@/lib/errors";
+import { RecordNotFoundError } from "@/lib/errors";
 import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
 
 async function loadSettingOrFallback<T>(

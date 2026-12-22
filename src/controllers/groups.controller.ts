@@ -17,7 +17,6 @@ import {
   AccessDeniedError,
   DomainConflictError,
   RecordNotFoundError,
-  ValidationError,
 } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";

@@ -9,8 +9,6 @@ import {
   GROUP_COLUMN,
   GROUP_STATUS,
   type Group,
-  type GroupMember,
-  type GroupMemberUpdate,
   type GroupStatus,
   type GroupUpdate,
 } from "@/types";

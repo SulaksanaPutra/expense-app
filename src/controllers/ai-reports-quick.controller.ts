@@ -33,9 +33,7 @@ import {
   MEMBER_STATUS,
   REPORT_ENTITY_TYPE,
   REPORT_TEMPLATE_LIMITS,
-  type GroupMember,
-  type ReportEntityType,
-  type User,
+  type Group,
 } from "@/types";
 
 async function quickChat(
@@ -157,7 +155,11 @@ async function quickChat(
         listMembersByUser: groupMembersService.listByUser,
         ...(request.groups
           ? {
-              listGroupsByIds: async (ids: string[]) =>
+              listGroupsByIds: async (
+                ids: string[],
+              ): Promise<
+                Array<Pick<Group, "id" | "name" | "status" | "base_currency">>
+              > =>
                 request
                   .groups!.filter((g) => ids.includes(g.id))
                   .map((g) => ({

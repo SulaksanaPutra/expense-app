@@ -45,8 +45,6 @@ import {
   REPORT_TIME_WINDOW,
   SPLIT_METHOD,
   type GroupMember,
-  type ReportEntityType,
-  type User,
 } from "@/types";
 
 async function createChatTurn(

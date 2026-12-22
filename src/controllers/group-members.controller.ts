@@ -331,7 +331,7 @@ async function updateShares(
       const sharePercentage =
         idx === request.memberShares.length - 1
           ? Number(((10_000 - assignedBps) / 100).toFixed(2))
-          : (() => {
+          : ((): number => {
               const bps = Math.round((units / totalUnits) * 10_000);
               assignedBps += bps;
               return Number((bps / 100).toFixed(2));
