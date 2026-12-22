@@ -1058,7 +1058,6 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
         const res = await apiFetch<{
           total_count: number;
           rows: unknown[];
-          summary: unknown[];
         }>("/rest/v1/rpc/run_expense_report_query", {
           method: "POST",
           key: ANON_KEY!,
@@ -1072,7 +1071,6 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
         expect(res.ok).toBe(true);
         expect(res.data?.total_count).toBe(0);
         expect(res.data?.rows).toEqual([]);
-        expect(res.data?.summary).toEqual([]);
       });
 
       it("returns 4 itemized rows and accurate multi-currency KPIs for member JWT", async () => {
