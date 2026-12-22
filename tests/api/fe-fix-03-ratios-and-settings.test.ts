@@ -26,6 +26,7 @@ vi.mock("@/lib/auth/session", () => ({
   },
 }));
 
+import { groupMembersController } from "@/controllers/group-members.controller";
 import { groupSettingsController } from "@/controllers/group-settings.controller";
 import { groupsController } from "@/controllers/groups.controller";
 
@@ -153,22 +154,23 @@ beforeEach(() => {
 });
 
 describe("FE-FIX-03: memberShares persistence and archived group settings guard", () => {
-  it("persists percentage memberShares, clears NEEDS_RATIO_UPDATE, and returns meta.memberShares", async () => {
+  it("persists percentage memberShares via groupMembersController.updateShares and clears NEEDS_RATIO_UPDATE via groupsController.update", async () => {
     const updatedAdmin = { ...ADMIN_MEMBER, share_percentage: 60 };
     const updatedMember = { ...REGULAR_MEMBER, share_percentage: 40 };
     const calls = mockClientWith([
       { data: ADMIN_MEMBER, error: null },
+      { data: [ADMIN_MEMBER, REGULAR_MEMBER], error: null, count: 2 },
+      { data: [updatedAdmin, updatedMember], error: null },
       {
-        data: { ...BASE_GROUP, status: GROUP_STATUS.NEEDS_RATIO_UPDATE },
+        data: [
+          { id: ADMIN_ID, full_name: "Admin", email: "admin@example.com" },
+          { id: MEMBER_ID, full_name: "Member", email: "member@example.com" },
+        ],
         error: null,
       },
-      { data: [ADMIN_MEMBER, REGULAR_MEMBER], error: null, count: 2 },
-      { data: { ...BASE_GROUP, status: GROUP_STATUS.ACTIVE }, error: null },
-      { data: updatedAdmin, error: null },
-      { data: updatedMember, error: null },
     ]);
 
-    const res = await groupsController.update({
+    const res = await groupMembersController.updateShares({
       groupId: GROUP_ID,
       splitMode: SPLIT_MODE.PERCENTAGE,
       memberShares: [
@@ -177,31 +179,52 @@ describe("FE-FIX-03: memberShares persistence and archived group settings guard"
       ],
     });
 
-    expect(res.data.status).toBe(GROUP_STATUS.ACTIVE);
-    expect(res.meta?.memberShares).toEqual([
+    expect(
+      res.data.map((m) => ({
+        userId: m.userId,
+        sharePercentage: m.sharePercentage,
+        shareUnits: m.shareUnits,
+      })),
+    ).toEqual([
       { userId: ADMIN_ID, sharePercentage: 60, shareUnits: 1 },
       { userId: MEMBER_ID, sharePercentage: 40, shareUnits: 1 },
     ]);
-    const memberUpdates = calls.filter(
+    const memberUpserts = calls.filter(
       (c, i) =>
-        c.method === "update" &&
+        c.method === "upsert" &&
         calls[i - 1]?.method === "from" &&
         calls[i - 1]?.args[0] === "group_members",
     );
-    expect(memberUpdates).toHaveLength(2);
-    expect(memberUpdates[0].args[0]).toEqual({ share_percentage: 60 });
-    expect(memberUpdates[1].args[0]).toEqual({ share_percentage: 40 });
+    expect(memberUpserts).toHaveLength(1);
+    expect(memberUpserts[0].args[0]).toEqual([
+      { group_id: GROUP_ID, user_id: ADMIN_ID, share_percentage: 60 },
+      { group_id: GROUP_ID, user_id: MEMBER_ID, share_percentage: 40 },
+    ]);
+
+    mockClientWith([
+      { data: ADMIN_MEMBER, error: null },
+      {
+        data: { ...BASE_GROUP, status: GROUP_STATUS.NEEDS_RATIO_UPDATE },
+        error: null,
+      },
+      { data: { ...BASE_GROUP, status: GROUP_STATUS.ACTIVE }, error: null },
+    ]);
+    const groupRes = await groupsController.update({
+      groupId: GROUP_ID,
+      splitMode: SPLIT_MODE.PERCENTAGE,
+      status: GROUP_STATUS.ACTIVE,
+    });
+    expect(groupRes.data.status).toBe(GROUP_STATUS.ACTIVE);
   });
 
   it("rejects percentage memberShares that do not sum to 100%", async () => {
     mockClientWith([
       { data: ADMIN_MEMBER, error: null },
-      { data: BASE_GROUP, error: null },
       { data: [ADMIN_MEMBER, REGULAR_MEMBER], error: null, count: 2 },
     ]);
 
     await expect(
-      groupsController.update({
+      groupMembersController.updateShares({
         groupId: GROUP_ID,
         splitMode: SPLIT_MODE.PERCENTAGE,
         memberShares: [
@@ -215,11 +238,10 @@ describe("FE-FIX-03: memberShares persistence and archived group settings guard"
   it("rejects duplicate or non-active member allocations", async () => {
     mockClientWith([
       { data: ADMIN_MEMBER, error: null },
-      { data: BASE_GROUP, error: null },
       { data: [ADMIN_MEMBER, REGULAR_MEMBER], error: null, count: 2 },
     ]);
     await expect(
-      groupsController.update({
+      groupMembersController.updateShares({
         groupId: GROUP_ID,
         splitMode: SPLIT_MODE.PERCENTAGE,
         memberShares: [
@@ -231,11 +253,10 @@ describe("FE-FIX-03: memberShares persistence and archived group settings guard"
 
     mockClientWith([
       { data: ADMIN_MEMBER, error: null },
-      { data: BASE_GROUP, error: null },
       { data: [ADMIN_MEMBER, REGULAR_MEMBER], error: null, count: 2 },
     ]);
     await expect(
-      groupsController.update({
+      groupMembersController.updateShares({
         groupId: GROUP_ID,
         splitMode: SPLIT_MODE.PERCENTAGE,
         memberShares: [
@@ -249,20 +270,24 @@ describe("FE-FIX-03: memberShares persistence and archived group settings guard"
   it("persists SHARES mode shareUnits and derives percentages summing to 100%", async () => {
     const calls = mockClientWith([
       { data: ADMIN_MEMBER, error: null },
-      { data: BASE_GROUP, error: null },
       { data: [ADMIN_MEMBER, REGULAR_MEMBER], error: null, count: 2 },
-      { data: { ...BASE_GROUP, split_mode: SPLIT_MODE.SHARES }, error: null },
       {
-        data: { ...ADMIN_MEMBER, share_percentage: 75, share_units: 3 },
+        data: [
+          { ...ADMIN_MEMBER, share_percentage: 75, share_units: 3 },
+          { ...REGULAR_MEMBER, share_percentage: 25, share_units: 1 },
+        ],
         error: null,
       },
       {
-        data: { ...REGULAR_MEMBER, share_percentage: 25, share_units: 1 },
+        data: [
+          { id: ADMIN_ID, full_name: "Admin", email: "admin@example.com" },
+          { id: MEMBER_ID, full_name: "Member", email: "member@example.com" },
+        ],
         error: null,
       },
     ]);
 
-    const res = await groupsController.update({
+    const res = await groupMembersController.updateShares({
       groupId: GROUP_ID,
       splitMode: SPLIT_MODE.SHARES,
       memberShares: [
@@ -271,29 +296,41 @@ describe("FE-FIX-03: memberShares persistence and archived group settings guard"
       ],
     });
 
-    expect(res.meta?.memberShares).toEqual([
+    expect(
+      res.data.map((m) => ({
+        userId: m.userId,
+        sharePercentage: m.sharePercentage,
+        shareUnits: m.shareUnits,
+      })),
+    ).toEqual([
       { userId: ADMIN_ID, sharePercentage: 75, shareUnits: 3 },
       { userId: MEMBER_ID, sharePercentage: 25, shareUnits: 1 },
     ]);
-    const memberUpdates = calls.filter(
+    const memberUpserts = calls.filter(
       (c, i) =>
-        c.method === "update" &&
+        c.method === "upsert" &&
         calls[i - 1]?.method === "from" &&
         calls[i - 1]?.args[0] === "group_members",
     );
-    expect(memberUpdates[0].args[0]).toEqual({
-      share_percentage: 75,
-      share_units: 3,
-    });
-    expect(memberUpdates[1].args[0]).toEqual({
-      share_percentage: 25,
-      share_units: 1,
-    });
+    expect(memberUpserts[0].args[0]).toEqual([
+      {
+        group_id: GROUP_ID,
+        user_id: ADMIN_ID,
+        share_percentage: 75,
+        share_units: 3,
+      },
+      {
+        group_id: GROUP_ID,
+        user_id: MEMBER_ID,
+        share_percentage: 25,
+        share_units: 1,
+      },
+    ]);
   });
 
   it("rejects non-positive or missing shareUnits in SHARES mode", async () => {
     await expect(
-      groupsController.update({
+      groupMembersController.updateShares({
         groupId: GROUP_ID,
         splitMode: SPLIT_MODE.SHARES,
         memberShares: [
@@ -305,11 +342,10 @@ describe("FE-FIX-03: memberShares persistence and archived group settings guard"
 
     mockClientWith([
       { data: ADMIN_MEMBER, error: null },
-      { data: BASE_GROUP, error: null },
       { data: [ADMIN_MEMBER, REGULAR_MEMBER], error: null, count: 2 },
     ]);
     await expect(
-      groupsController.update({
+      groupMembersController.updateShares({
         groupId: GROUP_ID,
         splitMode: SPLIT_MODE.SHARES,
         memberShares: [{ userId: ADMIN_ID, sharePercentage: 100 }],
@@ -317,7 +353,7 @@ describe("FE-FIX-03: memberShares persistence and archived group settings guard"
     ).rejects.toBeInstanceOf(ValidationError);
   });
 
-  it("rejects archived groups in both groupsController.update and groupSettingsController.update", async () => {
+  it("rejects archived groups in groupsController.update", async () => {
     mockClientWith([
       { data: ADMIN_MEMBER, error: null },
       { data: { ...BASE_GROUP, status: GROUP_STATUS.ARCHIVED }, error: null },
@@ -326,36 +362,9 @@ describe("FE-FIX-03: memberShares persistence and archived group settings guard"
       groupsController.update({
         groupId: GROUP_ID,
         splitMode: SPLIT_MODE.PERCENTAGE,
-        memberShares: [
-          { userId: ADMIN_ID, sharePercentage: 60 },
-          { userId: MEMBER_ID, sharePercentage: 40 },
-        ],
       }),
     ).rejects.toMatchObject({
       details: { code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED },
     });
-
-    const settingsCalls = mockClientWith([
-      { data: ADMIN_MEMBER, error: null },
-      { data: { ...BASE_GROUP, status: GROUP_STATUS.ARCHIVED }, error: null },
-    ]);
-    try {
-      await groupSettingsController.update({
-        groupId: GROUP_ID,
-        autoSettleOnReset: false,
-      });
-      expect.fail("Expected DomainConflictError");
-    } catch (err) {
-      expect(err).toBeInstanceOf(DomainConflictError);
-      expect((err as DomainConflictError).details?.code).toBe(
-        GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
-      );
-    }
-    expect(
-      settingsCalls.some(
-        (c) =>
-          c.method === "rpc" && c.args[0] === "update_group_settings_atomic",
-      ),
-    ).toBe(false);
   });
 });

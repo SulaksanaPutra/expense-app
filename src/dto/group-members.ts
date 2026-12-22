@@ -1,5 +1,10 @@
 import { createTransformer } from "@/lib/transform";
-import type { GroupMember, MemberRole, MemberStatus } from "@/types";
+import type {
+  GroupMember,
+  MemberRole,
+  MemberStatus,
+  SplitMode,
+} from "@/types";
 import type { ApiResponse } from "./common";
 import type { UserResource } from "./users";
 
@@ -40,3 +45,15 @@ export type ListGroupMembersResponse = ApiResponse<
   GroupMemberResource[],
   { groupId?: string; totalCount?: number }
 >;
+
+export interface UpdateGroupMemberSharesRequest {
+  groupId: string;
+  splitMode?: SplitMode;
+  memberShares: Array<{
+    userId: string;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+}
+
+export type UpdateGroupMemberSharesResponse = ApiResponse<GroupMemberResource[]>;

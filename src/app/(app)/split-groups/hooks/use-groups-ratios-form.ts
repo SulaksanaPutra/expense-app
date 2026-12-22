@@ -188,24 +188,41 @@ export function useGroupsRatiosForm({
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
+      const sharesResponse = await fetchResponse("/api/group-members/shares", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groupId: group.id, splitMode, memberShares }),
+      });
+      const sharesPayload = await parseJsonSafe<{
+        error?: string;
+        data?: Array<{
+          userId: string;
+          sharePercentage: number;
+          shareUnits: number;
+        }>;
+      }>(sharesResponse, {}, "use-groups-ratios-form:shares");
+
+      if (!sharesResponse.ok || !sharesPayload.data) {
+        setError(sharesPayload.error || "Unable to save split ratios.");
+        return;
+      }
+
+      const groupPatch: { splitMode: GroupResource["splitMode"]; status?: "ACTIVE" } =
+        { splitMode };
+      if (group.status === "NEEDS_RATIO_UPDATE") {
+        groupPatch.status = "ACTIVE";
+      }
       const response = await fetchResponse(
         `/api/groups/${encodeURIComponent(group.id)}`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ splitMode, memberShares }),
+          body: JSON.stringify(groupPatch),
         },
       );
       const payload = await parseJsonSafe<{
         error?: string;
         data?: GroupResource;
-        meta?: {
-          memberShares?: Array<{
-            userId: string;
-            sharePercentage: number;
-            shareUnits: number;
-          }>;
-        };
       }>(response, {}, "use-groups-ratios-form:submit");
 
       if (!response.ok || !payload.data) {
@@ -214,8 +231,12 @@ export function useGroupsRatiosForm({
       }
 
       const resolvedMemberShares =
-        payload.meta?.memberShares && payload.meta.memberShares.length > 0
-          ? payload.meta.memberShares
+        sharesPayload.data.length > 0
+          ? sharesPayload.data.map((m) => ({
+              userId: m.userId,
+              sharePercentage: m.sharePercentage,
+              shareUnits: m.shareUnits,
+            }))
           : memberShares;
 
       const modeLabel =

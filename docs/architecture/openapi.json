@@ -2499,6 +2499,46 @@
         }
       }
     },
+    "/api/group-members/shares": {
+      "put": {
+        "operationId": "put_group_members_shares",
+        "tags": ["group-members"],
+        "summary": "PUT /api/group-members/shares",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": { "type": "array", "items": { "type": "object" } },
+                    "meta": { "type": "object" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Bad Request" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "Not Found" },
+          "500": { "description": "Internal Server Error" }
+        }
+      }
+    },
     "/api/groups/{groupId}/settings": {
       "parameters": [
         {

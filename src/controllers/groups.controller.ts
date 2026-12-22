@@ -212,16 +212,7 @@ async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
         ])
         .optional(),
       cycleResetDay: z.number().int().min(1).max(28).optional(),
-      memberShares: z
-        .array(
-          z.object({
-            userId: z.uuid(),
-            sharePercentage: z.number().finite().min(0).max(100).optional(),
-            shareUnits: z.number().int().positive().optional(),
-          }),
-        )
-        .min(1)
-        .optional(),
+      status: z.enum([GROUP_STATUS.ACTIVE]).optional(),
     }),
     rawInput,
   );
@@ -238,104 +229,6 @@ async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
     });
   }
 
-  let normalizedMemberShares:
-    | Array<{ userId: string; sharePercentage: number; shareUnits?: number }>
-    | undefined;
-
-  if (request.memberShares) {
-    const effectiveSplitMode = request.splitMode ?? existing.split_mode;
-    const { members } = await groupMembersService.listByGroup(request.groupId, {
-      page: 1,
-      pageSize: 200,
-    });
-    const activeMemberIds = new Set(
-      members
-        .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-        .map((m) => m.user_id),
-    );
-    const seen = new Set<string>();
-    for (const item of request.memberShares) {
-      if (seen.has(item.userId)) {
-        throw new ValidationError(
-          "Duplicate member allocation in memberShares.",
-        );
-      }
-      seen.add(item.userId);
-      if (!activeMemberIds.has(item.userId)) {
-        throw new ValidationError(
-          "Member shares can only be assigned to active group members.",
-        );
-      }
-    }
-
-    if (effectiveSplitMode === SPLIT_MODE.SHARES) {
-      let totalUnits = 0;
-      for (const item of request.memberShares) {
-        if (
-          typeof item.shareUnits !== "number" ||
-          !Number.isInteger(item.shareUnits) ||
-          item.shareUnits < 1
-        ) {
-          throw new ValidationError(
-            "Each member must have a positive integer shareUnits value in SHARES mode.",
-          );
-        }
-        totalUnits += item.shareUnits;
-      }
-      let assignedBps = 0;
-      normalizedMemberShares = request.memberShares.map((item, idx) => {
-        const units = item.shareUnits as number;
-        let sharePercentage: number;
-        if (idx === request.memberShares!.length - 1) {
-          sharePercentage = Number(((10_000 - assignedBps) / 100).toFixed(2));
-        } else {
-          const bps = Math.round((units / totalUnits) * 10_000);
-          assignedBps += bps;
-          sharePercentage = Number((bps / 100).toFixed(2));
-        }
-        return {
-          userId: item.userId,
-          sharePercentage,
-          shareUnits: units,
-        };
-      });
-    } else {
-      let totalBps = 0;
-      normalizedMemberShares = request.memberShares.map((item) => {
-        if (
-          typeof item.sharePercentage !== "number" ||
-          !Number.isFinite(item.sharePercentage) ||
-          item.sharePercentage < 0 ||
-          item.sharePercentage > 100
-        ) {
-          throw new ValidationError(
-            "Each member sharePercentage must be a number between 0 and 100.",
-          );
-        }
-        const scaled = item.sharePercentage * 100;
-        const bps = Math.round(scaled);
-        if (Math.abs(scaled - bps) > 1e-6) {
-          throw new ValidationError(
-            "Share percentages support up to 2 decimal places.",
-          );
-        }
-        totalBps += bps;
-        return {
-          userId: item.userId,
-          sharePercentage: Number((bps / 100).toFixed(2)),
-          ...(item.shareUnits !== undefined
-            ? { shareUnits: item.shareUnits }
-            : {}),
-        };
-      });
-      if (totalBps !== 10_000) {
-        throw new ValidationError(
-          `Split percentages must sum to 100.00% (currently ${(totalBps / 100).toFixed(2)}%).`,
-        );
-      }
-    }
-  }
-
   const updated = await groupsService.update(request.groupId, {
     ...(request.name !== undefined ? { name: request.name } : {}),
     ...(request.category !== undefined ? { category: request.category } : {}),
@@ -348,33 +241,17 @@ async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
     ...(request.cycleResetDay !== undefined
       ? { cycle_reset_day: request.cycleResetDay }
       : {}),
-    ...(normalizedMemberShares &&
+    ...(request.status !== undefined &&
     existing.status === GROUP_STATUS.NEEDS_RATIO_UPDATE
-      ? { status: GROUP_STATUS.ACTIVE }
+      ? { status: request.status }
       : {}),
   });
-
-  let updatedShares:
-    | Array<{ userId: string; sharePercentage: number; shareUnits: number }>
-    | undefined;
-  if (normalizedMemberShares) {
-    const updatedRows = await groupsService.updateMemberShares(
-      request.groupId,
-      normalizedMemberShares,
-    );
-    updatedShares = updatedRows.map((row) => ({
-      userId: row.user_id,
-      sharePercentage: row.share_percentage,
-      shareUnits: row.share_units,
-    }));
-  }
 
   return {
     data: GroupResource.from({
       ...updated,
       currentUserRole: MEMBER_ROLE.ADMIN,
     }),
-    ...(updatedShares ? { meta: { memberShares: updatedShares } } : {}),
   };
 }
 

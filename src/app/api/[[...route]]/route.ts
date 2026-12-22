@@ -417,6 +417,7 @@ app.patch(
   "/group-members/:userId",
   dispatch(groupMembersController.updateRole),
 );
+app.put("/group-members/shares", dispatch(groupMembersController.updateShares));
 app.delete("/group-members/:userId", dispatch(groupMembersController.remove));
 
 app.get("/group-invites", dispatch(groupInvitesController.list));

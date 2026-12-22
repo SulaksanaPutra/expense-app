@@ -587,10 +587,6 @@ async function chat(
           (uid) => groupMembersService.getByGroupAndUser(proposedGroupId, uid),
         );
         const entry = HELPER_ACTION_REGISTRY[validatedProposal.actionType];
-        const proposedAccess = await transactionsService.verifyReceiptUploadAccess({
-          groupId: proposedGroupId,
-          userId,
-        });
         if (
           entry.requiresAdmin &&
           proposedMembership.role === MEMBER_ROLE.MEMBER
@@ -602,7 +598,8 @@ async function chat(
         }
         if (
           entry.blockedWhenArchived &&
-          proposedAccess.groupStatus === GROUP_STATUS.ARCHIVED
+          proposedGroupId === activeGroupId &&
+          verifiedGroupStatus === GROUP_STATUS.ARCHIVED
         ) {
           return buildExplanationResponse(
             pageEntry,

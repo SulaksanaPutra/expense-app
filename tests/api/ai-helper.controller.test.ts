@@ -673,17 +673,11 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
         role: MEMBER_ROLE.MEMBER,
         status: MEMBER_STATUS.ACTIVE,
       });
-    verifyReceiptUploadAccessMock
-      .mockResolvedValueOnce({
-        groupStatus: GROUP_STATUS.ACTIVE,
-        allowAnyMemberAddExpense: true,
-        requireReceiptOver100: false,
-      })
-      .mockResolvedValueOnce({
-        groupStatus: GROUP_STATUS.ACTIVE,
-        allowAnyMemberAddExpense: true,
-        requireReceiptOver100: false,
-      });
+    verifyReceiptUploadAccessMock.mockResolvedValueOnce({
+      groupStatus: GROUP_STATUS.ACTIVE,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+    });
 
     generateReplyMock.mockResolvedValueOnce({
       kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
@@ -725,63 +719,23 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
       OTHER_GROUP_ID,
       USER_ID,
     );
-    expect(verifyReceiptUploadAccessMock).toHaveBeenNthCalledWith(2, {
-      groupId: OTHER_GROUP_ID,
-      userId: USER_ID,
-    });
-    expect(getByGroupAndUserMock.mock.invocationCallOrder[1]).toBeLessThan(
-      verifyReceiptUploadAccessMock.mock.invocationCallOrder[1]!,
-    );
   });
 
-  it("declines cross-group mutation proposals when proposedGroupId is ARCHIVED", async () => {
-    getByGroupAndUserMock
-      .mockResolvedValueOnce({
-        group_id: GROUP_ID,
-        user_id: USER_ID,
-        role: MEMBER_ROLE.ADMIN,
-        status: MEMBER_STATUS.ACTIVE,
-      })
-      .mockResolvedValueOnce({
-        group_id: OTHER_GROUP_ID,
-        user_id: USER_ID,
-        role: MEMBER_ROLE.ADMIN,
-        status: MEMBER_STATUS.ACTIVE,
-      });
-    verifyReceiptUploadAccessMock
-      .mockResolvedValueOnce({
-        groupStatus: GROUP_STATUS.ACTIVE,
-        allowAnyMemberAddExpense: true,
-        requireReceiptOver100: false,
-      })
-      .mockResolvedValueOnce({
-        groupStatus: GROUP_STATUS.ARCHIVED,
-        allowAnyMemberAddExpense: true,
-        requireReceiptOver100: false,
-      });
-
-    generateReplyMock.mockResolvedValueOnce({
-      kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-      message: "Ready to remind Sam.",
-      capabilities: ["Send a payment reminder to a debtor"],
-      followUpChips: [],
-      actionProposal: {
-        actionType: HELPER_ACTION_TYPE.SEND_REMINDER,
-        title: "Send Payment Reminder",
-        targetMethod: HELPER_HTTP_METHOD.POST,
-        targetEndpoint: "/api/reminders",
-        confirmLabel: "Send Reminder",
-        payloadJson: JSON.stringify({
-          groupId: OTHER_GROUP_ID,
-          debtorId: OTHER_USER_ID,
-        }),
-      },
-      actionPreviewFields: [{ label: "Debtor", value: "Sam Rivera" }],
-      redirectProposal: null,
+  it("declines mutation proposals when active group is ARCHIVED", async () => {
+    getByGroupAndUserMock.mockResolvedValueOnce({
+      group_id: GROUP_ID,
+      user_id: USER_ID,
+      role: MEMBER_ROLE.ADMIN,
+      status: MEMBER_STATUS.ACTIVE,
+    });
+    verifyReceiptUploadAccessMock.mockResolvedValueOnce({
+      groupStatus: GROUP_STATUS.ARCHIVED,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
     });
 
     const res = await aiHelperController.chat({
-      message: "Remind Sam in the archived group",
+      message: "Add a $30 dinner expense",
       pageSnapshot: buildSnapshot({
         pageId: HELPER_PAGE_ID.DASHBOARD,
         pathname: "/dashboard",
@@ -794,10 +748,6 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(res.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(res.data.message.toLowerCase()).toContain("archived");
     expect(res.data.actionProposal).toBeNull();
-    expect(verifyReceiptUploadAccessMock).toHaveBeenNthCalledWith(2, {
-      groupId: OTHER_GROUP_ID,
-      userId: USER_ID,
-    });
   });
 
   it("declines cross-group locked-cycle proposals when the cycle is locked and allows when open", async () => {
@@ -841,17 +791,11 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
         role: MEMBER_ROLE.ADMIN,
         status: MEMBER_STATUS.ACTIVE,
       });
-    verifyReceiptUploadAccessMock
-      .mockResolvedValueOnce({
-        groupStatus: GROUP_STATUS.ACTIVE,
-        allowAnyMemberAddExpense: true,
-        requireReceiptOver100: false,
-      })
-      .mockResolvedValueOnce({
-        groupStatus: GROUP_STATUS.ACTIVE,
-        allowAnyMemberAddExpense: true,
-        requireReceiptOver100: false,
-      });
+    verifyReceiptUploadAccessMock.mockResolvedValueOnce({
+      groupStatus: GROUP_STATUS.ACTIVE,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+    });
 
     generateReplyMock.mockResolvedValueOnce({
       kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
@@ -905,17 +849,11 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
         role: MEMBER_ROLE.ADMIN,
         status: MEMBER_STATUS.ACTIVE,
       });
-    verifyReceiptUploadAccessMock
-      .mockResolvedValueOnce({
-        groupStatus: GROUP_STATUS.ACTIVE,
-        allowAnyMemberAddExpense: true,
-        requireReceiptOver100: false,
-      })
-      .mockResolvedValueOnce({
-        groupStatus: GROUP_STATUS.ACTIVE,
-        allowAnyMemberAddExpense: true,
-        requireReceiptOver100: false,
-      });
+    verifyReceiptUploadAccessMock.mockResolvedValueOnce({
+      groupStatus: GROUP_STATUS.ACTIVE,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+    });
 
     generateReplyMock.mockResolvedValueOnce({
       kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,

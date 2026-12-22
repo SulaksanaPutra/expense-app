@@ -3,13 +3,19 @@ import type { ApiResponse } from "@/dto/common";
 import {
   GroupMemberResource,
   type ListGroupMembersResponse,
+  type UpdateGroupMemberSharesRequest,
+  type UpdateGroupMemberSharesResponse,
 } from "@/dto/group-members";
 import { UserResource } from "@/dto/users";
 import {
   assertActiveGroupAdmin,
   assertActiveGroupMember,
 } from "@/lib/auth/guards";
-import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
+import {
+  AccessDeniedError,
+  RecordNotFoundError,
+  ValidationError,
+} from "@/lib/errors";
 import {
   buildFallbackUserResource,
   hydrateMapById,
@@ -18,7 +24,14 @@ import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { authSession } from "@/lib/auth/session";
 import { usersService } from "@/services/users.service";
-import { GROUP_MEMBER_ERROR_CODES, MEMBER_ROLE, MEMBER_STATUS } from "@/types";
+import {
+  GROUP_MEMBER_ERROR_CODES,
+  GROUP_SHARE_ERROR_CODES,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
+  SPLIT_MODE,
+} from "@/types";
+import { validateAndNormalizeMemberShares } from "@/utils/group-shares";
 
 async function list(rawInput: unknown = {}): Promise<ListGroupMembersResponse> {
   const request = parseInput(
@@ -237,9 +250,84 @@ async function remove(
   };
 }
 
+async function updateShares(
+  rawInput: unknown,
+): Promise<UpdateGroupMemberSharesResponse> {
+  const request: UpdateGroupMemberSharesRequest = parseInput(
+    z.object({
+      groupId: z.uuid(),
+      splitMode: z
+        .enum([
+          SPLIT_MODE.EQUAL,
+          SPLIT_MODE.PERCENTAGE,
+          SPLIT_MODE.SHARES,
+          SPLIT_MODE.CUSTOM,
+        ])
+        .optional(),
+      memberShares: z
+        .array(
+          z.object({
+            userId: z.uuid(),
+            sharePercentage: z.number().finite().min(0).max(100).optional(),
+            shareUnits: z.number().int().positive().optional(),
+          }),
+        )
+        .min(1),
+    }),
+    rawInput,
+  );
+
+  const currentUserId = await authSession.getUserId();
+  await assertActiveGroupAdmin(
+    () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
+    GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
+  );
+
+  const { members } = await groupMembersService.listByGroup(request.groupId, {
+    page: 1,
+    pageSize: 200,
+  });
+  const activeMemberIds = new Set(
+    members
+      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+      .map((m) => m.user_id),
+  );
+  const normalized = validateAndNormalizeMemberShares(
+    request.memberShares,
+    request.splitMode ?? SPLIT_MODE.PERCENTAGE,
+    activeMemberIds,
+  );
+  if (!normalized.ok) {
+    throw new ValidationError(GROUP_SHARE_ERROR_CODES[normalized.errorKey]);
+  }
+
+  const updatedRows = await groupMembersService.updateSharesBatch(
+    request.groupId,
+    normalized.shares,
+  );
+  const userById = await hydrateMapById(
+    updatedRows.map((row) => row.user_id),
+    (ids) => usersService.listByIds(ids),
+    (users) => UserResource.fromMany(users),
+  );
+
+  return {
+    data: updatedRows.map((row) =>
+      GroupMemberResource.from({
+        ...row,
+        user:
+          userById.get(row.user_id) ?? buildFallbackUserResource(row.user_id),
+        isCurrentUser: row.user_id === currentUserId,
+        isGuest: false,
+      }),
+    ),
+  };
+}
+
 export const groupMembersController = {
   list,
   add,
   updateRole,
+  updateShares,
   remove,
 };

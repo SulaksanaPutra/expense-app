@@ -157,42 +157,12 @@ async function remove(groupId: string): Promise<Group> {
     .single();
 }
 
-async function updateMemberShares(
-  groupId: string,
-  shares: Array<{
-    userId: string;
-    sharePercentage: number;
-    shareUnits?: number;
-  }>,
-): Promise<GroupMember[]> {
-  const supabase = await authSession.getClient();
-  const updated: GroupMember[] = [];
-  for (const share of shares) {
-    const patch: GroupMemberUpdate = {
-      share_percentage: share.sharePercentage,
-      ...(share.shareUnits !== undefined
-        ? { share_units: share.shareUnits }
-        : {}),
-    };
-    const row = await supabase
-      .from("group_members")
-      .update(patch)
-      .eq("group_id", groupId)
-      .eq("user_id", share.userId)
-      .select("*")
-      .single();
-    updated.push(row);
-  }
-  return updated;
-}
-
 export const groupsService = {
   list,
   getById,
   getBySlug,
   listByIds,
   update,
-  updateMemberShares,
   archive,
   restore,
   remove,

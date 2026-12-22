@@ -143,6 +143,27 @@ async function remove(groupId: string, userId: string): Promise<GroupMember> {
     .single();
 }
 
+async function updateSharesBatch(
+  groupId: string,
+  shares: Array<{
+    userId: string;
+    sharePercentage: number;
+    shareUnits?: number;
+  }>,
+): Promise<GroupMember[]> {
+  const supabase = await authSession.getClient();
+  const rows: GroupMemberInsert[] = shares.map((share) => ({
+    group_id: groupId,
+    user_id: share.userId,
+    share_percentage: share.sharePercentage,
+    ...(share.shareUnits !== undefined ? { share_units: share.shareUnits } : {}),
+  }));
+  return supabase
+    .from("group_members")
+    .upsert(rows, { onConflict: "group_id,user_id" })
+    .select("*");
+}
+
 export const groupMembersService = {
   listByGroup,
   listByGroups,
@@ -153,5 +174,6 @@ export const groupMembersService = {
   add,
   updateRole,
   update,
+  updateSharesBatch,
   remove,
 };
