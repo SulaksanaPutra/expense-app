@@ -18,7 +18,11 @@ export function useExpenseInspectMeta(
 ) {
   const hasIds = Boolean(inspectExpenseId && inspectGroupId);
 
-  const query = useQuery<{ revisions: ExpenseRevisionResource[]; adjustments: ExpenseAdjustmentResource[]; error: string | null }>({
+  const query = useQuery<{
+    revisions: ExpenseRevisionResource[];
+    adjustments: ExpenseAdjustmentResource[];
+    error: string | null;
+  }>({
     queryKey: expenseKeys.inspectMeta(inspectExpenseId, inspectGroupId),
     enabled: hasIds,
     staleTime: 30_000,

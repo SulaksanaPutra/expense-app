@@ -66,7 +66,9 @@ export function GroupStateProvider({
     [groups],
   );
 
-  const activeGroup = React.useMemo<GroupStateContextValue["groups"][number] | null>(() => {
+  const activeGroup = React.useMemo<
+    GroupStateContextValue["groups"][number] | null
+  >(() => {
     if (!activeGroupId || activeGroupId === ALL_GROUPS_VALUE) return null;
     return activeGroups.find((group) => group.id === activeGroupId) ?? null;
   }, [activeGroupId, activeGroups]);
@@ -74,31 +76,43 @@ export function GroupStateProvider({
   const listQueryKey = React.useMemo(() => groupKeys.list(userId), [userId]);
 
   const mergeGroupPatch = React.useCallback(
-    (groupId: string, patch: Partial<GroupStateContextValue["groups"][number]>) => {
+    (
+      groupId: string,
+      patch: Partial<GroupStateContextValue["groups"][number]>,
+    ) => {
       if (!groupId) return;
-      queryClient.setQueryData<GroupStateContextValue["groups"]>(listQueryKey, (prev) => {
-        const current = prev ?? initialGroups;
-        return current.map((group) =>
-          group.id === groupId ? { ...group, ...patch } : group,
-        );
-      });
+      queryClient.setQueryData<GroupStateContextValue["groups"]>(
+        listQueryKey,
+        (prev) => {
+          const current = prev ?? initialGroups;
+          return current.map((group) =>
+            group.id === groupId ? { ...group, ...patch } : group,
+          );
+        },
+      );
     },
     [initialGroups, listQueryKey, queryClient],
   );
 
   const upsertGroupInCache = React.useCallback(
-    (group: GroupStateContextValue["groups"][number], options?: { activate?: boolean }) => {
+    (
+      group: GroupStateContextValue["groups"][number],
+      options?: { activate?: boolean },
+    ) => {
       if (!group?.id) return;
-      queryClient.setQueryData<GroupStateContextValue["groups"]>(listQueryKey, (prev) => {
-        const current = prev ?? initialGroups;
-        const idx = current.findIndex((item) => item.id === group.id);
-        if (idx === -1) {
-          return [...current, group];
-        }
-        const next = [...current];
-        next[idx] = { ...current[idx], ...group };
-        return next;
-      });
+      queryClient.setQueryData<GroupStateContextValue["groups"]>(
+        listQueryKey,
+        (prev) => {
+          const current = prev ?? initialGroups;
+          const idx = current.findIndex((item) => item.id === group.id);
+          if (idx === -1) {
+            return [...current, group];
+          }
+          const next = [...current];
+          next[idx] = { ...current[idx], ...group };
+          return next;
+        },
+      );
       if (options?.activate && group.status !== "ARCHIVED") {
         setActiveGroup(group.id);
       }
@@ -109,10 +123,13 @@ export function GroupStateProvider({
   const removeGroupFromCache = React.useCallback(
     (groupId: string) => {
       if (!groupId) return;
-      queryClient.setQueryData<GroupStateContextValue["groups"]>(listQueryKey, (prev) => {
-        const current = prev ?? initialGroups;
-        return current.filter((group) => group.id !== groupId);
-      });
+      queryClient.setQueryData<GroupStateContextValue["groups"]>(
+        listQueryKey,
+        (prev) => {
+          const current = prev ?? initialGroups;
+          return current.filter((group) => group.id !== groupId);
+        },
+      );
       if (activeGroupId === groupId) {
         setActiveGroup(ALL_GROUPS_VALUE);
       }

@@ -8,7 +8,7 @@ import {
 
 export type { ReportInspectTargetEntry } from "@/utils/ai-report-ui-types";
 
-export const REPORT_INSPECT_TARGET_REGISTRY: readonly ReportInspectTargetEntry[] =
+const REPORT_INSPECT_TARGET_REGISTRY: readonly ReportInspectTargetEntry[] =
   [
     {
       id: "report-table-columns-sort",

@@ -353,7 +353,8 @@ describe("FE-FIX-03: memberShares persistence and archived group settings guard"
     }
     expect(
       settingsCalls.some(
-        (c) => c.method === "rpc" && c.args[0] === "update_group_settings_atomic",
+        (c) =>
+          c.method === "rpc" && c.args[0] === "update_group_settings_atomic",
       ),
     ).toBe(false);
   });

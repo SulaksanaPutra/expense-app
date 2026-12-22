@@ -149,12 +149,14 @@ export interface DesktopSplitGroupsViewProps {
       }>;
     },
   ) => void;
-  onRegisterRulesGuard?: (guard: {
-  hasPending: boolean;
-  canFlush: boolean;
-  flush: () => Promise<boolean>;
-  discard: () => void;
-} | null) => void;
+  onRegisterRulesGuard?: (
+    guard: {
+      hasPending: boolean;
+      canFlush: boolean;
+      flush: () => Promise<boolean>;
+      discard: () => void;
+    } | null,
+  ) => void;
   onNotify: (toast: {
     tone: "success" | "error" | "info" | "warning";
     title: string;

@@ -431,7 +431,9 @@ export function deriveReportFilters(
 ): ReportExecutionDataResource["filters"] {
   getDatasetDefinition(spec.dataset);
   const activeFilters = spec.filters ?? {};
-  const controls = Array.isArray(spec.filterControls) ? spec.filterControls : [];
+  const controls = Array.isArray(spec.filterControls)
+    ? spec.filterControls
+    : [];
 
   return controls.map(
     (filterDef): ReportExecutionDataResource["filters"][number] => {

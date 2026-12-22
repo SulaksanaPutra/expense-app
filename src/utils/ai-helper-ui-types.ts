@@ -1,4 +1,7 @@
-import type { HelperChatResource, HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import type {
+  HelperChatResource,
+  HelperPageSnapshotRequest,
+} from "@/dto/ai-helper";
 
 export const HELPER_INTERNAL_TURN_STATUS = {
   HANDLED: "HANDLED",
@@ -25,25 +28,15 @@ export const HELPER_UI_REGEX_FLAGS = {
 } as const;
 
 export type ActionPreviewStatus =
-  | "READY"
-  | "EXECUTING"
-  | "COMPLETED"
-  | "FAILED"
-  | "CANCELLED";
+  "READY" | "EXECUTING" | "COMPLETED" | "FAILED" | "CANCELLED";
 
 export type ChatControllerMode =
-  | "STARTER"
-  | "CHAT"
-  | "GUIDED_FORM"
-  | "CONFIRMATION";
+  "STARTER" | "CHAT" | "GUIDED_FORM" | "CONFIRMATION";
 
 export type HelperResponseSource = "GEMINI" | "INTERNAL";
 
 export type HelperFallbackReason =
-  | "OFFLINE"
-  | "NETWORK_ERROR"
-  | "TIMEOUT"
-  | "UPSTREAM_UNAVAILABLE";
+  "OFFLINE" | "NETWORK_ERROR" | "TIMEOUT" | "UPSTREAM_UNAVAILABLE";
 
 export interface HelperCooldownState {
   untilMs: number;
@@ -52,20 +45,12 @@ export interface HelperCooldownState {
 }
 
 export type GuidedInputKind =
-  | "text"
-  | "number"
-  | "amount"
-  | "date"
-  | "select"
-  | "switch"
-  | "segmented";
+  "text" | "number" | "amount" | "date" | "select" | "switch" | "segmented";
 
 export type EditInputKind = GuidedInputKind;
 
 export type EditFlowAction =
-  | "EDIT_EXPENSE"
-  | "EDIT_GROUP"
-  | "EDIT_SETTLEMENT_HANDLE";
+  "EDIT_EXPENSE" | "EDIT_GROUP" | "EDIT_SETTLEMENT_HANDLE";
 
 export type GuidedFlowAction =
   | "CREATE_EXPENSE"
@@ -144,9 +129,7 @@ export interface GuidedFlowStepResult {
 }
 
 export type InternalHelperTurnStatus =
-  | "HANDLED"
-  | "UNRECOGNIZED"
-  | "OUT_OF_SCOPE";
+  "HANDLED" | "UNRECOGNIZED" | "OUT_OF_SCOPE";
 
 export interface InternalHelperTurnOutcome {
   status: InternalHelperTurnStatus;
@@ -190,8 +173,7 @@ export type HelperChatClientResult =
     };
 
 export type HelperProbeResult =
-  | { ok: true }
-  | { ok: false; reason: HelperFallbackReason };
+  { ok: true } | { ok: false; reason: HelperFallbackReason };
 
 export type InspectTargetKind =
   | "menu"

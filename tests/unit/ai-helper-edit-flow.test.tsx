@@ -119,12 +119,24 @@ describe("Top-3 search helpers", () => {
 
 describe("detectEditFlowIntent", () => {
   it("detects page-scoped edit intents", () => {
-    expect(detectEditFlowIntent("Edit an expense", "expenses")).toBe("EDIT_EXPENSE");
-    expect(detectEditFlowIntent("update expense", "expenses")).toBe("EDIT_EXPENSE");
-    expect(detectEditFlowIntent("Edit a group", "split-groups")).toBe("EDIT_GROUP");
-    expect(detectEditFlowIntent("modify split group", "split-groups")).toBe("EDIT_GROUP");
-    expect(detectEditFlowIntent("Edit a handle", "settings")).toBe("EDIT_SETTLEMENT_HANDLE");
-    expect(detectEditFlowIntent("update settlement handle", "settings")).toBe("EDIT_SETTLEMENT_HANDLE");
+    expect(detectEditFlowIntent("Edit an expense", "expenses")).toBe(
+      "EDIT_EXPENSE",
+    );
+    expect(detectEditFlowIntent("update expense", "expenses")).toBe(
+      "EDIT_EXPENSE",
+    );
+    expect(detectEditFlowIntent("Edit a group", "split-groups")).toBe(
+      "EDIT_GROUP",
+    );
+    expect(detectEditFlowIntent("modify split group", "split-groups")).toBe(
+      "EDIT_GROUP",
+    );
+    expect(detectEditFlowIntent("Edit a handle", "settings")).toBe(
+      "EDIT_SETTLEMENT_HANDLE",
+    );
+    expect(detectEditFlowIntent("update settlement handle", "settings")).toBe(
+      "EDIT_SETTLEMENT_HANDLE",
+    );
   });
 
   it("returns null on wrong page or unrelated input", () => {
@@ -136,7 +148,10 @@ describe("detectEditFlowIntent", () => {
 
 describe("startEditFlow guards", () => {
   it("blocks EDIT_EXPENSE on locked billing cycles", () => {
-    const result = startEditFlow("EDIT_EXPENSE", makeSnapshot({ isCycleLocked: true }));
+    const result = startEditFlow(
+      "EDIT_EXPENSE",
+      makeSnapshot({ isCycleLocked: true }),
+    );
     expect(result.nextSession).toBeNull();
     expect(result.promptMeta).toBeNull();
     expect(result.reply.message.toLowerCase()).toContain("locked");
@@ -150,15 +165,29 @@ describe("startEditFlow guards", () => {
     expect(archived.nextSession).toBeNull();
     expect(archived.reply.message.toLowerCase()).toContain("archived");
 
-    const noGroup = startEditFlow("EDIT_EXPENSE", makeSnapshot({ activeGroupId: null }));
+    const noGroup = startEditFlow(
+      "EDIT_EXPENSE",
+      makeSnapshot({ activeGroupId: null }),
+    );
     expect(noGroup.nextSession).toBeNull();
-    expect(noGroup.reply.message).toContain("Select a specific split group first");
+    expect(noGroup.reply.message).toContain(
+      "Select a specific split group first",
+    );
   });
 
   it("blocks start when entity list is empty", () => {
-    expect(startEditFlow("EDIT_EXPENSE", makeSnapshot({ expenses: [] })).nextSession).toBeNull();
-    expect(startEditFlow("EDIT_GROUP", makeSnapshot({ groups: [] })).nextSession).toBeNull();
-    expect(startEditFlow("EDIT_SETTLEMENT_HANDLE", makeSnapshot({ settlementHandles: [] })).nextSession).toBeNull();
+    expect(
+      startEditFlow("EDIT_EXPENSE", makeSnapshot({ expenses: [] })).nextSession,
+    ).toBeNull();
+    expect(
+      startEditFlow("EDIT_GROUP", makeSnapshot({ groups: [] })).nextSession,
+    ).toBeNull();
+    expect(
+      startEditFlow(
+        "EDIT_SETTLEMENT_HANDLE",
+        makeSnapshot({ settlementHandles: [] }),
+      ).nextSession,
+    ).toBeNull();
   });
 });
 
@@ -172,14 +201,22 @@ describe("advanceEditFlow", () => {
     expect(s1.promptMeta?.inputKind).toBe("select");
     expect(s1.promptMeta?.options).toHaveLength(1);
 
-    const invalidPick = advanceEditFlow(s1.nextSession!, "not-an-option", snapshot);
+    const invalidPick = advanceEditFlow(
+      s1.nextSession!,
+      "not-an-option",
+      snapshot,
+    );
     expect(invalidPick.nextSession?.stepIndex).toBe(1);
     expect(invalidPick.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
 
     const s2 = advanceEditFlow(s1.nextSession!, EXP_2, snapshot);
     expect(s2.promptMeta?.inputKind).toBe("select");
 
-    const invalidField = advanceEditFlow(s2.nextSession!, "unknownField", snapshot);
+    const invalidField = advanceEditFlow(
+      s2.nextSession!,
+      "unknownField",
+      snapshot,
+    );
     expect(invalidField.nextSession?.stepIndex).toBe(2);
     expect(invalidField.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
 
@@ -195,9 +232,15 @@ describe("advanceEditFlow", () => {
     expect(done.nextSession).toBeNull();
     expect(done.promptMeta).toBeNull();
     expect(done.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-    expect(done.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.UPDATE_EXPENSE);
-    expect(done.reply.actionProposal?.targetEndpoint).toBe(`/api/expenses/${EXP_2}`);
-    expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
+    expect(done.reply.actionProposal?.actionType).toBe(
+      HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+    );
+    expect(done.reply.actionProposal?.targetEndpoint).toBe(
+      `/api/expenses/${EXP_2}`,
+    );
+    expect(
+      JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}"),
+    ).toMatchObject({
       groupId: GROUP_ID_1,
       amountCents: 7225,
     });
@@ -228,9 +271,15 @@ describe("advanceEditFlow", () => {
     const done = advanceEditFlow(s3.nextSession!, "15", snapshot);
     expect(done.nextSession).toBeNull();
     expect(done.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-    expect(done.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.UPDATE_GROUP);
-    expect(done.reply.actionProposal?.targetEndpoint).toBe(`/api/groups/${GROUP_ID_2}`);
-    expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
+    expect(done.reply.actionProposal?.actionType).toBe(
+      HELPER_ACTION_TYPE.UPDATE_GROUP,
+    );
+    expect(done.reply.actionProposal?.targetEndpoint).toBe(
+      `/api/groups/${GROUP_ID_2}`,
+    );
+    expect(
+      JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}"),
+    ).toMatchObject({
       cycleResetDay: 15,
     });
   });
@@ -269,7 +318,9 @@ describe("advanceEditFlow", () => {
       expect(done.nextSession).toBeNull();
       expect(done.promptMeta).toBeNull();
       expect(done.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
+      expect(
+        JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}"),
+      ).toMatchObject({
         groupId: GROUP_ID_1,
         amountCents: expectedCents,
       });

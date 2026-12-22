@@ -134,6 +134,56 @@ describe("Auth Callback, Sign-Out & BFF Auth Route Handlers", () => {
     );
   });
 
+  it("maps thrown callback errors to safe login error keys without leaking raw err.message", async () => {
+    const { authController } = await import("@/controllers/auth.controller");
+    const { ServiceNotConfiguredError } = await import("@/lib/errors");
+
+    const cases: Array<{ thrown: unknown; expected: string }> = [
+      {
+        thrown: new Error("sensitive db password leaked"),
+        expected: AUTH_ERROR_CODES.AUTH_FAILED,
+      },
+      {
+        thrown: new Error("OAuth access_denied by user"),
+        expected: AUTH_ERROR_CODES.ACCESS_DENIED,
+      },
+      {
+        thrown: new Error("Token has expired"),
+        expected: AUTH_ERROR_CODES.OTP_EXPIRED,
+      },
+      {
+        thrown: new Error("Invalid grant code verifier"),
+        expected: AUTH_ERROR_CODES.INVALID_CODE,
+      },
+      {
+        thrown: new Error("internal server_error"),
+        expected: AUTH_ERROR_CODES.SERVER_ERROR,
+      },
+      {
+        thrown: new ServiceNotConfiguredError({
+          code: "SUPABASE_UNCONFIGURED",
+        }),
+        expected: AUTH_ERROR_CODES.TEMPORARILY_UNAVAILABLE,
+      },
+    ];
+
+    for (const tc of cases) {
+      const spy = vi
+        .spyOn(authController, "handleCallback")
+        .mockRejectedValueOnce(tc.thrown);
+      const req = new NextRequest(
+        "http://localhost:3000/auth/callback?code=any-code",
+      );
+      const res = await authCallbackGet(req);
+      spy.mockRestore();
+
+      expect(res.status).toBe(307);
+      const loc = new URL(res.headers.get("location")!);
+      expect(loc.pathname).toBe("/login");
+      expect(loc.searchParams.get("error")).toBe(tc.expected);
+    }
+  });
+
   it("signs out user via POST /auth/signout and redirects 303 to /login", async () => {
     signOutMock.mockResolvedValueOnce({ error: null });
 

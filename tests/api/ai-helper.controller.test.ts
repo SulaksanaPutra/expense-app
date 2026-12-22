@@ -191,9 +191,9 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(res.data.message).toContain("Admin");
     expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_ID, USER_ID);
     expect(getGroupByIdMock).toHaveBeenCalledWith(GROUP_ID);
-    expect(
-      getByGroupAndUserMock.mock.invocationCallOrder[0],
-    ).toBeLessThan(getGroupByIdMock.mock.invocationCallOrder[0]!);
+    expect(getByGroupAndUserMock.mock.invocationCallOrder[0]).toBeLessThan(
+      getGroupByIdMock.mock.invocationCallOrder[0]!,
+    );
     expect(generateReplyMock).not.toHaveBeenCalled();
   });
 
@@ -279,9 +279,9 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(lockedRes.data.message).toContain("ExpenseAdjustment");
     expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_ID, USER_ID);
     expect(listCyclesByGroupMock).toHaveBeenCalledWith(GROUP_ID);
-    expect(
-      getByGroupAndUserMock.mock.invocationCallOrder[0],
-    ).toBeLessThan(listCyclesByGroupMock.mock.invocationCallOrder[0]!);
+    expect(getByGroupAndUserMock.mock.invocationCallOrder[0]).toBeLessThan(
+      listCyclesByGroupMock.mock.invocationCallOrder[0]!,
+    );
     expect(generateReplyMock).not.toHaveBeenCalled();
 
     listCyclesByGroupMock.mockResolvedValueOnce([
@@ -764,9 +764,9 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
       USER_ID,
     );
     expect(getGroupByIdMock).toHaveBeenNthCalledWith(2, OTHER_GROUP_ID);
-    expect(
-      getByGroupAndUserMock.mock.invocationCallOrder[1],
-    ).toBeLessThan(getGroupByIdMock.mock.invocationCallOrder[1]!);
+    expect(getByGroupAndUserMock.mock.invocationCallOrder[1]).toBeLessThan(
+      getGroupByIdMock.mock.invocationCallOrder[1]!,
+    );
   });
 
   it("declines cross-group mutation proposals when proposedGroupId is ARCHIVED", async () => {
@@ -909,9 +909,9 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(declined.data.message).toContain("ExpenseAdjustment");
     expect(declined.data.actionProposal).toBeNull();
     expect(listCyclesByGroupMock).toHaveBeenNthCalledWith(2, OTHER_GROUP_ID);
-    expect(
-      getByGroupAndUserMock.mock.invocationCallOrder[1],
-    ).toBeLessThan(listCyclesByGroupMock.mock.invocationCallOrder[1]!);
+    expect(getByGroupAndUserMock.mock.invocationCallOrder[1]).toBeLessThan(
+      listCyclesByGroupMock.mock.invocationCallOrder[1]!,
+    );
 
     getByGroupAndUserMock
       .mockResolvedValueOnce({

@@ -70,10 +70,12 @@ export async function executeHelperActionProposal(
   }
 }
 
-const STATUS_BADGE: Partial<Record<
-  ActionPreviewStatus,
-  { tone: NonNullable<BadgeProps["tone"]>; label: string }
->> = {
+const STATUS_BADGE: Partial<
+  Record<
+    ActionPreviewStatus,
+    { tone: NonNullable<BadgeProps["tone"]>; label: string }
+  >
+> = {
   EXECUTING: { tone: "info", label: "Running..." },
   COMPLETED: { tone: "success", label: "Saved" },
   FAILED: { tone: "danger", label: "Failed" },
@@ -91,7 +93,8 @@ export function ActionPreviewCard({
   id,
   testId,
 }: ActionPreviewCardProps) {
-  const [internalStatus, setInternalStatus] = React.useState<ActionPreviewStatus>("READY");
+  const [internalStatus, setInternalStatus] =
+    React.useState<ActionPreviewStatus>("READY");
   const [internalError, setInternalError] = React.useState<string | null>(null);
 
   const status = controlledStatus ?? internalStatus;
@@ -129,7 +132,11 @@ export function ActionPreviewCard({
           {proposal.title}
         </p>
         {badgeMeta ? (
-          <Badge data-testid={`${resolvedTestId}-status`} tone={badgeMeta.tone} size="sm">
+          <Badge
+            data-testid={`${resolvedTestId}-status`}
+            tone={badgeMeta.tone}
+            size="sm"
+          >
             {badgeMeta.label}
           </Badge>
         ) : null}
@@ -141,9 +148,14 @@ export function ActionPreviewCard({
           className="divide-y divide-divider-soft border-t border-divider-soft pt-1"
         >
           {proposal.previewFields.map((field) => (
-            <div key={`${field.label}-${field.value}`} className="flex items-baseline justify-between gap-3 py-1.5 text-xs">
+            <div
+              key={`${field.label}-${field.value}`}
+              className="flex items-baseline justify-between gap-3 py-1.5 text-xs"
+            >
               <dt className="text-on-surface-variant">{field.label}</dt>
-              <dd className="text-right font-medium text-on-surface tabular-nums">{field.value}</dd>
+              <dd className="text-right font-medium text-on-surface tabular-nums">
+                {field.value}
+              </dd>
             </div>
           ))}
         </dl>
@@ -186,27 +198,57 @@ export function ActionPreviewCard({
 
       {!hideActions && status === "EXECUTING" ? (
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <Button id={id ? `${id}-confirm` : "action-preview-confirm"} data-testid={`${resolvedTestId}-confirm`} aria-label="Running action" variant="primary" size="sm" loading disabled>
+          <Button
+            id={id ? `${id}-confirm` : "action-preview-confirm"}
+            data-testid={`${resolvedTestId}-confirm`}
+            aria-label="Running action"
+            variant="primary"
+            size="sm"
+            loading
+            disabled
+          >
             Running...
           </Button>
-          <Button id={id ? `${id}-edit` : "action-preview-edit"} data-testid={`${resolvedTestId}-edit`} aria-label="Edit Details" variant="secondary" size="sm" disabled>
+          <Button
+            id={id ? `${id}-edit` : "action-preview-edit"}
+            data-testid={`${resolvedTestId}-edit`}
+            aria-label="Edit Details"
+            variant="secondary"
+            size="sm"
+            disabled
+          >
             Edit Details
           </Button>
-          <Button id={id ? `${id}-cancel` : "action-preview-cancel"} data-testid={`${resolvedTestId}-cancel`} aria-label="Cancel" variant="ghost" size="sm" disabled>
+          <Button
+            id={id ? `${id}-cancel` : "action-preview-cancel"}
+            data-testid={`${resolvedTestId}-cancel`}
+            aria-label="Cancel"
+            variant="ghost"
+            size="sm"
+            disabled
+          >
             Cancel
           </Button>
         </div>
       ) : null}
 
       {status === "COMPLETED" ? (
-        <div data-testid={`${resolvedTestId}-completed`} role="status" className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+        <div
+          data-testid={`${resolvedTestId}-completed`}
+          role="status"
+          className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800"
+        >
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Action completed.</span>
         </div>
       ) : null}
 
       {status === "CANCELLED" ? (
-        <div data-testid={`${resolvedTestId}-cancelled`} role="status" className="flex items-center gap-2 rounded-md border border-hairline bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant">
+        <div
+          data-testid={`${resolvedTestId}-cancelled`}
+          role="status"
+          className="flex items-center gap-2 rounded-md border border-hairline bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant"
+        >
           <Slash className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Action cancelled. No changes were made.</span>
         </div>
@@ -229,7 +271,9 @@ export function ActionPreviewCard({
                 aria-label="Retry"
                 variant="primary"
                 size="sm"
-                leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+                leftIcon={
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                }
                 onClick={() => void runAction()}
               >
                 Retry

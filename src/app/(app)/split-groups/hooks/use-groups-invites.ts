@@ -6,7 +6,11 @@ import { buildInviteJoinPath } from "@/app/(app)/split-groups/utils/group-ui-hel
 import { GROUP_QUERY_STALE_TIME_MS } from "@/components/shared/hooks/use-group-queries";
 import type { EmailInviteResource } from "@/dto/group-invites";
 import { groupKeys, invalidateGroupDomain } from "@/utils/query-keys";
-import { fetchJsonOrEmptyList, parseJsonSafe, fetchResponse} from "@/utils/http";
+import {
+  fetchJsonOrEmptyList,
+  parseJsonSafe,
+  fetchResponse,
+} from "@/utils/http";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

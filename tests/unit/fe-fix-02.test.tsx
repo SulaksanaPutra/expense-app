@@ -62,9 +62,7 @@ describe("FE-FIX-02 regression tests", () => {
             cycleResetDay: 1,
             currentUserRole: "ADMIN",
             currentUserStatus: "ACTIVE",
-            members: [
-              { userId: "usr-1", fullName: "Alice", status: "ACTIVE" },
-            ],
+            members: [{ userId: "usr-1", fullName: "Alice", status: "ACTIVE" }],
           },
         ]}
         currentUserId="usr-1"
@@ -89,11 +87,12 @@ describe("FE-FIX-02 regression tests", () => {
     vi.useFakeTimers();
     const queryClient = new QueryClient();
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      new Response(JSON.stringify({ data: [] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
     );
     globalThis.fetch = fetchMock;
 
@@ -131,24 +130,25 @@ describe("FE-FIX-02 regression tests", () => {
   });
 
   it("sends billingCycleAnchorDay in closeBillingCycleApi POST body and safely handles non-JSON via parseJsonSafe", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      new Response(
-        JSON.stringify({
-          data: {
-            billingCycle: {
-              id: "cyc-1",
-              groupId: "grp-1",
-              cycleSlug: "2026-12",
-              status: "CLOSED",
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify({
+            data: {
+              billingCycle: {
+                id: "cyc-1",
+                groupId: "grp-1",
+                cycleSlug: "2026-12",
+                status: "CLOSED",
+              },
+              lockedExpenseCount: 3,
             },
-            lockedExpenseCount: 3,
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
           },
-        }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        },
-      ),
+        ),
     );
     globalThis.fetch = fetchMock;
 

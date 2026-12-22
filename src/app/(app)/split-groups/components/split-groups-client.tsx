@@ -94,11 +94,11 @@ export function SplitGroupsClient({
   } | null>(null);
 
   const rulesGuardRef = React.useRef<{
-  hasPending: boolean;
-  canFlush: boolean;
-  flush: () => Promise<boolean>;
-  discard: () => void;
-} | null>(null);
+    hasPending: boolean;
+    canFlush: boolean;
+    flush: () => Promise<boolean>;
+    discard: () => void;
+  } | null>(null);
   const [pendingNavAction, setPendingNavAction] = React.useState<{
     canFlush: boolean;
     run: () => void;
@@ -108,12 +108,14 @@ export function SplitGroupsClient({
   const [flushingBeforeNav, setFlushingBeforeNav] = React.useState(false);
 
   const handleRegisterRulesGuard = React.useCallback(
-    (guard: {
-  hasPending: boolean;
-  canFlush: boolean;
-  flush: () => Promise<boolean>;
-  discard: () => void;
-} | null) => {
+    (
+      guard: {
+        hasPending: boolean;
+        canFlush: boolean;
+        flush: () => Promise<boolean>;
+        discard: () => void;
+      } | null,
+    ) => {
       rulesGuardRef.current = guard;
     },
     [],
@@ -149,7 +151,12 @@ export function SplitGroupsClient({
         if (!(anchor instanceof HTMLAnchorElement)) return;
         if (anchor.target && anchor.target !== "_self") return;
         const href = anchor.getAttribute("href");
-        if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) {
+        if (
+          !href ||
+          href.startsWith("#") ||
+          href.startsWith("mailto:") ||
+          href.startsWith("tel:")
+        ) {
           return;
         }
         if (
@@ -332,8 +339,8 @@ export function SplitGroupsClient({
       currency: snapshotCurrency,
       isCycleLocked: Boolean(
         state.selectedGroup &&
-          "isCurrentCycleClosed" in state.selectedGroup &&
-          state.selectedGroup.isCurrentCycleClosed,
+        "isCurrentCycleClosed" in state.selectedGroup &&
+        state.selectedGroup.isCurrentCycleClosed,
       ),
       visibleKpis,
       activeFilterSummary: `View: ${viewTab === "archived" ? "Archived" : "Active"} · Tab: ${spotlightTab === "rules" ? "Split Rules & Invite" : "Members & Balances"}`,

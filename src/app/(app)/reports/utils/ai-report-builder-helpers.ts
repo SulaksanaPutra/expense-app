@@ -1,6 +1,5 @@
 import { fetchResponse, parseJsonSafe } from "@/utils/http";
 import type {
-  AiBuilderChatRequest,
   AiBuilderChatResponse,
   AiLivePreviewRequest,
 } from "@/dto/ai-reports";
@@ -171,51 +170,6 @@ export class BuilderApiError extends Error {
     this.name = "BuilderApiError";
     this.status = status;
   }
-}
-
-export async function postBuilderChat(
-  params: {
-    messages: AiBuilderChatRequest["messages"];
-    currentSpec: ReportSpecRequest;
-    anchorCycleSlug: string;
-    groups?: AiBuilderChatRequest["groups"];
-  },
-  signal?: AbortSignal,
-): Promise<AiBuilderChatResponse> {
-  const response = await fetchResponse("/api/ai/reports/builder", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      messages: params.messages,
-      currentSpec: params.currentSpec,
-      anchorCycleSlug: params.anchorCycleSlug,
-      ...(params.groups ? { groups: params.groups } : {}),
-    }),
-    signal,
-  });
-  if (!response.ok) {
-    throw new BuilderApiError(
-      await readBuilderErrorMessage(
-        response,
-        response.status === 429
-          ? "Too many AI requests right now. Please wait a moment before trying again."
-          : `AI assistant unavailable (${response.status}). You can still edit the title and filters manually.`,
-      ),
-      response.status,
-    );
-  }
-  const parsed = await parseJsonSafe<AiBuilderChatResponse | null>(
-    response,
-    null,
-    "postBuilderChat",
-  );
-  if (!parsed) {
-    throw new BuilderApiError(
-      "AI assistant returned an unreadable response. Please try again.",
-      response.status,
-    );
-  }
-  return parsed;
 }
 
 export async function postLivePreview(

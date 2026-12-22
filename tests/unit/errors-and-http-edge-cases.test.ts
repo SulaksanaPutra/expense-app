@@ -829,9 +829,9 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
   });
 
   it("extractApiErrorMessage returns trimmed canonical error string or fallback", () => {
-    expect(
-      extractApiErrorMessage({ error: "  Conflict  " }, "Fallback"),
-    ).toBe("Conflict");
+    expect(extractApiErrorMessage({ error: "  Conflict  " }, "Fallback")).toBe(
+      "Conflict",
+    );
     expect(
       extractApiErrorMessage({ error: { message: "Nested" } }, "Fallback"),
     ).toBe("Fallback");

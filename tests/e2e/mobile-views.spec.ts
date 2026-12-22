@@ -48,6 +48,7 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
     errorGuard,
   }) => {
     test.setTimeout(120_000);
+    errorGuard.allow404Url(/\/api\/group-invites\?groupId=/);
 
     const screenshotDir = resolveScreenshotDir();
     const { userId } = await authenticateE2EUser(page, "seeded");

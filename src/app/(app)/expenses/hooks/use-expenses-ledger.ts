@@ -223,7 +223,11 @@ export function useExpensesLedgerState(params: {
       }),
     [refreshLedger],
   );
-  React.useSyncExternalStore(subscribeHelperMutation, () => 0, () => 0);
+  React.useSyncExternalStore(
+    subscribeHelperMutation,
+    () => 0,
+    () => 0,
+  );
 
   const mergedGroups = React.useMemo(
     () => mergeExpensesGroups(initialGroups, shellGroups, archivedGroupIds),

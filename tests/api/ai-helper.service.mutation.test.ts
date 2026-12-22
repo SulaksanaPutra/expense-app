@@ -61,7 +61,10 @@ function geminiTextResp(text: string): { text: string } {
   return { text };
 }
 
-function makeStatusError(status: number, message = "upstream error"): Error & {
+function makeStatusError(
+  status: number,
+  message = "upstream error",
+): Error & {
   status: number;
 } {
   const err = new Error(message) as Error & { status: number };
@@ -335,7 +338,9 @@ describe("aiHelperService mutation coverage", () => {
       round2Call.contents[round2Call.contents.length - 1]?.parts[0]
         ?.functionResponse;
     expect(fnResp?.response.items).toHaveLength(HELPER_LIMITS.ENTITY_LIMIT);
-    expect(round2Call.contents[round2Call.contents.length - 2]?.parts).toHaveLength(1);
+    expect(
+      round2Call.contents[round2Call.contents.length - 2]?.parts,
+    ).toHaveLength(1);
     expect(out.message).toBe(HELPER_MESSAGES.DEFAULT_EXPLANATION);
 
     // Tool call with whitespace-only groupId/search omits both fields; unknown functionCall is ignored
@@ -358,7 +363,9 @@ describe("aiHelperService mutation coverage", () => {
         ],
       })
       .mockResolvedValueOnce(
-        geminiTextResp('```json\n  {"kind":"EXPLANATION","message":"   "}  \n```'),
+        geminiTextResp(
+          '```json\n  {"kind":"EXPLANATION","message":"   "}  \n```',
+        ),
       );
 
     const blankArgsOut = await aiHelperService.generateReply(

@@ -30,9 +30,7 @@ import type { ExpenseResource } from "@/dto/expenses";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import { formatSplitLabel } from "@/utils/split-format";
-import {
-  formatDateParts,
-} from "@/app/(app)/dashboard/utils/dashboard-formatters";
+import { formatDateParts } from "@/app/(app)/dashboard/utils/dashboard-formatters";
 import { getUserShareCents } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 
 export interface DashboardRecentTransactionsCardProps {

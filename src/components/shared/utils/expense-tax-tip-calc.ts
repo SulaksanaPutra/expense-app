@@ -1,4 +1,7 @@
-import { formatMinorUnitsDecimal, parseCurrencyInputToMinorUnits } from "@/utils/money";
+import {
+  formatMinorUnitsDecimal,
+  parseCurrencyInputToMinorUnits,
+} from "@/utils/money";
 
 export function computeTaxTipExactAllocation(params: {
   selectedMemberIds: readonly string[];

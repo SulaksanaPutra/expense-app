@@ -78,7 +78,17 @@ function renderEntryIcon(entry: GroupAuditLogResource) {
 function formatAuditTimestamp(isoString: string): string {
   const parsed = new Date(isoString);
   if (Number.isNaN(parsed.getTime())) return isoString;
-  return formatUtcDate(parsed, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }, isoString);
+  return formatUtcDate(
+    parsed,
+    {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    },
+    isoString,
+  );
 }
 
 export interface AuditLogEntryRowProps {

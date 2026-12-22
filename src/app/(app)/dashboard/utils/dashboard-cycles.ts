@@ -80,7 +80,10 @@ export function formatShortCycleLabel(cycleSlug: string): string {
   if (!Number.isFinite(year) || !Number.isFinite(monthIdx)) {
     return cycleSlug;
   }
-  return formatUtcDate(new Date(Date.UTC(year, monthIdx, 1)), { month: "short", year: "numeric" });
+  return formatUtcDate(new Date(Date.UTC(year, monthIdx, 1)), {
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export function formatCycleRangePill(cycleSlug: string, anchorDay = 1): string {

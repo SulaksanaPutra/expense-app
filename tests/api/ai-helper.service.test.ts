@@ -84,7 +84,10 @@ function makeGeminiToolCallResponse(args: Record<string, unknown>): {
   };
 }
 
-function makeStatusError(status: number, message = "upstream error"): Error & {
+function makeStatusError(
+  status: number,
+  message = "upstream error",
+): Error & {
   status: number;
 } {
   const err = new Error(message) as Error & { status: number };
@@ -375,23 +378,32 @@ describe("aiHelperService — @google/genai client, tool loop & registry enforce
   });
 
   it("executes multiple parallel resolve_entities calls in a single round and pairs them 1:1", async () => {
-    const resolveEntities = vi.fn(async (query: { entityKind: string; search?: string }) => ({
-      entityKind: query.entityKind as (typeof HELPER_ENTITY_KIND)[keyof typeof HELPER_ENTITY_KIND],
-      items: [
-        {
-          id: query.entityKind === HELPER_ENTITY_KIND.GROUPS ? GROUP_ID : OTHER_USER_ID,
-          label: query.search ?? "match",
-          detail: "ok",
-        },
-      ],
-    }));
+    const resolveEntities = vi.fn(
+      async (query: { entityKind: string; search?: string }) => ({
+        entityKind:
+          query.entityKind as (typeof HELPER_ENTITY_KIND)[keyof typeof HELPER_ENTITY_KIND],
+        items: [
+          {
+            id:
+              query.entityKind === HELPER_ENTITY_KIND.GROUPS
+                ? GROUP_ID
+                : OTHER_USER_ID,
+            label: query.search ?? "match",
+            detail: "ok",
+          },
+        ],
+      }),
+    );
 
     mockGenerateContent
       .mockResolvedValueOnce({
         functionCalls: [
           {
             name: HELPER_GEMINI_CONFIG.TOOL_NAME,
-            args: { entityKind: HELPER_ENTITY_KIND.GROUPS, search: "Apartment" },
+            args: {
+              entityKind: HELPER_ENTITY_KIND.GROUPS,
+              search: "Apartment",
+            },
           },
           {
             name: "ignored_unknown_tool",
@@ -460,19 +472,21 @@ describe("aiHelperService — @google/genai client, tool loop & registry enforce
     );
     expect(functionResponseTurn?.role).toBe(HELPER_GEMINI_CONFIG.ROLE_USER);
     expect(functionResponseTurn?.parts).toHaveLength(2);
-    expect(functionResponseTurn?.parts[0]?.functionResponse?.response.entityKind).toBe(
-      HELPER_ENTITY_KIND.GROUPS,
-    );
-    expect(functionResponseTurn?.parts[1]?.functionResponse?.response.entityKind).toBe(
-      HELPER_ENTITY_KIND.MEMBERS,
-    );
+    expect(
+      functionResponseTurn?.parts[0]?.functionResponse?.response.entityKind,
+    ).toBe(HELPER_ENTITY_KIND.GROUPS);
+    expect(
+      functionResponseTurn?.parts[1]?.functionResponse?.response.entityKind,
+    ).toBe(HELPER_ENTITY_KIND.MEMBERS);
     expect(output.message).toBe("Resolved both group and member in one round.");
   });
 
   it("caps parallel functionCalls per round at MAX_TOOL_CALLS_PER_ROUND (5)", async () => {
     const resolveEntities = vi.fn(async (query: { search?: string }) => ({
       entityKind: HELPER_ENTITY_KIND.GROUPS,
-      items: [{ id: GROUP_ID, label: query.search ?? "group", detail: "ACTIVE" }],
+      items: [
+        { id: GROUP_ID, label: query.search ?? "group", detail: "ACTIVE" },
+      ],
     }));
 
     mockGenerateContent
@@ -889,17 +903,19 @@ describe("aiHelperService — @google/genai client, tool loop & registry enforce
   it("rotates across GEMINI_MODELS proactively and falls back on 429", async () => {
     process.env.GEMINI_MODELS = "model-fast:15,model-backup:5";
     const calledModels: string[] = [];
-    mockGenerateContent.mockImplementation(async (params: { model: string }) => {
-      calledModels.push(params.model);
-      if (calledModels.length === 1) {
-        throw makeStatusError(429, "rate limited");
-      }
-      return makeGeminiTextResponse({
-        kind: HELPER_RESPONSE_KIND.EXPLANATION,
-        message: "Recovered via fallback model.",
-        followUpChips: ["Summary"],
-      });
-    });
+    mockGenerateContent.mockImplementation(
+      async (params: { model: string }) => {
+        calledModels.push(params.model);
+        if (calledModels.length === 1) {
+          throw makeStatusError(429, "rate limited");
+        }
+        return makeGeminiTextResponse({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Recovered via fallback model.",
+          followUpChips: ["Summary"],
+        });
+      },
+    );
 
     const output = await aiHelperService.generateReply(
       {

@@ -75,21 +75,62 @@ function assertCleanPrompt(message: string, fieldLabel?: string): void {
 
 describe("detectGuidedFlowIntent", () => {
   it.each([
-    { pageId: "expenses", prompt: "Add a shared expense", expected: "CREATE_EXPENSE" },
-    { pageId: "expenses", prompt: "Add an expense", expected: "CREATE_EXPENSE" },
-    { pageId: "expenses", prompt: "Add an expense adjustment", expected: "CREATE_EXPENSE_ADJUSTMENT" },
-    { pageId: "split-groups", prompt: "Create a new group", expected: "CREATE_GROUP" },
-    { pageId: "split-groups", prompt: "Create a split group", expected: "CREATE_GROUP" },
-    { pageId: "settings", prompt: "Add a settlement handle", expected: "ADD_SETTLEMENT_HANDLE" },
-    { pageId: "settings", prompt: "Update user settings", expected: "UPDATE_USER_SETTINGS" },
-    { pageId: "settings", prompt: "Update notification settings", expected: "UPDATE_USER_SETTINGS" },
-    { pageId: "dashboard", prompt: "Confirm settlement", expected: "CONFIRM_SETTLEMENT" },
-  ])("detects $expected for '$prompt' on $pageId", ({ pageId, prompt, expected }) => {
-    expect(detectGuidedFlowIntent(prompt, pageId)).toBe(expected);
-  });
+    {
+      pageId: "expenses",
+      prompt: "Add a shared expense",
+      expected: "CREATE_EXPENSE",
+    },
+    {
+      pageId: "expenses",
+      prompt: "Add an expense",
+      expected: "CREATE_EXPENSE",
+    },
+    {
+      pageId: "expenses",
+      prompt: "Add an expense adjustment",
+      expected: "CREATE_EXPENSE_ADJUSTMENT",
+    },
+    {
+      pageId: "split-groups",
+      prompt: "Create a new group",
+      expected: "CREATE_GROUP",
+    },
+    {
+      pageId: "split-groups",
+      prompt: "Create a split group",
+      expected: "CREATE_GROUP",
+    },
+    {
+      pageId: "settings",
+      prompt: "Add a settlement handle",
+      expected: "ADD_SETTLEMENT_HANDLE",
+    },
+    {
+      pageId: "settings",
+      prompt: "Update user settings",
+      expected: "UPDATE_USER_SETTINGS",
+    },
+    {
+      pageId: "settings",
+      prompt: "Update notification settings",
+      expected: "UPDATE_USER_SETTINGS",
+    },
+    {
+      pageId: "dashboard",
+      prompt: "Confirm settlement",
+      expected: "CONFIRM_SETTLEMENT",
+    },
+  ])(
+    "detects $expected for '$prompt' on $pageId",
+    ({ pageId, prompt, expected }) => {
+      expect(detectGuidedFlowIntent(prompt, pageId)).toBe(expected);
+    },
+  );
 
   it("returns null for wrong page or unrecognized text", () => {
-    expect(detectGuidedFlowIntent("Add a shared expense", "dashboard")).toBeNull();
+    expect(
+      detectGuidedFlowIntent("Add a shared expense", "dashboard"),
+    ).toBeNull();
     expect(detectGuidedFlowIntent("Create a new group", "expenses")).toBeNull();
     expect(detectGuidedFlowIntent("hello world", "expenses")).toBeNull();
     expect(detectGuidedFlowIntent("   ", "expenses")).toBeNull();
@@ -127,8 +168,12 @@ describe("guided flow happy paths and inputKinds", () => {
     expect(done.nextSession).toBeNull();
     expect(done.promptMeta).toBeNull();
     expect(done.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-    expect(done.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CREATE_EXPENSE);
-    expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
+    expect(done.reply.actionProposal?.actionType).toBe(
+      HELPER_ACTION_TYPE.CREATE_EXPENSE,
+    );
+    expect(
+      JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}"),
+    ).toMatchObject({
       groupId: GROUP_ID,
       description: "Sushi Bar",
       category: "Dining & Social",
@@ -157,14 +202,22 @@ describe("guided flow happy paths and inputKinds", () => {
     expect(s2.promptMeta?.fieldLabel).toBe("Reason");
     assertCleanPrompt(s2.reply.message, s2.promptMeta?.fieldLabel);
 
-    const done = advanceGuidedFlow(s2.nextSession!, "Returned damaged item", snapshot);
+    const done = advanceGuidedFlow(
+      s2.nextSession!,
+      "Returned damaged item",
+      snapshot,
+    );
     expect(done.nextSession).toBeNull();
     expect(done.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
     expect(done.reply.actionProposal?.actionType).toBe(
       HELPER_ACTION_TYPE.ADD_EXPENSE_ADJUSTMENT,
     );
-    expect(done.reply.actionProposal?.targetEndpoint).toBe(`/api/expenses/${EXPENSE_ID_1}/adjustments`);
-    expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
+    expect(done.reply.actionProposal?.targetEndpoint).toBe(
+      `/api/expenses/${EXPENSE_ID_1}/adjustments`,
+    );
+    expect(
+      JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}"),
+    ).toMatchObject({
       groupId: GROUP_ID,
       deltaCents: -1025,
       reason: "Returned damaged item",
@@ -199,8 +252,12 @@ describe("guided flow happy paths and inputKinds", () => {
     const done = advanceGuidedFlow(s4.nextSession!, "15", snapshot);
     expect(done.nextSession).toBeNull();
     expect(done.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-    expect(done.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CREATE_GROUP);
-    expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
+    expect(done.reply.actionProposal?.actionType).toBe(
+      HELPER_ACTION_TYPE.CREATE_GROUP,
+    );
+    expect(
+      JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}"),
+    ).toMatchObject({
       name: "Bali Trip",
       baseCurrency: "USD",
       category: "TRIP",
@@ -228,7 +285,9 @@ describe("guided flow happy paths and inputKinds", () => {
     expect(done.reply.actionProposal?.actionType).toBe(
       HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE,
     );
-    expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
+    expect(
+      JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}"),
+    ).toMatchObject({
       provider: "VENMO",
       handle: "@alex-smith",
     });
@@ -378,7 +437,9 @@ describe("strict validation, re-ask loops, cancellation, and missing prerequisit
     );
     expect(noGroup.nextSession).toBeNull();
     expect(noGroup.promptMeta).toBeNull();
-    expect(noGroup.reply.message).toContain("Select a specific split group first");
+    expect(noGroup.reply.message).toContain(
+      "Select a specific split group first",
+    );
 
     const noExpenses = startGuidedFlow(
       "CREATE_EXPENSE_ADJUSTMENT",
@@ -525,8 +586,12 @@ describe("hydrateGuidedFlow", () => {
     expect(res.nextSession).toBeNull();
     expect(res.promptMeta).toBeNull();
     expect(res.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-    expect(res.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CREATE_EXPENSE);
-    expect(JSON.parse(res.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
+    expect(res.reply.actionProposal?.actionType).toBe(
+      HELPER_ACTION_TYPE.CREATE_EXPENSE,
+    );
+    expect(
+      JSON.parse(res.reply.actionProposal?.payloadJson ?? "{}"),
+    ).toMatchObject({
       groupId: GROUP_ID,
       description: "Ramen Shop",
       amountCents: 2800,
@@ -594,7 +659,11 @@ describe("hydrateFlowFromProposal", () => {
     expect(hydrated?.promptMeta?.fieldLabel).toBe("Merchant or description");
     expect(hydrated?.promptMeta?.defaultValue).toBe("Sushi Bar");
 
-    const step1 = advanceGuidedFlow(hydrated!.nextSession!, "Sushi Bar", snapshot);
+    const step1 = advanceGuidedFlow(
+      hydrated!.nextSession!,
+      "Sushi Bar",
+      snapshot,
+    );
     expect(step1.promptMeta?.defaultValue).toBe("45.50");
   });
 
@@ -659,7 +728,8 @@ describe("hydrateFlowFromProposal", () => {
 
     const unknownAction = {
       ...badJson,
-      actionType: "UNKNOWN_ACTION" as HelperActionProposalResource["actionType"],
+      actionType:
+        "UNKNOWN_ACTION" as HelperActionProposalResource["actionType"],
       payloadJson: "{}",
     };
     expect(hydrateFlowFromProposal(unknownAction, snapshot)).toBeNull();

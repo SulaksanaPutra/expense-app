@@ -165,159 +165,159 @@ flowchart LR
 
 ## Module Dependency Summary
 
-| Module | Files | Internal Imports | Depends On | Depended By |
-| --- | ---: | ---: | --- | --- |
-| `src/app` | 6 | 7 | `src/components/ui`, `src/lib/auth` | - |
-| `src/app/(app)` | 2 | 12 | `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/errors` | - |
-| `src/app/(app)/dashboard` | 23 | 203 | `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/api`, `src/lib/errors`, `src/types`, `src/utils` | - |
-| `src/app/(app)/expenses` | 31 | 244 | `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/api`, `src/lib/errors`, `src/utils` | - |
-| `src/app/(app)/reports` | 23 | 164 | `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/errors`, `src/lib/transform`, `src/utils` | - |
-| `src/app/(app)/settings` | 16 | 134 | `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/api`, `src/lib/errors`, `src/types`, `src/utils` | - |
-| `src/app/(app)/split-groups` | 39 | 321 | `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/api`, `src/lib/errors`, `src/types`, `src/utils` | - |
-| `src/app/api` | 1 | 36 | `src/controllers`, `src/dto`, `src/lib/auth`, `src/lib/errors`, `src/lib/security` | - |
-| `src/app/auth/callback` | 1 | 2 | `src/controllers`, `src/lib/auth` | - |
-| `src/app/auth/signout` | 1 | 2 | `src/controllers`, `src/lib/auth` | - |
-| `src/app/join` | 7 | 31 | `src/components/shared`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/errors`, `src/utils` | - |
-| `src/app/login` | 2 | 11 | `src/components/shared`, `src/components/ui`, `src/lib/auth`, `src/utils` | - |
-| `src/components/shared` | 33 | 184 | `src/components/ui`, `src/dto`, `src/utils` | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/join`, `src/app/login`, `src/components/shell` |
-| `src/components/shell` | 23 | 130 | `src/components/shared`, `src/components/ui`, `src/dto`, `src/utils` | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups` |
-| `src/components/ui` | 34 | 58 | `src/utils` | `src/app`, `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/join`, `src/app/login`, `src/components/shared`, `src/components/shell` |
-| `src/controllers` | 30 | 273 | `src/dto`, `src/lib/api`, `src/lib/auth`, `src/lib/errors`, `src/lib/transform`, `src/lib/validation`, `src/services`, `src/types`, `src/utils` | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api`, `src/app/auth/callback`, `src/app/auth/signout`, `src/app/join` |
-| `src/dto` | 35 | 97 | `src/lib/transform`, `src/types` | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api`, `src/app/join`, `src/components/shared`, `src/components/shell`, `src/controllers`, `src/lib/api`, `src/lib/security`, `src/lib/transform`, `src/services`, `src/utils` |
-| `src/lib/api` | 2 | 2 | `src/dto`, `src/lib/errors` | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/controllers`, `src/lib/transform`, `src/services` |
-| `src/lib/auth` | 3 | 8 | `src/lib/errors`, `src/lib/supabase`, `src/types`, `src/utils` | `src/app`, `src/app/api`, `src/app/auth/callback`, `src/app/auth/signout`, `src/app/login`, `src/controllers`, `src/lib/supabase`, `src/services` |
-| `src/lib/errors` | 4 | 3 | - | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api`, `src/app/join`, `src/controllers`, `src/lib/api`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/lib/transform`, `src/lib/validation`, `src/services` |
-| `src/lib/security` | 4 | 8 | `src/dto`, `src/lib/errors`, `src/lib/supabase`, `src/types` | `src/app/api`, `src/lib/supabase`, `src/services` |
-| `src/lib/supabase` | 9 | 24 | `src/lib/auth`, `src/lib/errors`, `src/lib/security`, `src/types` | `src/lib/auth`, `src/lib/security`, `src/proxy.ts`, `src/services` |
-| `src/lib/transform` | 7 | 21 | `src/dto`, `src/lib/api`, `src/lib/errors`, `src/types` | `src/app/(app)/reports`, `src/controllers`, `src/dto`, `src/services` |
-| `src/lib/validation` | 1 | 1 | `src/lib/errors` | `src/controllers` |
-| `src/proxy.ts` | 1 | 1 | `src/lib/supabase` | - |
-| `src/services` | 30 | 119 | `src/dto`, `src/lib/api`, `src/lib/auth`, `src/lib/errors`, `src/lib/security`, `src/lib/supabase`, `src/lib/transform`, `src/types`, `src/utils` | `src/controllers` |
-| `src/types` | 27 | 52 | - | `src/app/(app)/dashboard`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/controllers`, `src/dto`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/lib/transform`, `src/services`, `src/utils` |
-| `src/utils` | 15 | 11 | `src/dto`, `src/types` | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/join`, `src/app/login`, `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/controllers`, `src/lib/auth`, `src/services` |
+| Module                       | Files | Internal Imports | Depends On                                                                                                                                                    | Depended By                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------- | ----: | ---------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app`                    |     6 |                7 | `src/components/ui`, `src/lib/auth`                                                                                                                           | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/(app)`              |     2 |               12 | `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/errors`                                                                   | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/(app)/dashboard`    |    23 |              203 | `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/api`, `src/lib/errors`, `src/types`, `src/utils` | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/(app)/expenses`     |    31 |              244 | `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/api`, `src/lib/errors`, `src/utils`              | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/(app)/reports`      |    23 |              164 | `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/errors`, `src/lib/transform`, `src/utils`                                 | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/(app)/settings`     |    16 |              134 | `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/api`, `src/lib/errors`, `src/types`, `src/utils` | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/(app)/split-groups` |    39 |              321 | `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/api`, `src/lib/errors`, `src/types`, `src/utils` | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/api`                |     1 |               36 | `src/controllers`, `src/dto`, `src/lib/auth`, `src/lib/errors`, `src/lib/security`                                                                            | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/auth/callback`      |     1 |                2 | `src/controllers`, `src/lib/auth`                                                                                                                             | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/auth/signout`       |     1 |                2 | `src/controllers`, `src/lib/auth`                                                                                                                             | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/join`               |     7 |               31 | `src/components/shared`, `src/components/ui`, `src/controllers`, `src/dto`, `src/lib/errors`, `src/utils`                                                     | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/app/login`              |     2 |               11 | `src/components/shared`, `src/components/ui`, `src/lib/auth`, `src/utils`                                                                                     | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/components/shared`      |    33 |              184 | `src/components/ui`, `src/dto`, `src/utils`                                                                                                                   | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/join`, `src/app/login`, `src/components/shell`                                                                                                                                                                          |
+| `src/components/shell`       |    23 |              130 | `src/components/shared`, `src/components/ui`, `src/dto`, `src/utils`                                                                                          | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`                                                                                                                                                                                         |
+| `src/components/ui`          |    34 |               58 | `src/utils`                                                                                                                                                   | `src/app`, `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/join`, `src/app/login`, `src/components/shared`, `src/components/shell`                                                                                            |
+| `src/controllers`            |    30 |              273 | `src/dto`, `src/lib/api`, `src/lib/auth`, `src/lib/errors`, `src/lib/transform`, `src/lib/validation`, `src/services`, `src/types`, `src/utils`               | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api`, `src/app/auth/callback`, `src/app/auth/signout`, `src/app/join`                                                                                                         |
+| `src/dto`                    |    35 |               97 | `src/lib/transform`, `src/types`                                                                                                                              | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api`, `src/app/join`, `src/components/shared`, `src/components/shell`, `src/controllers`, `src/lib/api`, `src/lib/security`, `src/lib/transform`, `src/services`, `src/utils` |
+| `src/lib/api`                |     2 |                2 | `src/dto`, `src/lib/errors`                                                                                                                                   | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/controllers`, `src/lib/transform`, `src/services`                                                                                                                                                                           |
+| `src/lib/auth`               |     3 |                8 | `src/lib/errors`, `src/lib/supabase`, `src/types`, `src/utils`                                                                                                | `src/app`, `src/app/api`, `src/app/auth/callback`, `src/app/auth/signout`, `src/app/login`, `src/controllers`, `src/lib/supabase`, `src/services`                                                                                                                                                                                             |
+| `src/lib/errors`             |     4 |                3 | -                                                                                                                                                             | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api`, `src/app/join`, `src/controllers`, `src/lib/api`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/lib/transform`, `src/lib/validation`, `src/services`     |
+| `src/lib/security`           |     4 |                8 | `src/dto`, `src/lib/errors`, `src/lib/supabase`, `src/types`                                                                                                  | `src/app/api`, `src/lib/supabase`, `src/services`                                                                                                                                                                                                                                                                                             |
+| `src/lib/supabase`           |     9 |               24 | `src/lib/auth`, `src/lib/errors`, `src/lib/security`, `src/types`                                                                                             | `src/lib/auth`, `src/lib/security`, `src/proxy.ts`, `src/services`                                                                                                                                                                                                                                                                            |
+| `src/lib/transform`          |     7 |               21 | `src/dto`, `src/lib/api`, `src/lib/errors`, `src/types`                                                                                                       | `src/app/(app)/reports`, `src/controllers`, `src/dto`, `src/services`                                                                                                                                                                                                                                                                         |
+| `src/lib/validation`         |     1 |                1 | `src/lib/errors`                                                                                                                                              | `src/controllers`                                                                                                                                                                                                                                                                                                                             |
+| `src/proxy.ts`               |     1 |                1 | `src/lib/supabase`                                                                                                                                            | -                                                                                                                                                                                                                                                                                                                                             |
+| `src/services`               |    30 |              119 | `src/dto`, `src/lib/api`, `src/lib/auth`, `src/lib/errors`, `src/lib/security`, `src/lib/supabase`, `src/lib/transform`, `src/types`, `src/utils`             | `src/controllers`                                                                                                                                                                                                                                                                                                                             |
+| `src/types`                  |    27 |               52 | -                                                                                                                                                             | `src/app/(app)/dashboard`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/controllers`, `src/dto`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/lib/transform`, `src/services`, `src/utils`                                                                                                                     |
+| `src/utils`                  |    15 |               11 | `src/dto`, `src/types`                                                                                                                                        | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/reports`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/join`, `src/app/login`, `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/controllers`, `src/lib/auth`, `src/services`                                                |
 
 ## Cross-Module Edges
 
-| From | To | Import Count |
-| --- | --- | ---: |
-| `src/app` | `src/components/ui` | 4 |
-| `src/app` | `src/lib/auth` | 2 |
-| `src/app/(app)` | `src/components/shell` | 2 |
-| `src/app/(app)` | `src/components/ui` | 3 |
-| `src/app/(app)` | `src/controllers` | 4 |
-| `src/app/(app)` | `src/dto` | 1 |
-| `src/app/(app)` | `src/lib/errors` | 2 |
-| `src/app/(app)/dashboard` | `src/components/shared` | 4 |
-| `src/app/(app)/dashboard` | `src/components/shell` | 7 |
-| `src/app/(app)/dashboard` | `src/components/ui` | 41 |
-| `src/app/(app)/dashboard` | `src/controllers` | 11 |
-| `src/app/(app)/dashboard` | `src/dto` | 74 |
-| `src/app/(app)/dashboard` | `src/lib/api` | 1 |
-| `src/app/(app)/dashboard` | `src/lib/errors` | 1 |
-| `src/app/(app)/dashboard` | `src/types` | 1 |
-| `src/app/(app)/dashboard` | `src/utils` | 31 |
-| `src/app/(app)/expenses` | `src/components/shared` | 5 |
-| `src/app/(app)/expenses` | `src/components/shell` | 8 |
-| `src/app/(app)/expenses` | `src/components/ui` | 44 |
-| `src/app/(app)/expenses` | `src/controllers` | 10 |
-| `src/app/(app)/expenses` | `src/dto` | 95 |
-| `src/app/(app)/expenses` | `src/lib/api` | 1 |
-| `src/app/(app)/expenses` | `src/lib/errors` | 1 |
-| `src/app/(app)/expenses` | `src/utils` | 31 |
-| `src/app/(app)/reports` | `src/components/shell` | 4 |
-| `src/app/(app)/reports` | `src/components/ui` | 51 |
-| `src/app/(app)/reports` | `src/controllers` | 3 |
-| `src/app/(app)/reports` | `src/dto` | 39 |
-| `src/app/(app)/reports` | `src/lib/errors` | 3 |
-| `src/app/(app)/reports` | `src/lib/transform` | 1 |
-| `src/app/(app)/reports` | `src/utils` | 22 |
-| `src/app/(app)/settings` | `src/components/shared` | 1 |
-| `src/app/(app)/settings` | `src/components/shell` | 4 |
-| `src/app/(app)/settings` | `src/components/ui` | 53 |
-| `src/app/(app)/settings` | `src/controllers` | 6 |
-| `src/app/(app)/settings` | `src/dto` | 29 |
-| `src/app/(app)/settings` | `src/lib/api` | 1 |
-| `src/app/(app)/settings` | `src/lib/errors` | 1 |
-| `src/app/(app)/settings` | `src/types` | 2 |
-| `src/app/(app)/settings` | `src/utils` | 11 |
-| `src/app/(app)/split-groups` | `src/components/shared` | 5 |
-| `src/app/(app)/split-groups` | `src/components/shell` | 14 |
-| `src/app/(app)/split-groups` | `src/components/ui` | 96 |
-| `src/app/(app)/split-groups` | `src/controllers` | 8 |
-| `src/app/(app)/split-groups` | `src/dto` | 72 |
-| `src/app/(app)/split-groups` | `src/lib/api` | 1 |
-| `src/app/(app)/split-groups` | `src/lib/errors` | 1 |
-| `src/app/(app)/split-groups` | `src/types` | 1 |
-| `src/app/(app)/split-groups` | `src/utils` | 32 |
-| `src/app/api` | `src/controllers` | 30 |
-| `src/app/api` | `src/dto` | 1 |
-| `src/app/api` | `src/lib/auth` | 2 |
-| `src/app/api` | `src/lib/errors` | 2 |
-| `src/app/api` | `src/lib/security` | 1 |
-| `src/app/auth/callback` | `src/controllers` | 1 |
-| `src/app/auth/callback` | `src/lib/auth` | 1 |
-| `src/app/auth/signout` | `src/controllers` | 1 |
-| `src/app/auth/signout` | `src/lib/auth` | 1 |
-| `src/app/join` | `src/components/shared` | 1 |
-| `src/app/join` | `src/components/ui` | 12 |
-| `src/app/join` | `src/controllers` | 1 |
-| `src/app/join` | `src/dto` | 6 |
-| `src/app/join` | `src/lib/errors` | 1 |
-| `src/app/join` | `src/utils` | 2 |
-| `src/app/login` | `src/components/shared` | 1 |
-| `src/app/login` | `src/components/ui` | 4 |
-| `src/app/login` | `src/lib/auth` | 2 |
-| `src/app/login` | `src/utils` | 3 |
-| `src/components/shared` | `src/components/ui` | 53 |
-| `src/components/shared` | `src/dto` | 59 |
-| `src/components/shared` | `src/utils` | 29 |
-| `src/components/shell` | `src/components/shared` | 7 |
-| `src/components/shell` | `src/components/ui` | 39 |
-| `src/components/shell` | `src/dto` | 22 |
-| `src/components/shell` | `src/utils` | 23 |
-| `src/components/ui` | `src/utils` | 34 |
-| `src/controllers` | `src/dto` | 47 |
-| `src/controllers` | `src/lib/api` | 5 |
-| `src/controllers` | `src/lib/auth` | 44 |
-| `src/controllers` | `src/lib/errors` | 16 |
-| `src/controllers` | `src/lib/transform` | 18 |
-| `src/controllers` | `src/lib/validation` | 30 |
-| `src/controllers` | `src/services` | 80 |
-| `src/controllers` | `src/types` | 27 |
-| `src/controllers` | `src/utils` | 6 |
-| `src/dto` | `src/lib/transform` | 27 |
-| `src/dto` | `src/types` | 28 |
-| `src/lib/api` | `src/dto` | 1 |
-| `src/lib/api` | `src/lib/errors` | 1 |
-| `src/lib/auth` | `src/lib/errors` | 2 |
-| `src/lib/auth` | `src/lib/supabase` | 4 |
-| `src/lib/auth` | `src/types` | 1 |
-| `src/lib/auth` | `src/utils` | 1 |
-| `src/lib/security` | `src/dto` | 2 |
-| `src/lib/security` | `src/lib/errors` | 3 |
-| `src/lib/security` | `src/lib/supabase` | 1 |
-| `src/lib/security` | `src/types` | 2 |
-| `src/lib/supabase` | `src/lib/auth` | 1 |
-| `src/lib/supabase` | `src/lib/errors` | 4 |
-| `src/lib/supabase` | `src/lib/security` | 1 |
-| `src/lib/supabase` | `src/types` | 6 |
-| `src/lib/transform` | `src/dto` | 4 |
-| `src/lib/transform` | `src/lib/api` | 1 |
-| `src/lib/transform` | `src/lib/errors` | 6 |
-| `src/lib/transform` | `src/types` | 5 |
-| `src/lib/validation` | `src/lib/errors` | 1 |
-| `src/proxy.ts` | `src/lib/supabase` | 1 |
-| `src/services` | `src/dto` | 28 |
-| `src/services` | `src/lib/api` | 9 |
-| `src/services` | `src/lib/auth` | 29 |
-| `src/services` | `src/lib/errors` | 13 |
-| `src/services` | `src/lib/security` | 4 |
-| `src/services` | `src/lib/supabase` | 1 |
-| `src/services` | `src/lib/transform` | 1 |
-| `src/services` | `src/types` | 29 |
-| `src/services` | `src/utils` | 5 |
-| `src/utils` | `src/dto` | 4 |
-| `src/utils` | `src/types` | 3 |
+| From                         | To                      | Import Count |
+| ---------------------------- | ----------------------- | -----------: |
+| `src/app`                    | `src/components/ui`     |            4 |
+| `src/app`                    | `src/lib/auth`          |            2 |
+| `src/app/(app)`              | `src/components/shell`  |            2 |
+| `src/app/(app)`              | `src/components/ui`     |            3 |
+| `src/app/(app)`              | `src/controllers`       |            4 |
+| `src/app/(app)`              | `src/dto`               |            1 |
+| `src/app/(app)`              | `src/lib/errors`        |            2 |
+| `src/app/(app)/dashboard`    | `src/components/shared` |            4 |
+| `src/app/(app)/dashboard`    | `src/components/shell`  |            7 |
+| `src/app/(app)/dashboard`    | `src/components/ui`     |           41 |
+| `src/app/(app)/dashboard`    | `src/controllers`       |           11 |
+| `src/app/(app)/dashboard`    | `src/dto`               |           74 |
+| `src/app/(app)/dashboard`    | `src/lib/api`           |            1 |
+| `src/app/(app)/dashboard`    | `src/lib/errors`        |            1 |
+| `src/app/(app)/dashboard`    | `src/types`             |            1 |
+| `src/app/(app)/dashboard`    | `src/utils`             |           31 |
+| `src/app/(app)/expenses`     | `src/components/shared` |            5 |
+| `src/app/(app)/expenses`     | `src/components/shell`  |            8 |
+| `src/app/(app)/expenses`     | `src/components/ui`     |           44 |
+| `src/app/(app)/expenses`     | `src/controllers`       |           10 |
+| `src/app/(app)/expenses`     | `src/dto`               |           95 |
+| `src/app/(app)/expenses`     | `src/lib/api`           |            1 |
+| `src/app/(app)/expenses`     | `src/lib/errors`        |            1 |
+| `src/app/(app)/expenses`     | `src/utils`             |           31 |
+| `src/app/(app)/reports`      | `src/components/shell`  |            4 |
+| `src/app/(app)/reports`      | `src/components/ui`     |           51 |
+| `src/app/(app)/reports`      | `src/controllers`       |            3 |
+| `src/app/(app)/reports`      | `src/dto`               |           39 |
+| `src/app/(app)/reports`      | `src/lib/errors`        |            3 |
+| `src/app/(app)/reports`      | `src/lib/transform`     |            1 |
+| `src/app/(app)/reports`      | `src/utils`             |           22 |
+| `src/app/(app)/settings`     | `src/components/shared` |            1 |
+| `src/app/(app)/settings`     | `src/components/shell`  |            4 |
+| `src/app/(app)/settings`     | `src/components/ui`     |           53 |
+| `src/app/(app)/settings`     | `src/controllers`       |            6 |
+| `src/app/(app)/settings`     | `src/dto`               |           29 |
+| `src/app/(app)/settings`     | `src/lib/api`           |            1 |
+| `src/app/(app)/settings`     | `src/lib/errors`        |            1 |
+| `src/app/(app)/settings`     | `src/types`             |            2 |
+| `src/app/(app)/settings`     | `src/utils`             |           11 |
+| `src/app/(app)/split-groups` | `src/components/shared` |            5 |
+| `src/app/(app)/split-groups` | `src/components/shell`  |           14 |
+| `src/app/(app)/split-groups` | `src/components/ui`     |           96 |
+| `src/app/(app)/split-groups` | `src/controllers`       |            8 |
+| `src/app/(app)/split-groups` | `src/dto`               |           72 |
+| `src/app/(app)/split-groups` | `src/lib/api`           |            1 |
+| `src/app/(app)/split-groups` | `src/lib/errors`        |            1 |
+| `src/app/(app)/split-groups` | `src/types`             |            1 |
+| `src/app/(app)/split-groups` | `src/utils`             |           32 |
+| `src/app/api`                | `src/controllers`       |           30 |
+| `src/app/api`                | `src/dto`               |            1 |
+| `src/app/api`                | `src/lib/auth`          |            2 |
+| `src/app/api`                | `src/lib/errors`        |            2 |
+| `src/app/api`                | `src/lib/security`      |            1 |
+| `src/app/auth/callback`      | `src/controllers`       |            1 |
+| `src/app/auth/callback`      | `src/lib/auth`          |            1 |
+| `src/app/auth/signout`       | `src/controllers`       |            1 |
+| `src/app/auth/signout`       | `src/lib/auth`          |            1 |
+| `src/app/join`               | `src/components/shared` |            1 |
+| `src/app/join`               | `src/components/ui`     |           12 |
+| `src/app/join`               | `src/controllers`       |            1 |
+| `src/app/join`               | `src/dto`               |            6 |
+| `src/app/join`               | `src/lib/errors`        |            1 |
+| `src/app/join`               | `src/utils`             |            2 |
+| `src/app/login`              | `src/components/shared` |            1 |
+| `src/app/login`              | `src/components/ui`     |            4 |
+| `src/app/login`              | `src/lib/auth`          |            2 |
+| `src/app/login`              | `src/utils`             |            3 |
+| `src/components/shared`      | `src/components/ui`     |           53 |
+| `src/components/shared`      | `src/dto`               |           59 |
+| `src/components/shared`      | `src/utils`             |           29 |
+| `src/components/shell`       | `src/components/shared` |            7 |
+| `src/components/shell`       | `src/components/ui`     |           39 |
+| `src/components/shell`       | `src/dto`               |           22 |
+| `src/components/shell`       | `src/utils`             |           23 |
+| `src/components/ui`          | `src/utils`             |           34 |
+| `src/controllers`            | `src/dto`               |           47 |
+| `src/controllers`            | `src/lib/api`           |            5 |
+| `src/controllers`            | `src/lib/auth`          |           44 |
+| `src/controllers`            | `src/lib/errors`        |           16 |
+| `src/controllers`            | `src/lib/transform`     |           18 |
+| `src/controllers`            | `src/lib/validation`    |           30 |
+| `src/controllers`            | `src/services`          |           80 |
+| `src/controllers`            | `src/types`             |           27 |
+| `src/controllers`            | `src/utils`             |            6 |
+| `src/dto`                    | `src/lib/transform`     |           27 |
+| `src/dto`                    | `src/types`             |           28 |
+| `src/lib/api`                | `src/dto`               |            1 |
+| `src/lib/api`                | `src/lib/errors`        |            1 |
+| `src/lib/auth`               | `src/lib/errors`        |            2 |
+| `src/lib/auth`               | `src/lib/supabase`      |            4 |
+| `src/lib/auth`               | `src/types`             |            1 |
+| `src/lib/auth`               | `src/utils`             |            1 |
+| `src/lib/security`           | `src/dto`               |            2 |
+| `src/lib/security`           | `src/lib/errors`        |            3 |
+| `src/lib/security`           | `src/lib/supabase`      |            1 |
+| `src/lib/security`           | `src/types`             |            2 |
+| `src/lib/supabase`           | `src/lib/auth`          |            1 |
+| `src/lib/supabase`           | `src/lib/errors`        |            4 |
+| `src/lib/supabase`           | `src/lib/security`      |            1 |
+| `src/lib/supabase`           | `src/types`             |            6 |
+| `src/lib/transform`          | `src/dto`               |            4 |
+| `src/lib/transform`          | `src/lib/api`           |            1 |
+| `src/lib/transform`          | `src/lib/errors`        |            6 |
+| `src/lib/transform`          | `src/types`             |            5 |
+| `src/lib/validation`         | `src/lib/errors`        |            1 |
+| `src/proxy.ts`               | `src/lib/supabase`      |            1 |
+| `src/services`               | `src/dto`               |           28 |
+| `src/services`               | `src/lib/api`           |            9 |
+| `src/services`               | `src/lib/auth`          |           29 |
+| `src/services`               | `src/lib/errors`        |           13 |
+| `src/services`               | `src/lib/security`      |            4 |
+| `src/services`               | `src/lib/supabase`      |            1 |
+| `src/services`               | `src/lib/transform`     |            1 |
+| `src/services`               | `src/types`             |           29 |
+| `src/services`               | `src/utils`             |            5 |
+| `src/utils`                  | `src/dto`               |            4 |
+| `src/utils`                  | `src/types`             |            3 |
 
 ## Dependency Cruiser Diagnostics
 

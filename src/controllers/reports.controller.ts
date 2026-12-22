@@ -104,9 +104,18 @@ async function preview(
             .refine((items) => new Set(items).size === items.length),
           columns: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
           filters: z.object({
-            date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-            dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-            dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+            date: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .optional(),
+            dateFrom: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .optional(),
+            dateTo: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .optional(),
             categories: z.array(z.string().min(1)).optional(),
             paidByIds: z.array(z.uuid()).optional(),
             splitMethods: z
@@ -283,9 +292,18 @@ async function executeUnsaved(
             .refine((items) => new Set(items).size === items.length),
           columns: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
           filters: z.object({
-            date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-            dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-            dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+            date: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .optional(),
+            dateFrom: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .optional(),
+            dateTo: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .optional(),
             categories: z.array(z.string().min(1)).optional(),
             paidByIds: z.array(z.uuid()).optional(),
             splitMethods: z

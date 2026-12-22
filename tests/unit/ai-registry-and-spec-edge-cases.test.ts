@@ -828,9 +828,17 @@ describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", ()
           search: "  coffee  ",
         },
         filterControls: [
-          { key: "categories", label: "Categories", control: "CATEGORY_MULTI_SELECT" },
+          {
+            key: "categories",
+            label: "Categories",
+            control: "CATEGORY_MULTI_SELECT",
+          },
           { key: "paidByIds", label: "Paid By", control: "MEMBER_SELECT" },
-          { key: "splitMethods", label: "Split Method", control: "SPLIT_METHOD_SELECT" },
+          {
+            key: "splitMethods",
+            label: "Split Method",
+            control: "SPLIT_METHOD_SELECT",
+          },
           { key: "isLocked", label: "Locked Only", control: "BOOLEAN" },
           { key: "search", label: "Search", control: "SEARCH" },
         ],

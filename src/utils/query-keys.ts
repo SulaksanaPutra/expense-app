@@ -2,11 +2,8 @@ import type { QueryClient } from "@tanstack/react-query";
 
 export const dashboardKeys = {
   all: ["dashboard-ledger"] as const,
-  ledger: (
-    activeGroupId: string,
-    cycle: string,
-    scopedGroupIdsKey: string,
-  ) => [...dashboardKeys.all, activeGroupId, cycle, scopedGroupIdsKey] as const,
+  ledger: (activeGroupId: string, cycle: string, scopedGroupIdsKey: string) =>
+    [...dashboardKeys.all, activeGroupId, cycle, scopedGroupIdsKey] as const,
 };
 
 export const expenseKeys = {
@@ -62,7 +59,8 @@ export const reportKeys = {
 
 export const searchKeys = {
   all: ["global-search"] as const,
-  query: (debouncedQuery: string) => [...searchKeys.all, debouncedQuery] as const,
+  query: (debouncedQuery: string) =>
+    [...searchKeys.all, debouncedQuery] as const,
 };
 
 const GROUP_LISTS_PREFIX = ["groups", "list"] as const;

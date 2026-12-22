@@ -99,9 +99,7 @@ export function ExpenseInspectModal({
               type="button"
               variant="secondary"
               size="sm"
-              leftIcon={
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-              }
+              leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() => {
                 if (!inspectExpense) return;
                 const target = inspectExpense;
@@ -112,25 +110,25 @@ export function ExpenseInspectModal({
               Edit Expense
             </Button>
           )}
-          {permissions.canDelete && retainedExpense && onRequestDeleteExpense && (
-            <Button
-              id="expenses-inspect-delete-expense-btn"
-              type="button"
-              variant="danger-soft"
-              size="sm"
-              leftIcon={
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              }
-              onClick={() => {
-                if (!inspectExpense) return;
-                const target = inspectExpense;
-                onCloseInspect();
-                onRequestDeleteExpense(target);
-              }}
-            >
-              Delete Expense
-            </Button>
-          )}
+          {permissions.canDelete &&
+            retainedExpense &&
+            onRequestDeleteExpense && (
+              <Button
+                id="expenses-inspect-delete-expense-btn"
+                type="button"
+                variant="danger-soft"
+                size="sm"
+                leftIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => {
+                  if (!inspectExpense) return;
+                  const target = inspectExpense;
+                  onCloseInspect();
+                  onRequestDeleteExpense(target);
+                }}
+              >
+                Delete Expense
+              </Button>
+            )}
           {permissions.canLogAdjustment && retainedExpense && (
             <Button
               id="expenses-inspect-log-adjustment-btn"

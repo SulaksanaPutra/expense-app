@@ -335,7 +335,9 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(result.status).toBe("CLARIFY");
-    expect(result.assistantMessage).toBe(AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE);
+    expect(result.assistantMessage).toBe(
+      AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE,
+    );
     expect(result.spec).toBeNull();
     expect(result.clarificationCandidates).toEqual([
       { entityType: "USER", id: ALICE_UUID, label: "Alice Chen" },
@@ -420,7 +422,9 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(unmatchedResult.status).toBe("CLARIFY");
-    expect(unmatchedResult.assistantMessage).toBe(AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE);
+    expect(unmatchedResult.assistantMessage).toBe(
+      AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE,
+    );
     expect(unmatchedResult.spec).toBeNull();
     expect(unmatchedResult.clarificationCandidates).toEqual([]);
   });
@@ -451,7 +455,9 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(result.status).toBe("CLARIFY");
-    expect(result.assistantMessage).toBe(AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE);
+    expect(result.assistantMessage).toBe(
+      AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE,
+    );
     expect(result.spec).toBeNull();
   });
 
@@ -492,7 +498,9 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(unauthorizedResult.status).toBe("CLARIFY");
-    expect(unauthorizedResult.assistantMessage).toBe(AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE);
+    expect(unauthorizedResult.assistantMessage).toBe(
+      AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE,
+    );
     expect(unauthorizedResult.spec).toBeNull();
 
     mockGenerateContent.mockResolvedValueOnce({
@@ -905,7 +913,10 @@ describe("aiReportsService (#239)", () => {
       const capturedSignals: Array<AbortSignal | undefined> = [];
 
       mockGenerateContent.mockImplementation(
-        async (req: { model: string; config?: { abortSignal?: AbortSignal } }) => {
+        async (req: {
+          model: string;
+          config?: { abortSignal?: AbortSignal };
+        }) => {
           triedModels.push(req.model);
           capturedSignals.push(req.config?.abortSignal);
           if (triedModels.length === 1) {
@@ -932,7 +943,9 @@ describe("aiReportsService (#239)", () => {
       expect(triedModels).toEqual([`model-${status}-1`, `model-${status}-2`]);
       expect(capturedSignals[0]?.aborted).toBe(false);
       expect(capturedSignals[1]?.aborted).toBe(false);
-      expect(result.assistantMessage).toBe(`Fallback succeeded after ${status}.`);
+      expect(result.assistantMessage).toBe(
+        `Fallback succeeded after ${status}.`,
+      );
     },
   );
 

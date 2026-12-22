@@ -38,7 +38,9 @@ describe("route-catchall-rate-limits-core", () => {
   });
 
   it("enforces rate limits by actor key, x-forwarded-for, x-real-ip, and exempts health/ready/cron", async () => {
-    const actorSpy = vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue("anonymous");
+    const actorSpy = vi
+      .spyOn(authSession, "resolveRateLimitActorKey")
+      .mockResolvedValue("anonymous");
     ctrl.accountRemove.mockResolvedValue({ data: { deleted: true } });
 
     for (let i = 0; i < 10; i += 1) {
@@ -53,7 +55,9 @@ describe("route-catchall-rate-limits-core", () => {
       headers: { "x-forwarded-for": "198.51.100.1, 10.0.0.2" },
     });
     expect(blockedForwarded.status).toBe(429);
-    expect(Number(blockedForwarded.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    expect(
+      Number(blockedForwarded.headers.get("retry-after")),
+    ).toBeGreaterThanOrEqual(1);
     const blockedBody = (await blockedForwarded.json()) as {
       code: string;
       details?: { retryAfterSeconds?: number };

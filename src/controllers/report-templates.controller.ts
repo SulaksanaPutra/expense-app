@@ -178,9 +178,18 @@ async function create(
           columns: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
           filters: z
             .object({
-              date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-              dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-              dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+              date: z
+                .string()
+                .regex(/^\d{4}-\d{2}-\d{2}$/)
+                .optional(),
+              dateFrom: z
+                .string()
+                .regex(/^\d{4}-\d{2}-\d{2}$/)
+                .optional(),
+              dateTo: z
+                .string()
+                .regex(/^\d{4}-\d{2}-\d{2}$/)
+                .optional(),
               categories: z
                 .array(
                   z
@@ -295,34 +304,34 @@ async function update(
           .object({
             schemaVersion: z.literal(1).optional().default(1),
             dataset: z.enum([REPORT_DATASET.EXPENSE_REPORTS]),
-          icon: z
-            .enum([
-              REPORT_ICON.BAR_CHART,
-              REPORT_ICON.PIE_CHART,
-              REPORT_ICON.TRENDING_UP,
-              REPORT_ICON.RECEIPT,
-              REPORT_ICON.WALLET,
-              REPORT_ICON.HOME,
-              REPORT_ICON.PLANE,
-              REPORT_ICON.UTENSILS,
-              REPORT_ICON.SHOPPING_BAG,
-              REPORT_ICON.ZAP,
-              REPORT_ICON.USERS,
-              REPORT_ICON.CALENDAR,
-            ])
-            .optional(),
-          iconColor: z
-            .enum([
-              REPORT_ICON_COLOR.BLUE,
-              REPORT_ICON_COLOR.EMERALD,
-              REPORT_ICON_COLOR.AMBER,
-              REPORT_ICON_COLOR.VIOLET,
-              REPORT_ICON_COLOR.ROSE,
-              REPORT_ICON_COLOR.TEAL,
-              REPORT_ICON_COLOR.INDIGO,
-              REPORT_ICON_COLOR.SLATE,
-            ])
-            .optional(),
+            icon: z
+              .enum([
+                REPORT_ICON.BAR_CHART,
+                REPORT_ICON.PIE_CHART,
+                REPORT_ICON.TRENDING_UP,
+                REPORT_ICON.RECEIPT,
+                REPORT_ICON.WALLET,
+                REPORT_ICON.HOME,
+                REPORT_ICON.PLANE,
+                REPORT_ICON.UTENSILS,
+                REPORT_ICON.SHOPPING_BAG,
+                REPORT_ICON.ZAP,
+                REPORT_ICON.USERS,
+                REPORT_ICON.CALENDAR,
+              ])
+              .optional(),
+            iconColor: z
+              .enum([
+                REPORT_ICON_COLOR.BLUE,
+                REPORT_ICON_COLOR.EMERALD,
+                REPORT_ICON_COLOR.AMBER,
+                REPORT_ICON_COLOR.VIOLET,
+                REPORT_ICON_COLOR.ROSE,
+                REPORT_ICON_COLOR.TEAL,
+                REPORT_ICON_COLOR.INDIGO,
+                REPORT_ICON_COLOR.SLATE,
+              ])
+              .optional(),
             timeWindow: z.enum([
               REPORT_TIME_WINDOW.SINGLE_CYCLE,
               REPORT_TIME_WINDOW.TRAILING_3_CYCLES,
@@ -361,12 +370,24 @@ async function update(
                   new Set(items).size === items.length,
               )
               .default([]),
-            columns: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+            columns: z
+              .array(z.string().trim().min(1).max(40))
+              .max(20)
+              .optional(),
             filters: z
               .object({
-                date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-                dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-                dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+                date: z
+                  .string()
+                  .regex(/^\d{4}-\d{2}-\d{2}$/)
+                  .optional(),
+                dateFrom: z
+                  .string()
+                  .regex(/^\d{4}-\d{2}-\d{2}$/)
+                  .optional(),
+                dateTo: z
+                  .string()
+                  .regex(/^\d{4}-\d{2}-\d{2}$/)
+                  .optional(),
                 categories: z
                   .array(
                     z

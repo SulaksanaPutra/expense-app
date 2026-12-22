@@ -10,26 +10,28 @@ import { isBillingCycleClosedForWindow } from "@/app/(app)/expenses/utils/expens
 
 export function mergeExpensesGroups(
   initialGroups: readonly {
-  id: string;
-  name: string;
-  slug: string;
-  status: GroupResource["status"];
-  baseCurrency: string;
-  splitMode: GroupResource["splitMode"];
-  operationalBudgetCents: number | null;
-  billingCycleAnchorDay: number;
-  cycleResetDay?: number;
-  autoSettleOnReset?: boolean;
-  currentUserRole?: GroupResource["currentUserRole"];
-  currentUserStatus?: GroupMemberResource["status"] | null;
-  members: Array<{
-    userId: string;
-    fullName: string;
-    avatarUrl?: string | null;
-    status: GroupMemberResource["status"];
-  }>;
-}[],
-  shellGroups: readonly (ReturnType<typeof composeShellState>["groups"][number] & {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }[],
+  shellGroups: readonly (ReturnType<
+    typeof composeShellState
+  >["groups"][number] & {
     members?: Array<{
       id: string;
       fullName: string;
@@ -59,26 +61,29 @@ export function mergeExpensesGroups(
 }[] {
   const archivedIdSet = new Set(archivedGroupIds);
   const shellById = new Map(shellGroups.map((sg) => [sg.id, sg]));
-  const byId = new Map<string, {
-  id: string;
-  name: string;
-  slug: string;
-  status: GroupResource["status"];
-  baseCurrency: string;
-  splitMode: GroupResource["splitMode"];
-  operationalBudgetCents: number | null;
-  billingCycleAnchorDay: number;
-  cycleResetDay?: number;
-  autoSettleOnReset?: boolean;
-  currentUserRole?: GroupResource["currentUserRole"];
-  currentUserStatus?: GroupMemberResource["status"] | null;
-  members: Array<{
-    userId: string;
-    fullName: string;
-    avatarUrl?: string | null;
-    status: GroupMemberResource["status"];
-  }>;
-}>();
+  const byId = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      slug: string;
+      status: GroupResource["status"];
+      baseCurrency: string;
+      splitMode: GroupResource["splitMode"];
+      operationalBudgetCents: number | null;
+      billingCycleAnchorDay: number;
+      cycleResetDay?: number;
+      autoSettleOnReset?: boolean;
+      currentUserRole?: GroupResource["currentUserRole"];
+      currentUserStatus?: GroupMemberResource["status"] | null;
+      members: Array<{
+        userId: string;
+        fullName: string;
+        avatarUrl?: string | null;
+        status: GroupMemberResource["status"];
+      }>;
+    }
+  >();
 
   for (const g of initialGroups) {
     const sg = shellById.get(g.id);
@@ -126,25 +131,25 @@ export function mergeExpensesGroups(
 
 export function buildModalGroups(
   initialGroups: {
-  id: string;
-  name: string;
-  slug: string;
-  status: GroupResource["status"];
-  baseCurrency: string;
-  splitMode: GroupResource["splitMode"];
-  operationalBudgetCents: number | null;
-  billingCycleAnchorDay: number;
-  cycleResetDay?: number;
-  autoSettleOnReset?: boolean;
-  currentUserRole?: GroupResource["currentUserRole"];
-  currentUserStatus?: GroupMemberResource["status"] | null;
-  members: Array<{
-    userId: string;
-    fullName: string;
-    avatarUrl?: string | null;
-    status: GroupMemberResource["status"];
-  }>;
-}[],
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }[],
   shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & {
     members?: Array<{
       id: string;
@@ -153,12 +158,12 @@ export function buildModalGroups(
     }>;
   })[],
 ): (ReturnType<typeof composeShellState>["groups"][number] & {
-    members?: Array<{
-      id: string;
-      fullName: string;
-      avatarUrl?: string | null;
-    }>;
-  })[] {
+  members?: Array<{
+    id: string;
+    fullName: string;
+    avatarUrl?: string | null;
+  }>;
+})[] {
   const shellById = new Map(shellGroups.map((g) => [g.id, g]));
   return initialGroups.map((g) => {
     const existing = shellById.get(g.id);
@@ -185,25 +190,25 @@ export function buildModalGroups(
 
 export function deriveExpensesGroupScope(params: {
   initialGroups: {
-  id: string;
-  name: string;
-  slug: string;
-  status: GroupResource["status"];
-  baseCurrency: string;
-  splitMode: GroupResource["splitMode"];
-  operationalBudgetCents: number | null;
-  billingCycleAnchorDay: number;
-  cycleResetDay?: number;
-  autoSettleOnReset?: boolean;
-  currentUserRole?: GroupResource["currentUserRole"];
-  currentUserStatus?: GroupMemberResource["status"] | null;
-  members: Array<{
-    userId: string;
-    fullName: string;
-    avatarUrl?: string | null;
-    status: GroupMemberResource["status"];
-  }>;
-}[];
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
   shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & {
     members?: Array<{
       id: string;

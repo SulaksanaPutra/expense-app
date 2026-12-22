@@ -147,7 +147,10 @@ export function SplitGroupArchivedView({
               <TableEmpty
                 colSpan={6}
                 icon={
-                  <Archive className="h-6 w-6 text-outline" aria-hidden="true" />
+                  <Archive
+                    className="h-6 w-6 text-outline"
+                    aria-hidden="true"
+                  />
                 }
                 title="No archived groups"
                 description="Groups you archive from the active view will appear here."
@@ -170,10 +173,7 @@ export function SplitGroupArchivedView({
                     <TableCell className="max-w-64">
                       <div className="flex min-w-0 max-w-64 items-center gap-2.5">
                         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border border-hairline bg-surface-container-low text-outline">
-                          <Archive
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
+                          <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div
@@ -210,10 +210,7 @@ export function SplitGroupArchivedView({
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        tone={isSettled ? "success" : "warning"}
-                        size="sm"
-                      >
+                      <Badge tone={isSettled ? "success" : "warning"} size="sm">
                         {isSettled ? "Settled" : "Unsettled"}
                       </Badge>
                     </TableCell>

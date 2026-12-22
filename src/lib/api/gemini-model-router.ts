@@ -96,7 +96,8 @@ export function selectModelOrder(now: number = Date.now()): string[] {
       let bestWeight = Number.NEGATIVE_INFINITY;
       for (const entry of available) {
         totalWeight += entry.weight;
-        const nextWeight = (currentWeights.get(entry.model) ?? 0) + entry.weight;
+        const nextWeight =
+          (currentWeights.get(entry.model) ?? 0) + entry.weight;
         currentWeights.set(entry.model, nextWeight);
         if (nextWeight > bestWeight) {
           bestWeight = nextWeight;

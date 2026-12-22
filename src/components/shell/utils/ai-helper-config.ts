@@ -21,7 +21,11 @@ export const AI_HELPER_PAGE_CONFIGS = {
     pageId: "settings",
     pathname: "/settings",
     displayName: "Settings",
-    quickChips: ["Explain this page", "Add a settlement handle", "Edit a handle"],
+    quickChips: [
+      "Explain this page",
+      "Add a settlement handle",
+      "Edit a handle",
+    ],
   },
 } as const;
 

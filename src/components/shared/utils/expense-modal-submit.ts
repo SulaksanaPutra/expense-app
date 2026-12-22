@@ -19,7 +19,7 @@ import type {
 import type { UploadReceiptResponse } from "@/dto/receipts";
 import { formatMinorUnits } from "@/utils/money";
 
-export async function uploadReceiptFile(
+async function uploadReceiptFile(
   file: File,
   groupId: string,
 ): Promise<{ ok: true; receiptUrl: string } | { ok: false; error: string }> {
@@ -55,7 +55,7 @@ export async function uploadReceiptFile(
   }
 }
 
-export async function submitExpenseAdjustment(params: {
+async function submitExpenseAdjustment(params: {
   groupId: string;
   expenseId: string;
   paidBy: string;
@@ -105,7 +105,7 @@ export async function submitExpenseAdjustment(params: {
   return { ok: true, adjustment: payload.data };
 }
 
-export async function submitExpenseMutation(params: {
+async function submitExpenseMutation(params: {
   isEditMode: boolean;
   expenseId?: string;
   groupId: string;

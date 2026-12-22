@@ -16,7 +16,7 @@ export interface OnboardingProviderProps {
 const STORAGE_KEY_PREFIX = "ledgersplit:onboarding:v2:";
 const ONBOARDING_STORAGE_EVENT = "ledgersplit:onboarding-change";
 
-export function getOnboardingStorageKey(userId?: string | null): string {
+function getOnboardingStorageKey(userId?: string | null): string {
   const normalized =
     userId && userId.trim().length > 0 ? userId.trim() : "guest";
   return `${STORAGE_KEY_PREFIX}${normalized}`;

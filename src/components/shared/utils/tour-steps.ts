@@ -1,5 +1,11 @@
 export const PAGE_TOURS: Record<
-  "dashboard" | "expenses" | "split-groups" | "split-rules" | "reports" | "report-viewer" | "settings",
+  | "dashboard"
+  | "expenses"
+  | "split-groups"
+  | "split-rules"
+  | "reports"
+  | "report-viewer"
+  | "settings",
   readonly {
     id: string;
     target: string | null;

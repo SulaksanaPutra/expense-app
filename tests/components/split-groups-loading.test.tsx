@@ -195,9 +195,7 @@ describe("Split Groups loading state", () => {
     const page = screen.getByTestId("split-groups-page");
     expect(page).toHaveAttribute("aria-busy", "true");
     expect(screen.getByTestId("split-groups-skeleton")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("spotlight-partition"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("spotlight-partition")).not.toBeInTheDocument();
 
     resolveGroups(
       new Response(JSON.stringify({ data: [SAMPLE_GROUP] }), {
@@ -269,9 +267,7 @@ describe("Split Groups loading state", () => {
       />,
     );
 
-    expect(
-      screen.getByText("Loading archived groups..."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Loading archived groups...")).toBeInTheDocument();
     expect(screen.queryByText("No archived groups")).not.toBeInTheDocument();
   });
 });

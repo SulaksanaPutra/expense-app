@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery as render } from "../helpers/query-wrapper";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
@@ -276,7 +271,8 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(() => {
       expect(
-        (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
+        (screen.getByTestId("ai-builder-title-input") as HTMLInputElement)
+          .value,
       ).toBe("Alice Food Breakdown");
     });
 
@@ -284,12 +280,12 @@ describe("AiReportBuilderModal", () => {
     expect(
       screen.getByLabelText("AI report chat messages").textContent,
     ).toContain("Built a Food spend report grouped by payer.");
-    expect(
-      screen.getByTestId("ai-builder-preview-pane").textContent,
-    ).toContain("Grouped by Payer & Category");
-    expect(
-      screen.getByTestId("ai-builder-preview-pane").textContent,
-    ).toContain("Alice");
+    expect(screen.getByTestId("ai-builder-preview-pane").textContent).toContain(
+      "Grouped by Payer & Category",
+    );
+    expect(screen.getByTestId("ai-builder-preview-pane").textContent).toContain(
+      "Alice",
+    );
 
     // Toggle Sample -> Live Data
     fireEvent.click(liveSwitch);
@@ -571,9 +567,9 @@ describe("AiReportBuilderModal", () => {
         screen.getByLabelText("AI report chat messages").textContent,
       ).toContain("Selected Column:");
     });
-    expect(screen.getByLabelText("AI report chat messages").textContent).toContain(
-      "what do you want me to do with it?",
-    );
+    expect(
+      screen.getByLabelText("AI report chat messages").textContent,
+    ).toContain("what do you want me to do with it?");
     expect(screen.getByTestId("ai-builder-action-chip-0")).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("ai-report-select-component-btn"));
@@ -642,7 +638,9 @@ describe("AiReportBuilderModal", () => {
       (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
     ).toBe("Food Spend by Member");
     expect(
-      screen.getByTestId("ai-builder-test-live-btn").getAttribute("aria-checked"),
+      screen
+        .getByTestId("ai-builder-test-live-btn")
+        .getAttribute("aria-checked"),
     ).toBe("false");
     expect(screen.queryByText("No preview rows yet")).toBeNull();
 
@@ -843,7 +841,9 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE),
+        screen.getByText(
+          AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE,
+        ),
       ).toBeTruthy();
       expect(screen.getByTestId("ai-report-builder-retry-live")).toBeTruthy();
     });
@@ -928,7 +928,9 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE),
+        screen.getByText(
+          AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE,
+        ),
       ).toBeTruthy();
       expect(screen.getByTestId("ai-report-builder-retry-live")).toBeTruthy();
     });
@@ -1200,7 +1202,8 @@ describe("AiReportBuilderModal", () => {
 
     await waitFor(() => {
       expect(
-        (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
+        (screen.getByTestId("ai-builder-title-input") as HTMLInputElement)
+          .value,
       ).toBe("Alice Food Breakdown");
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -1366,20 +1369,23 @@ describe("buildContextHandshakeMessages clamping", () => {
 
     expect(result).toHaveLength(1);
     expect(result[0].content.length).toBe(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH);
-    expect(result[0].content.startsWith(`${prompt}\n\n[Context handshake]\n`)).toBe(
-      true,
-    );
+    expect(
+      result[0].content.startsWith(`${prompt}\n\n[Context handshake]\n`),
+    ).toBe(true);
   });
 
   it("clamps the push-only fallback to MAX_MESSAGE_LENGTH (2000) for empty history", () => {
     const hugeSummary = "x".repeat(2500);
-    const result = buildContextHandshakeMessages([], [
-      {
-        source: "INSPECT_TARGET",
-        summary: hugeSummary,
-        timestamp: "2026-12-21T00:00:00Z",
-      },
-    ]);
+    const result = buildContextHandshakeMessages(
+      [],
+      [
+        {
+          source: "INSPECT_TARGET",
+          summary: hugeSummary,
+          timestamp: "2026-12-21T00:00:00Z",
+        },
+      ],
+    );
 
     expect(result).toHaveLength(1);
     expect(result[0].role).toBe("user");

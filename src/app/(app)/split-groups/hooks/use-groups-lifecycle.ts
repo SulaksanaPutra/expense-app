@@ -9,7 +9,7 @@ import { useOptionalGroupState } from "@/components/shared/group-state-provider"
 import type { ArchiveGroupResource, GroupResource } from "@/dto/groups";
 import { invalidateGroupDomain } from "@/utils/query-keys";
 import { toShellGroupSummary } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import { parseJsonSafe, fetchResponse} from "@/utils/http";
+import { parseJsonSafe, fetchResponse } from "@/utils/http";
 
 export function useGroupsLifecycle({
   inspectedArchivedId,

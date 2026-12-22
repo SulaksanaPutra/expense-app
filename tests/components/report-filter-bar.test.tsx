@@ -25,7 +25,9 @@ describe("ReportFilterBar (schema-driven controls)", () => {
   };
 
   it("renders nothing when controls is empty", () => {
-    const { container } = render(<ReportFilterBar {...baseProps} controls={[]} />);
+    const { container } = render(
+      <ReportFilterBar {...baseProps} controls={[]} />,
+    );
     expect(container.firstChild).toBeNull();
   });
 

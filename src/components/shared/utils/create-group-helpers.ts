@@ -115,7 +115,7 @@ export function toShellGroupSummary(
   };
 }
 
-export async function dispatchGroupInvites(
+async function dispatchGroupInvites(
   groupId: string,
   emails: readonly string[],
 ): Promise<string[]> {
@@ -133,7 +133,7 @@ export async function dispatchGroupInvites(
   return invited;
 }
 
-export async function dispatchMemberRemovals(
+async function dispatchMemberRemovals(
   groupId: string,
   memberIds: readonly string[],
 ): Promise<string[]> {

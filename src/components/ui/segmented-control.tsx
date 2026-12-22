@@ -246,8 +246,6 @@ export function SegmentedControl<T extends string = string>({
   );
 }
 
-export const Tabs = SegmentedControl;
-
 export interface TabPanelProps extends React.HTMLAttributes<HTMLDivElement> {
   active: boolean;
   tabId?: string;

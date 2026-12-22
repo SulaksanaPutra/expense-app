@@ -2,12 +2,7 @@
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import {
-  cleanup,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery as render } from "../helpers/query-wrapper";
@@ -532,7 +527,10 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
       expect(confirmDeleteBtn).not.toBeDisabled();
       await user.click(confirmDeleteBtn);
 
-      expect(fetchSpy).toHaveBeenCalledWith("/api/groups?pageSize=100", undefined);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/groups?pageSize=100",
+        undefined,
+      );
       expect(fetchSpy).toHaveBeenCalledWith(
         "/api/account",
         expect.objectContaining({ method: "DELETE" }),

@@ -305,7 +305,9 @@ describe("QuickReportChatDrawer (#246)", () => {
         AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE,
       );
       expect(
-        screen.getByText(AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE),
+        screen.getByText(
+          AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE,
+        ),
       ).toBeTruthy();
     });
 
@@ -378,7 +380,9 @@ describe("QuickReportChatDrawer (#246)", () => {
     });
     fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
     await waitFor(() => {
-      expect(screen.getByTestId("quick-report-chat-offline-notice")).toBeTruthy();
+      expect(
+        screen.getByTestId("quick-report-chat-offline-notice"),
+      ).toBeTruthy();
     });
 
     // Reset live AI cooldown so subsequent turns hit /api/ai/reports/quick-chat

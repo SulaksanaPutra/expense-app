@@ -686,9 +686,7 @@ describe("billing cycle helpers, member permissions, shares, and filter parsers"
     expect(stepCycleSlug("2026-12", 1)).toBe("2027-01");
     expect(stepCycleSlug("2026-01", -1)).toBe("2025-12");
     expect(stepCycleSlug("2026-12", Number.NaN)).toBe("2026-12");
-    expect(stepCycleSlug("2026-12", Number.POSITIVE_INFINITY)).toBe(
-      "2026-12",
-    );
+    expect(stepCycleSlug("2026-12", Number.POSITIVE_INFINITY)).toBe("2026-12");
 
     expect(formatShortCycleLabel("2026-12")).toBe("Dec 2026");
     expect(formatShortCycleLabel("not-a-cycle")).toBe("not-a-cycle");

@@ -1,12 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-  AlertCircle,
-  AlertTriangle,
-  CheckCircle2,
-  Info,
-} from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react";
 import { CloseButton } from "@/components/ui/close-button";
 import { cn } from "@/utils/cn";
 
