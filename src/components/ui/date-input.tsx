@@ -290,7 +290,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
             onChange={(e) => onChange(e.target.value)}
             className={cn(
               "w-full min-w-0 bg-transparent text-sm text-on-surface tabular-nums focus:outline-none disabled:cursor-not-allowed",
-              "[&::-webkit-calendar-picker-indicator]:pointer-events-none [&::-webkit-calendar-picker-indicator]:hidden",
+              "date-input-native",
               className,
             )}
             {...props}

@@ -236,7 +236,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                     size="sm"
                     aria-label="Previous billing cycle"
                     onClick={() => stepCycle(-1)}
-                    className="!h-7 !w-7 shrink-0 !px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:-translate-x-0.5"
+                    className="h-7 w-7 shrink-0 px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:-translate-x-0.5"
                   >
                     <ChevronLeft
                       className="h-4 w-4 shrink-0"
@@ -259,7 +259,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                     }
                     onChange={setCycle}
                     containerClassName="min-w-0 flex-none"
-                    className="!h-7 w-auto min-w-0 max-w-full border-transparent bg-transparent !gap-2 !px-2.5 text-body-sm font-semibold tracking-tight text-on-surface hover:bg-surface-container-low"
+                    className="h-7 w-auto min-w-0 max-w-full border-transparent bg-transparent gap-2 px-2.5 text-body-sm font-semibold tracking-tight text-on-surface hover:bg-surface-container-low"
                   />
                   <Button
                     id="topbar-next-cycle-button"
@@ -268,7 +268,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                     size="sm"
                     aria-label="Next billing cycle"
                     onClick={() => stepCycle(1)}
-                    className="!h-7 !w-7 shrink-0 !px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:translate-x-0.5"
+                    className="h-7 w-7 shrink-0 px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:translate-x-0.5"
                   >
                     <ChevronRight
                       className="h-4 w-4 shrink-0"
@@ -289,7 +289,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-label="Search expenses and groups"
               aria-haspopup="dialog"
               onClick={() => setSearchOpen(true)}
-              className="!hidden h-9 w-64 justify-between border-outline-variant/60 bg-surface-container-low px-3 text-body-sm font-normal text-outline hover:border-outline/40 hover:bg-surface-container-lowest hover:text-on-surface lg:!inline-flex"
+              className="hidden h-9 w-64 justify-between border-outline-variant/60 bg-surface-container-low px-3 text-body-sm font-normal text-outline hover:border-outline/40 hover:bg-surface-container-lowest hover:text-on-surface lg:inline-flex"
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Search
@@ -329,7 +329,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 title="Page guide"
                 data-testid="topbar-guide-replay"
                 onClick={() => startTour(routeTourScope)}
-                className="!hidden shrink-0 border-hairline bg-canvas text-outline hover:border-primary/40 hover-info-tint hover:text-primary lg:!inline-flex"
+                className="hidden shrink-0 border-hairline bg-canvas text-outline hover:border-primary/40 hover-info-tint hover:text-primary lg:inline-flex"
               >
                 <Lightbulb
                   className="h-4 w-4"
@@ -354,7 +354,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-label="Add Expense"
               onClick={openAddExpense}
               leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-              className="!hidden h-9 !px-4 lg:!inline-flex"
+              className="hidden h-9 px-4 lg:inline-flex"
             >
               <span>Add Expense</span>
             </Button>

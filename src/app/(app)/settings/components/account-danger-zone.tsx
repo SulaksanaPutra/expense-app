@@ -120,8 +120,7 @@ export function AccountDangerZone({
       }
 
       setConfirmOpen(false);
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- hard navigation resets auth/router cache after account deletion
-      window.location.assign("/login");
+      window.location.href = "/login";
     } catch (err) {
       setError(
         err instanceof Error && err.message

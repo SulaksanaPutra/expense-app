@@ -1020,3 +1020,13 @@ button[role="switch"]:not(:disabled):active .motion-switch-thumb-checked {
 .typing-dot:nth-child(3) {
   animation-delay: 0.36s;
 }
+
+.date-input-native::-webkit-calendar-picker-indicator {
+  pointer-events: none;
+  display: none;
+}
+
+.search-input-native::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}

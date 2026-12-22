@@ -234,7 +234,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
               props["aria-label"] ?? (label ? undefined : placeholder)
             }
             className={cn(
-              "w-full min-w-0 bg-transparent text-body-sm text-on-surface placeholder:text-outline focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:appearance-none",
+              "w-full min-w-0 bg-transparent text-body-sm text-on-surface placeholder:text-outline focus:outline-none disabled:cursor-not-allowed search-input-native",
               className,
             )}
             {...props}

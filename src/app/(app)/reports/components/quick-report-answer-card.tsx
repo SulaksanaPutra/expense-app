@@ -59,7 +59,10 @@ export function QuickReportAnswerCard({
     () => indexReportEntities(data.entities),
     [data.entities],
   );
-  const previewRows = React.useMemo(() => data.rows.slice(0, 10), [data.rows]);
+  const previewRows = React.useMemo(
+    () => data.rows.filter((_, idx) => idx < 10),
+    [data.rows],
+  );
 
   if (data.status === "UNSUPPORTED") {
     return (
