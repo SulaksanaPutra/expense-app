@@ -107,8 +107,8 @@ function serializeDraft(
   });
 }
 
-function reconcileSavedDraft<
-  T extends {
+function reconcileSavedDraft(
+  prevSaved: {
     groupName: string;
     category: GroupResource["category"];
     splitMethod: GroupResource["splitMode"];
@@ -120,11 +120,31 @@ function reconcileSavedDraft<
     requireReceiptOver100: boolean;
     sendCycleCloseReminders: boolean;
   },
->(
-  prevSaved: T,
-  nextDraft: T,
+  nextDraft: {
+    groupName: string;
+    category: GroupResource["category"];
+    splitMethod: GroupResource["splitMode"];
+    percentagesByUser: Record<string, string>;
+    sharesByUser: Record<string, string>;
+    currency: string;
+    cycleResetOption: string;
+    allowAnyMemberAddExpense: boolean;
+    requireReceiptOver100: boolean;
+    sendCycleCloseReminders: boolean;
+  },
   succeeded: { groupOk: boolean; settingsOk: boolean },
-): T {
+): {
+  groupName: string;
+  category: GroupResource["category"];
+  splitMethod: GroupResource["splitMode"];
+  percentagesByUser: Record<string, string>;
+  sharesByUser: Record<string, string>;
+  currency: string;
+  cycleResetOption: string;
+  allowAnyMemberAddExpense: boolean;
+  requireReceiptOver100: boolean;
+  sendCycleCloseReminders: boolean;
+} {
   const prevCycle = parseCycleResetValue(prevSaved.cycleResetOption);
   const nextCycle = parseCycleResetValue(nextDraft.cycleResetOption);
   const mergedCycleResetDay = succeeded.groupOk
