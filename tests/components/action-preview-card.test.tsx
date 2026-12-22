@@ -73,7 +73,7 @@ describe("ActionPreviewCard", () => {
     const executeRequest = vi.fn().mockResolvedValueOnce({
       ok: false,
       status: 400,
-      text: async () => JSON.stringify({ error: { message: "Validation failed." } }),
+      text: async () => JSON.stringify({ error: "Validation failed." }),
     } as Response);
 
     render(
@@ -172,7 +172,7 @@ describe("ActionPreviewCard", () => {
         status: 400,
         text: async () =>
           JSON.stringify({
-            error: { message: "Amount exceeds remaining balance." },
+            error: "Amount exceeds remaining balance.",
           }),
       } as Response)
       .mockResolvedValueOnce({

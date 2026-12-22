@@ -93,7 +93,6 @@ export function SecuritySessionsCard({
       const payload = await parseJsonSafe<{
         data?: { id?: string; friendly_name?: string; created_at?: string };
         error?: string;
-        code?: string;
         details?: { code?: string };
       }>(res, {});
 
@@ -104,7 +103,7 @@ export function SecuritySessionsCard({
         );
         const errInfo = {
           status: res.status,
-          code: payload.details?.code ?? payload.code,
+          code: payload.details?.code,
           message:
             typeof payload.error === "string" ? payload.error : extractedError,
         };

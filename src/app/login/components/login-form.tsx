@@ -155,11 +155,11 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       });
 
       const payload = await parseJsonSafe<{
-        data?: { url?: string; redirectUrl?: string };
+        data?: { url?: string };
         error?: string;
       }>(response, {}, "login-form:googleSignIn");
 
-      const targetUrl = payload.data?.url ?? payload.data?.redirectUrl;
+      const targetUrl = payload.data?.url;
       if (!response.ok || !targetUrl) {
         setAuthError(
           payload.error || "Unable to start Google sign-in. Please try again.",
@@ -207,14 +207,13 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       const payload = await parseJsonSafe<{
         data?: { redirectUrl?: string };
         error?: string;
-        code?: string;
         details?: { code?: string };
       }>(response, {}, "login-form:passkeySignIn");
 
       if (!response.ok) {
         const errInfo = {
           status: response.status,
-          code: payload.details?.code ?? payload.code,
+          code: payload.details?.code,
           message: payload.error,
         };
         setAuthError(

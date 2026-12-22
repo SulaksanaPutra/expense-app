@@ -110,11 +110,11 @@ export function useJoinGroupActions({
       });
 
       const payload = await parseJsonSafe<{
-        data?: { url?: string; redirectUrl?: string };
+        data?: { url?: string };
         error?: string;
       }>(response, {}, "use-join-group-actions:googleOAuth");
 
-      const targetUrl = payload.data?.url ?? payload.data?.redirectUrl;
+      const targetUrl = payload.data?.url;
       if (!response.ok || !targetUrl) {
         setJoinError(payload.error || "Unable to start Google sign-in.");
         setIsSendingGoogle(false);
@@ -222,14 +222,13 @@ export function useJoinGroupActions({
       const payload = await parseJsonSafe<{
         data?: { ok?: boolean };
         error?: string;
-        code?: string;
         details?: { code?: string };
       }>(response, {}, "use-join-group-actions:passkey");
 
       if (!response.ok) {
         const errInfo = {
           status: response.status,
-          code: payload.details?.code ?? payload.code,
+          code: payload.details?.code,
           message: payload.error,
         };
         setJoinError(
