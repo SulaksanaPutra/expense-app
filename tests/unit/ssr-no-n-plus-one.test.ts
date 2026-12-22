@@ -40,9 +40,9 @@ describe("SSR request fan-out anomaly guard", () => {
     );
     const source = fs.readFileSync(fullPath, "utf8");
     expect(source).toContain("groupMembersController.list({");
-    expect(source).toContain("getCachedGroupBalancesList()");
-    expect(source).toContain("getCachedGroupDebtsList()");
-    expect(source).toContain("getCachedGroupCycleSummariesList(cycleSlug)");
+    expect(source).toContain("groupBalancesController.list(");
+    expect(source).toContain("groupDebtsController.list(");
+    expect(source).toContain("groupCycleSummariesController.list({");
     expect(source).toContain("groupSettingsController.list({");
   });
 });
