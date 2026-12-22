@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Pagination } from "@/components/ui/pagination";
 import {
@@ -250,20 +249,6 @@ export function ReportDataTable({
               colSpan={colSpan}
               title={resolvedEmptyTitle}
               description={resolvedEmptyDescription}
-              action={
-                onResetFilters && effectiveHasActiveFilters ? (
-                  <Button
-                    id="report-table-empty-reset-btn"
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    aria-label="Clear all filters"
-                    onClick={onResetFilters}
-                  >
-                    Clear all filters
-                  </Button>
-                ) : undefined
-              }
             />
           ) : (
             rows.map((row) => (

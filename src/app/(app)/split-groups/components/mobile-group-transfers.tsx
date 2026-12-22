@@ -6,6 +6,7 @@ import * as React from "react";
 import { ArrowRight } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import { formatMinorUnits } from "@/utils/money";
@@ -67,9 +68,11 @@ export function MobileGroupTransfers({
       </div>
 
       {simplifiedTransfers.length === 0 ? (
-        <p className="rounded-panel border border-hairline bg-surface-pearl px-3 py-2.5 text-center text-xs text-outline">
-          Everyone in {group.name} is currently settled up.
-        </p>
+        <EmptyState
+          title="All settled"
+          description={`Everyone in ${group.name} is currently settled up.`}
+          className="max-w-none rounded-panel border border-hairline bg-surface-pearl px-3 py-4"
+        />
       ) : (
         <div className="space-y-2">
           {simplifiedTransfers.map((transfer) => {

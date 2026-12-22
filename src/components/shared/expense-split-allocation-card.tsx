@@ -6,6 +6,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TabPanel } from "@/components/ui/segmented-control";
 import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
 import type { ShellMembershipResource } from "@/dto/shell";
@@ -148,11 +149,19 @@ export function ExpenseSplitAllocationCard({
       >
         <Card variant="sub-card" padding="sm" className="flex flex-col gap-3">
           {groupMembers.length === 0 ? (
-            <p className="py-2 text-center text-body-sm text-ink-muted-48">
-              {selectedGroup
-                ? "No active members in this group."
-                : "Choose a split group above to configure member shares."}
-            </p>
+            <EmptyState
+              title={
+                selectedGroup
+                  ? "No active members"
+                  : "Select a split group"
+              }
+              description={
+                selectedGroup
+                  ? "No active members in this group."
+                  : "Choose a split group above to configure member shares."
+              }
+              className="py-2"
+            />
           ) : splitMethod === "EQUAL" ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">

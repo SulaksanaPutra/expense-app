@@ -4,6 +4,7 @@ import type { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/das
 import * as React from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TabPanel } from "@/components/ui/segmented-control";
 import { formatMinorUnits } from "@/utils/money";
 import { getCategoryColor } from "@/app/(app)/dashboard/utils/dashboard-formatters";
@@ -43,9 +44,11 @@ export function DashboardMobileCategoriesTab({
       </div>
 
       {kpi.categoryTotals.length === 0 ? (
-        <div className="rounded-panel border border-divider-soft bg-surface-pearl p-3 text-xs text-ink-muted-48">
-          No expenses logged in {cycleLabel} yet.
-        </div>
+        <EmptyState
+          title="No expenses in this period"
+          description={`No expenses logged in ${cycleLabel} yet.`}
+          className="max-w-none rounded-panel border border-divider-soft bg-surface-pearl p-3"
+        />
       ) : (
         <div className="space-y-2">
           {kpi.categoryTotals.slice(0, 6).map((cat, idx) => {

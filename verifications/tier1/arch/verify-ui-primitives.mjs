@@ -19,6 +19,9 @@
  *     - `table-missing-empty-state` -> `<TableBody>` descendants must include `<TableEmpty>`
  *     - `table-unreachable-empty-or-loading` -> `<Table>` must not be wrapped in an ancestor JSX guard on `.length > 0` / `.length >= 1` / `!isLoading && .length === 0` that hides `<TableLoading>` or `<TableEmpty>`
  *     - `table-empty-hardcoded-aria-label` -> `<TableEmpty>` must not hardcode a static string `aria-label` when `title` is a dynamic expression
+ *   - Empty state standardization:
+ *     - `empty-state-disallowed-prop` -> `<EmptyState>` and `<TableEmpty>` must not pass `icon` or `action` props (title + description only)
+ *     - `no-custom-empty-state` -> hand-rolled empty-state blocks (`.length === 0` rendering `<p>`/`<div>`/`<Card>` or elements with `empty` testid/id without `<EmptyState>`/`<TableEmpty>`) are banned; use `<EmptyState>` or `<TableEmpty>`
  *   - Duplicate primitive component names exported outside `src/components/ui/**`
  *     (e.g. defining a custom `Switch`, `Dialog`, `Drawer`, `Select`, `MultiSelect`,
  *     `SegmentedControl`, `Table`, `EmptyState`, `Pagination`, `Progress`, `Badge`,
@@ -368,6 +371,50 @@ function findUnreachableAncestorGuard(tableNode) {
   return null;
 }
 
+function containsComponentTag(rootNode, tagNames) {
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = getJsxTagName(node);
+      if (tag && tagNames.has(tag)) {
+        found = true;
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(rootNode);
+  return found;
+}
+
+function unwrapJsxBranch(node) {
+  let cur = node;
+  while (cur && ts.isParenthesizedExpression(cur)) {
+    cur = cur.expression;
+  }
+  return cur;
+}
+
+const EMPTY_CONTAINER_TAGS = new Set(["div", "p", "Card", "section"]);
+const CANONICAL_EMPTY_TAGS = new Set([
+  "EmptyState",
+  "TableEmpty",
+  "TableLoading",
+  "Table",
+  "ExpensesMobileEmptyState",
+]);
+
+function isEmptyStateTestIdOrId(openingLike) {
+  for (const attr of ["data-testid", "id"]) {
+    const val = getStringAttr(openingLike, attr);
+    if (val && /(?:^|-)empty(?:-state|-search-state)?$/i.test(val)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function checkFile(absPath, relPath, addViolation) {
   const content = fs.readFileSync(absPath, "utf8");
   const sourceLines = content.split(/\r?\n/);
@@ -491,16 +538,76 @@ function checkFile(absPath, relPath, addViolation) {
             );
           }
         }
-      } else if (tag === "TableEmpty") {
-        const staticAriaLabel = getStringAttr(node, "aria-label");
+      } else if (tag === "TableEmpty" || tag === "EmptyState") {
+        if (getJsxAttr(node, "icon")) {
+          report(
+            "empty-state-disallowed-prop",
+            node,
+            `<${tag}> must not use "icon". Standard empty states render title and description only.`,
+          );
+        }
+        if (getJsxAttr(node, "action")) {
+          report(
+            "empty-state-disallowed-prop",
+            node,
+            `<${tag}> must not use "action". Standard empty states render title and description only.`,
+          );
+        }
+        if (tag === "TableEmpty") {
+          const staticAriaLabel = getStringAttr(node, "aria-label");
+          if (
+            staticAriaLabel !== null &&
+            hasDynamicExpressionAttr(node, "title")
+          ) {
+            report(
+              "table-empty-hardcoded-aria-label",
+              node,
+              '<TableEmpty> uses a static string aria-label while title is dynamic. Bind aria-label to the same expression or omit it.',
+            );
+          }
+        }
+      }
+
+      if (
+        tag &&
+        !CANONICAL_EMPTY_TAGS.has(tag) &&
+        EMPTY_CONTAINER_TAGS.has(tag) &&
+        isEmptyStateTestIdOrId(node)
+      ) {
+        const containerNode = ts.isJsxOpeningElement(node) ? node.parent : node;
+        if (!containsComponentTag(containerNode, CANONICAL_EMPTY_TAGS)) {
+          report(
+            "no-custom-empty-state",
+            node,
+            'Hand-rolled empty state container is banned. Use <EmptyState> from "@/components/ui/empty-state" instead.',
+          );
+        }
+      }
+    }
+
+    // 2b. Check `.length === 0` conditional branches that render hand-rolled empty states
+    if (
+      ts.isConditionalExpression(node) &&
+      containsUnreachableGuard(node.condition, "falsy") === ".length === 0"
+    ) {
+      const branch = unwrapJsxBranch(node.whenTrue);
+      if (
+        branch &&
+        (ts.isJsxElement(branch) || ts.isJsxSelfClosingElement(branch))
+      ) {
+        const opening = ts.isJsxElement(branch)
+          ? branch.openingElement
+          : branch;
+        const branchTag = getJsxTagName(opening);
         if (
-          staticAriaLabel !== null &&
-          hasDynamicExpressionAttr(node, "title")
+          branchTag &&
+          EMPTY_CONTAINER_TAGS.has(branchTag) &&
+          !containsComponentTag(branch, CANONICAL_EMPTY_TAGS)
         ) {
           report(
-            "table-empty-hardcoded-aria-label",
-            node,
-            '<TableEmpty> uses a static string aria-label while title is dynamic. Bind aria-label to the same expression or omit it.',
+            "no-custom-empty-state",
+            opening,
+            'Hand-rolled ".length === 0" empty state is banned. Use <EmptyState> from "@/components/ui/empty-state" (or <TableEmpty> inside <Table>).',
           );
         }
       }

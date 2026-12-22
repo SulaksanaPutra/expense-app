@@ -8,6 +8,7 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SearchInput } from "@/components/ui/input";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { GroupResource, ListGroupsResponse } from "@/dto/groups";
@@ -279,9 +280,11 @@ export function GlobalSearchDialog() {
               />
             ) : visibleSearchExpenses.length === 0 ? (
               !visibleSearching && (
-                <p className="rounded-sm bg-surface-container-low px-3 py-2.5 text-xs text-outline">
-                  No matching expense records found.
-                </p>
+                <EmptyState
+                  title="No matching expenses"
+                  description="No matching expense records found."
+                  className="max-w-none rounded-sm bg-surface-container-low px-3 py-3"
+                />
               )
             ) : (
               <ul className="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto">
@@ -330,9 +333,11 @@ export function GlobalSearchDialog() {
             Split Groups
           </span>
           {filteredGroups.length === 0 ? (
-            <p className="rounded-sm bg-surface-container-low px-3 py-3 text-body-sm text-outline">
-              No matching groups found.
-            </p>
+            <EmptyState
+              title="No matching groups"
+              description="No matching groups found."
+              className="max-w-none rounded-sm bg-surface-container-low px-3 py-3"
+            />
           ) : (
             <ul className="flex min-w-0 flex-col gap-1">
               {filteredGroups.map((group) => (

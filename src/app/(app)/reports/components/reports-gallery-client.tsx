@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { FileBarChart2, MessageSquareText, Plus, RotateCcw } from "lucide-react";
+import { MessageSquareText, Plus } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SearchInput } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { SegmentedControl, type SegmentedOptionProps } from "@/components/ui/segmented-control";
@@ -277,50 +278,36 @@ export function ReportsGalleryClient({
           ))}
         </section>
       ) : hasActiveFilters ? (
-        <Card variant="section" padding="lg" data-testid="reports-empty-search-state" data-tour="reports-templates-grid" className="flex flex-col items-center justify-center gap-3 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-container-low text-outline">
-            <FileBarChart2 className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <h2 className="text-base font-semibold text-on-surface">
-              {isEmptyPinnedTab ? "No pinned templates yet" : "No matching templates"}
-            </h2>
-            <p className="max-w-md text-sm text-outline">
-              {isEmptyPinnedTab
+        <Card
+          variant="section"
+          padding="lg"
+          data-testid="reports-empty-search-state"
+          data-tour="reports-templates-grid"
+        >
+          <EmptyState
+            title={
+              isEmptyPinnedTab
+                ? "No pinned templates yet"
+                : "No matching templates"
+            }
+            description={
+              isEmptyPinnedTab
                 ? "Pin your most-used report templates to keep them handy here."
-                : "No saved report templates match your current search or filter."}
-            </p>
-          </div>
-          <Button
-            id="reports-reset-filters-btn"
-            data-testid="reports-reset-filters-btn"
-            type="button"
-            variant="secondary"
-            size="sm"
-            aria-label={isEmptyPinnedTab ? "View all templates" : "Reset filters"}
-            leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-            onClick={gallery.handleResetFilters}
-          >
-            {isEmptyPinnedTab ? "View all templates" : "Reset filters"}
-          </Button>
+                : "No saved report templates match your current search or filter."
+            }
+          />
         </Card>
       ) : (
-        <Card variant="section" padding="lg" data-testid="reports-empty-state" data-tour="reports-templates-grid" className="flex flex-col items-center justify-center gap-4 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <FileBarChart2 className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <h2 className="text-base font-semibold text-on-surface">No saved report templates yet</h2>
-            <p className="max-w-md text-sm text-outline">Create your first custom expense report with AI or start a Quick Chat to explore your spending.</p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Button id="reports-empty-quick-chat-btn" data-testid="reports-empty-quick-chat-btn" type="button" variant="secondary" size="md" leftIcon={<MessageSquareText className="h-4 w-4" aria-hidden="true" />} onClick={handleOpenQuickChat}>
-              Quick Chat
-            </Button>
-            <Button id="reports-empty-create-btn" data-testid="reports-empty-create-btn" type="button" variant="primary" size="md" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={() => handleOpenBuilder()}>
-              Create New
-            </Button>
-          </div>
+        <Card
+          variant="section"
+          padding="lg"
+          data-testid="reports-empty-state"
+          data-tour="reports-templates-grid"
+        >
+          <EmptyState
+            title="No saved report templates yet"
+            description="Create your first custom expense report with AI or start a Quick Chat to explore your spending."
+          />
         </Card>
       )}
 

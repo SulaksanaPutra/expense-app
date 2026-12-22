@@ -6,6 +6,7 @@ import * as React from "react";
 import { ArrowRight } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Card } from "@/components/ui/card";
 import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
 import type { ReminderCooldownResource } from "@/dto/reminders";
@@ -73,9 +74,11 @@ export function SimplifiedTransfersSection({
       </div>
 
       {simplifiedTransfers.length === 0 ? (
-        <p className="py-4 text-center text-body-sm text-outline">
-          Everyone in {group.name} is currently settled up.
-        </p>
+        <EmptyState
+          title="All balances settled"
+          description={`Everyone in ${group.name} is currently settled up.`}
+          className="py-4"
+        />
       ) : (
         <div className="divide-y divide-divider-soft">
           {simplifiedTransfers.map((transfer) => {

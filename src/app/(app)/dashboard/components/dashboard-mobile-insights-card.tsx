@@ -7,6 +7,7 @@ import * as React from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedControl, TabPanel } from "@/components/ui/segmented-control";
 import type { ToastItemProps } from "@/components/ui/toast";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -211,13 +212,17 @@ export function DashboardMobileInsightsCard({
         />
 
         {scopedGroups.length === 0 ? (
-          <div className="rounded-panel border border-divider-soft bg-surface-pearl p-3 text-xs text-ink-muted-48">
-            Create or join a split group to track peer balances.
-          </div>
+          <EmptyState
+            title="No split groups yet"
+            description="Create or join a split group to track peer balances."
+            className="max-w-none rounded-panel border border-divider-soft bg-surface-pearl p-3"
+          />
         ) : peerRows.length === 0 ? (
-          <div className="rounded-panel border border-divider-soft bg-surface-pearl p-3 text-xs text-ink-muted-48">
-            All peer balances are settled.
-          </div>
+          <EmptyState
+            title="All balances settled"
+            description="All peer balances are settled."
+            className="max-w-none rounded-panel border border-divider-soft bg-surface-pearl p-3"
+          />
         ) : (
           peerRows.map(({ group, edge }) => {
             const isYouOwe = edge.payerId === currentUserId;

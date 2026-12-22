@@ -5,6 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ProgressBar } from "@/components/ui/progress";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { formatMinorUnits } from "@/utils/money";
@@ -119,10 +120,11 @@ export function DashboardCategoryBreakdownCard({
         </div>
 
         {kpi.categoryTotals.length === 0 ? (
-          <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
-            No expenses logged in {cycleLabel} yet. Use + Add Expense to record
-            a shared bill.
-          </div>
+          <EmptyState
+            title="No expenses in this period"
+            description={`No expenses logged in ${cycleLabel} yet. Use + Add Expense to record a shared bill.`}
+            className="max-w-none rounded-panel border border-hairline bg-surface-pearl p-4"
+          />
         ) : (
           <div className="space-y-1" data-testid="category-breakdown-list">
             {kpi.categoryTotals.slice(0, 6).map((cat, idx) => {

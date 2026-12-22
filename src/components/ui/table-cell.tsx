@@ -19,30 +19,21 @@ export interface TableEmptyProps extends Omit<
   "title"
 > {
   colSpan: number;
-  icon?: React.ReactNode;
   title?: string;
   description?: string;
-  action?: React.ReactNode;
 }
 
 export function TableEmpty({
   colSpan,
-  icon,
   title = "No records found",
   description,
-  action,
   "aria-label": ariaLabel,
   ...props
 }: TableEmptyProps): React.ReactElement {
   return (
     <tr aria-label={ariaLabel ?? title} {...props}>
       <td colSpan={colSpan} className="px-4 py-10 text-center">
-        <EmptyState
-          icon={icon}
-          title={title}
-          description={description}
-          action={action}
-        />
+        <EmptyState title={title} description={description} />
       </td>
     </tr>
   );

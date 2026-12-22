@@ -3,11 +3,12 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { Archive, Eye, RotateCcw, Trash2 } from "lucide-react";
+import { Eye, RotateCcw, Trash2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import { formatArchivedDate } from "@/app/(app)/split-groups/components/archived-group-card";
@@ -57,18 +58,11 @@ export function MobileArchivedList({
       />
 
       {archivedGroups.length === 0 ? (
-        <Card
-          variant="section"
-          padding="md"
-          className="flex flex-col items-center justify-center gap-2 py-10 text-center"
-        >
-          <Archive className="h-6 w-6 text-outline" aria-hidden="true" />
-          <p className="text-sm font-medium text-on-surface">
-            No archived groups
-          </p>
-          <p className="text-xs text-outline">
-            Groups you archive from the active view will appear here.
-          </p>
+        <Card variant="section" padding="md" className="py-10">
+          <EmptyState
+            title="No archived groups"
+            description="Groups you archive from the active view will appear here."
+          />
         </Card>
       ) : (
         <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">

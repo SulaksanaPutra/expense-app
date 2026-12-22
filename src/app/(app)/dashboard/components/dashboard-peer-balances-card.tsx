@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { ToastItemProps } from "@/components/ui/toast";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -329,14 +330,18 @@ export function DashboardPeerBalancesCard({
             onAction={handlePendingSettlementAction}
           />
           {scopedGroups.length === 0 ? (
-            <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
-              Create or join a split group to track peer balances.
-            </div>
+            <EmptyState
+              title="No split groups yet"
+              description="Create or join a split group to track peer balances."
+              className="max-w-none rounded-panel border border-hairline bg-surface-pearl p-4"
+            />
           ) : activeLedgerGroup ? (
             debtsByGroup[0]?.edges.length === 0 ? (
-              <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
-                No open peer transfers in {activeLedgerGroup.name}.
-              </div>
+              <EmptyState
+                title="No open peer transfers"
+                description={`No open peer transfers in ${activeLedgerGroup.name}.`}
+                className="max-w-none rounded-panel border border-hairline bg-surface-pearl p-4"
+              />
             ) : (
               debtsByGroup[0].edges.map((edge) =>
                 renderEdgeRow(edge, activeLedgerGroup),
@@ -360,9 +365,11 @@ export function DashboardPeerBalancesCard({
                   </div>
                 </div>
                 {edges.length === 0 ? (
-                  <p className="text-xs text-ink-muted-48">
-                    No open peer transfers.
-                  </p>
+                  <EmptyState
+                    title="No open peer transfers"
+                    description="All balances in this group are settled."
+                    className="py-2"
+                  />
                 ) : (
                   <div className="flex flex-col gap-2">
                     {edges.map((edge) => renderEdgeRow(edge, group))}

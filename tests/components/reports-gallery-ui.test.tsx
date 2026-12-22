@@ -601,19 +601,16 @@ describe("ReportsGalleryClient (#241)", () => {
   });
 
   it("renders zero-template empty state, zero-match empty state, and pagination controls", async () => {
-    const onOpenBuilder = vi.fn();
     render(
       <ReportsGalleryClient
         initialTemplates={[]}
         initialPagination={makePagination({ totalItems: 0, totalPages: 1 })}
         initialTotalCount={0}
-        onOpenBuilder={onOpenBuilder}
       />,
     );
 
     expect(screen.getByTestId("reports-empty-state")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("reports-empty-create-btn"));
-    expect(onOpenBuilder).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("No saved report templates yet")).toBeTruthy();
 
     cleanup();
     const tpl = makeTemplate();
@@ -677,9 +674,6 @@ describe("ReportsGalleryClient (#241)", () => {
           "Pin your most-used report templates to keep them handy here.",
         ),
       ).toBeTruthy();
-      const cta = screen.getByTestId("reports-reset-filters-btn");
-      expect(cta.textContent).toContain("View all templates");
-      expect(cta.getAttribute("aria-label")).toBe("View all templates");
     });
   });
 });
