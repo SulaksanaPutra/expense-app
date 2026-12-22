@@ -89,10 +89,15 @@ describe("FE-FIX-02 regression tests", () => {
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
     const fetchMock = vi.fn<typeof fetch>(
       async () =>
-        new Response(JSON.stringify({ data: [] }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            error: { code: "RECORD_NOT_FOUND", message: "No records found" },
+          }),
+          {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
     );
     globalThis.fetch = fetchMock;
 

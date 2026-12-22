@@ -205,15 +205,19 @@ const MOCK_LIVE_PREVIEW_RESPONSE: ReportExecutionResponse = {
 };
 
 describe("AiReportBuilderModal", () => {
+  let warnSpy: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
     pushMock.mockReset();
     refreshMock.mockReset();
     downloadCsvMock.mockReset();
     resetReportLiveCooldown();
     vi.stubGlobal("fetch", vi.fn());
+    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   afterEach(() => {
+    warnSpy.mockRestore();
     cleanup();
     resetReportLiveCooldown();
     vi.unstubAllGlobals();
@@ -667,7 +671,6 @@ describe("AiReportBuilderModal", () => {
 
   it("warns via console.warn and still completes save when lastRunAt/lastRunRowCount PATCH returns non-ok", async () => {
     const onClose = vi.fn();
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchMock = vi.mocked(fetch);
     const editTemplate: ReportTemplateResource = {
       ...MOCK_TEMPLATE,
@@ -712,12 +715,10 @@ describe("AiReportBuilderModal", () => {
       }),
     );
     expect(onClose).toHaveBeenCalledTimes(1);
-    warnSpy.mockRestore();
   });
 
   it("warns via console.warn and still completes save when post-save metadata PATCH throws", async () => {
     const onClose = vi.fn();
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchMock = vi.mocked(fetch);
     const editTemplate: ReportTemplateResource = {
       ...MOCK_TEMPLATE,
@@ -759,7 +760,6 @@ describe("AiReportBuilderModal", () => {
       }),
     );
     expect(onClose).toHaveBeenCalledTimes(1);
-    warnSpy.mockRestore();
   });
 
   it("surfaces 409 quota AlertBanner on save without closing modal", async () => {
