@@ -16,7 +16,11 @@ import {
   type AiReportFallbackReason,
   type QuickReportChatTurn,
 } from "@/utils/ai-report-ui-types";
-import { fetchResponse } from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import {
   createDefaultReportSpec,
@@ -30,10 +34,6 @@ import {
   REPORT_RESPONSE_SOURCE,
   sendQuickReportChatMessage,
 } from "@/app/(app)/reports/utils/ai-report-client";
-import {
-  extractErrorMessage,
-  parseJsonResponse,
-} from "@/app/(app)/reports/utils/reports-gallery-api";
 
 export type { QuickReportChatTurn };
 
@@ -76,6 +76,7 @@ export function useQuickReportChat({
   const turnCounterRef = React.useRef(0);
   const sessionEpochRef = React.useRef(0);
   const activeControllerRef = React.useRef<AbortController | null>(null);
+  const probeControllerRef = React.useRef<AbortController | null>(null);
   const submittingRef = React.useRef(false);
   const savingTurnRef = React.useRef<string | null>(null);
   const currentSpecRef = React.useRef<ReportSpecRequest>(currentSpec);
@@ -85,6 +86,7 @@ export function useQuickReportChat({
   const subscribeAbortCleanup = React.useCallback(() => {
     return (): void => {
       activeControllerRef.current?.abort();
+      probeControllerRef.current?.abort();
     };
   }, []);
   React.useSyncExternalStore(
@@ -282,6 +284,9 @@ export function useQuickReportChat({
 
   const handleReconnect = React.useCallback(async (): Promise<void> => {
     if (isReconnecting) return;
+    probeControllerRef.current?.abort();
+    const controller = new AbortController();
+    probeControllerRef.current = controller;
     setIsReconnecting(true);
     setReconnectFeedback(null);
 
@@ -292,7 +297,10 @@ export function useQuickReportChat({
           groupId && groupId !== ALL_GROUPS_VALUE ? groupId : undefined,
         currentSpec: currentSpecRef.current,
         cooldownState: quickChatCooldownState,
+        signal: controller.signal,
       });
+
+      if (controller.signal.aborted) return;
 
       if (probe.ok) {
         setFallbackReason(null);
@@ -306,8 +314,13 @@ export function useQuickReportChat({
         setFallbackReason(probe.reason);
         setReconnectFeedback(AI_REPORT_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
       }
+    } catch (err: unknown) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      throw err;
     } finally {
-      setIsReconnecting(false);
+      if (probeControllerRef.current === controller) {
+        setIsReconnecting(false);
+      }
     }
   }, [cycleSlug, groupId, isReconnecting]);
 
@@ -332,14 +345,14 @@ export function useQuickReportChat({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(normalizedRequest),
         });
-        const payload = await parseJsonResponse(res);
+        const payload = await parseJsonSafe<unknown>(res);
         if (epoch !== sessionEpochRef.current) return;
 
         if (res.status === 409) {
           setBanner({
             tone: "warning",
             title: "Template limit reached (50/50)",
-            description: extractErrorMessage(
+            description: extractApiErrorMessage(
               payload,
               "You have reached the maximum of 50 saved templates. Delete an existing template before saving a new one.",
             ),
@@ -350,7 +363,7 @@ export function useQuickReportChat({
           setBanner({
             tone: "error",
             title: "Unable to save template",
-            description: extractErrorMessage(
+            description: extractApiErrorMessage(
               payload,
               "Could not save this report as a template.",
             ),

@@ -23,7 +23,8 @@
     "db:status": "supabase migration list --remote",
     "db:push": "supabase db push --remote --yes",
     "db:seed": "supabase db query --remote --yes --file supabase/seed.sql",
-    "docs": "node scripts/docs-erd.mjs && node scripts/docs-api.mjs && node scripts/docs-module-map.mjs"
+    "docs": "node scripts/docs-erd.mjs && node scripts/docs-api.mjs && node scripts/docs-module-map.mjs",
+    "verify:frontend": "node scripts/verify-frontend-consistency.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",

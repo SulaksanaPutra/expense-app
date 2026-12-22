@@ -8,20 +8,12 @@ import type {
   ListExpensesRequest,
 } from "@/dto/expenses";
 import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
-import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
+import {
+  fetchJsonOrEmptyList,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-
-async function parseJsonResponse<T>(res: Response): Promise<T | null> {
-  const raw = await res.text();
-  if (!raw) return null;
-  let parsed: T | null = null;
-  try {
-    parsed = JSON.parse(raw) as T;
-  } catch (err) {
-    console.warn("[expenses-actions] Non-JSON response payload:", err);
-  }
-  return parsed;
-}
 
 export async function deleteExpenseApi(
   expenseId: string,
@@ -36,9 +28,9 @@ export async function deleteExpenseApi(
         body: JSON.stringify({ groupId }),
       },
     );
-    const data = await parseJsonResponse<
-      Partial<DeleteExpenseResponse> & { error?: string }
-    >(res);
+    const data = await parseJsonSafe<
+      (Partial<DeleteExpenseResponse> & { error?: string }) | null
+    >(res, null, "expenses-actions:deleteExpense");
 
     if (!res.ok) {
       return {
@@ -56,6 +48,7 @@ export async function deleteExpenseApi(
 export async function closeBillingCycleApi(
   groupId: string,
   cycleSlug: string,
+  billingCycleAnchorDay?: number,
 ): Promise<
   | {
       ok: true;
@@ -68,11 +61,17 @@ export async function closeBillingCycleApi(
     const response = await fetchResponse("/api/billing-cycles/close", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId, cycleSlug }),
+      body: JSON.stringify({
+        groupId,
+        cycleSlug,
+        ...(billingCycleAnchorDay !== undefined
+          ? { billingCycleAnchorDay }
+          : {}),
+      }),
     });
-    const payload = await parseJsonResponse<
-      Partial<CloseBillingCycleResponse> & { error?: string }
-    >(response);
+    const payload = await parseJsonSafe<
+      (Partial<CloseBillingCycleResponse> & { error?: string }) | null
+    >(response, null, "expenses-actions:closeBillingCycle");
     if (!response.ok || !payload?.data?.billingCycle) {
       return {
         ok: false,

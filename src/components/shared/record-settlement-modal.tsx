@@ -11,9 +11,8 @@ import { InfoNote } from "@/components/ui/info-note";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type { SettlementResource } from "@/dto/settlements";
-import { getCurrencySymbol } from "@/utils/money";
+import { formatMinorUnitsDecimal, getCurrencySymbol } from "@/utils/money";
 import {
-  formatMinorPlain,
   getSettlementDebtKey,
   MANUAL_HANDLE_VALUE,
   MANUAL_RAIL_OPTIONS,
@@ -199,7 +198,7 @@ function RecordSettlementModalInner({
                 parsedAmountCents={state.parsedAmountCents}
                 onUseFullBalance={() => {
                   state.setAmountInput(
-                    formatMinorPlain(
+                    formatMinorUnitsDecimal(
                       state.selectedDebt!.amountCents,
                       state.currency,
                     ),

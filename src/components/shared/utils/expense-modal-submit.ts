@@ -1,4 +1,8 @@
-import { fetchResponse } from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import type {
   CreateExpenseAdjustmentRequest,
   CreateExpenseAdjustmentResponse,
@@ -28,29 +32,19 @@ export async function uploadReceiptFile(
       method: "POST",
       body: formData,
     });
-    const rawText = await res.text();
-    let payload: (Partial<UploadReceiptResponse> & { error?: string }) | null =
-      null;
-    if (rawText) {
-      try {
-        payload = JSON.parse(rawText) as Partial<UploadReceiptResponse> & {
-          error?: string;
-        };
-      } catch (parseErr) {
-        console.warn(
-          "[expense-modal-submit] Receipt response was not JSON:",
-          parseErr,
-        );
-      }
-    }
+    const payload = await parseJsonSafe<
+      (Partial<UploadReceiptResponse> & { error?: string }) | null
+    >(res, null);
     const receiptUrl = payload?.data?.receiptUrl;
     if (res.ok && receiptUrl) {
       return { ok: true, receiptUrl };
     }
     return {
       ok: false,
-      error:
-        payload?.error || "Unable to upload receipt file. Please try again.",
+      error: extractApiErrorMessage(
+        payload,
+        "Unable to upload receipt file. Please try again.",
+      ),
     };
   } catch (err) {
     console.error("[expense-modal-submit] Receipt upload failed:", err);
@@ -96,14 +90,16 @@ export async function submitExpenseAdjustment(params: {
       body: JSON.stringify(body),
     },
   );
-  const payload =
-    (await response.json()) as Partial<CreateExpenseAdjustmentResponse> & {
-      error?: string;
-    };
+  const payload = await parseJsonSafe<
+    Partial<CreateExpenseAdjustmentResponse> & { error?: string }
+  >(response, {});
   if (!response.ok || !payload.data) {
     return {
       ok: false,
-      error: payload.error || "Unable to save adjustment. Please try again.",
+      error: extractApiErrorMessage(
+        payload,
+        "Unable to save adjustment. Please try again.",
+      ),
     };
   }
   return { ok: true, adjustment: payload.data };
@@ -177,17 +173,20 @@ export async function submitExpenseMutation(params: {
     body: JSON.stringify(body),
   });
 
-  const payload = (await response.json()) as Partial<
-    CreateExpenseResponse | UpdateExpenseResponse
-  > & {
-    meta?: { revisionId?: string | null; notificationCount?: number };
-    error?: string;
-  };
+  const payload = await parseJsonSafe<
+    Partial<CreateExpenseResponse | UpdateExpenseResponse> & {
+      meta?: { revisionId?: string | null; notificationCount?: number };
+      error?: string;
+    }
+  >(response, {});
 
   if (!response.ok || !payload.data) {
     return {
       ok: false,
-      error: payload.error || "Unable to save expense. Please try again.",
+      error: extractApiErrorMessage(
+        payload,
+        "Unable to save expense. Please try again.",
+      ),
     };
   }
 

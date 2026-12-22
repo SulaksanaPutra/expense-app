@@ -3,6 +3,7 @@ import { AccessDeniedError, ValidationError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_MEMBER_ERROR_CODES,
+  GROUP_STATUS,
   MEMBER_ROLE,
   MEMBER_STATUS,
   SETTLEMENT_HANDLE_PROVIDER,
@@ -207,6 +208,7 @@ describe("groupSettingsController mutation coverage", () => {
   it("passes defaultSettlementHandleId when provided and null when omitted on update", async () => {
     const callsWithHandle = mockClientWith([
       { data: ADMIN_MEMBER, error: null },
+      { data: { id: GROUP_ID, status: GROUP_STATUS.ACTIVE }, error: null },
       { data: SAMPLE_SETTING, error: null },
     ]);
     await groupSettingsController.update({
@@ -232,6 +234,7 @@ describe("groupSettingsController mutation coverage", () => {
 
     const callsWithoutHandle = mockClientWith([
       { data: ADMIN_MEMBER, error: null },
+      { data: { id: GROUP_ID, status: GROUP_STATUS.ACTIVE }, error: null },
       { data: SAMPLE_SETTING, error: null },
     ]);
     await groupSettingsController.update({

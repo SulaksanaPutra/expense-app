@@ -5,7 +5,6 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useOptionalToast, type ToastItemProps } from "@/components/ui/toast";
 import { useActiveGroup } from "@/components/shell/active-group-context";
-import { parseJsonResponse } from "@/app/(app)/settings/utils/constants";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type {
@@ -15,7 +14,12 @@ import type {
   UserSettingResource,
 } from "@/dto/user-settings";
 import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
-import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchJsonOrEmptyList,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import { useSettingsHandles } from "./use-settings-handles";
 
 export function useSettings({
@@ -134,13 +138,16 @@ export function useSettings({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(requestBody),
         });
-        const payload = await parseJsonResponse<
+        const payload = await parseJsonSafe<
           Partial<UpdateUserSettingsResponse> & { error?: string }
-        >(response);
+        >(response, {});
 
         if (!response.ok || !payload.data) {
           setSaveError(
-            payload.error || "Unable to save settings. Please try again.",
+            extractApiErrorMessage(
+              payload,
+              "Unable to save settings. Please try again.",
+            ),
           );
           return;
         }

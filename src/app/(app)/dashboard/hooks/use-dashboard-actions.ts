@@ -10,7 +10,12 @@ import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementResource } from "@/dto/settlements";
 import { invalidateGroupDomain } from "@/utils/query-keys";
 import { downloadExpensesReport } from "@/utils/export";
-import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchJsonOrEmptyList,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 
@@ -291,14 +296,17 @@ export function useDashboardActions({
           body: JSON.stringify({ groupId: deletingExpense.groupId }),
         },
       );
-      const data = (await res.json()) as {
+      const data = await parseJsonSafe<{
         data?: unknown;
         error?: string;
-      } | null;
+      } | null>(res, null);
 
       if (!res.ok) {
         setDeleteExpenseError(
-          data?.error || "Unable to delete expense. Please try again.",
+          extractApiErrorMessage(
+            data,
+            "Unable to delete expense. Please try again.",
+          ),
         );
         setIsDeletingExpense(false);
         return;

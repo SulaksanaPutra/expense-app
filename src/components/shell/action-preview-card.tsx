@@ -51,20 +51,10 @@ export async function executeHelperActionProposal(
       const rawText = await response.text();
       if (rawText.trim()) {
         const body = JSON.parse(rawText) as {
-          error?: string | { message?: string };
-          message?: string;
+          error?: string;
         };
         if (typeof body?.error === "string" && body.error.trim()) {
           nextError = body.error;
-        } else if (
-          body?.error &&
-          typeof body.error === "object" &&
-          typeof body.error.message === "string" &&
-          body.error.message.trim()
-        ) {
-          nextError = body.error.message;
-        } else if (typeof body?.message === "string" && body.message.trim()) {
-          nextError = body.message;
         }
       }
     } catch (parseErr) {

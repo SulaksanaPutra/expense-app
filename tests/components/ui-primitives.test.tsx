@@ -834,6 +834,8 @@ describe("ProgressBar and ProgressRing", () => {
 
     expect(bars[3]).toHaveAttribute("aria-valuenow", "18");
     expect(bars[3]).toHaveAttribute("aria-valuemax", "100");
+    const trackCircle = bars[3].querySelector("circle");
+    expect(trackCircle).toHaveAttribute("stroke", "var(--color-divider-soft)");
   });
 });
 

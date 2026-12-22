@@ -1,4 +1,8 @@
-import { fetchResponse } from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import type { ShellMembershipResource } from "@/dto/shell";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type {
@@ -175,13 +179,16 @@ export async function submitCreateGroup(params: {
     },
     body: JSON.stringify(body),
   });
-  const payload = (await response.json()) as Partial<CreateGroupResponse> & {
-    error?: string;
-  };
+  const payload = await parseJsonSafe<
+    Partial<CreateGroupResponse> & { error?: string }
+  >(response, {});
   if (!response.ok || !payload.data) {
     return {
       ok: false,
-      error: payload.error || "Could not create split group. Please try again.",
+      error: extractApiErrorMessage(
+        payload,
+        "Could not create split group. Please try again.",
+      ),
     };
   }
   if (params.addedEmails.length > 0) {
@@ -221,13 +228,16 @@ export async function submitUpdateGroup(params: {
       body: JSON.stringify(body),
     },
   );
-  const payload = (await response.json()) as Partial<UpdateGroupResponse> & {
-    error?: string;
-  };
+  const payload = await parseJsonSafe<
+    Partial<UpdateGroupResponse> & { error?: string }
+  >(response, {});
   if (!response.ok || !payload.data) {
     return {
       ok: false,
-      error: payload.error || "Could not update split group. Please try again.",
+      error: extractApiErrorMessage(
+        payload,
+        "Could not update split group. Please try again.",
+      ),
     };
   }
   const [invitedEmails, removedMemberIds] = await Promise.all([

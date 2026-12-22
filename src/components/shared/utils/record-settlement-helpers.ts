@@ -2,7 +2,7 @@ import type { SelectOptionProps } from "@/components/ui/select";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
-import { getCurrencyMinorDigits } from "@/utils/money";
+import { formatMinorUnitsDecimal } from "@/utils/money";
 
 export const MANUAL_HANDLE_VALUE = "__manual__";
 
@@ -43,11 +43,6 @@ export function generateIdempotencyKey(): string {
     return crypto.randomUUID();
   }
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 11)}-${Math.random().toString(36).slice(2, 11)}`;
-}
-
-export function formatMinorPlain(minorUnits: number, currency: string): string {
-  const digits = getCurrencyMinorDigits(currency);
-  return (minorUnits / 10 ** digits).toFixed(digits);
 }
 
 export function formatSettlementTag(
@@ -134,7 +129,7 @@ export function buildPaymentDeepLink(params: {
   } = params;
   if (!selectedDebt || !isAmountValid || parsedAmountCents === null)
     return null;
-  const majorAmount = formatMinorPlain(parsedAmountCents, currency);
+  const majorAmount = formatMinorUnitsDecimal(parsedAmountCents, currency);
 
   if (effectivePaymentRail === "VENMO") {
     const recipientHandle = effectiveRecipientTag

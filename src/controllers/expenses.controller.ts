@@ -87,25 +87,24 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
     });
   } else {
     const memberships = await groupMembersService.listByUser(userId);
-    const activeGroupIds = new Set(
-      memberships
-        .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-        .map((m) => m.group_id),
-    );
-    const rawOutput = await expensesService.list({
-      cycleSlug: request.cycleSlug,
-      category: request.category,
-      ownership: request.ownership,
-      status: request.status,
-      searchQuery: request.searchQuery,
-      sortBy: request.sortBy,
-      page: request.page,
-      pageSize: request.pageSize,
-    });
-    const scopedExpenses = rawOutput.expenses.filter((expense) =>
-      activeGroupIds.has(expense.group_id),
-    );
-    output = { expenses: scopedExpenses, totalCount: scopedExpenses.length };
+    const activeGroupIds = memberships
+      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+      .map((m) => m.group_id);
+    if (activeGroupIds.length === 0) {
+      output = { expenses: [], totalCount: 0 };
+    } else {
+      output = await expensesService.list({
+        groupIds: activeGroupIds,
+        cycleSlug: request.cycleSlug,
+        category: request.category,
+        ownership: request.ownership,
+        status: request.status,
+        searchQuery: request.searchQuery,
+        sortBy: request.sortBy,
+        page: request.page,
+        pageSize: request.pageSize,
+      });
+    }
   }
 
   const userById = await hydrateMapById(

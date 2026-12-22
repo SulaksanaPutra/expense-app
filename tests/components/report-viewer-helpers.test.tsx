@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   areReportInlineFiltersEqual,
   buildReportFilterUrl,
+  createReportRunQueryString,
   formatGroupingSummary,
   formatReportDateCell,
   formatReportNumberCell,
@@ -160,5 +161,54 @@ describe("report-viewer-helpers edge cases", () => {
     expect(
       areReportInlineFiltersEqual(DEFAULT_FILTERS, { ...DEFAULT_FILTERS }),
     ).toBe(true);
+  });
+
+  it("includes date, dateFrom, and dateTo in createReportRunQueryString and emits empty clears when defaults are set", () => {
+    const withDates = createReportRunQueryString({
+      activeGroupId: "grp-1",
+      cycle: "2026-12",
+      date: " 2026-12-10 ",
+      dateFrom: "2026-12-01",
+      dateTo: "2026-12-31",
+      categories: [],
+      paidById: "",
+      splitMethod: "",
+      isLocked: null,
+      searchQuery: "",
+      sortField: "expense_date",
+      sortDirection: "DESC",
+      page: 1,
+      pageSize: 25,
+    });
+    const parsedWithDates = new URLSearchParams(withDates);
+    expect(parsedWithDates.get("date")).toBe("2026-12-10");
+    expect(parsedWithDates.get("dateFrom")).toBe("2026-12-01");
+    expect(parsedWithDates.get("dateTo")).toBe("2026-12-31");
+
+    const clearedDefaults = createReportRunQueryString({
+      activeGroupId: "grp-1",
+      cycle: "2026-12",
+      date: "",
+      dateFrom: "",
+      dateTo: "",
+      categories: [],
+      paidById: "",
+      splitMethod: "",
+      isLocked: null,
+      searchQuery: "",
+      sortField: "expense_date",
+      sortDirection: "DESC",
+      page: 1,
+      pageSize: 25,
+      defaults: {
+        date: "2026-12-10",
+        dateFrom: "2026-12-01",
+        dateTo: "2026-12-31",
+      },
+    });
+    const parsedCleared = new URLSearchParams(clearedDefaults);
+    expect(parsedCleared.get("date")).toBe("");
+    expect(parsedCleared.get("dateFrom")).toBe("");
+    expect(parsedCleared.get("dateTo")).toBe("");
   });
 });

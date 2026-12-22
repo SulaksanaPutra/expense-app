@@ -12,7 +12,7 @@ import type { ExpenseResource } from "@/dto/expenses";
 import { useExpenseInspectMeta } from "@/app/(app)/expenses/hooks/use-expense-inspect-meta";
 import { formatMinorUnits } from "@/utils/money";
 import { ExpenseInspectActivitySections } from "@/app/(app)/expenses/components/expense-inspect-activity-sections";
-import { formatShortDate } from "@/app/(app)/expenses/utils/expenses-category-visuals";
+import { formatShortDate } from "@/utils/date";
 import { getExpensePermissions } from "@/app/(app)/expenses/utils/expenses-rollup";
 
 export interface ExpenseInspectModalProps {
@@ -93,47 +93,43 @@ export function ExpenseInspectModal({
       size="md"
       footer={
         <div className="flex flex-wrap items-center gap-2">
-          {permissions.canEdit && retainedExpense && (
-            <>
-              {onEditExpense && (
-                <Button
-                  id="expenses-inspect-edit-expense-btn"
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={
-                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                  }
-                  onClick={() => {
-                    if (!inspectExpense) return;
-                    const target = inspectExpense;
-                    onCloseInspect();
-                    onEditExpense(target);
-                  }}
-                >
-                  Edit Expense
-                </Button>
-              )}
-              {onRequestDeleteExpense && (
-                <Button
-                  id="expenses-inspect-delete-expense-btn"
-                  type="button"
-                  variant="danger-soft"
-                  size="sm"
-                  leftIcon={
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  }
-                  onClick={() => {
-                    if (!inspectExpense) return;
-                    const target = inspectExpense;
-                    onCloseInspect();
-                    onRequestDeleteExpense(target);
-                  }}
-                >
-                  Delete Expense
-                </Button>
-              )}
-            </>
+          {permissions.canEdit && retainedExpense && onEditExpense && (
+            <Button
+              id="expenses-inspect-edit-expense-btn"
+              type="button"
+              variant="secondary"
+              size="sm"
+              leftIcon={
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              }
+              onClick={() => {
+                if (!inspectExpense) return;
+                const target = inspectExpense;
+                onCloseInspect();
+                onEditExpense(target);
+              }}
+            >
+              Edit Expense
+            </Button>
+          )}
+          {permissions.canDelete && retainedExpense && onRequestDeleteExpense && (
+            <Button
+              id="expenses-inspect-delete-expense-btn"
+              type="button"
+              variant="danger-soft"
+              size="sm"
+              leftIcon={
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              }
+              onClick={() => {
+                if (!inspectExpense) return;
+                const target = inspectExpense;
+                onCloseInspect();
+                onRequestDeleteExpense(target);
+              }}
+            >
+              Delete Expense
+            </Button>
           )}
           {permissions.canLogAdjustment && retainedExpense && (
             <Button
@@ -233,7 +229,7 @@ export function ExpenseInspectModal({
             <a
               id="expenses-inspect-receipt-link"
               aria-label="View attached receipt"
-              href={`/api/receipts?path=${encodeURIComponent(retainedExpense.receiptUrl)}`}
+              href={`/api/receipts?path=${encodeURIComponent(retainedExpense.receiptUrl)}&format=redirect`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"

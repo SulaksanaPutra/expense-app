@@ -1,6 +1,10 @@
 "use client";
 
-import { fetchResponse } from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import * as React from "react";
 import { Trash2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
@@ -20,7 +24,6 @@ import {
   HANDLE_PLACEHOLDERS,
   NOTE_PLACEHOLDERS,
   PROVIDER_OPTIONS,
-  parseJsonResponse,
 } from "@/app/(app)/settings/utils/constants";
 
 export interface SettlementHandleModalProps {
@@ -125,16 +128,18 @@ function SettlementHandleModalContent({
         }),
       });
 
-      const payload = await parseJsonResponse<
+      const payload = await parseJsonSafe<
         Partial<
           CreateSettlementHandleResponse | UpdateSettlementHandleResponse
         > & { error?: string }
-      >(response);
+      >(response, {});
 
       if (!response.ok || !payload.data) {
         setErrorMessage(
-          payload.error ||
+          extractApiErrorMessage(
+            payload,
             "Unable to save settlement handle. Please try again.",
+          ),
         );
         return;
       }
@@ -172,14 +177,16 @@ function SettlementHandleModalContent({
         { method: "DELETE" },
       );
 
-      const payload = await parseJsonResponse<
+      const payload = await parseJsonSafe<
         Partial<DeleteSettlementHandleResponse> & { error?: string }
-      >(response);
+      >(response, {});
 
       if (!response.ok || !payload.data?.deletedHandleId) {
         setErrorMessage(
-          payload.error ||
+          extractApiErrorMessage(
+            payload,
             "Unable to delete settlement handle. Please try again.",
+          ),
         );
         return;
       }

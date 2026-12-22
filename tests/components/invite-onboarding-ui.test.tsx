@@ -443,6 +443,11 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         splitMode: "PERCENTAGE",
+        memberShares: [
+          { userId: "usr-1", sharePercentage: 50 },
+          { userId: "usr-2", sharePercentage: 30 },
+          { userId: "usr-3", sharePercentage: 20 },
+        ],
       }),
     });
 

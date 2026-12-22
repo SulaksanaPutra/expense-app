@@ -761,5 +761,32 @@ describe("ai-report-client", () => {
       expect(isReportLiveCooldownActive(30_000, cooldownState)).toBe(true);
       expect(cooldownState.reason).toBe(REPORT_FALLBACK_REASON.NETWORK_ERROR);
     });
+
+    it("rethrows external AbortSignal cancellation without recording TIMEOUT cooldown", async () => {
+      const externalController = new AbortController();
+      globalThis.fetch = vi.fn<typeof fetch>(async (_input, init) => {
+        externalController.abort();
+        const abortErr = new Error("Aborted externally");
+        abortErr.name = "AbortError";
+        if (init?.signal?.aborted) {
+          throw abortErr;
+        }
+        throw abortErr;
+      });
+      const cooldownState: AiReportCooldownState = { untilMs: 0, reason: null };
+
+      await expect(
+        probeReportLiveAi({
+          cooldownState,
+          isOnline: () => true,
+          now: () => 7_000,
+          cooldownMs: 60_000,
+          signal: externalController.signal,
+        }),
+      ).rejects.toThrow("Aborted externally");
+
+      expect(isReportLiveCooldownActive(30_000, cooldownState)).toBe(false);
+      expect(cooldownState.reason).toBeNull();
+    });
   });
 });

@@ -171,6 +171,7 @@ export function useAiReportBuilder(params: {
 
   const activeControllerRef = React.useRef<AbortController | null>(null);
   const chatControllerRef = React.useRef<AbortController | null>(null);
+  const probeControllerRef = React.useRef<AbortController | null>(null);
   const previewSeqRef = React.useRef(0);
   const savingRef = React.useRef(false);
 
@@ -178,6 +179,7 @@ export function useAiReportBuilder(params: {
     return () => {
       activeControllerRef.current?.abort();
       chatControllerRef.current?.abort();
+      probeControllerRef.current?.abort();
     };
   }, []);
   React.useSyncExternalStore(
@@ -334,8 +336,8 @@ export function useAiReportBuilder(params: {
         return;
       }
 
-      if (selectedTarget && /\ballow\s+sort(?:\s+by\s+it)?\b/i.test(text)) {
-        const targetKey = selectedTarget.targetKey ?? "";
+      if (effectiveTarget && /\ballow\s+sort(?:\s+by\s+it)?\b/i.test(text)) {
+        const targetKey = effectiveTarget.targetKey ?? "";
         const canSort = Boolean(targetKey);
         const stamp = Date.now();
         if (canSort) {
@@ -348,7 +350,7 @@ export function useAiReportBuilder(params: {
             {
               id: `assistant-${stamp}-${prev.length}`,
               role: "assistant" as const,
-              content: `Enabled sorting on ${selectedTarget.label}.`,
+              content: `Enabled sorting on ${effectiveTarget.label}.`,
               responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
             },
           ]);
@@ -359,7 +361,7 @@ export function useAiReportBuilder(params: {
             {
               id: `assistant-${stamp}-${prev.length}`,
               role: "assistant" as const,
-              content: `${selectedTarget.label} does not support sorting.`,
+              content: `${effectiveTarget.label} does not support sorting.`,
               responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
             },
           ]);
@@ -512,6 +514,9 @@ export function useAiReportBuilder(params: {
 
   const handleReconnect = React.useCallback(async () => {
     if (isReconnecting) return;
+    probeControllerRef.current?.abort();
+    const controller = new AbortController();
+    probeControllerRef.current = controller;
     setIsReconnecting(true);
     setReconnectFeedback(null);
     resetReportLiveCooldown(builderCooldownState);
@@ -521,7 +526,9 @@ export function useAiReportBuilder(params: {
         groupId: activeGroupId,
         currentSpec: spec,
         cooldownState: builderCooldownState,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (probe.ok) {
         setFallbackReason(null);
         setReconnectFeedback(null);
@@ -529,8 +536,13 @@ export function useAiReportBuilder(params: {
         setFallbackReason(probe.reason);
         setReconnectFeedback(AI_REPORT_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
       }
+    } catch (err: unknown) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      throw err;
     } finally {
-      setIsReconnecting(false);
+      if (probeControllerRef.current === controller) {
+        setIsReconnecting(false);
+      }
     }
   }, [activeGroupId, cycle, isReconnecting, spec]);
 

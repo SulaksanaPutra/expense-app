@@ -369,6 +369,7 @@ export interface ProbeReportLiveAiParams {
   cooldownState?: AiReportCooldownState;
   now?: () => number;
   isOnline?: () => boolean;
+  signal?: AbortSignal;
 }
 
 export interface QuickReportChatTurn {

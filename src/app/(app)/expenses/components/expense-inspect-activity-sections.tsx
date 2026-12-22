@@ -5,7 +5,7 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseRevisionResource } from "@/dto/expense-revisions";
 import { formatMinorUnits } from "@/utils/money";
-import { formatShortDate } from "@/app/(app)/expenses/utils/expenses-category-visuals";
+import { formatShortDate } from "@/utils/date";
 
 export interface ExpenseInspectActivitySectionsProps {
   isLocked: boolean;
