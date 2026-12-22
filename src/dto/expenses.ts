@@ -16,6 +16,7 @@ export interface SplitBreakdownOutput {
 
 export interface ListExpensesRequest extends PaginationRequest {
   groupId?: string;
+  groupIds?: string[];
   cycleSlug?: string;
   category?: string;
   ownership?: "all" | "paid-by-me" | "split-with-me";

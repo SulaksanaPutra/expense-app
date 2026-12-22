@@ -305,6 +305,7 @@ export function useExpensesClientController(params: {
     const result = await closeBillingCycleApi(
       groupScope.activeLedgerGroup.id,
       cycle,
+      groupScope.activeLedgerGroup.billingCycleAnchorDay,
     );
     if (!result.ok) {
       setCloseCycleError(result.error);

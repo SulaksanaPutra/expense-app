@@ -193,6 +193,9 @@ export function useReportViewerState(params: {
       createReportRunQueryString({
         activeGroupId,
         cycle,
+        date,
+        dateFrom,
+        dateTo,
         categories,
         paidById,
         splitMethod,
@@ -209,6 +212,9 @@ export function useReportViewerState(params: {
       activeGroupId,
       categories,
       cycle,
+      date,
+      dateFrom,
+      dateTo,
       debouncedSearchQuery,
       filterDefaults,
       isLocked,
@@ -247,6 +253,9 @@ export function useReportViewerState(params: {
         activeGroupId,
         activeGroupIds,
         cycle,
+        date,
+        dateFrom,
+        dateTo,
         categories,
         paidById,
         splitMethod,
@@ -262,6 +271,9 @@ export function useReportViewerState(params: {
       activeGroupIds,
       categories,
       cycle,
+      date,
+      dateFrom,
+      dateTo,
       debouncedSearchQuery,
       isLocked,
       page,
@@ -282,6 +294,9 @@ export function useReportViewerState(params: {
       activeGroupId,
       activeGroupIds,
       cycle,
+      date: initialUrlState.filters.date,
+      dateFrom: initialUrlState.filters.dateFrom,
+      dateTo: initialUrlState.filters.dateTo,
       categories: initialUrlState.filters.categories,
       paidById: initialUrlState.filters.paidById,
       splitMethod: initialUrlState.filters.splitMethod,
@@ -503,7 +518,7 @@ export function useReportViewerState(params: {
     refreshingRef.current = true;
     setRefreshing(true);
     setErrorMessage(null);
-    const spec = createMergedSpec(searchQuery);
+    const spec = createMergedSpec();
     try {
       const res = await executeReportSpec(
         {
@@ -559,7 +574,6 @@ export function useReportViewerState(params: {
     recordSeenPayers,
     refreshing,
     reportQueryKey,
-    searchQuery,
     template.id,
   ]);
 

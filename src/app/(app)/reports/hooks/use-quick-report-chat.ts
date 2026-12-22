@@ -76,6 +76,7 @@ export function useQuickReportChat({
   const turnCounterRef = React.useRef(0);
   const sessionEpochRef = React.useRef(0);
   const activeControllerRef = React.useRef<AbortController | null>(null);
+  const probeControllerRef = React.useRef<AbortController | null>(null);
   const submittingRef = React.useRef(false);
   const savingTurnRef = React.useRef<string | null>(null);
   const currentSpecRef = React.useRef<ReportSpecRequest>(currentSpec);
@@ -85,6 +86,7 @@ export function useQuickReportChat({
   const subscribeAbortCleanup = React.useCallback(() => {
     return (): void => {
       activeControllerRef.current?.abort();
+      probeControllerRef.current?.abort();
     };
   }, []);
   React.useSyncExternalStore(
@@ -282,6 +284,9 @@ export function useQuickReportChat({
 
   const handleReconnect = React.useCallback(async (): Promise<void> => {
     if (isReconnecting) return;
+    probeControllerRef.current?.abort();
+    const controller = new AbortController();
+    probeControllerRef.current = controller;
     setIsReconnecting(true);
     setReconnectFeedback(null);
 
@@ -292,7 +297,10 @@ export function useQuickReportChat({
           groupId && groupId !== ALL_GROUPS_VALUE ? groupId : undefined,
         currentSpec: currentSpecRef.current,
         cooldownState: quickChatCooldownState,
+        signal: controller.signal,
       });
+
+      if (controller.signal.aborted) return;
 
       if (probe.ok) {
         setFallbackReason(null);
@@ -306,8 +314,13 @@ export function useQuickReportChat({
         setFallbackReason(probe.reason);
         setReconnectFeedback(AI_REPORT_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
       }
+    } catch (err: unknown) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      throw err;
     } finally {
-      setIsReconnecting(false);
+      if (probeControllerRef.current === controller) {
+        setIsReconnecting(false);
+      }
     }
   }, [cycleSlug, groupId, isReconnecting]);
 

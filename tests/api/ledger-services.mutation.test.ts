@@ -446,6 +446,31 @@ describe("expensesService mutation coverage", () => {
     });
   });
 
+  it("list scopes query with groupIds via .in() before pagination and short-circuits empty groupIds", async () => {
+    const calls = mockUserClient([
+      { data: [SAMPLE_EXPENSE], error: null, count: 5 },
+    ]);
+    const result = await expensesService.list({
+      groupIds: [GROUP_ID],
+      page: 2,
+      pageSize: 10,
+    });
+    expect(result).toEqual({ expenses: [SAMPLE_EXPENSE], totalCount: 5 });
+    expect(calls).toEqual([
+      { method: "from", args: [EXPENSE_TABLE.EXPENSES] },
+      { method: "select", args: ["*", { count: "exact" }] },
+      { method: "is", args: ["deleted_at", null] },
+      { method: "in", args: ["group_id", [GROUP_ID]] },
+      { method: "order", args: ["expense_date", { ascending: false }] },
+      { method: "range", args: [10, 19] },
+    ]);
+
+    const emptyCalls = mockUserClient([]);
+    const emptyResult = await expensesService.list({ groupIds: [] });
+    expect(emptyResult).toEqual({ expenses: [], totalCount: 0 });
+    expect(emptyCalls).toEqual([]);
+  });
+
   it("getById filters deleted_at null and optionally groupId", async () => {
     const callsWithoutGroup = mockUserClient([
       { data: SAMPLE_EXPENSE, error: null },

@@ -26,6 +26,11 @@ async function list(
   const requestedGroupId = request.groupId?.trim();
   if (requestedGroupId && requestedGroupId !== ALL_GROUPS_VALUE) {
     query = query.eq("group_id", requestedGroupId);
+  } else if (request.groupIds !== undefined) {
+    if (request.groupIds.length === 0) {
+      return { expenses: [], totalCount: 0 };
+    }
+    query = query.in("group_id", request.groupIds);
   }
 
   const requestedCategory = request.category?.trim();

@@ -1051,8 +1051,10 @@ export async function probeReportLiveAi(
     return { ok: false, reason: REPORT_FALLBACK_REASON.OFFLINE };
   }
 
-  const { controller, didTimeout, cleanup } =
-    createLinkedAbortController(timeoutMs);
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(
+    timeoutMs,
+    params.signal,
+  );
 
   try {
     const response = await fetchResponse("/api/ai/reports/status", {
@@ -1074,6 +1076,9 @@ export async function probeReportLiveAi(
     recordReportCooldown(cooldownState, reason, nowFn(), cooldownMs);
     return { ok: false, reason };
   } catch (err) {
+    if (params.signal?.aborted && !didTimeout()) {
+      throw err;
+    }
     const isAbort =
       didTimeout() || (err instanceof Error && err.name === "AbortError");
     const reason = isAbort

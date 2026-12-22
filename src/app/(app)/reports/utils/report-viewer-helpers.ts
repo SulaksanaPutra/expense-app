@@ -334,6 +334,9 @@ export function buildReportFilterUrl(
 export function createReportRunQueryString(params: {
   activeGroupId: string;
   cycle: string;
+  date?: string;
+  dateFrom?: string;
+  dateTo?: string;
   categories: string[];
   paidById: string;
   splitMethod: string;
@@ -344,13 +347,31 @@ export function createReportRunQueryString(params: {
   page: number;
   pageSize: number;
   exportAll?: boolean;
-  defaults?: Partial<{ categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string }>;
+  defaults?: Partial<{
+    date: string;
+    dateFrom: string;
+    dateTo: string;
+    categories: string[];
+    paidById: string;
+    splitMethod: string;
+    isLocked: boolean | null;
+    searchQuery: string;
+  }>;
 }): string {
   const qs = new URLSearchParams();
   if (params.activeGroupId && params.activeGroupId !== ALL_GROUPS_VALUE) {
     qs.set("groupId", params.activeGroupId);
   }
   if (params.cycle) qs.set("cycleSlug", params.cycle);
+  const trimmedDate = params.date?.trim() ?? "";
+  if (trimmedDate) qs.set("date", trimmedDate);
+  else if (params.defaults?.date?.trim()) qs.set("date", "");
+  const trimmedDateFrom = params.dateFrom?.trim() ?? "";
+  if (trimmedDateFrom) qs.set("dateFrom", trimmedDateFrom);
+  else if (params.defaults?.dateFrom?.trim()) qs.set("dateFrom", "");
+  const trimmedDateTo = params.dateTo?.trim() ?? "";
+  if (trimmedDateTo) qs.set("dateTo", trimmedDateTo);
+  else if (params.defaults?.dateTo?.trim()) qs.set("dateTo", "");
   if (params.categories.length > 0) {
     qs.set("categories", params.categories.join(","));
   } else if (params.defaults?.categories && params.defaults.categories.length > 0) {

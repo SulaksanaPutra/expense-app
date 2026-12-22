@@ -238,8 +238,8 @@ describe("expensesController mutation coverage", () => {
       ),
     ).toBe(true);
 
-    // ALL_GROUPS_VALUE filters to active memberships only and hydrates fallback user
-    mockClientWith([
+    // ALL_GROUPS_VALUE passes activeGroupIds into expensesService.list before pagination
+    const allCalls = mockClientWith([
       {
         data: [
           MEMBER_1,
@@ -252,23 +252,52 @@ describe("expensesController mutation coverage", () => {
         error: null,
       },
       {
-        data: [
-          { ...SAMPLE_EXPENSE, paid_by: USER_2 },
-          { ...SAMPLE_EXPENSE, id: EXPENSE_2, group_id: GROUP_2 },
-        ],
+        data: [{ ...SAMPLE_EXPENSE, paid_by: USER_2 }],
         error: null,
-        count: 2,
+        count: 1,
       },
       { data: [], error: null },
     ]);
     const allRes = await expensesController.list({
       groupId: ALL_GROUPS_VALUE,
     });
+    expect(
+      allCalls.some(
+        (c) =>
+          c.method === "in" &&
+          c.args[0] === "group_id" &&
+          Array.isArray(c.args[1]) &&
+          (c.args[1] as string[]).length === 1 &&
+          (c.args[1] as string[])[0] === GROUP_1,
+      ),
+    ).toBe(true);
     expect(allRes.data).toHaveLength(1);
     expect(allRes.data[0]?.groupId).toBe(GROUP_1);
     expect(allRes.data[0]?.payer.fullName).toBe("Unknown User");
     expect(allRes.meta?.totalCount).toBe(1);
     expect(allRes.meta?.cycleSlug).toBeUndefined();
+
+    // No ACTIVE memberships short-circuits without querying expenses
+    const emptyCalls = mockClientWith([
+      {
+        data: [
+          {
+            ...MEMBER_1,
+            group_id: GROUP_2,
+            status: MEMBER_STATUS.FORMER_MEMBER,
+          },
+        ],
+        error: null,
+      },
+    ]);
+    const emptyRes = await expensesController.list({
+      groupId: ALL_GROUPS_VALUE,
+    });
+    expect(emptyRes.data).toEqual([]);
+    expect(emptyRes.meta?.totalCount).toBe(0);
+    expect(
+      emptyCalls.some((c) => c.method === "from" && c.args[0] === "expenses"),
+    ).toBe(false);
 
     // Omitted groupId (default rawInput = {})
     mockClientWith([
