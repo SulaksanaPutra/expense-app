@@ -1,22 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AccessDeniedError,
   RecordNotFoundError,
   ValidationError,
 } from "@/lib/errors";
 import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
-  AI_REPORT_LIMITS,
   EXPENSE_CATEGORY,
-  GROUP_CATEGORY,
   GROUP_MEMBER_ERROR_CODES,
   GROUP_STATUS,
-  GROUP_TYPE,
   MEMBER_ROLE,
   MEMBER_STATUS,
   REPORT_DATASET,
-  REPORT_ENTITY_TYPE,
   REPORT_GROUP_BY,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
@@ -24,8 +19,6 @@ import {
   REPORT_TEMPLATE_LIMITS,
   REPORT_TIME_WINDOW,
   SPLIT_METHOD,
-  SPLIT_MODE,
-  type Group,
   type GroupMember,
   type ReportTemplate,
   type User,
@@ -38,7 +31,6 @@ const {
   getByGroupAndUserMock,
   listMembersByUserMock,
   listMembersByGroupsMock,
-  listGroupsByIdsMock,
   listUsersByIdsMock,
   runExpenseReportQueryMock,
 } = vi.hoisted(() => ({
@@ -48,7 +40,6 @@ const {
   getByGroupAndUserMock: vi.fn(),
   listMembersByUserMock: vi.fn(),
   listMembersByGroupsMock: vi.fn(),
-  listGroupsByIdsMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
   runExpenseReportQueryMock: vi.fn(),
 }));
@@ -80,14 +71,12 @@ vi.mock("@/services/transactions.service", () => ({
   transactionsService: { runExpenseReportQuery: runExpenseReportQueryMock },
 }));
 
-import { aiReportsController } from "@/controllers/ai-reports.controller";
 import { aiReportsQuickController } from "@/controllers/ai-reports-quick.controller";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const CO_USER_ID = "22222222-2222-4222-8222-222222222222";
 const GROUP_A = "33333333-3333-4333-8333-333333333331";
 const GROUP_B = "33333333-3333-4333-8333-333333333332";
-const UNAUTHORIZED_GROUP = "33333333-3333-4333-8333-333333333399";
 const TS = "2026-12-01T00:00:00.000Z";
 
 function makeSpec(
@@ -139,39 +128,6 @@ function makeUser(id: string, fullName: string, email: string): User {
     personal_share_cap_cents: null,
     is_guest: false,
     guest_created_by: null,
-    created_at: TS,
-    updated_at: TS,
-  };
-}
-
-function makeGroup(
-  id: string,
-  name: string,
-  baseCurrency = "USD",
-  status: Group["status"] = GROUP_STATUS.ACTIVE,
-): Group {
-  return {
-    id,
-    name,
-    slug: name.toLowerCase().replace(/\s+/g, "-"),
-    group_type: GROUP_TYPE.TRIP,
-    category: GROUP_CATEGORY.TRIP,
-    status,
-    base_currency: baseCurrency,
-    split_mode: SPLIT_MODE.EQUAL,
-    operational_budget_cents: null,
-    billing_cycle_anchor_day: 1,
-    cycle_reset_day: 1,
-    trip_auto_archive_enabled: false,
-    trip_auto_archive_days: 30,
-    residential_lease_prompt_enabled: false,
-    zero_balance_since: null,
-    lease_prompt_snoozed_until: null,
-    archived_at: null,
-    archived_by: null,
-    invite_token: "invite-token",
-    invite_token_version: 1,
-    created_by: USER_ID,
     created_at: TS,
     updated_at: TS,
   };

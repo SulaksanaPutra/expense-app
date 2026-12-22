@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiReportsController } from "@/controllers/ai-reports.controller";
-import { aiReportsQuickController } from "@/controllers/ai-reports-quick.controller";
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
-import {
-  markModelCooldown,
-} from "@/lib/api/gemini-model-router";
 import {
   AccessDeniedError,
   AiServiceUnavailableError,
@@ -17,7 +13,6 @@ import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
   AI_REPORT_LIMITS,
-  AI_REPORT_STATUS_REASON,
   EXPENSE_CATEGORY,
   GROUP_CATEGORY,
   GROUP_MEMBER_ERROR_CODES,
@@ -87,7 +82,6 @@ vi.mock("@/services/users.service", () => ({
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
 const GROUP_ACTIVE_ID = "22222222-2222-4222-8222-222222222201";
-const GROUP_OVERRIDE_ID = "22222222-2222-4222-8222-222222222202";
 const GROUP_ARCHIVED_ID = "22222222-2222-4222-8222-222222222203";
 const GROUP_UNAUTHORIZED_ID = "22222222-2222-4222-8222-222222222299";
 

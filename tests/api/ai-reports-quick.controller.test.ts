@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { aiReportsController } from "@/controllers/ai-reports.controller";
 import { aiReportsQuickController } from "@/controllers/ai-reports-quick.controller";
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import {
@@ -9,14 +8,11 @@ import {
   AccessDeniedError,
   AiServiceUnavailableError,
   RecordNotFoundError,
-  UnauthenticatedError,
-  ValidationError,
 } from "@/lib/errors";
 import { mapDomainErrorToHttp } from "@/lib/errors/http";
 import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
-  AI_REPORT_LIMITS,
   AI_REPORT_STATUS_REASON,
   EXPENSE_CATEGORY,
   GROUP_CATEGORY,
@@ -37,7 +33,6 @@ import {
   type Group,
   type GroupMember,
   type ReportTemplate,
-  type User,
 } from "@/types";
 
 const serviceMocks = vi.hoisted(() => ({
@@ -155,24 +150,6 @@ function makeGroup(
     invite_token: "token",
     invite_token_version: 1,
     created_by: USER_ID,
-    created_at: "2026-01-01T00:00:00.000Z",
-    updated_at: "2026-01-01T00:00:00.000Z",
-  };
-}
-
-function makeUser(id: string, fullName: string, email: string): User {
-  return {
-    id,
-    full_name: fullName,
-    email,
-    phone_number: null,
-    phone_verified: false,
-    timezone: "UTC",
-    base_currency: "USD",
-    display_currency: "USD",
-    personal_share_cap_cents: null,
-    is_guest: false,
-    guest_created_by: null,
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
   };

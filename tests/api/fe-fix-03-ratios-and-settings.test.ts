@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DomainConflictError, ValidationError } from "@/lib/errors";
+import { ValidationError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_AUDIT_EVENT_TYPE,
@@ -27,7 +27,6 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 
 import { groupMembersController } from "@/controllers/group-members.controller";
-import { groupSettingsController } from "@/controllers/group-settings.controller";
 import { groupsController } from "@/controllers/groups.controller";
 
 interface MockSupabaseResult {

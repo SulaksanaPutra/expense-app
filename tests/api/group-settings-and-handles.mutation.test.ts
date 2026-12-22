@@ -3,7 +3,6 @@ import { AccessDeniedError, ValidationError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_MEMBER_ERROR_CODES,
-  GROUP_STATUS,
   MEMBER_ROLE,
   MEMBER_STATUS,
   SETTLEMENT_HANDLE_PROVIDER,
