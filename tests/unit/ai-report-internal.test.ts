@@ -67,7 +67,6 @@ describe("ai-report-internal", () => {
     it.each([
       "Show me net balances for everyone",
       "Include all settlements from this month",
-      "Filter by custom date range from 2026-01-01 to 2026-03-31",
       "Show expenses with amount range over $100",
     ])("marks unsupported request as UNSUPPORTED: %s", (message) => {
       const result = evaluateInternalReportTurn({
@@ -114,6 +113,26 @@ describe("ai-report-internal", () => {
   });
 
   describe("deterministic filter and behavior extraction", () => {
+    it("handles custom date range filter request deterministically", () => {
+      const result = evaluateInternalReportTurn({
+        message: "Filter by custom date range from 2026-01-01 to 2026-03-31",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+      });
+
+      expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
+      expect(result.spec?.filters.dateFrom).toBe("2026-01-01");
+      expect(result.spec?.filters.dateTo).toBe("2026-03-31");
+      expect(result.spec?.filterControls).toEqual([
+        {
+          key: "expenseDate",
+          label: "Expense Date",
+          control: "DATE_RANGE",
+        },
+      ]);
+    });
+
     it("extracts time window, categories + aliases, split methods, lock status, search, grouping, metrics, and sort", () => {
       const result = evaluateInternalReportTurn({
         message:

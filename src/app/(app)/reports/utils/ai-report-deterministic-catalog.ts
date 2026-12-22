@@ -173,6 +173,15 @@ function buildCatalogSummary(spec: ReportSpecRequest): string {
   }
 
   const activeFilters: string[] = [];
+  if (spec.filters.date?.trim()) {
+    activeFilters.push(`date ${spec.filters.date.trim()}`);
+  } else if (spec.filters.dateFrom?.trim() || spec.filters.dateTo?.trim()) {
+    activeFilters.push(
+      `date ${[spec.filters.dateFrom?.trim(), spec.filters.dateTo?.trim()]
+        .filter(Boolean)
+        .join(" to ")}`,
+    );
+  }
   if (spec.filters.categories && spec.filters.categories.length > 0) {
     activeFilters.push(`${spec.filters.categories.length} categories`);
   }
@@ -227,6 +236,15 @@ export function reconcileReportSpecBehavior(
     : REPORT_TIME_WINDOW.SINGLE_CYCLE;
 
   const normalizedFilters = {
+    ...(spec.filters.date && spec.filters.date.trim().length > 0
+      ? { date: spec.filters.date.trim() }
+      : {}),
+    ...(spec.filters.dateFrom && spec.filters.dateFrom.trim().length > 0
+      ? { dateFrom: spec.filters.dateFrom.trim() }
+      : {}),
+    ...(spec.filters.dateTo && spec.filters.dateTo.trim().length > 0
+      ? { dateTo: spec.filters.dateTo.trim() }
+      : {}),
     ...(spec.filters.categories && spec.filters.categories.length > 0
       ? { categories: uniqueStrings(spec.filters.categories) }
       : {}),
