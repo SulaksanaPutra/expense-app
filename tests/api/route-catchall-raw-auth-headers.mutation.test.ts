@@ -99,6 +99,5 @@ describe("route-catchall-raw-auth-headers", () => {
     expect(ctrl.reportOutboxRunCron).toHaveBeenLastCalledWith({
       bearerToken: "",
     });
-
   });
 });

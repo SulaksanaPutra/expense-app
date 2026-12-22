@@ -7,7 +7,10 @@ import type {
 import { isDangerZoneAction } from "@/utils/ai-helper-action-registry";
 import { buildHelperRedirectProposal } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
-import { formatHelperMinorUnits, makeHelperExplanation } from "@/utils/ai-helper-shared";
+import {
+  formatHelperMinorUnits,
+  makeHelperExplanation,
+} from "@/utils/ai-helper-shared";
 import {
   HELPER_INTERNAL_TURN_STATUS,
   HELPER_UI_INTENT_PATTERN_SOURCE,
@@ -28,7 +31,13 @@ import {
   type GuidedFlowStepResult,
 } from "./ai-helper-guided-flow";
 
-const PAGE_ID = { DASHBOARD: "dashboard", EXPENSES: "expenses", SPLIT_GROUPS: "split-groups", SETTINGS: "settings", REPORTS: "reports" } as const;
+const PAGE_ID = {
+  DASHBOARD: "dashboard",
+  EXPENSES: "expenses",
+  SPLIT_GROUPS: "split-groups",
+  SETTINGS: "settings",
+  REPORTS: "reports",
+} as const;
 const ACTION_TYPE = {
   CONFIRM_SETTLEMENT: "CONFIRM_SETTLEMENT",
   CREATE_EXPENSE: "CREATE_EXPENSE",
@@ -46,48 +55,136 @@ const EXPENSE_CATEGORY = {
   ENTERTAINMENT: "Entertainment",
   GENERAL: "General",
 } as const;
-const GROUP_CATEGORY = { HOME: "HOME", TRIP: "TRIP", DINING: "DINING", UTILITIES: "UTILITIES", OTHER: "OTHER" } as const;
-const SPLIT_METHOD = { EQUAL: "EQUAL", PERCENTAGE: "PERCENTAGE", EXACT: "EXACT", SHARES: "SHARES" } as const;
-const SPLIT_MODE = { EQUAL: "EQUAL", PERCENTAGE: "PERCENTAGE", SHARES: "SHARES", CUSTOM: "CUSTOM" } as const;
-const HANDLE_PROVIDER = { VENMO: "VENMO", ZELLE: "ZELLE", CASH_APP: "CASH_APP", PAYPAL: "PAYPAL", WISE: "WISE", REVOLUT: "REVOLUT", BANK_TRANSFER: "BANK_TRANSFER", CUSTOM: "CUSTOM" } as const;
-
-const MESSAGES = {
-  DANGER_ZONE_DECLINE: "Deleting accounts, groups, or expenses and removing members cannot be run here. Use the dedicated controls in the app instead.",
-  REPORTS_REDIRECT_REASON: "Analytics, spending breakdowns, and exportable reports are on the Reports page.",
-  REPORTS_REDIRECT_MESSAGE: "You can view spending breakdowns and export printable or CSV reports on the Reports page.",
-  ADMIN_ROLE_DECLINE: "That action requires a group Admin. Please ask an Admin to make this change.",
-  ARCHIVED_GROUP_DECLINE: "This group is archived and read-only, so changes cannot be proposed right now.",
-  LOCKED_EXPENSE_DECLINE: "This billing cycle is locked, so existing expenses cannot be edited directly. Add an adjustment instead.",
-  UNRECOGNIZED_FALLBACK: "I did not catch that request. Try asking about a specific part of this page, or start an add or edit action.",
+const GROUP_CATEGORY = {
+  HOME: "HOME",
+  TRIP: "TRIP",
+  DINING: "DINING",
+  UTILITIES: "UTILITIES",
+  OTHER: "OTHER",
+} as const;
+const SPLIT_METHOD = {
+  EQUAL: "EQUAL",
+  PERCENTAGE: "PERCENTAGE",
+  EXACT: "EXACT",
+  SHARES: "SHARES",
+} as const;
+const SPLIT_MODE = {
+  EQUAL: "EQUAL",
+  PERCENTAGE: "PERCENTAGE",
+  SHARES: "SHARES",
+  CUSTOM: "CUSTOM",
+} as const;
+const HANDLE_PROVIDER = {
+  VENMO: "VENMO",
+  ZELLE: "ZELLE",
+  CASH_APP: "CASH_APP",
+  PAYPAL: "PAYPAL",
+  WISE: "WISE",
+  REVOLUT: "REVOLUT",
+  BANK_TRANSFER: "BANK_TRANSFER",
+  CUSTOM: "CUSTOM",
 } as const;
 
-const EDIT_ACTIONS = new Set<string>(["EDIT_EXPENSE", "EDIT_GROUP", "EDIT_SETTLEMENT_HANDLE"]);
-const REPORT_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.REPORT, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
-const DANGER_ZONE_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.DANGER_ZONE, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
-const ADMIN_ACTION_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.ADMIN_ACTION, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
-const MUTATION_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.MUTATION, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
-const EXPENSE_EDIT_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.EXPENSE_EDIT, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
-const EXPENSE_ADJUSTMENT_RE = new RegExp(HELPER_UI_INTENT_PATTERN_SOURCE.EXPENSE_ADJUSTMENT, HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE);
-const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
+const MESSAGES = {
+  DANGER_ZONE_DECLINE:
+    "Deleting accounts, groups, or expenses and removing members cannot be run here. Use the dedicated controls in the app instead.",
+  REPORTS_REDIRECT_REASON:
+    "Analytics, spending breakdowns, and exportable reports are on the Reports page.",
+  REPORTS_REDIRECT_MESSAGE:
+    "You can view spending breakdowns and export printable or CSV reports on the Reports page.",
+  ADMIN_ROLE_DECLINE:
+    "That action requires a group Admin. Please ask an Admin to make this change.",
+  ARCHIVED_GROUP_DECLINE:
+    "This group is archived and read-only, so changes cannot be proposed right now.",
+  LOCKED_EXPENSE_DECLINE:
+    "This billing cycle is locked, so existing expenses cannot be edited directly. Add an adjustment instead.",
+  UNRECOGNIZED_FALLBACK:
+    "I did not catch that request. Try asking about a specific part of this page, or start an add or edit action.",
+} as const;
+
+const EDIT_ACTIONS = new Set<string>([
+  "EDIT_EXPENSE",
+  "EDIT_GROUP",
+  "EDIT_SETTLEMENT_HANDLE",
+]);
+const REPORT_RE = new RegExp(
+  HELPER_UI_INTENT_PATTERN_SOURCE.REPORT,
+  HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE,
+);
+const DANGER_ZONE_RE = new RegExp(
+  HELPER_UI_INTENT_PATTERN_SOURCE.DANGER_ZONE,
+  HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE,
+);
+const ADMIN_ACTION_RE = new RegExp(
+  HELPER_UI_INTENT_PATTERN_SOURCE.ADMIN_ACTION,
+  HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE,
+);
+const MUTATION_RE = new RegExp(
+  HELPER_UI_INTENT_PATTERN_SOURCE.MUTATION,
+  HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE,
+);
+const EXPENSE_EDIT_RE = new RegExp(
+  HELPER_UI_INTENT_PATTERN_SOURCE.EXPENSE_EDIT,
+  HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE,
+);
+const EXPENSE_ADJUSTMENT_RE = new RegExp(
+  HELPER_UI_INTENT_PATTERN_SOURCE.EXPENSE_ADJUSTMENT,
+  HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE,
+);
+const UUID_RE =
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 const OUT_OF_SCOPE_RE =
   /\b(trends?|forecast(?:s|ing)?|predict(?:ion|ions)?|project(?:ion|ions)?|compar(?:e|ison|ing)|year[\s-]over[\s-]year|month[\s-]over[\s-]month|percentage\s+change|tax(?:es)?|invest(?:ment|ing|ments)?|stock(?:s)?|crypto|weather)\b/i;
-const CREATE_EXPENSE_RE = /\b(add|create|log|record|new)\s+(?:an?\s+|shared\s+)?expense\b/i;
-const CREATE_GROUP_RE = /\b(create|new|start|make)\s+(?:an?\s+|split\s+)?group\b/i;
-const ADD_HANDLE_RE = /\b(add|create|new|save|register)\s+(?:(?:an?|my|payout|settlement|payment|venmo|zelle|cash\s*app|paypal|wise|revolut|bank(?:\s+transfer)?|custom)\s+){0,3}handle\b/i;
-const UPDATE_SETTINGS_RE = /\b(update|change|set|enable|disable|turn\s+on|turn\s+off)\s+(?:my\s+)?(?:user\s+)?(?:settings?|notification|auto[\s-]?include|default\s+split|reminder|digest|sms)\b/i;
-const CONFIRM_SETTLEMENT_RE = /\bconfirm\s+(?:the\s+|a\s+|pending\s+)?settlement\b/i;
-const SETTLEMENT_INTENT_RE = /\b(record\s+(?:a\s+)?settlement|confirm\s+(?:a\s+)?settlement|send\s+(?:a\s+)?(?:payment\s+)?reminder)\b/i;
-const EXPENSE_INTENT_RE = /\b(add|create|log|edit|update)\s+(?:an?\s+|shared\s+)?expense|expense\s+adjustment\b/i;
-const GROUP_INTENT_RE = /\b(create\s+(?:a\s+|new\s+)?(?:split\s+)?group|invite\s+(?:a\s+)?member|close\s+(?:the\s+|this\s+)?(?:billing\s+)?cycle|group\s+settings?)\b/i;
-const SETTINGS_INTENT_RE = /\b(settlement\s+handle|payout\s+handle|notification\s+settings?|user\s+settings?|default\s+split\s+method)\b/i;
+const CREATE_EXPENSE_RE =
+  /\b(add|create|log|record|new)\s+(?:an?\s+|shared\s+)?expense\b/i;
+const CREATE_GROUP_RE =
+  /\b(create|new|start|make)\s+(?:an?\s+|split\s+)?group\b/i;
+const ADD_HANDLE_RE =
+  /\b(add|create|new|save|register)\s+(?:(?:an?|my|payout|settlement|payment|venmo|zelle|cash\s*app|paypal|wise|revolut|bank(?:\s+transfer)?|custom)\s+){0,3}handle\b/i;
+const UPDATE_SETTINGS_RE =
+  /\b(update|change|set|enable|disable|turn\s+on|turn\s+off)\s+(?:my\s+)?(?:user\s+)?(?:settings?|notification|auto[\s-]?include|default\s+split|reminder|digest|sms)\b/i;
+const CONFIRM_SETTLEMENT_RE =
+  /\bconfirm\s+(?:the\s+|a\s+|pending\s+)?settlement\b/i;
+const SETTLEMENT_INTENT_RE =
+  /\b(record\s+(?:a\s+)?settlement|confirm\s+(?:a\s+)?settlement|send\s+(?:a\s+)?(?:payment\s+)?reminder)\b/i;
+const EXPENSE_INTENT_RE =
+  /\b(add|create|log|edit|update)\s+(?:an?\s+|shared\s+)?expense|expense\s+adjustment\b/i;
+const GROUP_INTENT_RE =
+  /\b(create\s+(?:a\s+|new\s+)?(?:split\s+)?group|invite\s+(?:a\s+)?member|close\s+(?:the\s+|this\s+)?(?:billing\s+)?cycle|group\s+settings?)\b/i;
+const SETTINGS_INTENT_RE =
+  /\b(settlement\s+handle|payout\s+handle|notification\s+settings?|user\s+settings?|default\s+split\s+method)\b/i;
 
 const CATEGORY_KEYWORDS = [
-  { category: EXPENSE_CATEGORY.GROCERIES, pattern: /\b(grocer(?:y|ies)|supermarket|market|produce|costco|walmart|trader\s+joe)\b/i },
-  { category: EXPENSE_CATEGORY.HOUSING_UTILITIES, pattern: /\b(rent|electric(?:ity)?|water|gas|internet|wifi|utility|utilities|hoa|lease|power)\b/i },
-  { category: EXPENSE_CATEGORY.DINING_SOCIAL, pattern: /\b(dinner|lunch|breakfast|brunch|coffee|restaurant|bar|drinks|pizza|sushi|cafe|meal|food)\b/i },
-  { category: EXPENSE_CATEGORY.TRAVEL_FUEL, pattern: /\b(flight|hotel|uber|lyft|taxi|train|bus|fuel|petrol|toll|parking|airbnb|trip|travel)\b/i },
-  { category: EXPENSE_CATEGORY.ENTERTAINMENT, pattern: /\b(movie|cinema|concert|ticket|streaming|netflix|spotify|game|show|museum)\b/i },
-  { category: EXPENSE_CATEGORY.SUPPLIES_MISC, pattern: /\b(supplies|detergent|soap|paper\s+towels|toilet\s+paper|hardware|cleaning|misc)\b/i },
+  {
+    category: EXPENSE_CATEGORY.GROCERIES,
+    pattern:
+      /\b(grocer(?:y|ies)|supermarket|market|produce|costco|walmart|trader\s+joe)\b/i,
+  },
+  {
+    category: EXPENSE_CATEGORY.HOUSING_UTILITIES,
+    pattern:
+      /\b(rent|electric(?:ity)?|water|gas|internet|wifi|utility|utilities|hoa|lease|power)\b/i,
+  },
+  {
+    category: EXPENSE_CATEGORY.DINING_SOCIAL,
+    pattern:
+      /\b(dinner|lunch|breakfast|brunch|coffee|restaurant|bar|drinks|pizza|sushi|cafe|meal|food)\b/i,
+  },
+  {
+    category: EXPENSE_CATEGORY.TRAVEL_FUEL,
+    pattern:
+      /\b(flight|hotel|uber|lyft|taxi|train|bus|fuel|petrol|toll|parking|airbnb|trip|travel)\b/i,
+  },
+  {
+    category: EXPENSE_CATEGORY.ENTERTAINMENT,
+    pattern:
+      /\b(movie|cinema|concert|ticket|streaming|netflix|spotify|game|show|museum)\b/i,
+  },
+  {
+    category: EXPENSE_CATEGORY.SUPPLIES_MISC,
+    pattern:
+      /\b(supplies|detergent|soap|paper\s+towels|toilet\s+paper|hardware|cleaning|misc)\b/i,
+  },
 ] as const;
 
 const HANDLE_PROVIDER_KEYWORDS = [
@@ -97,14 +194,23 @@ const HANDLE_PROVIDER_KEYWORDS = [
   { provider: HANDLE_PROVIDER.PAYPAL, pattern: /\bpaypal\b/i },
   { provider: HANDLE_PROVIDER.WISE, pattern: /\bwise\b/i },
   { provider: HANDLE_PROVIDER.REVOLUT, pattern: /\brevolut\b/i },
-  { provider: HANDLE_PROVIDER.BANK_TRANSFER, pattern: /\bbank(?:\s+transfer)?\b/i },
+  {
+    provider: HANDLE_PROVIDER.BANK_TRANSFER,
+    pattern: /\bbank(?:\s+transfer)?\b/i,
+  },
   { provider: HANDLE_PROVIDER.CUSTOM, pattern: /\bcustom\b/i },
 ] as const;
 
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
-const wrapReply = (reply: HelperChatResource): GuidedFlowStepResult => ({ reply, nextSession: null, promptMeta: null });
+const wrapReply = (reply: HelperChatResource): GuidedFlowStepResult => ({
+  reply,
+  nextSession: null,
+  promptMeta: null,
+});
 
-const wrapHandledResult = (result: GuidedFlowStepResult): InternalHelperTurnOutcome => ({
+const wrapHandledResult = (
+  result: GuidedFlowStepResult,
+): InternalHelperTurnOutcome => ({
   status: HELPER_INTERNAL_TURN_STATUS.HANDLED,
   result,
   summaryForHandoff: result.reply.message,
@@ -113,8 +219,19 @@ const wrapHandledResult = (result: GuidedFlowStepResult): InternalHelperTurnOutc
 const wrapHandled = (reply: HelperChatResource): InternalHelperTurnOutcome =>
   wrapHandledResult(wrapReply(reply));
 
-function makeRedirect(message: string, redirectProposal: HelperRedirectProposalResource): HelperChatResource {
-  return { kind: "REDIRECT_PROPOSAL", message, capabilities: [], followUpChips: [], actionProposal: null, actionPreviewFields: [], redirectProposal };
+function makeRedirect(
+  message: string,
+  redirectProposal: HelperRedirectProposalResource,
+): HelperChatResource {
+  return {
+    kind: "REDIRECT_PROPOSAL",
+    message,
+    capabilities: [],
+    followUpChips: [],
+    actionProposal: null,
+    actionPreviewFields: [],
+    redirectProposal,
+  };
 }
 
 function makeProposalResponse(
@@ -122,7 +239,9 @@ function makeProposalResponse(
   proposal: {
     actionType: NonNullable<HelperChatResource["actionProposal"]>["actionType"];
     title: string;
-    targetMethod: NonNullable<HelperChatResource["actionProposal"]>["targetMethod"];
+    targetMethod: NonNullable<
+      HelperChatResource["actionProposal"]
+    >["targetMethod"];
     targetEndpoint: string;
     confirmLabel: string;
     payloadJson: string;
@@ -147,71 +266,167 @@ function makeProposalResponse(
   };
 }
 
-function parseMinorUnits(rawText: string, currency: string | null): { amountCents: number; displayAmount: string } | null {
-  const match = rawText.match(/(?:[$€£¥]|USD|EUR|GBP|CAD|AUD|SGD|IDR|JPY)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\b/i);
+function parseMinorUnits(
+  rawText: string,
+  currency: string | null,
+): { amountCents: number; displayAmount: string } | null {
+  const match = rawText.match(
+    /(?:[$€£¥]|USD|EUR|GBP|CAD|AUD|SGD|IDR|JPY)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\b/i,
+  );
   if (!match) return null;
   const wholePart = (match[1] ?? "").replace(/,/g, "");
   if (!/^\d+$/.test(wholePart)) return null;
-  const isZeroDec = currency ? ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) : false;
+  const isZeroDec = currency
+    ? ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase())
+    : false;
   const wholeValue = Number(wholePart);
   const paddedFrac = (match[2] ?? "").padEnd(2, "0").slice(0, 2);
-  const amountCents = isZeroDec ? wholeValue : wholeValue * 100 + Number(paddedFrac);
+  const amountCents = isZeroDec
+    ? wholeValue
+    : wholeValue * 100 + Number(paddedFrac);
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0) return null;
-  const displayAmount = isZeroDec ? `${currency ? `${currency} ` : ""}${wholeValue}` : `${currency ? `${currency} ` : "$"}${wholeValue}.${paddedFrac}`;
+  const displayAmount = isZeroDec
+    ? `${currency ? `${currency} ` : ""}${wholeValue}`
+    : `${currency ? `${currency} ` : "$"}${wholeValue}.${paddedFrac}`;
   return { amountCents, displayAmount };
 }
 
-const extractQuotedText = (message: string): string | null => message.match(/["“]([^"”]{1,120})["”]/)?.[1]?.trim() || null;
+const extractQuotedText = (message: string): string | null =>
+  message.match(/["“]([^"”]{1,120})["”]/)?.[1]?.trim() || null;
 
 function answerDomainQuestion(message: string): HelperChatResource | null {
-  if (/\b(split\s+modes?|split\s+methods?|equal\s+vs|custom\s+split|ratio|percentage\s+split|shares\s+split)\b/i.test(message)) {
-    return makeHelperExplanation("Equal splits divide costs evenly across members while keeping cents balanced. Custom modes let you assign percentages, shares, or exact amounts.");
+  if (
+    /\b(split\s+modes?|split\s+methods?|equal\s+vs|custom\s+split|ratio|percentage\s+split|shares\s+split)\b/i.test(
+      message,
+    )
+  ) {
+    return makeHelperExplanation(
+      "Equal splits divide costs evenly across members while keeping cents balanced. Custom modes let you assign percentages, shares, or exact amounts.",
+    );
   }
-  if (/\b(locked\s+cycles?|billing\s+cycle\s+lock|adjustment|offset)\b/i.test(message)) {
-    return makeHelperExplanation("Once a billing cycle is locked, past expenses stay frozen so finalized balances do not drift. Add an adjustment instead to correct an amount.");
+  if (
+    /\b(locked\s+cycles?|billing\s+cycle\s+lock|adjustment|offset)\b/i.test(
+      message,
+    )
+  ) {
+    return makeHelperExplanation(
+      "Once a billing cycle is locked, past expenses stay frozen so finalized balances do not drift. Add an adjustment instead to correct an amount.",
+    );
   }
-  if (/\b(debt\s+simplif\w*|minimum\s+transfers?|fewer\s+transfers|who\s+owes\s+whom)\b/i.test(message)) {
-    return makeHelperExplanation("Balances inside each group are combined into the smallest set of direct transfers needed to settle everyone to zero.");
+  if (
+    /\b(debt\s+simplif\w*|minimum\s+transfers?|fewer\s+transfers|who\s+owes\s+whom)\b/i.test(
+      message,
+    )
+  ) {
+    return makeHelperExplanation(
+      "Balances inside each group are combined into the smallest set of direct transfers needed to settle everyone to zero.",
+    );
   }
-  if (/\b(confirm(?:ing)?\s+settlement|pending\s+confirmation|settlement\s+status)\b/i.test(message)) {
-    return makeHelperExplanation("Recorded settlements start as pending so the recipient can confirm they received the payment. Pending items do not affect settled balances yet.");
+  if (
+    /\b(confirm(?:ing)?\s+settlement|pending\s+confirmation|settlement\s+status)\b/i.test(
+      message,
+    )
+  ) {
+    return makeHelperExplanation(
+      "Recorded settlements start as pending so the recipient can confirm they received the payment. Pending items do not affect settled balances yet.",
+    );
   }
-  if (/\b(anchor\s+day|cycle\s+reset\s+day|billing\s+period)\b/i.test(message)) {
-    return makeHelperExplanation("Each group resets its billing cycle on a chosen day from 1 to 28 so every month has a consistent boundary.");
+  if (
+    /\b(anchor\s+day|cycle\s+reset\s+day|billing\s+period)\b/i.test(message)
+  ) {
+    return makeHelperExplanation(
+      "Each group resets its billing cycle on a chosen day from 1 to 28 so every month has a consistent boundary.",
+    );
   }
-  if (/\b(offline|internal\s+helper|no\s+internet|without\s+ai|capabilities)\b/i.test(message)) {
-    return makeHelperExplanation("Live AI is currently offline, so replies are handled locally. You can still inspect sections on this page and prepare common actions.");
+  if (
+    /\b(offline|internal\s+helper|no\s+internet|without\s+ai|capabilities)\b/i.test(
+      message,
+    )
+  ) {
+    return makeHelperExplanation(
+      "Live AI is currently offline, so replies are handled locally. You can still inspect sections on this page and prepare common actions.",
+    );
   }
   return null;
 }
 
-function resolveCrossPageRedirect(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
-  const ctx = { activeGroupId: snapshot.activeGroupId, cycleSlug: snapshot.cycleSlug };
-  const target: { pageId: HelperRedirectProposalResource["targetPageId"]; reason: string } | null =
+function resolveCrossPageRedirect(
+  message: string,
+  snapshot: HelperPageSnapshotRequest,
+): HelperChatResource | null {
+  const ctx = {
+    activeGroupId: snapshot.activeGroupId,
+    cycleSlug: snapshot.cycleSlug,
+  };
+  const target: {
+    pageId: HelperRedirectProposalResource["targetPageId"];
+    reason: string;
+  } | null =
     SETTLEMENT_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.DASHBOARD
-      ? { pageId: PAGE_ID.DASHBOARD, reason: "Recording and confirming settlements is available on the Dashboard page." }
+      ? {
+          pageId: PAGE_ID.DASHBOARD,
+          reason:
+            "Recording and confirming settlements is available on the Dashboard page.",
+        }
       : EXPENSE_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.EXPENSES
-        ? { pageId: PAGE_ID.EXPENSES, reason: "Adding, editing, and adjusting expenses is available on the Expenses page." }
-        : GROUP_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.SPLIT_GROUPS
-          ? { pageId: PAGE_ID.SPLIT_GROUPS, reason: "Creating and managing groups is available on the Split Groups page." }
-          : SETTINGS_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.SETTINGS
-            ? { pageId: PAGE_ID.SETTINGS, reason: "Managing payout handles and notifications is available on the Settings page." }
+        ? {
+            pageId: PAGE_ID.EXPENSES,
+            reason:
+              "Adding, editing, and adjusting expenses is available on the Expenses page.",
+          }
+        : GROUP_INTENT_RE.test(message) &&
+            snapshot.pageId !== PAGE_ID.SPLIT_GROUPS
+          ? {
+              pageId: PAGE_ID.SPLIT_GROUPS,
+              reason:
+                "Creating and managing groups is available on the Split Groups page.",
+            }
+          : SETTINGS_INTENT_RE.test(message) &&
+              snapshot.pageId !== PAGE_ID.SETTINGS
+            ? {
+                pageId: PAGE_ID.SETTINGS,
+                reason:
+                  "Managing payout handles and notifications is available on the Settings page.",
+              }
             : null;
-  return target ? makeRedirect(target.reason, buildHelperRedirectProposal(target.pageId, target.reason, ctx)) : null;
+  return target
+    ? makeRedirect(
+        target.reason,
+        buildHelperRedirectProposal(target.pageId, target.reason, ctx),
+      )
+    : null;
 }
 
-function tryOneShotExpense(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
-  if (!snapshot.activeGroupId || !UUID_RE.test(snapshot.activeGroupId) || snapshot.isCycleLocked) return null;
+function tryOneShotExpense(
+  message: string,
+  snapshot: HelperPageSnapshotRequest,
+): HelperChatResource | null {
+  if (
+    !snapshot.activeGroupId ||
+    !UUID_RE.test(snapshot.activeGroupId) ||
+    snapshot.isCycleLocked
+  )
+    return null;
   const parsedAmount = parseMinorUnits(message, snapshot.currency);
   const quoted = extractQuotedText(message);
   if (!parsedAmount || !quoted) return null;
-  const category = CATEGORY_KEYWORDS.find((item) => item.pattern.test(message))?.category ?? EXPENSE_CATEGORY.GENERAL;
+  const category =
+    CATEGORY_KEYWORDS.find((item) => item.pattern.test(message))?.category ??
+    EXPENSE_CATEGORY.GENERAL;
   const validation = validateHelperActionProposal({
     currentPageId: snapshot.pageId,
     actionType: ACTION_TYPE.CREATE_EXPENSE,
-    rawPayload: { groupId: snapshot.activeGroupId, description: quoted, category, amountCents: parsedAmount.amountCents },
+    rawPayload: {
+      groupId: snapshot.activeGroupId,
+      description: quoted,
+      category,
+      amountCents: parsedAmount.amountCents,
+    },
     previewFields: [
-      { label: "Group", value: snapshot.activeGroupName ?? snapshot.activeGroupId },
+      {
+        label: "Group",
+        value: snapshot.activeGroupName ?? snapshot.activeGroupId,
+      },
       { label: "Description", value: quoted },
       { label: "Category", value: category },
       { label: "Amount", value: parsedAmount.displayAmount },
@@ -219,21 +434,50 @@ function tryOneShotExpense(message: string, snapshot: HelperPageSnapshotRequest)
     activeGroupId: snapshot.activeGroupId,
     cycleSlug: snapshot.cycleSlug,
   });
-  return validation.ok ? makeProposalResponse("Review this expense proposal and confirm to save it.", validation.proposal) : null;
+  return validation.ok
+    ? makeProposalResponse(
+        "Review this expense proposal and confirm to save it.",
+        validation.proposal,
+      )
+    : null;
 }
 
-function tryOneShotGroup(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
+function tryOneShotGroup(
+  message: string,
+  snapshot: HelperPageSnapshotRequest,
+): HelperChatResource | null {
   const name = extractQuotedText(message);
-  const baseCurrency = message.match(/\b([A-Z]{3})\b/)?.[1]?.toUpperCase() ?? null;
+  const baseCurrency =
+    message.match(/\b([A-Z]{3})\b/)?.[1]?.toUpperCase() ?? null;
   const anchorMatch = message.match(/\banchor(?:\s+day)?\s+(\d{1,2})\b/i);
   const billingCycleAnchorDay = anchorMatch ? Number(anchorMatch[1]) : null;
   if (!name || !baseCurrency || billingCycleAnchorDay === null) return null;
-  const category = /\btrip|travel|vacation\b/i.test(message) ? GROUP_CATEGORY.TRIP : /\bdining|food|dinner\b/i.test(message) ? GROUP_CATEGORY.DINING : /\butilit(?:y|ies)\b/i.test(message) ? GROUP_CATEGORY.UTILITIES : /\bhome|apartment|house|rent|roommate\b/i.test(message) ? GROUP_CATEGORY.HOME : GROUP_CATEGORY.OTHER;
-  const splitMode = /\bpercentage\b/i.test(message) ? SPLIT_MODE.PERCENTAGE : /\bshares?\b/i.test(message) ? SPLIT_MODE.SHARES : /\bcustom\b/i.test(message) ? SPLIT_MODE.CUSTOM : SPLIT_MODE.EQUAL;
+  const category = /\btrip|travel|vacation\b/i.test(message)
+    ? GROUP_CATEGORY.TRIP
+    : /\bdining|food|dinner\b/i.test(message)
+      ? GROUP_CATEGORY.DINING
+      : /\butilit(?:y|ies)\b/i.test(message)
+        ? GROUP_CATEGORY.UTILITIES
+        : /\bhome|apartment|house|rent|roommate\b/i.test(message)
+          ? GROUP_CATEGORY.HOME
+          : GROUP_CATEGORY.OTHER;
+  const splitMode = /\bpercentage\b/i.test(message)
+    ? SPLIT_MODE.PERCENTAGE
+    : /\bshares?\b/i.test(message)
+      ? SPLIT_MODE.SHARES
+      : /\bcustom\b/i.test(message)
+        ? SPLIT_MODE.CUSTOM
+        : SPLIT_MODE.EQUAL;
   const validation = validateHelperActionProposal({
     currentPageId: snapshot.pageId,
     actionType: ACTION_TYPE.CREATE_GROUP,
-    rawPayload: { name, category, baseCurrency, splitMode, billingCycleAnchorDay },
+    rawPayload: {
+      name,
+      category,
+      baseCurrency,
+      splitMode,
+      billingCycleAnchorDay,
+    },
     previewFields: [
       { label: "Name", value: name },
       { label: "Category", value: category },
@@ -244,54 +488,144 @@ function tryOneShotGroup(message: string, snapshot: HelperPageSnapshotRequest): 
     activeGroupId: snapshot.activeGroupId,
     cycleSlug: snapshot.cycleSlug,
   });
-  return validation.ok ? makeProposalResponse("Review this split group proposal and confirm to create it.", validation.proposal) : null;
+  return validation.ok
+    ? makeProposalResponse(
+        "Review this split group proposal and confirm to create it.",
+        validation.proposal,
+      )
+    : null;
 }
 
-function tryOneShotHandle(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
-  const providerEntry = HANDLE_PROVIDER_KEYWORDS.find((entry) => entry.pattern.test(message));
-  const handle = message.match(/(@[\w.\-]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/)?.[1] ?? extractQuotedText(message);
+function tryOneShotHandle(
+  message: string,
+  snapshot: HelperPageSnapshotRequest,
+): HelperChatResource | null {
+  const providerEntry = HANDLE_PROVIDER_KEYWORDS.find((entry) =>
+    entry.pattern.test(message),
+  );
+  const handle =
+    message.match(
+      /(@[\w.\-]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/,
+    )?.[1] ?? extractQuotedText(message);
   if (!providerEntry || !handle) return null;
   const isDefault = /\bdefault\b/i.test(message);
   const validation = validateHelperActionProposal({
     currentPageId: snapshot.pageId,
     actionType: ACTION_TYPE.ADD_SETTLEMENT_HANDLE,
-    rawPayload: { provider: providerEntry.provider, handle, ...(isDefault ? { isDefault: true } : {}) },
-    previewFields: [{ label: "Provider", value: providerEntry.provider }, { label: "Handle", value: handle }, ...(isDefault ? [{ label: "Default", value: "Yes" }] : [])],
+    rawPayload: {
+      provider: providerEntry.provider,
+      handle,
+      ...(isDefault ? { isDefault: true } : {}),
+    },
+    previewFields: [
+      { label: "Provider", value: providerEntry.provider },
+      { label: "Handle", value: handle },
+      ...(isDefault ? [{ label: "Default", value: "Yes" }] : []),
+    ],
     activeGroupId: snapshot.activeGroupId,
     cycleSlug: snapshot.cycleSlug,
   });
-  return validation.ok ? makeProposalResponse("Review this payout handle proposal and confirm to save it.", validation.proposal) : null;
+  return validation.ok
+    ? makeProposalResponse(
+        "Review this payout handle proposal and confirm to save it.",
+        validation.proposal,
+      )
+    : null;
 }
 
-function tryOneShotSettings(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
+function tryOneShotSettings(
+  message: string,
+  snapshot: HelperPageSnapshotRequest,
+): HelperChatResource | null {
   const isEnable = /\b(enable|turn\s+on|opt\s+in|yes|true)\b/i.test(message);
-  const isDisable = /\b(disable|turn\s+off|opt\s+out|no|false)\b/i.test(message);
-  const boolValue = isEnable && !isDisable ? true : isDisable && !isEnable ? false : null;
+  const isDisable = /\b(disable|turn\s+off|opt\s+out|no|false)\b/i.test(
+    message,
+  );
+  const boolValue =
+    isEnable && !isDisable ? true : isDisable && !isEnable ? false : null;
   const rawPayload: Record<string, unknown> = {};
   const previewFields: Array<{ label: string; value: string }> = [];
   const notificationPrefs: Record<string, unknown> = {};
-  if (/\bauto[\s-]?include\b/i.test(message) && boolValue !== null) { rawPayload.autoIncludeInExpenses = boolValue; previewFields.push({ label: "Auto-include in expenses", value: boolValue ? "Enabled" : "Disabled" }); }
-  if (/\bsms\b/i.test(message) && boolValue !== null) { notificationPrefs.smsNudgesOptIn = boolValue; previewFields.push({ label: "SMS nudges", value: boolValue ? "Enabled" : "Disabled" }); }
-  if (/\bdigest|monthly\s+summary\b/i.test(message) && boolValue !== null) { notificationPrefs.monthlySummaryDigest = boolValue; previewFields.push({ label: "Monthly summary digest", value: boolValue ? "Enabled" : "Disabled" }); }
-  if (/\bauto\s+settlement\s+reminders?\b/i.test(message) && boolValue !== null) { notificationPrefs.autoSettlementReminders = boolValue; previewFields.push({ label: "Auto settlement reminders", value: boolValue ? "Enabled" : "Disabled" }); }
-  const splitMatch = message.match(/\bdefault\s+split(?:\s+method)?\s+(?:to\s+)?(equal|percentage|exact|shares)\b/i);
-  if (splitMatch?.[1] && Object.values(SPLIT_METHOD).includes(splitMatch[1].toUpperCase() as (typeof SPLIT_METHOD)[keyof typeof SPLIT_METHOD])) {
-    notificationPrefs.defaultSplitMethod = splitMatch[1].toUpperCase();
-    previewFields.push({ label: "Default split method", value: splitMatch[1].toUpperCase() });
+  if (/\bauto[\s-]?include\b/i.test(message) && boolValue !== null) {
+    rawPayload.autoIncludeInExpenses = boolValue;
+    previewFields.push({
+      label: "Auto-include in expenses",
+      value: boolValue ? "Enabled" : "Disabled",
+    });
   }
-  if (Object.keys(notificationPrefs).length > 0) rawPayload.notificationPrefs = notificationPrefs;
+  if (/\bsms\b/i.test(message) && boolValue !== null) {
+    notificationPrefs.smsNudgesOptIn = boolValue;
+    previewFields.push({
+      label: "SMS nudges",
+      value: boolValue ? "Enabled" : "Disabled",
+    });
+  }
+  if (/\bdigest|monthly\s+summary\b/i.test(message) && boolValue !== null) {
+    notificationPrefs.monthlySummaryDigest = boolValue;
+    previewFields.push({
+      label: "Monthly summary digest",
+      value: boolValue ? "Enabled" : "Disabled",
+    });
+  }
+  if (
+    /\bauto\s+settlement\s+reminders?\b/i.test(message) &&
+    boolValue !== null
+  ) {
+    notificationPrefs.autoSettlementReminders = boolValue;
+    previewFields.push({
+      label: "Auto settlement reminders",
+      value: boolValue ? "Enabled" : "Disabled",
+    });
+  }
+  const splitMatch = message.match(
+    /\bdefault\s+split(?:\s+method)?\s+(?:to\s+)?(equal|percentage|exact|shares)\b/i,
+  );
+  if (
+    splitMatch?.[1] &&
+    Object.values(SPLIT_METHOD).includes(
+      splitMatch[1].toUpperCase() as (typeof SPLIT_METHOD)[keyof typeof SPLIT_METHOD],
+    )
+  ) {
+    notificationPrefs.defaultSplitMethod = splitMatch[1].toUpperCase();
+    previewFields.push({
+      label: "Default split method",
+      value: splitMatch[1].toUpperCase(),
+    });
+  }
+  if (Object.keys(notificationPrefs).length > 0)
+    rawPayload.notificationPrefs = notificationPrefs;
   if (previewFields.length === 0) return null;
-  const validation = validateHelperActionProposal({ currentPageId: snapshot.pageId, actionType: ACTION_TYPE.UPDATE_USER_SETTINGS, rawPayload, previewFields, activeGroupId: snapshot.activeGroupId, cycleSlug: snapshot.cycleSlug });
-  return validation.ok ? makeProposalResponse("Review your settings update and confirm to apply it.", validation.proposal) : null;
+  const validation = validateHelperActionProposal({
+    currentPageId: snapshot.pageId,
+    actionType: ACTION_TYPE.UPDATE_USER_SETTINGS,
+    rawPayload,
+    previewFields,
+    activeGroupId: snapshot.activeGroupId,
+    cycleSlug: snapshot.cycleSlug,
+  });
+  return validation.ok
+    ? makeProposalResponse(
+        "Review your settings update and confirm to apply it.",
+        validation.proposal,
+      )
+    : null;
 }
 
-function tryOneShotConfirmSettlement(message: string, snapshot: HelperPageSnapshotRequest): HelperChatResource | null {
-  if (!snapshot.activeGroupId || !UUID_RE.test(snapshot.activeGroupId)) return null;
-  const pending = (snapshot.settlements ?? []).filter((s) => s.status === "PENDING_CONFIRMATION");
+function tryOneShotConfirmSettlement(
+  message: string,
+  snapshot: HelperPageSnapshotRequest,
+): HelperChatResource | null {
+  if (!snapshot.activeGroupId || !UUID_RE.test(snapshot.activeGroupId))
+    return null;
+  const pending = (snapshot.settlements ?? []).filter(
+    (s) => s.status === "PENDING_CONFIRMATION",
+  );
   const explicitUuid = message.match(UUID_RE)?.[0]?.toLowerCase() ?? null;
   const parsedAmount = parseMinorUnits(message, snapshot.currency);
   if (pending.length === 0 || (!explicitUuid && !parsedAmount)) return null;
-  const matched = explicitUuid ? pending.filter((s) => s.id.toLowerCase() === explicitUuid) : pending.filter((s) => s.amountCents === parsedAmount!.amountCents);
+  const matched = explicitUuid
+    ? pending.filter((s) => s.id.toLowerCase() === explicitUuid)
+    : pending.filter((s) => s.amountCents === parsedAmount!.amountCents);
   if (matched.length !== 1 || !matched[0]) return null;
   const target = matched[0];
   const groupId = target.groupId ?? snapshot.activeGroupId;
@@ -302,13 +636,21 @@ function tryOneShotConfirmSettlement(message: string, snapshot: HelperPageSnapsh
     previewFields: [
       { label: "Group", value: snapshot.activeGroupName ?? groupId },
       { label: "Settlement ID", value: target.id },
-      { label: "Amount", value: formatHelperMinorUnits(target.amountCents, snapshot.currency) },
+      {
+        label: "Amount",
+        value: formatHelperMinorUnits(target.amountCents, snapshot.currency),
+      },
       { label: "Current Status", value: target.status },
     ],
     activeGroupId: snapshot.activeGroupId,
     cycleSlug: snapshot.cycleSlug,
   });
-  return validation.ok ? makeProposalResponse("Review this pending settlement and confirm receipt.", validation.proposal) : null;
+  return validation.ok
+    ? makeProposalResponse(
+        "Review this pending settlement and confirm receipt.",
+        validation.proposal,
+      )
+    : null;
 }
 
 export function generateInternalHelperTurn(
@@ -329,7 +671,9 @@ export function generateInternalHelperTurn(
         ),
       );
     }
-    return wrapHandledResult(advanceGuidedFlow(activeSession, message, snapshot));
+    return wrapHandledResult(
+      advanceGuidedFlow(activeSession, message, snapshot),
+    );
   }
   if (DANGER_ZONE_RE.test(message) || isDangerZoneAction(message)) {
     return wrapHandled(makeHelperExplanation(MESSAGES.DANGER_ZONE_DECLINE));
@@ -338,10 +682,14 @@ export function generateInternalHelperTurn(
     return wrapHandled(
       makeRedirect(
         MESSAGES.REPORTS_REDIRECT_MESSAGE,
-        buildHelperRedirectProposal(PAGE_ID.REPORTS, MESSAGES.REPORTS_REDIRECT_REASON, {
-          activeGroupId: snapshot.activeGroupId,
-          cycleSlug: snapshot.cycleSlug,
-        }),
+        buildHelperRedirectProposal(
+          PAGE_ID.REPORTS,
+          MESSAGES.REPORTS_REDIRECT_REASON,
+          {
+            activeGroupId: snapshot.activeGroupId,
+            cycleSlug: snapshot.cycleSlug,
+          },
+        ),
       ),
     );
   }
@@ -369,27 +717,38 @@ export function generateInternalHelperTurn(
 
   if (pageId === PAGE_ID.EXPENSES && CREATE_EXPENSE_RE.test(message)) {
     const oneShot = tryOneShotExpense(message, snapshot);
-    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("CREATE_EXPENSE", snapshot));
+    return oneShot
+      ? wrapHandled(oneShot)
+      : wrapHandledResult(startGuidedFlow("CREATE_EXPENSE", snapshot));
   }
   if (pageId === PAGE_ID.SPLIT_GROUPS && CREATE_GROUP_RE.test(message)) {
     const oneShot = tryOneShotGroup(message, snapshot);
-    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("CREATE_GROUP", snapshot));
+    return oneShot
+      ? wrapHandled(oneShot)
+      : wrapHandledResult(startGuidedFlow("CREATE_GROUP", snapshot));
   }
   if (pageId === PAGE_ID.SETTINGS && ADD_HANDLE_RE.test(message)) {
     const oneShot = tryOneShotHandle(message, snapshot);
-    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("ADD_SETTLEMENT_HANDLE", snapshot));
+    return oneShot
+      ? wrapHandled(oneShot)
+      : wrapHandledResult(startGuidedFlow("ADD_SETTLEMENT_HANDLE", snapshot));
   }
   if (pageId === PAGE_ID.SETTINGS && UPDATE_SETTINGS_RE.test(message)) {
     const oneShot = tryOneShotSettings(message, snapshot);
-    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("UPDATE_USER_SETTINGS", snapshot));
+    return oneShot
+      ? wrapHandled(oneShot)
+      : wrapHandledResult(startGuidedFlow("UPDATE_USER_SETTINGS", snapshot));
   }
   if (pageId === PAGE_ID.DASHBOARD && CONFIRM_SETTLEMENT_RE.test(message)) {
     const oneShot = tryOneShotConfirmSettlement(message, snapshot);
-    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("CONFIRM_SETTLEMENT", snapshot));
+    return oneShot
+      ? wrapHandled(oneShot)
+      : wrapHandledResult(startGuidedFlow("CONFIRM_SETTLEMENT", snapshot));
   }
 
   const guidedAction = detectGuidedFlowIntent(message, pageId);
-  if (guidedAction) return wrapHandledResult(startGuidedFlow(guidedAction, snapshot));
+  if (guidedAction)
+    return wrapHandledResult(startGuidedFlow(guidedAction, snapshot));
 
   const domainReply = answerDomainQuestion(message);
   if (domainReply) return wrapHandled(domainReply);
@@ -412,6 +771,8 @@ export function generateInternalHelperTurn(
   };
 }
 
-export function generateInternalHelperReply(request: HelperChatRequest): HelperChatResource {
+export function generateInternalHelperReply(
+  request: HelperChatRequest,
+): HelperChatResource {
   return generateInternalHelperTurn(request, null).result.reply;
 }

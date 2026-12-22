@@ -95,7 +95,9 @@ describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
       expect(outcome.result.nextSession).toBeNull();
       expect(outcome.result.promptMeta).toBeNull();
       expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(outcome.result.reply.message).toContain("I did not catch that request");
+      expect(outcome.result.reply.message).toContain(
+        "I did not catch that request",
+      );
       expect(outcome.result.reply.actionProposal).toBeNull();
       assertPlainLanguage(outcome.result.reply.message);
     });
@@ -110,7 +112,9 @@ describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
       expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.OUT_OF_SCOPE);
       expect(outcome.summaryForHandoff).toBeNull();
       expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(outcome.result.reply.message).toContain("I did not catch that request");
+      expect(outcome.result.reply.message).toContain(
+        "I did not catch that request",
+      );
     });
 
     it("keeps generateInternalHelperReply backwards compatible", () => {
@@ -149,8 +153,12 @@ describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
       );
 
       expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
-      expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
-      expect(outcome.result.reply.redirectProposal?.targetPageId).toBe(HELPER_PAGE_ID.REPORTS);
+      expect(outcome.result.reply.kind).toBe(
+        HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL,
+      );
+      expect(outcome.result.reply.redirectProposal?.targetPageId).toBe(
+        HELPER_PAGE_ID.REPORTS,
+      );
       expect(outcome.result.reply.redirectProposal?.targetPath).toBe(
         `/reports?group=${GROUP_ID}&cycle=2026-12`,
       );
@@ -196,21 +204,28 @@ describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
       );
 
       expect(handleOutcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
-      expect(handleOutcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+      expect(handleOutcome.result.reply.kind).toBe(
+        HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      );
       expect(handleOutcome.result.reply.actionProposal?.actionType).toBe(
         HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE,
       );
 
       const settingsOutcome = generateInternalHelperTurn(
-        makeRequest("Enable SMS nudges and set default split method to PERCENTAGE", {
-          pageId: HELPER_PAGE_ID.SETTINGS,
-          pathname: "/settings",
-          activeGroupStatus: GROUP_STATUS.ARCHIVED,
-        }),
+        makeRequest(
+          "Enable SMS nudges and set default split method to PERCENTAGE",
+          {
+            pageId: HELPER_PAGE_ID.SETTINGS,
+            pathname: "/settings",
+            activeGroupStatus: GROUP_STATUS.ARCHIVED,
+          },
+        ),
       );
 
       expect(settingsOutcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
-      expect(settingsOutcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+      expect(settingsOutcome.result.reply.kind).toBe(
+        HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      );
       expect(settingsOutcome.result.reply.actionProposal?.actionType).toBe(
         HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS,
       );
@@ -245,7 +260,9 @@ describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
       expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
       expect(outcome.result.nextSession?.action).toBe("CREATE_EXPENSE");
       expect(outcome.result.promptMeta?.inputKind).toBe("text");
-      expect(outcome.result.promptMeta?.fieldLabel).toBe("Merchant or description");
+      expect(outcome.result.promptMeta?.fieldLabel).toBe(
+        "Merchant or description",
+      );
       assertPlainLanguage(outcome.result.reply.message);
     });
 
@@ -296,8 +313,12 @@ describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
         }),
       );
       expect(expense.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
-      expect(expense.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(expense.result.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CREATE_EXPENSE);
+      expect(expense.result.reply.kind).toBe(
+        HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      );
+      expect(expense.result.reply.actionProposal?.actionType).toBe(
+        HELPER_ACTION_TYPE.CREATE_EXPENSE,
+      );
 
       const group = generateInternalHelperTurn(
         makeRequest('Create group "Bali Trip" USD anchor 1 equal trip', {
@@ -306,8 +327,12 @@ describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
         }),
       );
       expect(group.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
-      expect(group.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(group.result.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CREATE_GROUP);
+      expect(group.result.reply.kind).toBe(
+        HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      );
+      expect(group.result.reply.actionProposal?.actionType).toBe(
+        HELPER_ACTION_TYPE.CREATE_GROUP,
+      );
 
       const handle = generateInternalHelperTurn(
         makeRequest("Add Venmo handle @alex-smith default", {
@@ -316,18 +341,29 @@ describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
         }),
       );
       expect(handle.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
-      expect(handle.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(handle.result.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE);
+      expect(handle.result.reply.kind).toBe(
+        HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      );
+      expect(handle.result.reply.actionProposal?.actionType).toBe(
+        HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE,
+      );
 
       const settings = generateInternalHelperTurn(
-        makeRequest("Enable SMS nudges and set default split method to PERCENTAGE", {
-          pageId: HELPER_PAGE_ID.SETTINGS,
-          pathname: "/settings",
-        }),
+        makeRequest(
+          "Enable SMS nudges and set default split method to PERCENTAGE",
+          {
+            pageId: HELPER_PAGE_ID.SETTINGS,
+            pathname: "/settings",
+          },
+        ),
       );
       expect(settings.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
-      expect(settings.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(settings.result.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS);
+      expect(settings.result.reply.kind).toBe(
+        HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      );
+      expect(settings.result.reply.actionProposal?.actionType).toBe(
+        HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS,
+      );
 
       const settlement = generateInternalHelperTurn(
         makeRequest("Confirm the settlement $25.00", {
@@ -350,27 +386,50 @@ describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
         }),
       );
       expect(settlement.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
-      expect(settlement.result.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
-      expect(settlement.result.reply.actionProposal?.actionType).toBe(HELPER_ACTION_TYPE.CONFIRM_SETTLEMENT);
+      expect(settlement.result.reply.kind).toBe(
+        HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+      );
+      expect(settlement.result.reply.actionProposal?.actionType).toBe(
+        HELPER_ACTION_TYPE.CONFIRM_SETTLEMENT,
+      );
     });
   });
 
   describe("domain Q&A templates", () => {
     it.each([
-      { prompt: "What split modes are supported?", expectedSnippet: "Equal splits" },
+      {
+        prompt: "What split modes are supported?",
+        expectedSnippet: "Equal splits",
+      },
       { prompt: "How do locked cycles work?", expectedSnippet: "frozen" },
-      { prompt: "Explain debt simplification", expectedSnippet: "smallest set" },
-      { prompt: "Why is my settlement pending confirmation?", expectedSnippet: "pending" },
+      {
+        prompt: "Explain debt simplification",
+        expectedSnippet: "smallest set",
+      },
+      {
+        prompt: "Why is my settlement pending confirmation?",
+        expectedSnippet: "pending",
+      },
       { prompt: "What is the anchor day?", expectedSnippet: "1 to 28" },
-      { prompt: "What can the offline internal helper do?", expectedSnippet: "offline" },
-    ])("answers domain question cleanly with HANDLED status: $prompt", ({ prompt, expectedSnippet }) => {
-      const outcome = generateInternalHelperTurn(makeRequest(prompt));
-      expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
-      expect(outcome.summaryForHandoff).toBe(outcome.result.reply.message);
-      expect(outcome.result.reply.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
-      expect(outcome.result.reply.message.toLowerCase()).toContain(expectedSnippet.toLowerCase());
-      assertPlainLanguage(outcome.result.reply.message);
-    });
+      {
+        prompt: "What can the offline internal helper do?",
+        expectedSnippet: "offline",
+      },
+    ])(
+      "answers domain question cleanly with HANDLED status: $prompt",
+      ({ prompt, expectedSnippet }) => {
+        const outcome = generateInternalHelperTurn(makeRequest(prompt));
+        expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+        expect(outcome.summaryForHandoff).toBe(outcome.result.reply.message);
+        expect(outcome.result.reply.kind).toBe(
+          HELPER_RESPONSE_KIND.EXPLANATION,
+        );
+        expect(outcome.result.reply.message.toLowerCase()).toContain(
+          expectedSnippet.toLowerCase(),
+        );
+        assertPlainLanguage(outcome.result.reply.message);
+      },
+    );
   });
 });
 
@@ -444,7 +503,9 @@ describe("sendHelperChatMessage and cooldown helpers", () => {
       cooldownState,
     });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(cached.ok && cached.responseSource).toBe(HELPER_RESPONSE_SOURCE.INTERNAL);
+    expect(cached.ok && cached.responseSource).toBe(
+      HELPER_RESPONSE_SOURCE.INTERNAL,
+    );
 
     const retried = await sendHelperChatMessage({
       request: makeRequest("explain balances"),

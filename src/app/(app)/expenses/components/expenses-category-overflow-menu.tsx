@@ -46,7 +46,10 @@ export function ExpensesCategoryOverflowMenu({
     const rect = trigger.getBoundingClientRect();
     const clampedLeft = Math.max(
       VIEWPORT_MARGIN_PX,
-      Math.min(rect.left, window.innerWidth - MENU_WIDTH_PX - VIEWPORT_MARGIN_PX),
+      Math.min(
+        rect.left,
+        window.innerWidth - MENU_WIDTH_PX - VIEWPORT_MARGIN_PX,
+      ),
     );
     setCoords({
       top: Math.round(rect.bottom + 8),
@@ -88,7 +91,9 @@ export function ExpensesCategoryOverflowMenu({
           );
           if (items.length === 0) return;
           event.preventDefault();
-          const activeIdx = items.indexOf(document.activeElement as HTMLElement);
+          const activeIdx = items.indexOf(
+            document.activeElement as HTMLElement,
+          );
           const nextIdx =
             event.key === "ArrowDown"
               ? activeIdx === -1
@@ -218,7 +223,9 @@ export function ExpensesCategoryOverflowMenu({
         />
       </Button>
 
-      {menuNode && portalTarget ? createPortal(menuNode, portalTarget) : menuNode}
+      {menuNode && portalTarget
+        ? createPortal(menuNode, portalTarget)
+        : menuNode}
     </div>
   );
 }

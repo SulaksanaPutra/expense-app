@@ -66,23 +66,28 @@ describe("route-catchall-hooks", () => {
 
     sessionRecord.resolveRateLimitActorKey = () => Promise.resolve("anonymous");
     try {
-    // L137-138 — GET and HEAD do not read JSON body even with application/json header
-    const getReq = new Request("http://localhost:3000/api/fx?from=USD&to=EUR", {
-      method: "GET",
-      headers: { "content-type": "application/json" },
-    });
-    vi.spyOn(getReq, "text").mockResolvedValue("{bad");
-    const getRes = await app.fetch(getReq);
-    expect(getRes.status).toBe(200);
+      // L137-138 — GET and HEAD do not read JSON body even with application/json header
+      const getReq = new Request(
+        "http://localhost:3000/api/fx?from=USD&to=EUR",
+        {
+          method: "GET",
+          headers: { "content-type": "application/json" },
+        },
+      );
+      vi.spyOn(getReq, "text").mockResolvedValue("{bad");
+      const getRes = await app.fetch(getReq);
+      expect(getRes.status).toBe(200);
 
-    const headReq = new Request("http://localhost:3000/api/fx?from=USD&to=EUR", {
-      method: "HEAD",
-      headers: { "content-type": "application/json" },
-    });
-    vi.spyOn(headReq, "text").mockResolvedValue("{bad");
-    const headRes = await app.fetch(headReq);
-    expect(headRes.status).toBe(200);
-
+      const headReq = new Request(
+        "http://localhost:3000/api/fx?from=USD&to=EUR",
+        {
+          method: "HEAD",
+          headers: { "content-type": "application/json" },
+        },
+      );
+      vi.spyOn(headReq, "text").mockResolvedValue("{bad");
+      const headRes = await app.fetch(headReq);
+      expect(headRes.status).toBe(200);
     } finally {
       sessionRecord.resolveRateLimitActorKey = origResolveActor;
     }

@@ -401,7 +401,6 @@ export async function executeLiveReportQuery(
     },
   );
 
-
   const uniqueGroupIds = Array.from(
     new Set(
       rows.map((r) => r.groupId).filter((id): id is string => Boolean(id)),

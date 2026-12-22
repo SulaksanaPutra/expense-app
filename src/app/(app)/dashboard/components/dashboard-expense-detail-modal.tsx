@@ -77,7 +77,8 @@ export function DashboardExpenseDetailModal({
   const inspectIsAdmin =
     inspectIsActiveMember && inspectGroup?.currentUserRole === "ADMIN";
   const inspectIsCreator =
-    inspectIsActiveMember && retainedInspectExpense?.createdBy === currentUserId;
+    inspectIsActiveMember &&
+    retainedInspectExpense?.createdBy === currentUserId;
   const inspectIsArchived = inspectGroup?.status === "ARCHIVED";
   const canModifyInspect =
     Boolean(retainedInspectExpense) &&

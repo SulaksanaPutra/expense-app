@@ -22,9 +22,7 @@ import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import { COMMON_DEFAULT, PAYMENT_RAIL } from "@/types";
 
-async function list(
-  rawInput: unknown = {},
-): Promise<ListSettlementsResponse> {
+async function list(rawInput: unknown = {}): Promise<ListSettlementsResponse> {
   const request = parseInput(
     z.object({
       groupId: z.string().trim().min(1).max(128).optional(),

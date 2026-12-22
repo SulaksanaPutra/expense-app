@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { fetchJsonOrNull, parseJsonSafe, fetchResponse} from "@/utils/http";
+import { fetchJsonOrNull, parseJsonSafe, fetchResponse } from "@/utils/http";
 import type { ApiResponse } from "@/dto/common";
 import type { GroupInvitePreviewStatusResource } from "@/dto/group-invites";
 import {

@@ -21,7 +21,9 @@ describe("route-catchall-raw-ip-headers", () => {
     for (const fn of Object.values(ctrl)) {
       fn.mockReset();
     }
-    vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue("anonymous");
+    vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue(
+      "anonymous",
+    );
   });
 
   afterEach(() => {
@@ -55,6 +57,5 @@ describe("route-catchall-raw-ip-headers", () => {
     expect(rlSpy).toHaveBeenCalledWith(
       expect.objectContaining({ key: "api:ip:198.51.100.99" }),
     );
-
   });
 });

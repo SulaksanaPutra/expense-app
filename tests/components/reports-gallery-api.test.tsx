@@ -91,7 +91,10 @@ describe("reports-gallery-api edge cases", () => {
   describe("extractApiErrorMessage", () => {
     it("extracts canonical string error values", () => {
       expect(
-        extractApiErrorMessage({ error: "Template limit exceeded" }, "Fallback"),
+        extractApiErrorMessage(
+          { error: "Template limit exceeded" },
+          "Fallback",
+        ),
       ).toBe("Template limit exceeded");
       expect(
         extractApiErrorMessage({ error: "  Trimmed error  " }, "Fallback"),

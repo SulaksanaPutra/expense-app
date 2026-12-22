@@ -15,7 +15,7 @@ import {
   getReminderCooldownKey,
   REMINDER_COOLDOWN_MS,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import { parseJsonSafe, fetchResponse} from "@/utils/http";
+import { parseJsonSafe, fetchResponse } from "@/utils/http";
 
 export function useGroupsReminders({
   initialReminderCooldowns,

@@ -6,10 +6,7 @@ export const MAX_IN_MEMORY_BUCKETS = 10_000;
 const RATE_LIMIT_RPC_TIMEOUT_MS = 1000;
 
 type RateLimitFallbackReason =
-  | "rpc_error"
-  | "invalid_rpc_payload"
-  | "rpc_timeout"
-  | "rpc_exception";
+  "rpc_error" | "invalid_rpc_payload" | "rpc_timeout" | "rpc_exception";
 
 const inMemoryBuckets = new Map<string, number[]>();
 

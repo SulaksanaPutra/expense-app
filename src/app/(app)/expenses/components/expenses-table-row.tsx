@@ -3,13 +3,7 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import {
-  CheckCircle2,
-  Eye,
-  Pencil,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { CheckCircle2, Eye, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -21,9 +15,7 @@ import type { GroupDebtResource } from "@/dto/group-debts";
 import { formatShortDate } from "@/utils/date";
 import { formatMinorUnits } from "@/utils/money";
 import { formatSplitLabel } from "@/utils/split-format";
-import {
-  getExpenseCategoryVisual,
-} from "@/app/(app)/expenses/utils/expenses-category-visuals";
+import { getExpenseCategoryVisual } from "@/app/(app)/expenses/utils/expenses-category-visuals";
 import {
   getExpensePermissions,
   getUserShareCents,

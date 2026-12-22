@@ -175,7 +175,10 @@ export function useGroupsData({
                     queryFn: async ({ signal: debtSignal }) => {
                       const payload = await fetchJsonOrEmptyList<{
                         data: GroupDebtResource[];
-                      }>(`/api/groups/${encodedId}/debts`, debtSignal ?? signal);
+                      }>(
+                        `/api/groups/${encodedId}/debts`,
+                        debtSignal ?? signal,
+                      );
                       return Array.isArray(payload.data) ? payload.data : [];
                     },
                   }),
@@ -234,13 +237,7 @@ export function useGroupsData({
       userId: currentUserId ?? undefined,
       scope: "all",
     });
-  }, [
-    currentUserId,
-    cycle,
-    hasManualReload,
-    initialCycleSlug,
-    queryClient,
-  ]);
+  }, [currentUserId, cycle, hasManualReload, initialCycleSlug, queryClient]);
 
   const refreshError = groupsQuery.error
     ? groupsQuery.error instanceof Error

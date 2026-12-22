@@ -268,7 +268,10 @@ export function buildInitialEditState(
   const baseDefaults = buildInitialGroupState(group, members, currentUser);
   const activeMemberSet = new Set(members.map((m) => m.id));
   const baseCurrency = group?.baseCurrency ?? expense.currency;
-  const amountInput = formatMinorUnitsDecimal(expense.amountCents, baseCurrency);
+  const amountInput = formatMinorUnitsDecimal(
+    expense.amountCents,
+    baseCurrency,
+  );
 
   const breakdownByUserId = new Map(
     expense.splitBreakdown.map((item) => [item.userId, item]),
@@ -297,7 +300,10 @@ export function buildInitialEditState(
               100
             : (equalMap.get(m.id) ?? 0);
       percentageInputs[m.id] = String(derivedPct);
-      exactInputs[m.id] = formatMinorUnitsDecimal(entry.shareCents, baseCurrency);
+      exactInputs[m.id] = formatMinorUnitsDecimal(
+        entry.shareCents,
+        baseCurrency,
+      );
       shareInputs[m.id] = String(
         entry.shares !== undefined ? entry.shares : (m.shareUnits ?? 1),
       );

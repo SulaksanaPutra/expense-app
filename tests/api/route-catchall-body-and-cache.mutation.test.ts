@@ -36,7 +36,9 @@ describe("route-catchall-body-and-cache", () => {
     for (const fn of Object.values(ctrl)) {
       fn.mockReset();
     }
-    vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue("anonymous");
+    vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue(
+      "anonymous",
+    );
   });
 
   afterEach(() => {

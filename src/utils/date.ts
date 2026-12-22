@@ -50,7 +50,7 @@ export function formatUtcDate(
 ): string {
   const parsed = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(parsed.getTime())) {
-    return typeof value === "string" ? (fallback || value) : fallback;
+    return typeof value === "string" ? fallback || value : fallback;
   }
   return new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",

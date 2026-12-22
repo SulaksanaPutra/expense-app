@@ -114,7 +114,10 @@ describe("Registry mutation coverage", () => {
             "Add or update a payout settlement handle",
             "Set a default settlement handle",
           ],
-          quickChips: ["Add a settlement handle", "Update notification settings"],
+          quickChips: [
+            "Add a settlement handle",
+            "Update notification settings",
+          ],
           allowlistedActionTypes: [
             HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS,
             HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE,
@@ -498,7 +501,10 @@ describe("Registry mutation coverage", () => {
         timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
         groupBy: [],
         metrics: [],
-        sort: { field: REPORT_SORT_FIELD.EXPENSE_DATE, direction: REPORT_SORT_DIRECTION.DESC },
+        sort: {
+          field: REPORT_SORT_FIELD.EXPENSE_DATE,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
         filters: {},
         filterControls: [],
       };
@@ -511,7 +517,14 @@ describe("Registry mutation coverage", () => {
 
       const groupedDefault = deriveReportColumns({
         ...baseSpec,
-        groupBy: [REPORT_GROUP_BY.GROUP_ID, REPORT_GROUP_BY.GROUP_ID, REPORT_GROUP_BY.PAID_BY, REPORT_GROUP_BY.CATEGORY, REPORT_GROUP_BY.CYCLE_SLUG, REPORT_GROUP_BY.SPLIT_METHOD],
+        groupBy: [
+          REPORT_GROUP_BY.GROUP_ID,
+          REPORT_GROUP_BY.GROUP_ID,
+          REPORT_GROUP_BY.PAID_BY,
+          REPORT_GROUP_BY.CATEGORY,
+          REPORT_GROUP_BY.CYCLE_SLUG,
+          REPORT_GROUP_BY.SPLIT_METHOD,
+        ],
         metrics: [],
       });
       expect(groupedDefault.map((c) => c.key)).toEqual([
@@ -575,7 +588,10 @@ describe("Registry mutation coverage", () => {
         timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
         groupBy: [],
         metrics: [],
-        sort: { field: REPORT_SORT_FIELD.EXPENSE_DATE, direction: REPORT_SORT_DIRECTION.DESC },
+        sort: {
+          field: REPORT_SORT_FIELD.EXPENSE_DATE,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
         filters: {
           categories: ["  ", ""],
           paidByIds: [],
@@ -648,7 +664,10 @@ describe("Registry mutation coverage", () => {
         timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
         groupBy: [],
         metrics: [],
-        sort: { field: REPORT_SORT_FIELD.EXPENSE_DATE, direction: REPORT_SORT_DIRECTION.DESC },
+        sort: {
+          field: REPORT_SORT_FIELD.EXPENSE_DATE,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
         filters: {
           categories: ["Food", " Travel "],
           paidByIds: ["u-1", "u-2"],

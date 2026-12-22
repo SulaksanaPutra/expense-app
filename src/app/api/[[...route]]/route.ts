@@ -409,10 +409,7 @@ app.get(
   "/group-debts",
   dispatch(() => groupDebtsController.list()),
 );
-app.get(
-  "/group-cycle-summaries",
-  dispatch(groupCycleSummariesController.list),
-);
+app.get("/group-cycle-summaries", dispatch(groupCycleSummariesController.list));
 
 app.get("/group-members", dispatch(groupMembersController.list));
 app.post("/group-members", dispatch(groupMembersController.add, 201));

@@ -46,7 +46,9 @@ import {
 } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 
-const GUIDED_FLOW_ACTION_ALLOWLIST = new Set<string>(HELPER_GUIDED_FLOW_ACTIONS);
+const GUIDED_FLOW_ACTION_ALLOWLIST = new Set<string>(
+  HELPER_GUIDED_FLOW_ACTIONS,
+);
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TOOL_SEARCH_LENGTH = 200;
@@ -107,10 +109,10 @@ async function generateReply(
   const handoffContext = request.handoffContext;
   const hasHandoffContext = Boolean(
     handoffContext &&
-      (handoffContext.lastInspectedElement ||
-        handoffContext.activeProposal ||
-        (typeof handoffContext.lastDeterministicSummary === "string" &&
-          handoffContext.lastDeterministicSummary.trim().length > 0)),
+    (handoffContext.lastInspectedElement ||
+      handoffContext.activeProposal ||
+      (typeof handoffContext.lastDeterministicSummary === "string" &&
+        handoffContext.lastDeterministicSummary.trim().length > 0)),
   );
   const systemPrompt = [
     HELPER_GEMINI_CONFIG.SYSTEM_PROMPT_INTRO,
@@ -201,8 +203,7 @@ async function generateReply(
     );
     const cooledDownThisRound = new Set<string>();
     let response:
-      | Awaited<ReturnType<typeof client.models.generateContent>>
-      | undefined;
+      Awaited<ReturnType<typeof client.models.generateContent>> | undefined;
     let lastErrorName: string = HELPER_GEMINI_CONFIG.EMPTY_STRING;
     let lastStatus = 0;
 
@@ -264,8 +265,7 @@ async function generateReply(
 
         const isRouterRetryable = status > 0 && isRetryableGeminiStatus(status);
         const isTransientStatus =
-          isRouterRetryable ||
-          status >= HELPER_LIMITS.HTTP_SERVER_ERROR_MIN;
+          isRouterRetryable || status >= HELPER_LIMITS.HTTP_SERVER_ERROR_MIN;
 
         if (isRouterRetryable) {
           markModelCooldown(candidateModel);
@@ -278,7 +278,8 @@ async function generateReply(
           attempt: attempt + 1,
           model: candidateModel,
           status,
-          errorName: status > 0 ? HELPER_GEMINI_CONFIG.EMPTY_STRING : lastErrorName,
+          errorName:
+            status > 0 ? HELPER_GEMINI_CONFIG.EMPTY_STRING : lastErrorName,
           remainingMs: Math.max(0, deadlineMs - Date.now()),
         });
 
@@ -301,9 +302,7 @@ async function generateReply(
         const postRemainingMs = deadlineMs - Date.now();
         if (postRemainingMs <= delayMs) {
           throw new AiServiceUnavailableError(
-            status > 0
-              ? { upstreamStatus: status }
-              : { cause: lastErrorName },
+            status > 0 ? { upstreamStatus: status } : { cause: lastErrorName },
           );
         }
         await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -591,7 +590,10 @@ async function generateReply(
           let coerced: string | null = null;
           if (typeof rawValue === "string") {
             coerced = rawValue.trim();
-          } else if (typeof rawValue === "number" && Number.isFinite(rawValue)) {
+          } else if (
+            typeof rawValue === "number" &&
+            Number.isFinite(rawValue)
+          ) {
             coerced = String(rawValue);
           } else if (typeof rawValue === "boolean") {
             coerced = String(rawValue);

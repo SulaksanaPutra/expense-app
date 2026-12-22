@@ -389,7 +389,9 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
       />,
     );
 
-    expect(screen.getByText("Connected as sso@example.com")).toBeInTheDocument();
+    expect(
+      screen.getByText("Connected as sso@example.com"),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/2FA Enforced/i)).not.toBeInTheDocument();
   });
 });

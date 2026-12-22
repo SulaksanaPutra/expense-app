@@ -40,19 +40,30 @@ describe("ActionPreviewCard", () => {
     render(<ActionPreviewCard proposal={proposal} onEditDetails={vi.fn()} />);
 
     const card = screen.getByTestId("action-preview-card");
-    expect(card).toHaveClass("rounded-panel", "border", "border-hairline", "bg-canvas");
+    expect(card).toHaveClass(
+      "rounded-panel",
+      "border",
+      "border-hairline",
+      "bg-canvas",
+    );
     expect(card.querySelectorAll("section")).toHaveLength(0);
 
     expect(screen.getByText("Record Settlement")).toBeInTheDocument();
-    expect(screen.queryByTestId("action-preview-card-status")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("action-preview-card-status"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
 
     expect(screen.getByText("Group")).toBeInTheDocument();
     expect(screen.getByText("Apt 4B Roommates")).toBeInTheDocument();
     expect(screen.getByText("$45.00")).toHaveClass("tabular-nums");
 
-    expect(screen.getByRole("button", { name: "Confirm & Run" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Edit Details" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Confirm & Run" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Edit Details" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   });
 
@@ -60,11 +71,19 @@ describe("ActionPreviewCard", () => {
     const proposal = makeProposal();
     render(<ActionPreviewCard proposal={proposal} hideActions />);
 
-    expect(screen.queryByTestId("action-preview-card-status")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("action-preview-card-status"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Confirm & Run" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit Details" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Confirm & Run" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Edit Details" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel" }),
+    ).not.toBeInTheDocument();
   });
 
   it("safely ignores Edit Details and Revise in Chat clicks when onEditDetails is omitted", async () => {
@@ -89,7 +108,9 @@ describe("ActionPreviewCard", () => {
     ).toHaveTextContent("Validation failed.");
 
     await user.click(screen.getByRole("button", { name: "Revise in Chat" }));
-    expect(screen.getByTestId("action-preview-card-status")).toHaveTextContent("Failed");
+    expect(screen.getByTestId("action-preview-card-status")).toHaveTextContent(
+      "Failed",
+    );
     expect(executeRequest).toHaveBeenCalledTimes(1);
   });
 
@@ -115,7 +136,9 @@ describe("ActionPreviewCard", () => {
       />,
     );
 
-    expect(screen.queryByTestId("action-preview-card-status")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("action-preview-card-status"),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Confirm & Run" }));
 

@@ -243,9 +243,7 @@ export function DashboardClient({
 
   const cycleLabel = formatCycleLabel(cycle);
   const shortCycleLabel = formatShortCycleLabel(cycle);
-  const prevShortCycleLabel = formatShortCycleLabel(
-    stepCycleSlug(cycle, -1),
-  );
+  const prevShortCycleLabel = formatShortCycleLabel(stepCycleSlug(cycle, -1));
   const cycleRangePill = formatCycleRangePill(
     cycle,
     derived.activeLedgerGroup?.cycleResetDay ??

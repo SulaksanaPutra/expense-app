@@ -328,4 +328,3 @@ export function parseSignedCurrencyInputToMinorUnits(
 export function formatNumberEnUs(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
-

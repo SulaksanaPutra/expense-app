@@ -221,9 +221,8 @@ function extractHonoRoutes(routeFileAbs) {
   const raw = fs.readFileSync(routeFileAbs, "utf8");
   const code = stripSource(raw, { stripStrings: false });
 
-  const baseMatch = /new\s+Hono\s*\([^)]*\)\s*\.basePath\(\s*["']([^"']+)["']\s*\)/.exec(
-    code,
-  );
+  const baseMatch =
+    /new\s+Hono\s*\([^)]*\)\s*\.basePath\(\s*["']([^"']+)["']\s*\)/.exec(code);
   const basePath = baseMatch ? baseMatch[1].replace(/\/+$/, "") : "/api";
 
   const routeRegex =
@@ -270,7 +269,10 @@ function normalizeClientApiPath(rawLiteral) {
         i += 1;
       }
       // If interpolation starts a conditional query string (e.g. ${q ? `?${q}` : ""}), drop it
-      if (expr.includes("?") && (expr.includes("`?") || expr.includes('"?') || expr.includes("'?"))) {
+      if (
+        expr.includes("?") &&
+        (expr.includes("`?") || expr.includes('"?') || expr.includes("'?"))
+      ) {
         break;
       }
       normalized += "__PARAM__";
@@ -438,7 +440,9 @@ function runChecks(rootDir) {
       const normalized = normalizeClientApiPath(lit.value);
       if (!normalized.startsWith("/api/")) continue;
       // Ignore bare trailing dynamic prefix like /api/__PARAM__ if not a route pattern? Still check!
-      const matched = hono.regexes.some((entry) => entry.regex.test(normalized));
+      const matched = hono.regexes.some((entry) =>
+        entry.regex.test(normalized),
+      );
       if (!matched) {
         const line = getLineNumber(lineStarts, lit.index);
         pushViolation(
@@ -469,7 +473,8 @@ function runChecks(rootDir) {
 
     // 6. No hardcoded hex/rgb/hsl colors (tight explicit allowlist)
     if (!COLOR_FILE_ALLOWLIST.has(rel)) {
-      const hexRe = /#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b/g;
+      const hexRe =
+        /#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b/g;
       let m;
       while ((m = hexRe.exec(commentStripped)) !== null) {
         const matchStr = m[0];
@@ -536,7 +541,8 @@ function runChecks(rootDir) {
     }
 
     // 8. No empty stub handlers or console.log
-    const stubHandlerRe = /\bon[A-Z]\w*\s*=\s*\{\s*\(\s*\)\s*=>\s*\{\s*\}\s*\}/g;
+    const stubHandlerRe =
+      /\bon[A-Z]\w*\s*=\s*\{\s*\(\s*\)\s*=>\s*\{\s*\}\s*\}/g;
     {
       let m;
       while ((m = stubHandlerRe.exec(codeOnly)) !== null) {
@@ -572,7 +578,10 @@ function runChecks(rootDir) {
       let m;
       while ((m = hrefAttrRe.exec(commentStripped)) !== null) {
         const expr = m[1] ?? m[2] ?? m[3] ?? "";
-        if (expr.includes("/api/receipts") && !expr.includes("format=redirect")) {
+        if (
+          expr.includes("/api/receipts") &&
+          !expr.includes("format=redirect")
+        ) {
           const line = getLineNumber(lineStarts, m.index);
           pushViolation(
             "receipt-links-format-redirect",

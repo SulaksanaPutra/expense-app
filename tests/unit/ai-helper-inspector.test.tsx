@@ -193,11 +193,17 @@ describe("resolveInspectTarget", () => {
     expect(expRowMatch?.registryId).toBe("expense-row");
     expect(expRowMatch?.label).toBe("Expense Row");
     expect(expRowMatch?.kind).toBe("row");
-    const expOpen = explainInspectedElement(expRowMatch!, makeSnapshot({ isCycleLocked: false }));
+    const expOpen = explainInspectedElement(
+      expRowMatch!,
+      makeSnapshot({ isCycleLocked: false }),
+    );
     expect(expOpen.body).toContain("Groceries");
     expect(expOpen.body).toContain("open");
     assertCleanCopy(expOpen.body);
-    const expLocked = explainInspectedElement(expRowMatch!, makeSnapshot({ isCycleLocked: true }));
+    const expLocked = explainInspectedElement(
+      expRowMatch!,
+      makeSnapshot({ isCycleLocked: true }),
+    );
     expect(expLocked.body).toContain("locked");
     expect(expLocked.body).toContain("can't be edited directly");
     assertCleanCopy(expLocked.body);
@@ -221,7 +227,9 @@ describe("resolveInspectTarget", () => {
     expect(repRowMatch?.label).toBe("Report Row");
     expect(repRowMatch?.kind).toBe("row");
     const repExplain = explainInspectedElement(repRowMatch!, makeSnapshot());
-    expect(repExplain.body).toBe("This row shows Line item included in this report's totals.");
+    expect(repExplain.body).toBe(
+      "This row shows Line item included in this report's totals.",
+    );
     assertCleanCopy(repExplain.body);
 
     // Split group card
@@ -270,10 +278,15 @@ describe("resolveInspectTarget", () => {
     expect(repCardMatch?.registryId).toBe("report-template-card");
     expect(repCardMatch?.label).toBe("Report Card");
     expect(repCardMatch?.kind).toBe("card");
-    const repCardExplain = explainInspectedElement(repCardMatch!, makeSnapshot());
+    const repCardExplain = explainInspectedElement(
+      repCardMatch!,
+      makeSnapshot(),
+    );
     expect(repCardExplain.body).toContain("Monthly Summary");
     assertCleanCopy(repCardExplain.body);
-    expect(resolveInspectTarget(repGrid)?.registryId).toBe("reports-templates-grid");
+    expect(resolveInspectTarget(repGrid)?.registryId).toBe(
+      "reports-templates-grid",
+    );
   });
 
   it("matches specific sidebar links before the desktop sidebar wrapper", () => {
@@ -347,18 +360,31 @@ describe("resolveInspectTarget", () => {
     jsonBtn.id = "settings-export-json-button";
     dataCard.append(csvBtn, jsonBtn);
     document.body.appendChild(dataCard);
-    expect(resolveInspectTarget(csvBtn)?.registryId).toBe("settings-export-csv-button");
-    expect(resolveInspectTarget(jsonBtn)?.registryId).toBe("settings-export-json-button");
-    expect(resolveInspectTarget(dataCard)?.registryId).toBe("settings-data-account-card");
+    expect(resolveInspectTarget(csvBtn)?.registryId).toBe(
+      "settings-export-csv-button",
+    );
+    expect(resolveInspectTarget(jsonBtn)?.registryId).toBe(
+      "settings-export-json-button",
+    );
+    expect(resolveInspectTarget(dataCard)?.registryId).toBe(
+      "settings-data-account-card",
+    );
 
     // Recent transactions row resolves BEFORE card
     const recentCard = document.createElement("div");
-    recentCard.setAttribute("data-helper-inspect", "dashboard-recent-transactions");
+    recentCard.setAttribute(
+      "data-helper-inspect",
+      "dashboard-recent-transactions",
+    );
     recentCard.innerHTML = `<table><tbody><tr data-helper-inspect="dashboard-recent-transaction-row"><td>Groceries</td></tr></tbody></table>`;
     document.body.appendChild(recentCard);
     const td = recentCard.querySelector("td")!;
-    expect(resolveInspectTarget(td)?.registryId).toBe("dashboard-recent-transaction-row");
-    expect(resolveInspectTarget(recentCard)?.registryId).toBe("dashboard-recent-transactions");
+    expect(resolveInspectTarget(td)?.registryId).toBe(
+      "dashboard-recent-transaction-row",
+    );
+    expect(resolveInspectTarget(recentCard)?.registryId).toBe(
+      "dashboard-recent-transactions",
+    );
 
     // Topbar bell, Export CSV, Refresh, Profile, Security
     const singleTargets = [
@@ -395,7 +421,12 @@ describe("explainInspectedElement live-data explanations", () => {
     `;
 
     const result = explainInspectedElement(
-      { registryId: "expense-row", label: "Expense Row", kind: "row", targetEl: row },
+      {
+        registryId: "expense-row",
+        label: "Expense Row",
+        kind: "row",
+        targetEl: row,
+      },
       makeSnapshot({ isCycleLocked: false }),
     );
     expect(result.body).toContain("$270.00");
@@ -423,7 +454,12 @@ describe("explainInspectedElement live-data explanations", () => {
     `;
 
     const result = explainInspectedElement(
-      { registryId: "expense-row", label: "Expense Row", kind: "row", targetEl: row },
+      {
+        registryId: "expense-row",
+        label: "Expense Row",
+        kind: "row",
+        targetEl: row,
+      },
       makeSnapshot({ isCycleLocked: true }),
     );
     expect(result.body).toContain("$48.50");
@@ -447,7 +483,12 @@ describe("explainInspectedElement live-data explanations", () => {
       <span>+$13,357.33</span>
     `;
     const activeResult = explainInspectedElement(
-      { registryId: "split-group-card", label: "Split Group Card", kind: "card", targetEl: activeCard },
+      {
+        registryId: "split-group-card",
+        label: "Split Group Card",
+        kind: "card",
+        targetEl: activeCard,
+      },
       makeSnapshot(),
     );
     expect(activeResult.body).toContain("Friday Lunch Club");
@@ -466,7 +507,12 @@ describe("explainInspectedElement live-data explanations", () => {
       <span>Settled</span>
     `;
     const settledResult = explainInspectedElement(
-      { registryId: "split-group-card", label: "Split Group Card", kind: "card", targetEl: settledCard },
+      {
+        registryId: "split-group-card",
+        label: "Split Group Card",
+        kind: "card",
+        targetEl: settledCard,
+      },
       makeSnapshot(),
     );
     expect(settledResult.body).toContain("Iceland Roadtrip");
@@ -481,7 +527,12 @@ describe("explainInspectedElement live-data explanations", () => {
     const kpiCard = document.createElement("article");
     kpiCard.innerHTML = `<span>Net Balance</span><strong>+$13,357.33</strong>`;
     const kpiResult = explainInspectedElement(
-      { registryId: "kpi-net-settlement-balance", label: "Net Settlement Balance", kind: "card", targetEl: kpiCard },
+      {
+        registryId: "kpi-net-settlement-balance",
+        label: "Net Settlement Balance",
+        kind: "card",
+        targetEl: kpiCard,
+      },
       makeSnapshot(),
     );
     expect(kpiResult.body).toContain("Net Balance");
@@ -492,7 +543,12 @@ describe("explainInspectedElement live-data explanations", () => {
     const reportCard = document.createElement("article");
     reportCard.innerHTML = `<h3>Monthly Split Summary</h3><p>Breakdown of all cycle expenses</p>`;
     const reportCardResult = explainInspectedElement(
-      { registryId: "report-template-card", label: "Report Card", kind: "card", targetEl: reportCard },
+      {
+        registryId: "report-template-card",
+        label: "Report Card",
+        kind: "card",
+        targetEl: reportCard,
+      },
       makeSnapshot(),
     );
     expect(reportCardResult.body).toContain("Monthly Split Summary");
@@ -501,7 +557,12 @@ describe("explainInspectedElement live-data explanations", () => {
     const reportRow = document.createElement("tr");
     reportRow.innerHTML = `<td>Blue Lagoon &amp; Geothermal</td><td>Entertainment</td><td>$270.00</td>`;
     const reportRowResult = explainInspectedElement(
-      { registryId: "report-row", label: "Report Row", kind: "row", targetEl: reportRow },
+      {
+        registryId: "report-row",
+        label: "Report Row",
+        kind: "row",
+        targetEl: reportRow,
+      },
       makeSnapshot(),
     );
     expect(reportRowResult.body).toContain("Blue Lagoon & Geothermal");
@@ -515,42 +576,111 @@ describe("explainInspectedElement live-data explanations", () => {
 
     const memberCard = document.createElement("div");
     memberCard.innerHTML = `<h3>Jordan Doe (You)</h3><p>Owner</p><span>Settled</span><div><span>Paid:</span><span>$0.00</span></div><div><span>Share:</span><span>$0.00</span></div><div><span>Net Position</span><span>$0.00</span></div>`;
-    const memberRes = explainInspectedElement({ registryId: "member-balance-card", label: "Member Balance Card", kind: "card", targetEl: memberCard }, snapshot);
-    expect(memberRes.body).toBe("This card shows Jordan Doe's balance (Owner): paid $0.00, share $0.00, with a net position of $0.00 (Settled).");
+    const memberRes = explainInspectedElement(
+      {
+        registryId: "member-balance-card",
+        label: "Member Balance Card",
+        kind: "card",
+        targetEl: memberCard,
+      },
+      snapshot,
+    );
+    expect(memberRes.body).toBe(
+      "This card shows Jordan Doe's balance (Owner): paid $0.00, share $0.00, with a net position of $0.00 (Settled).",
+    );
     assertCleanCopy(memberRes.body);
 
     const transferRow = document.createElement("div");
     transferRow.innerHTML = `<span>Alex Lee</span><span>Sarah Chen</span><span>$170.00</span><button>Mark Settled</button>`;
-    const transferRes = explainInspectedElement({ registryId: "settlement-transfer-row", label: "Settlement Transfer", kind: "row", targetEl: transferRow }, snapshot);
-    expect(transferRes.body).toBe("This row shows a $170.00 settlement from Alex Lee to Sarah Chen. Click Mark Settled once the payment is confirmed.");
+    const transferRes = explainInspectedElement(
+      {
+        registryId: "settlement-transfer-row",
+        label: "Settlement Transfer",
+        kind: "row",
+        targetEl: transferRow,
+      },
+      snapshot,
+    );
+    expect(transferRes.body).toBe(
+      "This row shows a $170.00 settlement from Alex Lee to Sarah Chen. Click Mark Settled once the payment is confirmed.",
+    );
     assertCleanCopy(transferRes.body);
 
     const detailsCard = document.createElement("div");
     detailsCard.innerHTML = `<input value="Iceland Roadtrip" /><button aria-pressed="true">Dining</button>`;
-    const detailsRes = explainInspectedElement({ registryId: "group-details-card", label: "Group Details", kind: "card", targetEl: detailsCard }, snapshot);
-    expect(detailsRes.body).toBe("This card lets you rename Iceland Roadtrip or change its category (currently Dining).");
+    const detailsRes = explainInspectedElement(
+      {
+        registryId: "group-details-card",
+        label: "Group Details",
+        kind: "card",
+        targetEl: detailsCard,
+      },
+      snapshot,
+    );
+    expect(detailsRes.body).toBe(
+      "This card lets you rename Iceland Roadtrip or change its category (currently Dining).",
+    );
     assertCleanCopy(detailsRes.body);
 
     const rulesCard = document.createElement("div");
     rulesCard.innerHTML = `<div role="radiogroup"><button role="radio" aria-checked="true">Shares</button></div>`;
-    const rulesRes = explainInspectedElement({ registryId: "group-split-rules-card", label: "Default Split Rules", kind: "card", targetEl: rulesCard }, snapshot);
-    expect(rulesRes.body).toBe("This card sets how new expenses split in this group (currently Shares), along with the group currency and cycle reset day.");
+    const rulesRes = explainInspectedElement(
+      {
+        registryId: "group-split-rules-card",
+        label: "Default Split Rules",
+        kind: "card",
+        targetEl: rulesCard,
+      },
+      snapshot,
+    );
+    expect(rulesRes.body).toBe(
+      "This card sets how new expenses split in this group (currently Shares), along with the group currency and cycle reset day.",
+    );
     assertCleanCopy(rulesRes.body);
 
     const membersCard = document.createElement("div");
     membersCard.innerHTML = `<h3>Group Members</h3><span>3 members</span>`;
-    const membersRes = explainInspectedElement({ registryId: "group-members-card", label: "Group Members", kind: "card", targetEl: membersCard }, snapshot);
-    expect(membersRes.body).toBe("This card lists the 3 active members in this group and their roles, and lets owners remove members.");
+    const membersRes = explainInspectedElement(
+      {
+        registryId: "group-members-card",
+        label: "Group Members",
+        kind: "card",
+        targetEl: membersCard,
+      },
+      snapshot,
+    );
+    expect(membersRes.body).toBe(
+      "This card lists the 3 active members in this group and their roles, and lets owners remove members.",
+    );
     assertCleanCopy(membersRes.body);
 
     const profileCard = document.createElement("div");
     profileCard.innerHTML = `<div class="text-base font-semibold">Jordan Doe</div><span>Currency: USD</span>`;
-    const profileRes = explainInspectedElement({ registryId: "settings-profile-card", label: "Profile & Identity", kind: "card", targetEl: profileCard }, snapshot);
-    expect(profileRes.body).toBe("This card shows your verified account profile (Jordan Doe, USD) and your locked primary email.");
+    const profileRes = explainInspectedElement(
+      {
+        registryId: "settings-profile-card",
+        label: "Profile & Identity",
+        kind: "card",
+        targetEl: profileCard,
+      },
+      snapshot,
+    );
+    expect(profileRes.body).toBe(
+      "This card shows your verified account profile (Jordan Doe, USD) and your locked primary email.",
+    );
     assertCleanCopy(profileRes.body);
 
-    const recentRes = explainInspectedElement({ registryId: "dashboard-recent-transactions", label: "Recent Shared Transactions", kind: "table" }, snapshot);
-    expect(recentRes.body).toBe("This table shows the latest 5 shared expenses for December 2026. Click any row for split details or open the full Expenses page.");
+    const recentRes = explainInspectedElement(
+      {
+        registryId: "dashboard-recent-transactions",
+        label: "Recent Shared Transactions",
+        kind: "table",
+      },
+      snapshot,
+    );
+    expect(recentRes.body).toBe(
+      "This table shows the latest 5 shared expenses for December 2026. Click any row for split details or open the full Expenses page.",
+    );
     assertCleanCopy(recentRes.body);
   });
 
@@ -573,14 +703,22 @@ describe("explainInspectedElement live-data explanations", () => {
   it("explains expenses table differently when cycle is locked", () => {
     const openResult = explainInspectedElement(
       { registryId: "expenses-table", label: "Expenses Table", kind: "table" },
-      makeSnapshot({ pageId: HELPER_PAGE_ID.EXPENSES, pathname: "/expenses", isCycleLocked: false }),
+      makeSnapshot({
+        pageId: HELPER_PAGE_ID.EXPENSES,
+        pathname: "/expenses",
+        isCycleLocked: false,
+      }),
     );
     assertCleanCopy(openResult.body);
     expect(openResult.body.toLowerCase()).not.toContain("adjustment");
 
     const lockedResult = explainInspectedElement(
       { registryId: "expenses-table", label: "Expenses Table", kind: "table" },
-      makeSnapshot({ pageId: HELPER_PAGE_ID.EXPENSES, pathname: "/expenses", isCycleLocked: true }),
+      makeSnapshot({
+        pageId: HELPER_PAGE_ID.EXPENSES,
+        pathname: "/expenses",
+        isCycleLocked: true,
+      }),
     );
     assertCleanCopy(lockedResult.body);
     expect(lockedResult.body.toLowerCase()).toContain("locked");
@@ -600,7 +738,12 @@ describe("explainInspectedElement live-data explanations", () => {
       <td><span>Open</span></td>
     `;
     const eurRowRes = explainInspectedElement(
-      { registryId: "expense-row", label: "Expense Row", kind: "row", targetEl: eurRow },
+      {
+        registryId: "expense-row",
+        label: "Expense Row",
+        kind: "row",
+        targetEl: eurRow,
+      },
       makeSnapshot({ currency: "EUR", isCycleLocked: false }),
     );
     expect(eurRowRes.body).toContain("€85,00");
@@ -618,7 +761,12 @@ describe("explainInspectedElement live-data explanations", () => {
       <span>+£625.00</span>
     `;
     const gbpCardRes = explainInspectedElement(
-      { registryId: "split-group-card", label: "Split Group Card", kind: "card", targetEl: gbpCard },
+      {
+        registryId: "split-group-card",
+        label: "Split Group Card",
+        kind: "card",
+        targetEl: gbpCard,
+      },
       makeSnapshot({ currency: "GBP" }),
     );
     expect(gbpCardRes.body).toContain("London Flat");
@@ -630,7 +778,12 @@ describe("explainInspectedElement live-data explanations", () => {
     const sgdKpiCard = document.createElement("article");
     sgdKpiCard.innerHTML = `<span>Net Balance</span><strong>S$0.00</strong>`;
     const sgdKpiRes = explainInspectedElement(
-      { registryId: "kpi-net-settlement-balance", label: "Net Settlement Balance", kind: "card", targetEl: sgdKpiCard },
+      {
+        registryId: "kpi-net-settlement-balance",
+        label: "Net Settlement Balance",
+        kind: "card",
+        targetEl: sgdKpiCard,
+      },
       makeSnapshot({ currency: "SGD" }),
     );
     expect(sgdKpiRes.body).toContain("S$0.00");
@@ -640,7 +793,12 @@ describe("explainInspectedElement live-data explanations", () => {
     const eurZeroKpiCard = document.createElement("article");
     eurZeroKpiCard.innerHTML = `<span>Net Balance</span><strong>+€0,00</strong>`;
     const eurZeroKpiRes = explainInspectedElement(
-      { registryId: "kpi-net-settlement-balance", label: "Net Settlement Balance", kind: "card", targetEl: eurZeroKpiCard },
+      {
+        registryId: "kpi-net-settlement-balance",
+        label: "Net Settlement Balance",
+        kind: "card",
+        targetEl: eurZeroKpiCard,
+      },
       makeSnapshot({ currency: "EUR" }),
     );
     expect(eurZeroKpiRes.body).toContain("+€0,00");
@@ -651,7 +809,12 @@ describe("explainInspectedElement live-data explanations", () => {
     const idrMemberCard = document.createElement("div");
     idrMemberCard.innerHTML = `<h3>Putu Bali (You)</h3><p>Owner</p><span>Owed by group</span><div><span>Paid:</span><span>Rp 500.000</span></div><div><span>Share:</span><span>Rp 250.000</span></div><div><span>Net Position</span><span>+Rp 250.000</span></div>`;
     const idrMemberRes = explainInspectedElement(
-      { registryId: "member-balance-card", label: "Member Balance Card", kind: "card", targetEl: idrMemberCard },
+      {
+        registryId: "member-balance-card",
+        label: "Member Balance Card",
+        kind: "card",
+        targetEl: idrMemberCard,
+      },
       makeSnapshot({ currency: "IDR" }),
     );
     expect(idrMemberRes.body).toContain("paid Rp 500.000");
@@ -662,17 +825,29 @@ describe("explainInspectedElement live-data explanations", () => {
     const idrTransferRow = document.createElement("div");
     idrTransferRow.innerHTML = `<span>Budi</span><span>Putu</span><span>Rp 250.000</span><button>Mark Settled</button>`;
     const idrTransferRes = explainInspectedElement(
-      { registryId: "settlement-transfer-row", label: "Settlement Transfer", kind: "row", targetEl: idrTransferRow },
+      {
+        registryId: "settlement-transfer-row",
+        label: "Settlement Transfer",
+        kind: "row",
+        targetEl: idrTransferRow,
+      },
       makeSnapshot({ currency: "IDR" }),
     );
-    expect(idrTransferRes.body).toBe("This row shows a Rp 250.000 settlement from Budi to Putu. Click Mark Settled once the payment is confirmed.");
+    expect(idrTransferRes.body).toBe(
+      "This row shows a Rp 250.000 settlement from Budi to Putu. Click Mark Settled once the payment is confirmed.",
+    );
     assertCleanCopy(idrTransferRes.body);
 
     // GBP report row (also exercises looksLikeAmount for non-USD cells)
     const gbpReportRow = document.createElement("tr");
     gbpReportRow.innerHTML = `<td>£45.00</td><td>Tube Pass</td><td>Transport</td>`;
     const gbpReportRes = explainInspectedElement(
-      { registryId: "report-row", label: "Report Row", kind: "row", targetEl: gbpReportRow },
+      {
+        registryId: "report-row",
+        label: "Report Row",
+        kind: "row",
+        targetEl: gbpReportRow,
+      },
       makeSnapshot({ currency: "GBP" }),
     );
     expect(gbpReportRes.body).toContain("Tube Pass");
@@ -684,7 +859,12 @@ describe("explainInspectedElement live-data explanations", () => {
     const idrZeroKpi = document.createElement("article");
     idrZeroKpi.innerHTML = `<span>Net Balance</span><strong>Rp 0</strong>`;
     const idrZeroRes = explainInspectedElement(
-      { registryId: "kpi-net-settlement-balance", label: "Net Settlement Balance", kind: "card", targetEl: idrZeroKpi },
+      {
+        registryId: "kpi-net-settlement-balance",
+        label: "Net Settlement Balance",
+        kind: "card",
+        targetEl: idrZeroKpi,
+      },
       makeSnapshot({ currency: "IDR" }),
     );
     expect(idrZeroRes.body).toContain("Rp 0");
@@ -693,7 +873,10 @@ describe("explainInspectedElement live-data explanations", () => {
   });
 
   it("falls back cleanly for unregistered opt-in elements", () => {
-    const fallbackResult = explainInspectedElement({ label: "", kind: "section" }, makeSnapshot());
+    const fallbackResult = explainInspectedElement(
+      { label: "", kind: "section" },
+      makeSnapshot(),
+    );
     expect(fallbackResult.title).toBe("Page Section");
     assertCleanCopy(fallbackResult.body);
   });
@@ -719,24 +902,47 @@ describe("captureElementPreview", () => {
     const el = document.createElement("div");
     el.textContent = "Captured card";
     el.getBoundingClientRect = () =>
-      ({ width: 240, height: 120, top: 0, left: 0, right: 240, bottom: 120, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 240,
+        height: 120,
+        top: 0,
+        left: 0,
+        right: 240,
+        bottom: 120,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
     document.body.appendChild(el);
 
     const url = await captureElementPreview(el);
     expect(url).toBe("data:image/png;base64,WAVE6TEST");
-    expect(toPngMock).toHaveBeenCalledWith(el, expect.objectContaining({
-      pixelRatio: 2,
-      cacheBust: true,
-      skipFonts: true,
-      fontEmbedCSS: "",
-    }));
+    expect(toPngMock).toHaveBeenCalledWith(
+      el,
+      expect.objectContaining({
+        pixelRatio: 2,
+        cacheBust: true,
+        skipFonts: true,
+        fontEmbedCSS: "",
+      }),
+    );
   });
 
   it("falls back to null when html-to-image toPng rejects", async () => {
     toPngMock.mockRejectedValueOnce(new Error("CORS tainted canvas"));
     const el = document.createElement("div");
     el.getBoundingClientRect = () =>
-      ({ width: 120, height: 60, top: 0, left: 0, right: 120, bottom: 60, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      ({
+        width: 120,
+        height: 60,
+        top: 0,
+        left: 0,
+        right: 120,
+        bottom: 60,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
     document.body.appendChild(el);
 
     await expect(captureElementPreview(el)).resolves.toBeNull();

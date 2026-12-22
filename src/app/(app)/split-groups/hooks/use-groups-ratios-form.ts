@@ -8,7 +8,7 @@ import {
   computeEqualSharePercentages,
   validateShareUnits,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import { parseJsonSafe, fetchResponse} from "@/utils/http";
+import { parseJsonSafe, fetchResponse } from "@/utils/http";
 
 export function useGroupsRatiosForm({
   group,

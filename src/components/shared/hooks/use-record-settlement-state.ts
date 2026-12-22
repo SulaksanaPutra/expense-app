@@ -136,7 +136,9 @@ export function useRecordSettlementState({
     const match =
       debts.find((d) => getSettlementDebtKey(d) === nextKey) ?? null;
     if (match) {
-      setAmountInput(formatMinorUnitsDecimal(match.amountCents, match.currency));
+      setAmountInput(
+        formatMinorUnitsDecimal(match.amountCents, match.currency),
+      );
       const nextDefault = getDefaultHandle(getSortedRecipientHandles(match));
       if (nextDefault) {
         setSelectedHandleId(nextDefault.id);

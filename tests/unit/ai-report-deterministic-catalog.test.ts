@@ -184,7 +184,9 @@ describe("ai-report-deterministic-catalog", () => {
         "sortDirection",
       ]);
 
-      const categoriesGroup = catalog.filters.find((g) => g.key === "categories");
+      const categoriesGroup = catalog.filters.find(
+        (g) => g.key === "categories",
+      );
       expect(categoriesGroup?.section).toBe("filter");
       expect(categoriesGroup?.selectionMode).toBe("multi");
       const groceries = categoriesGroup?.options.find(
@@ -203,9 +205,9 @@ describe("ai-report-deterministic-catalog", () => {
 
       const lockGroup = catalog.filters.find((g) => g.key === "isLocked");
       expect(lockGroup?.selectionMode).toBe("toggle");
-      expect(lockGroup?.options.find((opt) => opt.value === "true")?.selected).toBe(
-        true,
-      );
+      expect(
+        lockGroup?.options.find((opt) => opt.value === "true")?.selected,
+      ).toBe(true);
 
       const searchGroup = catalog.filters.find((g) => g.key === "search");
       expect(searchGroup?.selectionMode).toBe("text");
@@ -240,12 +242,14 @@ describe("ai-report-deterministic-catalog", () => {
       );
       expect(groupByGroup?.maxSelections).toBe(3);
       expect(
-        groupByGroup?.options.find((opt) => opt.value === REPORT_GROUP_BY.CATEGORY)
-          ?.disabled,
+        groupByGroup?.options.find(
+          (opt) => opt.value === REPORT_GROUP_BY.CATEGORY,
+        )?.disabled,
       ).toBeUndefined();
       expect(
-        groupByGroup?.options.find((opt) => opt.value === REPORT_GROUP_BY.GROUP_ID)
-          ?.disabled,
+        groupByGroup?.options.find(
+          (opt) => opt.value === REPORT_GROUP_BY.GROUP_ID,
+        )?.disabled,
       ).toBe(true);
     });
   });
@@ -287,7 +291,9 @@ describe("ai-report-deterministic-catalog", () => {
         "  airline  ",
       );
       expect(searchRes.spec.filters.search).toBe("airline");
-      expect(searchRes.changeSummary).toBe('Set description search to "airline"');
+      expect(searchRes.changeSummary).toBe(
+        'Set description search to "airline"',
+      );
 
       const clearedSearch = applyDeterministicOptionChange(
         searchRes.spec,

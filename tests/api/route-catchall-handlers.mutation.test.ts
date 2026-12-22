@@ -30,7 +30,15 @@ vi.mock("@/controllers/fx.controller", () => ({
   fxController: { getRate: ctrl.fxGetRate },
 }));
 
-import { DELETE, GET, OPTIONS, PATCH, POST, PUT, app } from "@/app/api/[[...route]]/route";
+import {
+  DELETE,
+  GET,
+  OPTIONS,
+  PATCH,
+  POST,
+  PUT,
+  app,
+} from "@/app/api/[[...route]]/route";
 import { authSession } from "@/lib/auth/session";
 import { RateLimitExceededError, RecordNotFoundError } from "@/lib/errors";
 import { resetInMemoryRateLimitsForTests } from "@/lib/security/rate-limit";
@@ -41,7 +49,9 @@ describe("route-catchall-handlers", () => {
     for (const fn of Object.values(ctrl)) {
       fn.mockReset();
     }
-    vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue("anonymous");
+    vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue(
+      "anonymous",
+    );
   });
 
   afterEach(() => {

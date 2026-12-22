@@ -184,7 +184,9 @@ function ActiveGroupProviderInner({
       return () => {};
     }
     const handleGroupCreated = (event: Event) => {
-      const created = (event as CustomEvent<ActiveGroupContextValue["groups"][number]>).detail;
+      const created = (
+        event as CustomEvent<ActiveGroupContextValue["groups"][number]>
+      ).detail;
       if (!created?.id) return;
       upsertGroupInCacheRef.current(created);
     };
@@ -215,7 +217,9 @@ function ActiveGroupProviderInner({
 
   const archivedGroupIds = groupState.archivedGroupIds;
 
-  const nonArchivedGroups = React.useMemo<ActiveGroupContextValue["groups"][number][]>(() => {
+  const nonArchivedGroups = React.useMemo<
+    ActiveGroupContextValue["groups"][number][]
+  >(() => {
     return groupState.activeGroups.map((group) => {
       const delta = splitCountDeltas[group.id] ?? 0;
       const baseCount = group.activeSplitCount ?? 0;
@@ -233,7 +237,10 @@ function ActiveGroupProviderInner({
   );
 
   const upsertGroup = React.useCallback(
-    (group: ActiveGroupContextValue["groups"][number], options?: { activate?: boolean }) => {
+    (
+      group: ActiveGroupContextValue["groups"][number],
+      options?: { activate?: boolean },
+    ) => {
       groupState.upsertGroupInCache(group);
       if (options?.activate && group.status !== "ARCHIVED") {
         urlState.activateGroupInUrl(group.id);
@@ -243,7 +250,10 @@ function ActiveGroupProviderInner({
   );
 
   const updateGroupPreferences = React.useCallback(
-    (groupId: string, patch: Partial<ActiveGroupContextValue["groups"][number]>) => {
+    (
+      groupId: string,
+      patch: Partial<ActiveGroupContextValue["groups"][number]>,
+    ) => {
       if (!groupId) return;
       groupState.mergeGroupPatch(groupId, patch);
     },
@@ -292,7 +302,9 @@ function ActiveGroupProviderInner({
     onNotificationsSynced: notifState.setRealtimeAddedNotifications,
   });
 
-  const effectiveUser = React.useMemo<NonNullable<ActiveGroupContextValue["user"]> | null>(() => {
+  const effectiveUser = React.useMemo<NonNullable<
+    ActiveGroupContextValue["user"]
+  > | null>(() => {
     if (!user) return null;
     let nextUser = user;
     if (userPrefOverride && userPrefOverride.userId === user.id) {

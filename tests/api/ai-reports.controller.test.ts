@@ -155,7 +155,8 @@ function makeGroup(
     residential_lease_prompt_enabled: false,
     zero_balance_since: null,
     lease_prompt_snoozed_until: null,
-    archived_at: status === GROUP_STATUS.ARCHIVED ? "2026-06-01T00:00:00.000Z" : null,
+    archived_at:
+      status === GROUP_STATUS.ARCHIVED ? "2026-06-01T00:00:00.000Z" : null,
     archived_by: status === GROUP_STATUS.ARCHIVED ? USER_ID : null,
     invite_token: "token",
     invite_token_version: 1,
@@ -463,7 +464,11 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     );
     serviceMocks.listMembersByGroups.mockResolvedValueOnce([
       makeMember(GROUP_ACTIVE_ID, activeCoMemberId, MEMBER_STATUS.ACTIVE),
-      makeMember(GROUP_ACTIVE_ID, formerCoMemberId, MEMBER_STATUS.FORMER_MEMBER),
+      makeMember(
+        GROUP_ACTIVE_ID,
+        formerCoMemberId,
+        MEMBER_STATUS.FORMER_MEMBER,
+      ),
     ]);
     serviceMocks.interpretBuilderPrompt.mockResolvedValueOnce(
       makeReadyInterpretation(),
@@ -537,7 +542,9 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
       messages: [{ role: AI_CHAT_ROLE.USER, content: "Apartment spend" }],
     });
 
-    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledWith([GROUP_ACTIVE_ID]);
+    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledWith([
+      GROUP_ACTIVE_ID,
+    ]);
     expect(serviceMocks.listMembersByGroups).toHaveBeenCalledWith([
       GROUP_ACTIVE_ID,
     ]);

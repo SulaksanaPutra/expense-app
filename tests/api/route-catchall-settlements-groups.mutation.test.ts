@@ -62,7 +62,9 @@ describe("route-catchall-settlements-groups", () => {
     for (const fn of Object.values(ctrl)) {
       fn.mockReset();
     }
-    vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue("anonymous");
+    vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue(
+      "anonymous",
+    );
   });
 
   afterEach(() => {
@@ -70,7 +72,13 @@ describe("route-catchall-settlements-groups", () => {
   });
 
   it("wires domain REST endpoints with expected methods, paths, status codes, and origin forwarding", async () => {
-    const cases: Array<{ method: string; path: string; status: number; mock: ReturnType<typeof vi.fn>; expectOrigin?: boolean }> = [
+    const cases: Array<{
+      method: string;
+      path: string;
+      status: number;
+      mock: ReturnType<typeof vi.fn>;
+      expectOrigin?: boolean;
+    }> = [
       {
         method: "GET",
         path: "/api/settlements",

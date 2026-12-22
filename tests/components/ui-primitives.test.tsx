@@ -772,7 +772,9 @@ describe("Table and Pagination", () => {
     const row = screen.getByText("No archived groups").closest("tr");
     expect(row).toHaveAttribute("aria-label", "No archived groups");
     expect(screen.getByTestId("table-empty-icon")).toBeInTheDocument();
-    expect(screen.getByText("Archived groups appear here.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Archived groups appear here."),
+    ).toBeInTheDocument();
 
     rerender(
       <Table>

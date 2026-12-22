@@ -1,9 +1,0 @@
-{
-  "issue": "FE-W34-05",
-  "commit_message": "test(e2e): add UI E2E coverage for auth, join, expense/group/settlement modals, and global search",
-  "files": [
-    "tests/e2e/auth-and-join.spec.ts",
-    "tests/e2e/core-crud-flows.spec.ts",
-    "tests/e2e/cross-spec-regression.spec.ts"
-  ]
-}

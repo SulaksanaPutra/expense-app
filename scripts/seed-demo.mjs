@@ -1215,7 +1215,10 @@ function redactSensitive(message) {
   return String(message)
     .replaceAll(DEMO_PASSWORD, "[REDACTED]")
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
-    .replace(/eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[REDACTED_JWT]")
+    .replace(
+      /eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
+      "[REDACTED_JWT]",
+    )
     .replace(/(password["']?\s*[:=]\s*["']?)[^"'\s,&]+/gi, "$1[REDACTED]");
 }
 

@@ -69,15 +69,23 @@ describe("ai-helper-client", () => {
   it("exposes plain-text offline notice copy (not badge-only 'Live AI offline') and Reconnect labels", () => {
     const expectedPlainText =
       "Live AI is currently offline. You can still inspect the page and run guided actions locally.";
-    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL).toBe(expectedPlainText);
-    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_ACTIVE_LABEL).toBe(expectedPlainText);
-    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL).not.toBe("Live AI offline");
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL).toBe(
+      expectedPlainText,
+    );
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_ACTIVE_LABEL).toBe(
+      expectedPlainText,
+    );
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL).not.toBe(
+      "Live AI offline",
+    );
     expect(HELPER_CLIENT_MESSAGES.RETRY_LIVE_LABEL).toBe("Reconnect");
     expect(HELPER_CLIENT_MESSAGES.RECONNECTING_LABEL).toBe("Reconnecting...");
     expect(HELPER_CLIENT_MESSAGES.STILL_OFFLINE_LABEL).toBe("Still offline");
     expect(HELPER_CLIENT_MESSAGES.INTERNAL_OFFLINE_NOTICE).not.toContain("•");
     expect(HELPER_CLIENT_MESSAGES.INTERNAL_OFFLINE_NOTICE).not.toContain("·");
-    expect(HELPER_CLIENT_MESSAGES.INTERNAL_UNAVAILABLE_NOTICE).not.toContain("•");
+    expect(HELPER_CLIENT_MESSAGES.INTERNAL_UNAVAILABLE_NOTICE).not.toContain(
+      "•",
+    );
     expect(HELPER_CLIENT_MESSAGES.INTERNAL_TIMEOUT_NOTICE).not.toContain("•");
     expect(HELPER_CLIENT_MESSAGES.INTERNAL_NETWORK_NOTICE).not.toContain("•");
   });
@@ -102,7 +110,10 @@ describe("ai-helper-client", () => {
         reason: HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
       };
 
-      const res = await probeLiveAi(snapshot, { cooldownState, isOnline: () => true });
+      const res = await probeLiveAi(snapshot, {
+        cooldownState,
+        isOnline: () => true,
+      });
       expect(res).toEqual({ ok: true });
       expect(isHelperLiveCooldownActive(Date.now(), cooldownState)).toBe(false);
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -113,7 +124,10 @@ describe("ai-helper-client", () => {
 
     it("returns UPSTREAM_UNAVAILABLE and keeps cooldown when liveAvailable is false", async () => {
       const statusBody: HelperStatusResponse = {
-        data: { liveAvailable: false, reason: HELPER_STATUS_REASON.MISSING_API_KEY },
+        data: {
+          liveAvailable: false,
+          reason: HELPER_STATUS_REASON.MISSING_API_KEY,
+        },
       };
       const fetchMock = vi.fn<
         (url: string, init?: RequestInit) => Promise<Response>
@@ -127,8 +141,14 @@ describe("ai-helper-client", () => {
       globalThis.fetch = fetchMock as unknown as typeof fetch;
       const cooldownState: HelperCooldownState = { untilMs: 0, reason: null };
 
-      const res = await probeLiveAi(snapshot, { cooldownState, isOnline: () => true });
-      expect(res).toEqual({ ok: false, reason: HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE });
+      const res = await probeLiveAi(snapshot, {
+        cooldownState,
+        isOnline: () => true,
+      });
+      expect(res).toEqual({
+        ok: false,
+        reason: HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      });
       expect(isHelperLiveCooldownActive(Date.now(), cooldownState)).toBe(true);
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, init] = fetchMock.mock.calls[0];
@@ -141,8 +161,14 @@ describe("ai-helper-client", () => {
       globalThis.fetch = fetchMock as unknown as typeof fetch;
       const cooldownState: HelperCooldownState = { untilMs: 0, reason: null };
 
-      const res = await probeLiveAi(snapshot, { cooldownState, isOnline: () => false });
-      expect(res).toEqual({ ok: false, reason: HELPER_FALLBACK_REASON.OFFLINE });
+      const res = await probeLiveAi(snapshot, {
+        cooldownState,
+        isOnline: () => false,
+      });
+      expect(res).toEqual({
+        ok: false,
+        reason: HELPER_FALLBACK_REASON.OFFLINE,
+      });
       expect(fetchMock).not.toHaveBeenCalled();
       expect(isHelperLiveCooldownActive(Date.now(), cooldownState)).toBe(true);
     });
@@ -151,9 +177,12 @@ describe("ai-helper-client", () => {
       const cooldownState: HelperCooldownState = { untilMs: 0, reason: null };
 
       globalThis.fetch = vi.fn(
-        async () => new Response(JSON.stringify({ error: "Down" }), { status: 503 }),
+        async () =>
+          new Response(JSON.stringify({ error: "Down" }), { status: 503 }),
       ) as unknown as typeof fetch;
-      expect(await probeLiveAi(snapshot, { cooldownState, isOnline: () => true })).toEqual({
+      expect(
+        await probeLiveAi(snapshot, { cooldownState, isOnline: () => true }),
+      ).toEqual({
         ok: false,
         reason: HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
       });
@@ -161,7 +190,9 @@ describe("ai-helper-client", () => {
       globalThis.fetch = vi.fn(async () => {
         throw new TypeError("Network down");
       }) as unknown as typeof fetch;
-      expect(await probeLiveAi(snapshot, { cooldownState, isOnline: () => true })).toEqual({
+      expect(
+        await probeLiveAi(snapshot, { cooldownState, isOnline: () => true }),
+      ).toEqual({
         ok: false,
         reason: HELPER_FALLBACK_REASON.NETWORK_ERROR,
       });
@@ -175,7 +206,11 @@ describe("ai-helper-client", () => {
       const cooldownState: HelperCooldownState = { untilMs: 0, reason: null };
 
       const result = await sendHelperChatMessage({
-        request: { message: "Explain debt simplification", pageSnapshot: snapshot, history: [] },
+        request: {
+          message: "Explain debt simplification",
+          pageSnapshot: snapshot,
+          history: [],
+        },
         cooldownState,
         isOnline: () => true,
       });
@@ -189,7 +224,11 @@ describe("ai-helper-client", () => {
     });
 
     it("falls back to POST /api/ai-helper/chat for UNRECOGNIZED and OUT_OF_SCOPE turns", async () => {
-      for (const message of ["explain balances", "summary", "compare month over month trends"]) {
+      for (const message of [
+        "explain balances",
+        "summary",
+        "compare month over month trends",
+      ]) {
         const fetchMock = vi.fn<
           (url: string, init?: RequestInit) => Promise<Response>
         >(
@@ -297,7 +336,11 @@ describe("ai-helper-client", () => {
       };
 
       const cooled = await sendHelperChatMessage({
-        request: { message: "explain balances", pageSnapshot: snapshot, history: [] },
+        request: {
+          message: "explain balances",
+          pageSnapshot: snapshot,
+          history: [],
+        },
         cooldownState: activeCooldown,
         now: () => 1_000,
         isOnline: () => true,
@@ -306,12 +349,18 @@ describe("ai-helper-client", () => {
       expect(cooled.ok).toBe(true);
       if (cooled.ok) {
         expect(cooled.responseSource).toBe(HELPER_RESPONSE_SOURCE.INTERNAL);
-        expect(cooled.fallbackReason).toBe(HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE);
+        expect(cooled.fallbackReason).toBe(
+          HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        );
       }
 
       const offlineState: HelperCooldownState = { untilMs: 0, reason: null };
       const offline = await sendHelperChatMessage({
-        request: { message: "explain balances", pageSnapshot: snapshot, history: [] },
+        request: {
+          message: "explain balances",
+          pageSnapshot: snapshot,
+          history: [],
+        },
         cooldownState: offlineState,
         now: () => 1_000,
         isOnline: () => false,
@@ -337,13 +386,19 @@ describe("ai-helper-client", () => {
         ) as unknown as typeof fetch;
 
         const result = await sendHelperChatMessage({
-          request: { message: "explain balances", pageSnapshot: snapshot, history: [] },
+          request: {
+            message: "explain balances",
+            pageSnapshot: snapshot,
+            history: [],
+          },
           cooldownState,
           isOnline: () => true,
         });
 
         expect(result.ok).toBe(false);
-        expect(isHelperLiveCooldownActive(Date.now(), cooldownState)).toBe(false);
+        expect(isHelperLiveCooldownActive(Date.now(), cooldownState)).toBe(
+          false,
+        );
       }
     });
   });

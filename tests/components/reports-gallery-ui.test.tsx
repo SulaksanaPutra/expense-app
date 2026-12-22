@@ -312,7 +312,9 @@ describe("ReportsGalleryClient (#241)", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Pinned" }));
 
-    const loadingSkeleton = await screen.findByTestId("reports-gallery-loading");
+    const loadingSkeleton = await screen.findByTestId(
+      "reports-gallery-loading",
+    );
     expect(loadingSkeleton.getAttribute("role")).toBe("status");
     expect(loadingSkeleton.getAttribute("aria-live")).toBe("polite");
     expect(screen.queryByText("Unpinned SSR Template")).toBeNull();
@@ -321,7 +323,10 @@ describe("ReportsGalleryClient (#241)", () => {
       resolvePinnedFetch(
         jsonResponse({
           data: [pinnedTemplate],
-          meta: { pagination: makePagination({ totalItems: 1 }), totalCount: 1 },
+          meta: {
+            pagination: makePagination({ totalItems: 1 }),
+            totalCount: 1,
+          },
         }),
       );
     });
@@ -341,7 +346,11 @@ describe("ReportsGalleryClient (#241)", () => {
         jsonResponse({
           data: [],
           meta: {
-            pagination: makePagination({ page: 1, totalItems: 0, totalPages: 1 }),
+            pagination: makePagination({
+              page: 1,
+              totalItems: 0,
+              totalPages: 1,
+            }),
             totalCount: 0,
           },
         }),

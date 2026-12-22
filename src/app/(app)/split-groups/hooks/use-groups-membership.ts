@@ -10,7 +10,7 @@ import type {
   CloseBillingCycleResource,
 } from "@/dto/billing-cycles";
 import { invalidateGroupDomain } from "@/utils/query-keys";
-import { parseJsonSafe, fetchResponse} from "@/utils/http";
+import { parseJsonSafe, fetchResponse } from "@/utils/http";
 import { formatCycleLabel } from "@/utils/url-state";
 
 export function useGroupsMembership({

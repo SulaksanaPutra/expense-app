@@ -56,7 +56,9 @@ describe("route-catchall-rate-limits-exemptions", () => {
   });
 
   it("skips actor lookup on auth routes and exempts health, ready, and cron from rate limits", async () => {
-    const actorSpy = vi.spyOn(authSession, "resolveRateLimitActorKey").mockResolvedValue("anonymous");
+    const actorSpy = vi
+      .spyOn(authSession, "resolveRateLimitActorKey")
+      .mockResolvedValue("anonymous");
     const rlSpy = vi.spyOn(rateLimitModule, "checkRateLimit");
     actorSpy.mockClear();
     rlSpy.mockClear();

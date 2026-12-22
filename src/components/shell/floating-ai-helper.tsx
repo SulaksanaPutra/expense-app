@@ -8,11 +8,25 @@ import { ArrowRight, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { FloatingPanel } from "@/components/ui/floating-panel";
-import type { HelperActionProposalResource, HelperHandoffContextRequest } from "@/dto/ai-helper";
-import type { AssistantChatEntry, ChatEntry, UserChatEntry } from "@/utils/ai-helper-ui-types";
-import { ActionPreviewCard, executeHelperActionProposal, type ActionPreviewStatus } from "./action-preview-card";
+import type {
+  HelperActionProposalResource,
+  HelperHandoffContextRequest,
+} from "@/dto/ai-helper";
+import type {
+  AssistantChatEntry,
+  ChatEntry,
+  UserChatEntry,
+} from "@/utils/ai-helper-ui-types";
+import {
+  ActionPreviewCard,
+  executeHelperActionProposal,
+  type ActionPreviewStatus,
+} from "./action-preview-card";
 import { useActiveGroup } from "./active-group-context";
-import { AiHelperChatController, type ChatControllerMode } from "./ai-helper-chat-controller";
+import {
+  AiHelperChatController,
+  type ChatControllerMode,
+} from "./ai-helper-chat-controller";
 import { AiHelperInspectOverlay } from "./ai-helper-inspect-overlay";
 import { usePageSnapshot } from "./page-snapshot-context";
 import {
@@ -46,11 +60,16 @@ import {
   parseGuidedFormValuesJson,
   truncateHandoffText,
 } from "./utils/ai-helper-handoff";
-import { captureElementPreview, explainInspectedElement, type InspectedTargetInfo } from "./utils/ai-helper-inspector";
+import {
+  captureElementPreview,
+  explainInspectedElement,
+  type InspectedTargetInfo,
+} from "./utils/ai-helper-inspector";
 
 export function FloatingAiHelper() {
   const router = useRouter();
-  const { pathname, groups, activeGroupId, activeGroup, cycle, user } = useActiveGroup();
+  const { pathname, groups, activeGroupId, activeGroup, cycle, user } =
+    useActiveGroup();
   const { snapshot } = usePageSnapshot();
   const pageConfig = resolveAiHelperPageConfig(pathname);
   const contextKey = `${pathname}|${activeGroupId}|${cycle}`;
@@ -62,13 +81,26 @@ export function FloatingAiHelper() {
   const [draft, setDraft] = React.useState("");
   const [isSending, setIsSending] = React.useState(false);
   const [isReconnecting, setIsReconnecting] = React.useState(false);
-  const [reconnectFeedback, setReconnectFeedback] = React.useState<string | null>(null);
-  const [fallbackReason, setFallbackReason] = React.useState<HelperFallbackReason | null>(null);
-  const [guidedSession, setGuidedSession] = React.useState<GuidedFlowSession | null>(null);
-  const [guidedPromptMeta, setGuidedPromptMeta] = React.useState<GuidedFlowPromptMeta | null>(null);
-  const [lastInspectedElement, setLastInspectedElement] = React.useState<NonNullable<HelperHandoffContextRequest["lastInspectedElement"]> | null>(null);
-  const [lastDeterministicSummary, setLastDeterministicSummary] = React.useState<string | null>(null);
-  const [errorBanner, setErrorBanner] = React.useState<{ tone: "warning" | "error"; title: string; description: string } | null>(null);
+  const [reconnectFeedback, setReconnectFeedback] = React.useState<
+    string | null
+  >(null);
+  const [fallbackReason, setFallbackReason] =
+    React.useState<HelperFallbackReason | null>(null);
+  const [guidedSession, setGuidedSession] =
+    React.useState<GuidedFlowSession | null>(null);
+  const [guidedPromptMeta, setGuidedPromptMeta] =
+    React.useState<GuidedFlowPromptMeta | null>(null);
+  const [lastInspectedElement, setLastInspectedElement] =
+    React.useState<NonNullable<
+      HelperHandoffContextRequest["lastInspectedElement"]
+    > | null>(null);
+  const [lastDeterministicSummary, setLastDeterministicSummary] =
+    React.useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = React.useState<{
+    tone: "warning" | "error";
+    title: string;
+    description: string;
+  } | null>(null);
 
   const requestSequenceRef = React.useRef(0);
   const activeAbortRef = React.useRef<AbortController | null>(null);
@@ -95,7 +127,8 @@ export function FloatingAiHelper() {
       setFallbackReason(null);
       setReconnectFeedback(null);
     };
-    const handleOffline = () => setFallbackReason(HELPER_FALLBACK_REASON.OFFLINE);
+    const handleOffline = () =>
+      setFallbackReason(HELPER_FALLBACK_REASON.OFFLINE);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
@@ -103,30 +136,59 @@ export function FloatingAiHelper() {
       window.removeEventListener("offline", handleOffline);
     };
   }, []);
-  React.useSyncExternalStore(subscribeConnectivity, () => 0, () => 0);
+  React.useSyncExternalStore(
+    subscribeConnectivity,
+    () => 0,
+    () => 0,
+  );
 
-  const contextSyncRef = React.useCallback((node: HTMLDivElement | null) => {
-    void contextKey;
-    if (!node) return;
-    activeAbortRef.current?.abort();
-    activeAbortRef.current = null;
-    requestSequenceRef.current += 1;
-  }, [contextKey]);
+  const contextSyncRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      void contextKey;
+      if (!node) return;
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
+      requestSequenceRef.current += 1;
+    },
+    [contextKey],
+  );
 
-  const shellGroupSummaries = React.useMemo(() => buildShellGroupSummaries(groups), [groups]);
+  const shellGroupSummaries = React.useMemo(
+    () => buildShellGroupSummaries(groups),
+    [groups],
+  );
 
   const effectiveSnapshot = React.useMemo(
-    () => buildEffectiveSnapshot({ pageConfig, snapshot, shellGroupSummaries, activeGroupId, activeGroup, cycle, user }),
-    [activeGroup, activeGroupId, cycle, pageConfig, shellGroupSummaries, snapshot, user],
+    () =>
+      buildEffectiveSnapshot({
+        pageConfig,
+        snapshot,
+        shellGroupSummaries,
+        activeGroupId,
+        activeGroup,
+        cycle,
+        user,
+      }),
+    [
+      activeGroup,
+      activeGroupId,
+      cycle,
+      pageConfig,
+      shellGroupSummaries,
+      snapshot,
+      user,
+    ],
   );
 
   const activeProposalEntry = React.useMemo(() => {
-    const last = [...messages].reverse().find(
-      (entry): entry is AssistantChatEntry =>
-        entry.role === "assistant" &&
-        entry.resource.kind === "ACTION_PROPOSAL" &&
-        Boolean(entry.resource.actionProposal),
-    );
+    const last = [...messages]
+      .reverse()
+      .find(
+        (entry): entry is AssistantChatEntry =>
+          entry.role === "assistant" &&
+          entry.resource.kind === "ACTION_PROPOSAL" &&
+          Boolean(entry.resource.actionProposal),
+      );
     if (!last) return null;
     const status = last.proposalStatus ?? "READY";
     return status === "COMPLETED" || status === "CANCELLED" ? null : last;
@@ -134,7 +196,9 @@ export function FloatingAiHelper() {
 
   const canEditInForm = Boolean(
     activeProposalEntry?.resource.actionProposal &&
-      EDITABLE_PROPOSAL_ACTION_TYPES.has(activeProposalEntry.resource.actionProposal.actionType),
+    EDITABLE_PROPOSAL_ACTION_TYPES.has(
+      activeProposalEntry.resource.actionProposal.actionType,
+    ),
   );
 
   const controllerMode: ChatControllerMode = activeProposalEntry
@@ -163,7 +227,11 @@ export function FloatingAiHelper() {
   }, []);
 
   const handleEditInForm = React.useCallback(() => {
-    if (!activeProposalEntry || !activeProposalEntry.resource.actionProposal || !effectiveSnapshot) {
+    if (
+      !activeProposalEntry ||
+      !activeProposalEntry.resource.actionProposal ||
+      !effectiveSnapshot
+    ) {
       return;
     }
     const proposal: HelperActionProposalResource = {
@@ -186,7 +254,11 @@ export function FloatingAiHelper() {
     setMessages((prev) => [
       ...prev.map((entry) =>
         entry.id === entryId && entry.role === "assistant"
-          ? { ...entry, proposalStatus: "CANCELLED" as const, proposalError: null }
+          ? {
+              ...entry,
+              proposalStatus: "CANCELLED" as const,
+              proposalError: null,
+            }
           : entry,
       ),
       {
@@ -194,7 +266,8 @@ export function FloatingAiHelper() {
         role: "assistant",
         responseSource: HELPER_RESPONSE_SOURCE.INTERNAL,
         resource: hydrated.reply,
-        proposalStatus: hydrated.reply.kind === "ACTION_PROPOSAL" ? "READY" : undefined,
+        proposalStatus:
+          hydrated.reply.kind === "ACTION_PROPOSAL" ? "READY" : undefined,
         proposalError: null,
       },
     ]);
@@ -210,7 +283,10 @@ export function FloatingAiHelper() {
       const explanation = explainInspectedElement(info, effectiveSnapshot);
       const reqSeq = ++requestSequenceRef.current;
       const userEntryId = `user-${reqSeq}`;
-      const resolvedPreview = previewDataUrl !== undefined ? previewDataUrl : info.previewImageDataUrl;
+      const resolvedPreview =
+        previewDataUrl !== undefined
+          ? previewDataUrl
+          : info.previewImageDataUrl;
       const priorSession = guidedSession;
       const priorMeta = guidedPromptMeta;
       setIsInspecting(false);
@@ -227,7 +303,10 @@ export function FloatingAiHelper() {
           previewLabel: explanation.title,
           previewSnippet: info.textSnippet,
           previewImageDataUrl: resolvedPreview ?? null,
-          snapshot: { guidedSession: priorSession, guidedPromptMeta: priorMeta },
+          snapshot: {
+            guidedSession: priorSession,
+            guidedPromptMeta: priorMeta,
+          },
         },
         {
           id: `assistant-${reqSeq}`,
@@ -245,7 +324,11 @@ export function FloatingAiHelper() {
         },
       ]);
 
-      if (resolvedPreview === undefined && info.targetEl && info.targetEl !== document.body) {
+      if (
+        resolvedPreview === undefined &&
+        info.targetEl &&
+        info.targetEl !== document.body
+      ) {
         void captureElementPreview(info.targetEl).then((captured) => {
           if (!captured || reqSeq !== requestSequenceRef.current) return;
           setMessages((prev) =>
@@ -283,7 +366,8 @@ export function FloatingAiHelper() {
       activeAbortRef.current = abortController;
       const reqSeq = ++requestSequenceRef.current;
       const history = buildHistoryTurns(messages);
-      const activeProposalContext = buildActiveProposalContext(activeProposalEntry);
+      const activeProposalContext =
+        buildActiveProposalContext(activeProposalEntry);
       const handoffContext = buildHandoffContext({
         lastInspectedElement,
         activeProposal: activeProposalContext,
@@ -293,7 +377,12 @@ export function FloatingAiHelper() {
       const userSnapshot = { guidedSession, guidedPromptMeta };
       setMessages((prev) => [
         ...prev,
-        { id: `user-${reqSeq}`, role: "user", content: trimmed, snapshot: userSnapshot },
+        {
+          id: `user-${reqSeq}`,
+          role: "user",
+          content: trimmed,
+          snapshot: userSnapshot,
+        },
       ]);
       setDraft("");
       setErrorBanner(null);
@@ -313,7 +402,11 @@ export function FloatingAiHelper() {
         });
         if (reqSeq !== requestSequenceRef.current) return;
         if (!result.ok) {
-          setErrorBanner({ tone: result.tone, title: result.title, description: result.description });
+          setErrorBanner({
+            tone: result.tone,
+            title: result.title,
+            description: result.description,
+          });
           return;
         }
         setFallbackReason(result.fallbackReason);
@@ -326,9 +419,21 @@ export function FloatingAiHelper() {
               ? parseGuidedFormValuesJson(handoff.valuesJson)
               : null;
           if (handoff && isGuidedFlowAction(handoff.action) && parsedValues) {
-            const hydrated = hydrateGuidedFlow(handoff.action, parsedValues, effectiveSnapshot);
-            setGuidedSession(hydrated.nextSession && hydrated.promptMeta ? hydrated.nextSession : null);
-            setGuidedPromptMeta(hydrated.nextSession && hydrated.promptMeta ? hydrated.promptMeta : null);
+            const hydrated = hydrateGuidedFlow(
+              handoff.action,
+              parsedValues,
+              effectiveSnapshot,
+            );
+            setGuidedSession(
+              hydrated.nextSession && hydrated.promptMeta
+                ? hydrated.nextSession
+                : null,
+            );
+            setGuidedPromptMeta(
+              hydrated.nextSession && hydrated.promptMeta
+                ? hydrated.promptMeta
+                : null,
+            );
           } else {
             setGuidedSession(null);
             setGuidedPromptMeta(null);
@@ -353,7 +458,11 @@ export function FloatingAiHelper() {
           ...(supersededProposalId
             ? prev.map((entry) =>
                 entry.id === supersededProposalId && entry.role === "assistant"
-                  ? { ...entry, proposalStatus: "CANCELLED" as const, proposalError: null }
+                  ? {
+                      ...entry,
+                      proposalStatus: "CANCELLED" as const,
+                      proposalError: null,
+                    }
                   : entry,
               )
             : prev),
@@ -362,7 +471,8 @@ export function FloatingAiHelper() {
             role: "assistant",
             resource: result.data,
             responseSource: result.responseSource,
-            proposalStatus: result.data.kind === "ACTION_PROPOSAL" ? "READY" : undefined,
+            proposalStatus:
+              result.data.kind === "ACTION_PROPOSAL" ? "READY" : undefined,
             proposalError: null,
           },
         ]);
@@ -387,7 +497,9 @@ export function FloatingAiHelper() {
 
   const handleRevertMessage = React.useCallback(
     (messageId: string) => {
-      const idx = messages.findIndex((entry) => entry.id === messageId && entry.role === "user");
+      const idx = messages.findIndex(
+        (entry) => entry.id === messageId && entry.role === "user",
+      );
       if (idx < 0) return;
       const target = messages[idx] as UserChatEntry;
       activeAbortRef.current?.abort();
@@ -428,13 +540,17 @@ export function FloatingAiHelper() {
   }, [sendMessage]);
 
   const handleConfirmAction = React.useCallback(async () => {
-    if (!activeProposalEntry || !activeProposalEntry.resource.actionProposal) return;
+    if (!activeProposalEntry || !activeProposalEntry.resource.actionProposal)
+      return;
     const entryId = activeProposalEntry.id;
     const proposal: HelperActionProposalResource = {
       ...activeProposalEntry.resource.actionProposal,
       previewFields: activeProposalEntry.resource.actionPreviewFields,
     };
-    const patchProposal = (proposalStatus: ActionPreviewStatus, proposalError: string | null) =>
+    const patchProposal = (
+      proposalStatus: ActionPreviewStatus,
+      proposalError: string | null,
+    ) =>
       setMessages((prev) =>
         prev.map((entry) =>
           entry.id === entryId && entry.role === "assistant"
@@ -465,12 +581,17 @@ export function FloatingAiHelper() {
   }, [activeProposalEntry]);
 
   if (!pageConfig) return null;
-  const isConfirmingAction = activeProposalEntry?.proposalStatus === "EXECUTING";
+  const isConfirmingAction =
+    activeProposalEntry?.proposalStatus === "EXECUTING";
   const confirmFailed = activeProposalEntry?.proposalStatus === "FAILED";
 
   return (
     <>
-      <AiHelperInspectOverlay active={isInspecting} onSelect={handleInspectSelect} onCancel={handleInspectCancel} />
+      <AiHelperInspectOverlay
+        active={isInspecting}
+        onSelect={handleInspectSelect}
+        onCancel={handleInspectCancel}
+      />
       <div
         ref={contextSyncRef}
         data-ai-helper-root="true"
@@ -510,12 +631,19 @@ export function FloatingAiHelper() {
           testId="floating-ai-helper-panel"
           className="pointer-events-auto flex max-h-full min-h-0 w-full flex-col overflow-hidden"
         >
-          <div data-testid="floating-ai-helper-thread" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+          <div
+            data-testid="floating-ai-helper-thread"
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
+          >
             <div className="flex flex-col items-start gap-1.5">
-              <span className="text-xs font-semibold text-on-surface-variant">LedgerSplit Helper</span>
+              <span className="text-xs font-semibold text-on-surface-variant">
+                LedgerSplit Helper
+              </span>
               <div
                 data-testid="floating-ai-helper-welcome"
-                title={fallbackReason ? getFallbackNotice(fallbackReason) : undefined}
+                title={
+                  fallbackReason ? getFallbackNotice(fallbackReason) : undefined
+                }
                 className="w-fit max-w-xs self-start space-y-2 rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface"
               >
                 <p className="leading-relaxed">
@@ -525,11 +653,36 @@ export function FloatingAiHelper() {
                 </p>
                 {fallbackReason ? (
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    <Button id="floating-ai-helper-retry-live" data-testid="floating-ai-helper-retry-live" aria-label="Reconnect live AI" variant="secondary" size="sm" loading={isReconnecting} disabled={isSending || isReconnecting} leftIcon={!isReconnecting ? <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" /> : undefined} onClick={() => void handleReconnect()} className="shrink-0">
-                      {isReconnecting ? HELPER_CLIENT_MESSAGES.RECONNECTING_LABEL : HELPER_CLIENT_MESSAGES.RETRY_LIVE_LABEL}
+                    <Button
+                      id="floating-ai-helper-retry-live"
+                      data-testid="floating-ai-helper-retry-live"
+                      aria-label="Reconnect live AI"
+                      variant="secondary"
+                      size="sm"
+                      loading={isReconnecting}
+                      disabled={isSending || isReconnecting}
+                      leftIcon={
+                        !isReconnecting ? (
+                          <RefreshCw
+                            className="h-3 w-3 shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : undefined
+                      }
+                      onClick={() => void handleReconnect()}
+                      className="shrink-0"
+                    >
+                      {isReconnecting
+                        ? HELPER_CLIENT_MESSAGES.RECONNECTING_LABEL
+                        : HELPER_CLIENT_MESSAGES.RETRY_LIVE_LABEL}
                     </Button>
                     {reconnectFeedback ? (
-                      <span data-testid="floating-ai-helper-reconnect-feedback" className="text-label-sm text-outline">{reconnectFeedback}</span>
+                      <span
+                        data-testid="floating-ai-helper-reconnect-feedback"
+                        className="text-label-sm text-outline"
+                      >
+                        {reconnectFeedback}
+                      </span>
                     ) : null}
                   </div>
                 ) : null}
@@ -538,10 +691,17 @@ export function FloatingAiHelper() {
 
             {messages.map((entry) =>
               entry.role === "user" ? (
-                <div key={entry.id} data-testid="floating-ai-helper-user-msg" className="flex flex-col items-end gap-1">
+                <div
+                  key={entry.id}
+                  data-testid="floating-ai-helper-user-msg"
+                  className="flex flex-col items-end gap-1"
+                >
                   <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-on-primary">
                     {entry.previewLabel && entry.previewImageDataUrl ? (
-                      <div data-testid="floating-ai-helper-inspect-preview" className="flex flex-col gap-1.5">
+                      <div
+                        data-testid="floating-ai-helper-inspect-preview"
+                        className="flex flex-col gap-1.5"
+                      >
                         <Image
                           src={entry.previewImageDataUrl}
                           alt={entry.previewLabel || "Selected section"}
@@ -550,41 +710,93 @@ export function FloatingAiHelper() {
                           unoptimized
                           className="h-auto max-h-40 w-full rounded-xl bg-canvas object-contain"
                         />
-                        <span className="text-label-sm text-on-primary-container">{entry.previewLabel}</span>
+                        <span className="text-label-sm text-on-primary-container">
+                          {entry.previewLabel}
+                        </span>
                       </div>
                     ) : (
                       <>
                         {entry.previewLabel ? (
-                          <div data-testid="floating-ai-helper-inspect-preview-chip" className="mb-1.5 rounded-lg border border-on-primary/25 bg-on-primary/15 px-2.5 py-1.5 text-xs text-on-primary">
-                            <p className="font-semibold leading-tight">{entry.previewLabel}</p>
-                            {entry.previewSnippet ? <p className="mt-0.5 truncate text-label-sm text-on-primary-container">{entry.previewSnippet}</p> : null}
+                          <div
+                            data-testid="floating-ai-helper-inspect-preview-chip"
+                            className="mb-1.5 rounded-lg border border-on-primary/25 bg-on-primary/15 px-2.5 py-1.5 text-xs text-on-primary"
+                          >
+                            <p className="font-semibold leading-tight">
+                              {entry.previewLabel}
+                            </p>
+                            {entry.previewSnippet ? (
+                              <p className="mt-0.5 truncate text-label-sm text-on-primary-container">
+                                {entry.previewSnippet}
+                              </p>
+                            ) : null}
                           </div>
                         ) : null}
                         <span>{entry.content}</span>
                       </>
                     )}
                   </div>
-                  <Button id={`floating-ai-helper-revert-${entry.id}`} data-testid="floating-ai-helper-revert-msg" aria-label="Revert to this message" variant="ghost" size="sm" onClick={() => handleRevertMessage(entry.id)} className="h-6 w-6 rounded-full p-0 text-outline hover:text-on-surface">
-                    <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <Button
+                    id={`floating-ai-helper-revert-${entry.id}`}
+                    data-testid="floating-ai-helper-revert-msg"
+                    aria-label="Revert to this message"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleRevertMessage(entry.id)}
+                    className="h-6 w-6 rounded-full p-0 text-outline hover:text-on-surface"
+                  >
+                    <RotateCcw
+                      className="h-3 w-3 shrink-0"
+                      aria-hidden="true"
+                    />
                   </Button>
                 </div>
               ) : (
-                <div key={entry.id} data-testid="floating-ai-helper-assistant-msg" className="flex flex-col items-start gap-1.5">
-                  <span className="text-xs font-semibold text-on-surface-variant">LedgerSplit Helper</span>
+                <div
+                  key={entry.id}
+                  data-testid="floating-ai-helper-assistant-msg"
+                  className="flex flex-col items-start gap-1.5"
+                >
+                  <span className="text-xs font-semibold text-on-surface-variant">
+                    LedgerSplit Helper
+                  </span>
                   <div className="w-fit max-w-xs self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2 text-sm text-on-surface">
                     <p className="leading-relaxed">{entry.resource.message}</p>
                   </div>
-                  {entry.resource.kind === "ACTION_PROPOSAL" && entry.resource.actionProposal ? (
+                  {entry.resource.kind === "ACTION_PROPOSAL" &&
+                  entry.resource.actionProposal ? (
                     <div className="w-full max-w-xs">
-                      <ActionPreviewCard id={`floating-ai-helper-action-${entry.id}`} proposal={{ ...entry.resource.actionProposal, previewFields: entry.resource.actionPreviewFields }} hideActions status={entry.proposalStatus ?? "READY"} errorMessage={entry.proposalError ?? null} />
+                      <ActionPreviewCard
+                        id={`floating-ai-helper-action-${entry.id}`}
+                        proposal={{
+                          ...entry.resource.actionProposal,
+                          previewFields: entry.resource.actionPreviewFields,
+                        }}
+                        hideActions
+                        status={entry.proposalStatus ?? "READY"}
+                        errorMessage={entry.proposalError ?? null}
+                      />
                     </div>
                   ) : null}
                   {entry.resource.redirectProposal ? (
-                    <div data-testid="floating-ai-helper-redirect-card" className="w-full max-w-xs space-y-2 rounded-panel border border-hairline bg-canvas p-3">
-                      <p className="text-xs text-on-surface-variant">{entry.resource.redirectProposal.reason}</p>
-                      <Link id={`floating-ai-helper-redirect-${entry.id}`} data-testid="floating-ai-helper-redirect-link" aria-label={entry.resource.redirectProposal.label} href={entry.resource.redirectProposal.targetPath} className="inline-flex items-center gap-1.5 rounded-pill border border-hairline bg-surface-container-low px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-pearl motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2">
+                    <div
+                      data-testid="floating-ai-helper-redirect-card"
+                      className="w-full max-w-xs space-y-2 rounded-panel border border-hairline bg-canvas p-3"
+                    >
+                      <p className="text-xs text-on-surface-variant">
+                        {entry.resource.redirectProposal.reason}
+                      </p>
+                      <Link
+                        id={`floating-ai-helper-redirect-${entry.id}`}
+                        data-testid="floating-ai-helper-redirect-link"
+                        aria-label={entry.resource.redirectProposal.label}
+                        href={entry.resource.redirectProposal.targetPath}
+                        className="inline-flex items-center gap-1.5 rounded-pill border border-hairline bg-surface-container-low px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-pearl motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+                      >
                         <span>{entry.resource.redirectProposal.label}</span>
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <ArrowRight
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
                       </Link>
                     </div>
                   ) : null}
@@ -621,12 +833,30 @@ export function FloatingAiHelper() {
             ) : null}
 
             {errorBanner ? (
-              <AlertBanner id="floating-ai-helper-error-banner" data-testid="floating-ai-helper-error-banner" tone={errorBanner.tone} title={errorBanner.title} description={errorBanner.description} onDismiss={() => setErrorBanner(null)} />
+              <AlertBanner
+                id="floating-ai-helper-error-banner"
+                data-testid="floating-ai-helper-error-banner"
+                tone={errorBanner.tone}
+                title={errorBanner.title}
+                description={errorBanner.description}
+                onDismiss={() => setErrorBanner(null)}
+              />
             ) : null}
           </div>
         </FloatingPanel>
 
-        <Button id="floating-ai-helper-launcher" data-testid="floating-ai-helper-launcher" variant="primary" size="md" aria-label="Toggle LedgerSplit Helper" aria-expanded={isOpen} aria-controls="floating-ai-helper-panel" leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />} onClick={() => setIsOpen((prev) => !prev)} className="floating-panel-shadow pointer-events-auto shrink-0">
+        <Button
+          id="floating-ai-helper-launcher"
+          data-testid="floating-ai-helper-launcher"
+          variant="primary"
+          size="md"
+          aria-label="Toggle LedgerSplit Helper"
+          aria-expanded={isOpen}
+          aria-controls="floating-ai-helper-panel"
+          leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
+          onClick={() => setIsOpen((prev) => !prev)}
+          className="floating-panel-shadow pointer-events-auto shrink-0"
+        >
           Ask Helper
         </Button>
       </div>

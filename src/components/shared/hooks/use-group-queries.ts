@@ -149,7 +149,9 @@ export function useGroupMetricsQuery({
           signal,
         ),
         fetchJsonOrEmptyList<ListBillingCyclesResponse>(
-          encId ? `/api/billing-cycles?groupId=${encId}` : "/api/billing-cycles",
+          encId
+            ? `/api/billing-cycles?groupId=${encId}`
+            : "/api/billing-cycles",
           signal,
         ),
       ]);
