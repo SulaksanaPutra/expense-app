@@ -34,9 +34,9 @@ vi.mock("@google/genai", () => ({
   },
 }));
 
-import type * as AiHelperMod from "@/lib/api/ai-helper-gemini";
+import type * as AiHelperMod from "@/services/ai-helper.service";
 
-let aiHelperGemini: typeof AiHelperMod.aiHelperGemini;
+let aiHelperService: typeof AiHelperMod.aiHelperService;
 
 const GROUP_ID = "22222222-2222-4222-8222-222222222222";
 
@@ -84,10 +84,10 @@ const originalEnv = { ...process.env };
 beforeEach(async () => {
   vi.clearAllMocks();
   vi.resetModules();
-  const helperMod = await import("@/lib/api/ai-helper-gemini");
+  const helperMod = await import("@/services/ai-helper.service");
   const errorsMod = await import("@/lib/errors");
   AiServiceUnavailableError = errorsMod.AiServiceUnavailableError;
-  aiHelperGemini = helperMod.aiHelperGemini;
+  aiHelperService = helperMod.aiHelperService;
   mockGenerateContent.mockReset();
   mockGoogleGenAIConstructor.mockReset();
   process.env.GEMINI_API_KEY = "test-api-key";
@@ -99,11 +99,11 @@ afterEach(() => {
   process.env = { ...originalEnv };
 });
 
-describe("aiHelperGemini mutation coverage", () => {
+describe("aiHelperService mutation coverage", () => {
   it("validates API key, builds Gemini SDK request with default/custom model, history roles, and tools", async () => {
     process.env.GEMINI_API_KEY = "   ";
     await expect(
-      aiHelperGemini.generateReply(
+      aiHelperService.generateReply(
         {
           request: {
             message: "Hi",
@@ -136,7 +136,7 @@ describe("aiHelperGemini mutation coverage", () => {
       ),
     );
 
-    const out = await aiHelperGemini.generateReply(
+    const out = await aiHelperService.generateReply(
       {
         request: {
           message: "How does split work?",
@@ -230,7 +230,7 @@ describe("aiHelperGemini mutation coverage", () => {
     // Custom GEMINI_MODEL with surrounding whitespace is trimmed
     process.env.GEMINI_MODEL = "  gemini-2.5-pro  ";
     mockGenerateContent.mockResolvedValueOnce(geminiTextResp("ok"));
-    const customOut = await aiHelperGemini.generateReply(
+    const customOut = await aiHelperService.generateReply(
       {
         request: {
           message: "Hi",
@@ -259,36 +259,36 @@ describe("aiHelperGemini mutation coverage", () => {
     // Error throw
     mockGenerateContent.mockRejectedValueOnce(new TypeError("net err"));
     await expect(
-      aiHelperGemini.generateReply(req, emptyResolver),
+      aiHelperService.generateReply(req, emptyResolver),
     ).rejects.toMatchObject({ details: { cause: "TypeError" } });
 
     // Non-Error throw
     mockGenerateContent.mockRejectedValueOnce("raw-error");
     await expect(
-      aiHelperGemini.generateReply(req, emptyResolver),
+      aiHelperService.generateReply(req, emptyResolver),
     ).rejects.toMatchObject({ details: { cause: "raw-error" } });
 
     // Upstream HTTP status
     mockGenerateContent.mockRejectedValueOnce(makeStatusError(502, "rate"));
     await expect(
-      aiHelperGemini.generateReply(req, emptyResolver),
+      aiHelperService.generateReply(req, emptyResolver),
     ).rejects.toMatchObject({ details: { upstreamStatus: 502 } });
 
     vi.resetModules();
-    aiHelperGemini = (await import("@/lib/api/ai-helper-gemini")).aiHelperGemini;
+    aiHelperService = (await import("@/services/ai-helper.service")).aiHelperService;
     AiServiceUnavailableError = (await import("@/lib/errors")).AiServiceUnavailableError;
 
     // Null response
     mockGenerateContent.mockResolvedValueOnce(null);
     await expect(
-      aiHelperGemini.generateReply(req, emptyResolver),
+      aiHelperService.generateReply(req, emptyResolver),
     ).rejects.toMatchObject({ details: { upstreamStatus: 0 } });
 
     // Empty / non-string text
     for (const body of [{}, { text: 123 }, { text: "   " }]) {
       mockGenerateContent.mockResolvedValueOnce(body);
       await expect(
-        aiHelperGemini.generateReply(req, emptyResolver),
+        aiHelperService.generateReply(req, emptyResolver),
       ).rejects.toThrow(AiServiceUnavailableError);
     }
   });
@@ -320,7 +320,7 @@ describe("aiHelperGemini mutation coverage", () => {
         geminiTextResp('```json\n{"kind":"EXPLANATION","message":""}\n```'),
       );
 
-    const out = await aiHelperGemini.generateReply(
+    const out = await aiHelperService.generateReply(
       {
         request: {
           message: "Who is in group?",
@@ -376,7 +376,7 @@ describe("aiHelperGemini mutation coverage", () => {
         ),
       );
 
-    const blankArgsOut = await aiHelperGemini.generateReply(
+    const blankArgsOut = await aiHelperService.generateReply(
       {
         request: {
           message: "check",
@@ -404,7 +404,7 @@ describe("aiHelperGemini mutation coverage", () => {
         },
       ],
     });
-    const loopOut = await aiHelperGemini.generateReply(
+    const loopOut = await aiHelperService.generateReply(
       {
         request: {
           message: "loop",
@@ -443,13 +443,13 @@ describe("aiHelperGemini mutation coverage", () => {
     mockGenerateContent.mockResolvedValueOnce(
       geminiTextResp("Plain helpful answer"),
     );
-    const plain = await aiHelperGemini.generateReply(req(), emptyResolver);
+    const plain = await aiHelperService.generateReply(req(), emptyResolver);
     expect(plain.message).toBe("Plain helpful answer");
 
     // Malformed JSON starting with "{" returns DEFAULT_EXPLANATION instead of leaking raw JSON
     for (const raw of ["{not valid json}", "{starts only"]) {
       mockGenerateContent.mockResolvedValueOnce(geminiTextResp(raw));
-      const fb = await aiHelperGemini.generateReply(req(), emptyResolver);
+      const fb = await aiHelperService.generateReply(req(), emptyResolver);
       expect(fb.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
       expect(fb.message).toBe(HELPER_MESSAGES.DEFAULT_EXPLANATION);
     }
@@ -457,7 +457,7 @@ describe("aiHelperGemini mutation coverage", () => {
     // Non-object JSON array, JSON null, and trailing-brace text fall back to plain explanation
     for (const raw of ["[1,2,3]", "null", "ends only}"]) {
       mockGenerateContent.mockResolvedValueOnce(geminiTextResp(raw));
-      const fb = await aiHelperGemini.generateReply(req(), emptyResolver);
+      const fb = await aiHelperService.generateReply(req(), emptyResolver);
       expect(fb.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
       expect(fb.message).toBe(raw);
     }
@@ -473,7 +473,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const redir1 = await aiHelperGemini.generateReply(req(), emptyResolver);
+    const redir1 = await aiHelperService.generateReply(req(), emptyResolver);
     expect(redir1.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
     expect(redir1.redirectProposal?.reason).toBe("View summary there");
     expect(redir1.capabilities).toEqual(
@@ -494,7 +494,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const notRedir = await aiHelperGemini.generateReply(req(), emptyResolver);
+    const notRedir = await aiHelperService.generateReply(req(), emptyResolver);
     expect(notRedir.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(notRedir.redirectProposal).toBeNull();
 
@@ -508,7 +508,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const notAction = await aiHelperGemini.generateReply(req(), emptyResolver);
+    const notAction = await aiHelperService.generateReply(req(), emptyResolver);
     expect(notAction.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(notAction.actionProposal).toBeNull();
 
@@ -522,7 +522,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const redir2 = await aiHelperGemini.generateReply(req(), emptyResolver);
+    const redir2 = await aiHelperService.generateReply(req(), emptyResolver);
     expect(redir2.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
     expect(redir2.redirectProposal?.reason).toBe("Fallback reason text");
 
@@ -537,7 +537,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const adminDecline = await aiHelperGemini.generateReply(
+    const adminDecline = await aiHelperService.generateReply(
       req({ currentUserRole: MEMBER_ROLE.MEMBER }),
       emptyResolver,
     );
@@ -555,7 +555,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const archivedDecline = await aiHelperGemini.generateReply(
+    const archivedDecline = await aiHelperService.generateReply(
       req({ activeGroupStatus: GROUP_STATUS.ARCHIVED }),
       emptyResolver,
     );
@@ -574,7 +574,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const lockedExpenses = await aiHelperGemini.generateReply(
+    const lockedExpenses = await aiHelperService.generateReply(
       req({ pageId: HELPER_PAGE_ID.EXPENSES, isCycleLocked: true }),
       emptyResolver,
     );
@@ -594,7 +594,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const lockedOther = await aiHelperGemini.generateReply(
+    const lockedOther = await aiHelperService.generateReply(
       req({
         pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
         pathname: "/split-groups",
@@ -620,7 +620,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const memberExpense = await aiHelperGemini.generateReply(
+    const memberExpense = await aiHelperService.generateReply(
       req({ currentUserRole: MEMBER_ROLE.MEMBER }),
       emptyResolver,
     );
@@ -637,7 +637,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const adminClose = await aiHelperGemini.generateReply(
+    const adminClose = await aiHelperService.generateReply(
       req({ currentUserRole: MEMBER_ROLE.ADMIN }),
       emptyResolver,
     );
@@ -667,7 +667,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const validAction = await aiHelperGemini.generateReply(
+    const validAction = await aiHelperService.generateReply(
       req(),
       emptyResolver,
     );
@@ -698,7 +698,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const offPage = await aiHelperGemini.generateReply(req(), emptyResolver);
+    const offPage = await aiHelperService.generateReply(req(), emptyResolver);
     expect(offPage.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
     expect(offPage.redirectProposal?.targetPageId).toBe(
       HELPER_PAGE_ID.DASHBOARD,
@@ -715,7 +715,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const invalidProp = await aiHelperGemini.generateReply(
+    const invalidProp = await aiHelperService.generateReply(
       req(),
       emptyResolver,
     );
@@ -733,7 +733,7 @@ describe("aiHelperGemini mutation coverage", () => {
         }),
       ),
     );
-    const dangerZone = await aiHelperGemini.generateReply(
+    const dangerZone = await aiHelperService.generateReply(
       req(),
       emptyResolver,
     );

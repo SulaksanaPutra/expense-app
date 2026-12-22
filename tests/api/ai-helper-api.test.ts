@@ -36,8 +36,8 @@ vi.mock("@/services/transactions.service", () => ({
   },
 }));
 
-vi.mock("@/lib/api/ai-helper-gemini", () => ({
-  aiHelperGemini: {
+vi.mock("@/services/ai-helper.service", () => ({
+  aiHelperService: {
     generateReply: generateReplyMock,
   },
 }));

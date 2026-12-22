@@ -41,8 +41,8 @@ vi.mock("@/services/users.service", () => ({
   },
 }));
 
-vi.mock("@/lib/api/ai-helper-gemini", () => ({
-  aiHelperGemini: {
+vi.mock("@/services/ai-helper.service", () => ({
+  aiHelperService: {
     generateReply: generateReplyMock,
   },
 }));
@@ -188,7 +188,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(generateReplyMock).not.toHaveBeenCalled();
   });
 
-  it("declines mutations when client spoofs ACTIVE status but server group is ARCHIVED, and passes serverVerifiedSnapshot to aiHelperGemini", async () => {
+  it("declines mutations when client spoofs ACTIVE status but server group is ARCHIVED, and passes serverVerifiedSnapshot to aiHelperService", async () => {
     verifyReceiptUploadAccessMock.mockResolvedValueOnce({
       groupStatus: GROUP_STATUS.ARCHIVED,
       allowAnyMemberAddExpense: true,

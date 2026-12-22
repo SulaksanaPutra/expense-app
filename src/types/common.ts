@@ -62,6 +62,12 @@ export const COMMON_CHAR = {
   COMMA: ",",
 } as const;
 
+export const COMMON_RUNTIME = {
+  ABORT_EVENT: "abort",
+  ABORT_ERROR: "AbortError",
+  TIMEOUT_ERROR: "TimeoutError",
+} as const;
+
 export const COMMON_ENCODING = {
   BASE64URL: "base64url",
   UTF8: "utf8",

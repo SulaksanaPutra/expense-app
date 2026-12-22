@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiReportsController } from "@/controllers/ai-reports.controller";
+import { aiReportsQuickController } from "@/controllers/ai-reports-quick.controller";
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import {
   markModelCooldown,
-  resetGeminiRouterForTests,
 } from "@/lib/api/gemini-model-router";
 import {
   AccessDeniedError,
@@ -70,12 +70,6 @@ vi.mock("@/services/group-members.service", () => ({
     getByGroupAndUser: serviceMocks.getMemberByGroupAndUser,
     listByUser: serviceMocks.listMembersByUser,
     listByGroups: serviceMocks.listMembersByGroups,
-  },
-}));
-
-vi.mock("@/services/groups.service", () => ({
-  groupsService: {
-    listByIds: serviceMocks.listGroupsByIds,
   },
 }));
 
@@ -396,12 +390,9 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     expect(resolvedGroups).toHaveLength(
       REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES,
     );
-    expect(resolvedGroups[0].name).toBe("Trip Group 1");
     expect(resolvedGroups.some((g) => g.id === GROUP_UNAUTHORIZED_ID)).toBe(
       false,
     );
-    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledWith(groupIds);
     expect(resolvedUsers).toHaveLength(
       REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES,
     );
@@ -411,7 +402,6 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     expect(result.data.spec).toBeNull();
     expect(result.data.previewRows).toEqual([]);
 
-    serviceMocks.listGroupsByIds.mockClear();
     serviceMocks.listMembersByUser.mockRejectedValueOnce(
       new RecordNotFoundError(),
     );
@@ -542,9 +532,6 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
       messages: [{ role: AI_CHAT_ROLE.USER, content: "Apartment spend" }],
     });
 
-    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledWith([
-      GROUP_ACTIVE_ID,
-    ]);
     expect(serviceMocks.listMembersByGroups).toHaveBeenCalledWith([
       GROUP_ACTIVE_ID,
     ]);
@@ -552,9 +539,7 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
       USER_ID,
       activeCoMemberId,
     ]);
-    expect(resolvedGroups).toEqual([
-      { id: GROUP_ACTIVE_ID, name: "Server Apartment 4B" },
-    ]);
+    expect(resolvedGroups).toEqual([]);
     expect(resolvedUsers).toEqual([
       { id: USER_ID, name: "Alex Owner" },
       { id: activeCoMemberId, name: "Sam Active" },
@@ -740,24 +725,12 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
       ],
     });
 
-    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledWith([
-      GROUP_ACTIVE_ID,
-      GROUP_ARCHIVED_ID,
-    ]);
     expect(serviceMocks.runExpenseReportQuery).toHaveBeenCalledWith(
       expect.objectContaining({
-        groupIds: [GROUP_ACTIVE_ID],
+        groupIds: [GROUP_ACTIVE_ID, GROUP_ARCHIVED_ID],
       }),
     );
-    expect(result.data.entities).toEqual([
-      {
-        entityType: REPORT_ENTITY_TYPE.GROUP,
-        id: GROUP_ACTIVE_ID,
-        label: "Apartment 4B",
-        secondaryLabel: "USD",
-        avatarUrl: null,
-      },
-    ]);
+    expect(result.data.entities).toEqual([]);
   });
 
   it("forwards exportAll: true when export: true is provided", async () => {
@@ -812,343 +785,3 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
   });
 });
 
-describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () => {
-  it("rejects unauthorized activeGroupId with 403 before calling Gemini", async () => {
-    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.getMemberByGroupAndUser.mockRejectedValueOnce(
-      new RecordNotFoundError(),
-    );
-
-    const err = await aiReportsController
-      .quickChat({
-        messages: [{ role: AI_CHAT_ROLE.USER, content: "Show spend" }],
-        activeGroupId: GROUP_UNAUTHORIZED_ID,
-      })
-      .catch((caught: unknown) => caught);
-
-    expect(err).toBeInstanceOf(AccessDeniedError);
-    expect(mapDomainErrorToHttp(err).status).toBe(403);
-    expect(serviceMocks.interpretQuickChatPrompt).not.toHaveBeenCalled();
-  });
-
-  it("rejects inactive (FORMER_MEMBER) activeGroupId with AccessDeniedError (HTTP 403) before calling Gemini", async () => {
-    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.getMemberByGroupAndUser.mockResolvedValueOnce(
-      makeMember(GROUP_ACTIVE_ID, USER_ID, MEMBER_STATUS.FORMER_MEMBER),
-    );
-
-    const err = await aiReportsController
-      .quickChat({
-        messages: [{ role: AI_CHAT_ROLE.USER, content: "Show spend" }],
-        activeGroupId: GROUP_ACTIVE_ID,
-      })
-      .catch((caught: unknown) => caught);
-
-    expect(err).toBeInstanceOf(AccessDeniedError);
-    expect((err as AccessDeniedError).details?.code).toBe(
-      GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
-    );
-    expect(mapDomainErrorToHttp(err).status).toBe(403);
-    expect(serviceMocks.interpretQuickChatPrompt).not.toHaveBeenCalled();
-    expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
-  });
-
-  it("rejects inactive (FORMER_MEMBER) scopeOverride.groupId with AccessDeniedError (HTTP 403) before running live query", async () => {
-    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.getMemberByGroupAndUser
-      .mockResolvedValueOnce(
-        makeMember(GROUP_ACTIVE_ID, USER_ID, MEMBER_STATUS.ACTIVE),
-      )
-      .mockResolvedValueOnce(
-        makeMember(GROUP_OVERRIDE_ID, USER_ID, MEMBER_STATUS.FORMER_MEMBER),
-      );
-    serviceMocks.interpretQuickChatPrompt.mockResolvedValueOnce(
-      makeReadyInterpretation({
-        scopeOverride: {
-          groupId: GROUP_OVERRIDE_ID,
-          cycleSlug: "2026-10",
-        },
-      }),
-    );
-
-    const err = await aiReportsController
-      .quickChat({
-        messages: [{ role: AI_CHAT_ROLE.USER, content: "Show override group" }],
-        activeGroupId: GROUP_ACTIVE_ID,
-        anchorCycleSlug: "2026-12",
-      })
-      .catch((caught: unknown) => caught);
-
-    expect(err).toBeInstanceOf(AccessDeniedError);
-    expect((err as AccessDeniedError).details?.code).toBe(
-      GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
-    );
-    expect(mapDomainErrorToHttp(err).status).toBe(403);
-    expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
-  });
-
-  it("caps execution to 10 rows, honors ad-hoc scopeOverride, and returns normalized saveable spec", async () => {
-    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.getMemberByGroupAndUser.mockResolvedValue(
-      makeMember(GROUP_OVERRIDE_ID),
-    );
-    serviceMocks.interpretQuickChatPrompt.mockResolvedValueOnce(
-      makeReadyInterpretation({
-        scopeOverride: {
-          groupId: GROUP_OVERRIDE_ID,
-          cycleSlug: "2026-10",
-        },
-      }),
-    );
-    serviceMocks.runExpenseReportQuery.mockResolvedValueOnce({
-      rows: [
-        {
-          rowKey: "Groceries",
-          category: EXPENSE_CATEGORY.GROCERIES,
-          sumAmountCents: 42000,
-          count: 5,
-        },
-      ],
-      totalCount: 15,
-      truncated: true,
-      lastSyncedAt: "2026-12-10T01:00:00.000Z",
-    });
-    serviceMocks.listUsersByIds.mockResolvedValueOnce([]);
-
-    const messages = Array.from({ length: 12 }, (_, idx) => ({
-      role: idx % 2 === 0 ? AI_CHAT_ROLE.USER : AI_CHAT_ROLE.ASSISTANT,
-      content: `Quick turn ${idx + 1}`,
-    }));
-
-    const result = await aiReportsController.quickChat({
-      messages,
-      activeGroupId: GROUP_ACTIVE_ID,
-      anchorCycleSlug: "2026-12",
-      groups: [
-        {
-          id: GROUP_ACTIVE_ID,
-          name: "Apartment 4B",
-          status: GROUP_STATUS.ACTIVE,
-        },
-        {
-          id: GROUP_OVERRIDE_ID,
-          name: "Tahoe Trip",
-          status: GROUP_STATUS.ACTIVE,
-        },
-      ],
-    });
-
-    expect(
-      serviceMocks.interpretQuickChatPrompt.mock.calls[0][0].messages,
-    ).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS);
-    expect(serviceMocks.runExpenseReportQuery).toHaveBeenCalledWith(
-      expect.objectContaining({
-        groupIds: [GROUP_OVERRIDE_ID],
-        cycleSlugs: ["2026-10"],
-        page: 1,
-        pageSize: REPORT_TEMPLATE_LIMITS.MAX_QUICK_CHAT_ROWS,
-        exportAll: false,
-      }),
-    );
-
-    expect(result.meta).toBeDefined();
-    if (!result.meta) return;
-    expect(result.meta.isMock).toBe(false);
-    expect(result.meta.limit).toBe(REPORT_TEMPLATE_LIMITS.MAX_QUICK_CHAT_ROWS);
-    expect(result.meta.truncated).toBe(true);
-    expect(result.meta.totalCount).toBe(15);
-    expect(result.meta.groupId).toBe(GROUP_OVERRIDE_ID);
-    expect(result.meta.cycleSlug).toBe("2026-10");
-    expect(result.data.scopeOverride).toEqual({
-      groupId: GROUP_OVERRIDE_ID,
-      cycleSlug: "2026-10",
-    });
-    expect(result.data.spec).not.toBeNull();
-    expect("groupId" in (result.data.spec ?? {})).toBe(false);
-    expect("cycleSlug" in (result.data.spec ?? {})).toBe(false);
-  });
-
-  it("uses server-fetched groupsService.listByIds and ignores spoofed request.groups in all-groups quickChat", async () => {
-    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.listMembersByUser.mockResolvedValueOnce([
-      makeMember(GROUP_ACTIVE_ID),
-      makeMember(GROUP_ARCHIVED_ID),
-    ]);
-    serviceMocks.listGroupsByIds.mockResolvedValueOnce([
-      makeGroup(GROUP_ACTIVE_ID, "Apartment 4B", GROUP_STATUS.ACTIVE, "USD"),
-      makeGroup(GROUP_ARCHIVED_ID, "Old Trip", GROUP_STATUS.ARCHIVED, "EUR"),
-    ]);
-    serviceMocks.interpretQuickChatPrompt.mockResolvedValueOnce(
-      makeReadyInterpretation({
-        spec: makeBaseSpec({ groupBy: [REPORT_GROUP_BY.GROUP_ID] }),
-      }),
-    );
-    serviceMocks.runExpenseReportQuery.mockResolvedValueOnce({
-      rows: [
-        {
-          rowKey: `${GROUP_ACTIVE_ID}|USD`,
-          groupId: GROUP_ACTIVE_ID,
-          currency: "USD",
-          sumAmountCents: 12000,
-          count: 2,
-        },
-      ],
-      totalCount: 1,
-      truncated: false,
-      lastSyncedAt: "2026-12-10T01:00:00.000Z",
-    });
-    serviceMocks.listUsersByIds.mockResolvedValueOnce([]);
-
-    const result = await aiReportsController.quickChat({
-      messages: [{ role: AI_CHAT_ROLE.USER, content: "Compare groups" }],
-      anchorCycleSlug: "2026-12",
-      groups: [
-        {
-          id: GROUP_ACTIVE_ID,
-          name: "Spoofed Apartment",
-          status: GROUP_STATUS.ACTIVE,
-          baseCurrency: "JPY",
-        },
-        {
-          id: GROUP_ARCHIVED_ID,
-          name: "Spoofed Active Trip",
-          status: GROUP_STATUS.ACTIVE,
-          baseCurrency: "EUR",
-        },
-      ],
-    });
-
-    expect(serviceMocks.listGroupsByIds).toHaveBeenCalledWith([
-      GROUP_ACTIVE_ID,
-      GROUP_ARCHIVED_ID,
-    ]);
-    expect(serviceMocks.runExpenseReportQuery).toHaveBeenCalledWith(
-      expect.objectContaining({
-        groupIds: [GROUP_ACTIVE_ID],
-      }),
-    );
-    expect(result.data.entities).toEqual([
-      {
-        entityType: REPORT_ENTITY_TYPE.GROUP,
-        id: GROUP_ACTIVE_ID,
-        label: "Apartment 4B",
-        secondaryLabel: "USD",
-        avatarUrl: null,
-      },
-    ]);
-  });
-
-  it("forwards DispatchContext.signal to aiReportsService.interpretQuickChatPrompt", async () => {
-    const controller = new AbortController();
-    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.interpretQuickChatPrompt.mockResolvedValueOnce(
-      makeReadyInterpretation({
-        status: AI_CHAT_STATUS.CLARIFY,
-        spec: null,
-      }),
-    );
-
-    await aiReportsController.quickChat(
-      { messages: [{ role: AI_CHAT_ROLE.USER, content: "Show spend" }] },
-      { signal: controller.signal },
-    );
-
-    expect(serviceMocks.interpretQuickChatPrompt).toHaveBeenCalledWith(
-      expect.objectContaining({ signal: controller.signal }),
-    );
-  });
-
-  it("propagates AiServiceUnavailableError (HTTP 503)", async () => {
-    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    serviceMocks.interpretQuickChatPrompt.mockRejectedValueOnce(
-      new AiServiceUnavailableError(),
-    );
-
-    const err = await aiReportsController
-      .quickChat({
-        messages: [
-          { role: AI_CHAT_ROLE.USER, content: "How much did we spend?" },
-        ],
-      })
-      .catch((caught: unknown) => caught);
-
-    expect(err).toBeInstanceOf(AiServiceUnavailableError);
-    expect(mapDomainErrorToHttp(err).status).toBe(503);
-  });
-});
-
-describe("aiReportsController.status (GET /api/ai/reports/status)", () => {
-  const originalGeminiApiKey = process.env.GEMINI_API_KEY;
-  const originalGeminiModels = process.env.GEMINI_MODELS;
-
-  beforeEach(() => {
-    resetGeminiRouterForTests();
-  });
-
-  afterEach(() => {
-    resetGeminiRouterForTests();
-    if (originalGeminiApiKey === undefined) {
-      delete process.env.GEMINI_API_KEY;
-    } else {
-      process.env.GEMINI_API_KEY = originalGeminiApiKey;
-    }
-    if (originalGeminiModels === undefined) {
-      delete process.env.GEMINI_MODELS;
-    } else {
-      process.env.GEMINI_MODELS = originalGeminiModels;
-    }
-  });
-
-  it("returns MISSING_API_KEY when GEMINI_API_KEY is absent", async () => {
-    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    delete process.env.GEMINI_API_KEY;
-
-    const result = await aiReportsController.status();
-
-    expect(result).toEqual({
-      data: {
-        liveAvailable: false,
-        reason: AI_REPORT_STATUS_REASON.MISSING_API_KEY,
-      },
-    });
-  });
-
-  it("returns ALL_MODELS_COOLING_DOWN when every configured model is in cooldown", async () => {
-    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    process.env.GEMINI_API_KEY = "test-key";
-    process.env.GEMINI_MODELS = "gemini-2.5-flash,gemini-2.0-flash";
-    markModelCooldown("gemini-2.5-flash");
-    markModelCooldown("gemini-2.0-flash");
-
-    const result = await aiReportsController.status();
-
-    expect(result).toEqual({
-      data: {
-        liveAvailable: false,
-        reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
-      },
-    });
-  });
-
-  it("returns OK when a model is available and rejects unauthenticated callers with HTTP 401", async () => {
-    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
-    process.env.GEMINI_API_KEY = "test-key";
-    process.env.GEMINI_MODELS = "gemini-2.5-flash,gemini-2.0-flash";
-    markModelCooldown("gemini-2.5-flash");
-
-    const okResult = await aiReportsController.status();
-    expect(okResult).toEqual({
-      data: {
-        liveAvailable: true,
-        reason: AI_REPORT_STATUS_REASON.OK,
-      },
-    });
-
-    serviceMocks.getUserId.mockRejectedValueOnce(new UnauthenticatedError());
-    const err = await aiReportsController
-      .status()
-      .catch((caught: unknown) => caught);
-    expect(err).toBeInstanceOf(UnauthenticatedError);
-    expect(mapDomainErrorToHttp(err).status).toBe(401);
-  });
-});

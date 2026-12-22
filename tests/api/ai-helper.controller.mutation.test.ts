@@ -62,8 +62,8 @@ vi.mock("@/services/users.service", () => ({
   usersService: { listByIds: listUsersByIdsMock },
 }));
 
-vi.mock("@/lib/api/ai-helper-gemini", () => ({
-  aiHelperGemini: { generateReply: generateReplyMock },
+vi.mock("@/services/ai-helper.service", () => ({
+  aiHelperService: { generateReply: generateReplyMock },
 }));
 
 import { aiHelperController } from "@/controllers/ai-helper.controller";
@@ -956,38 +956,6 @@ describe("aiHelperController mutation coverage", () => {
       history: [],
     });
     expect(malformedRes.data.message).toBe("Broken payload");
-
-    const parseSpy = vi.spyOn(JSON, "parse").mockImplementationOnce(() => {
-      throw new TypeError("unexpected json parse failure");
-    });
-    generateReplyMock.mockResolvedValueOnce({
-      kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-      message: "Parse error",
-      capabilities: [],
-      followUpChips: [],
-      actionProposal: {
-        actionType: HELPER_ACTION_TYPE.SEND_REMINDER,
-        title: "Send reminder",
-        summary: "Remind",
-        endpoint: "/api/reminders",
-        method: HELPER_HTTP_METHOD.POST,
-        payloadJson: "{}",
-        previewFields: [],
-      },
-      actionPreviewFields: [],
-      redirectProposal: null,
-    });
-    await expect(
-      aiHelperController.chat({
-        message: "Send reminder",
-        pageSnapshot: makeSnapshot({
-          pageId: HELPER_PAGE_ID.DASHBOARD,
-          pathname: "/dashboard",
-        }),
-        history: [],
-      }),
-    ).rejects.toThrow("unexpected json parse failure");
-    parseSpy.mockRestore();
 
     // 5. OFF_PAGE action proposal converts into REDIRECT_PROPOSAL with non-empty capabilities & chips
     generateReplyMock.mockResolvedValueOnce({

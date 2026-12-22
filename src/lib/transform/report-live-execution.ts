@@ -81,6 +81,7 @@ export async function executeLiveReportQuery(
     page?: number;
     pageSize?: number;
     exportAll: boolean;
+    verifiedMembership?: GroupMember | null;
   },
   deps: LiveReportQueryDeps,
 ): Promise<ReportExecutionResponse> {
@@ -102,15 +103,19 @@ export async function executeLiveReportQuery(
 
   if (options.groupId) {
     let membership: GroupMember;
-    try {
-      membership = await deps.getByGroupAndUser(options.groupId, userId);
-    } catch (err) {
-      if (err instanceof RecordNotFoundError) {
-        throw new AccessDeniedError({
-          code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
-        });
+    if (options.verifiedMembership && options.verifiedMembership.group_id === options.groupId) {
+      membership = options.verifiedMembership;
+    } else {
+      try {
+        membership = await deps.getByGroupAndUser(options.groupId, userId);
+      } catch (err) {
+        if (err instanceof RecordNotFoundError) {
+          throw new AccessDeniedError({
+            code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+          });
+        }
+        throw err;
       }
-      throw err;
     }
     if (!membership || membership.status !== MEMBER_STATUS.ACTIVE) {
       throw new AccessDeniedError({

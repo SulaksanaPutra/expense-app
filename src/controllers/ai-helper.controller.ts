@@ -14,7 +14,7 @@ import { getRouterHealthSnapshot } from "@/lib/api/gemini-model-router";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { parseInput } from "@/lib/validation";
-import { aiHelperGemini } from "@/lib/api/ai-helper-gemini";
+import { aiHelperService } from "@/services/ai-helper.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
@@ -403,7 +403,7 @@ async function chat(
     );
   }
 
-  const output = await aiHelperGemini.generateReply(
+  const output = await aiHelperService.generateReply(
     {
       request: {
         ...request,

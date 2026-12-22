@@ -4,6 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 import { accountController } from "@/controllers/account.controller";
 import { aiHelperController } from "@/controllers/ai-helper.controller";
 import { aiReportsController } from "@/controllers/ai-reports.controller";
+import { aiReportsQuickController } from "@/controllers/ai-reports-quick.controller";
 import { auditLogsController } from "@/controllers/audit-logs.controller";
 import { authController } from "@/controllers/auth.controller";
 import { billingCyclesController } from "@/controllers/billing-cycles.controller";
@@ -335,7 +336,7 @@ app.post("/reports/execute", dispatch(reportsController.executeUnsaved));
 
 app.get("/ai/reports/status", async (c) => {
   c.header("Cache-Control", "no-store");
-  const result = await aiReportsController.status();
+  const result = await aiReportsQuickController.status();
   return c.json(result, 200);
 });
 app.post("/ai/reports/builder", dispatch(aiReportsController.createChatTurn));
@@ -343,7 +344,10 @@ app.post(
   "/ai/reports/preview",
   dispatch(aiReportsController.createLivePreview),
 );
-app.post("/ai/reports/quick-chat", dispatch(aiReportsController.quickChat));
+app.post(
+  "/ai/reports/quick-chat",
+  dispatch(aiReportsQuickController.quickChat),
+);
 
 app.get("/report-templates", dispatch(reportTemplatesController.list));
 app.get(

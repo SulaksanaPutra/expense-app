@@ -31,7 +31,6 @@ import {
   MEMBER_STATUS,
   SPLIT_MODE,
 } from "@/types";
-import { validateAndNormalizeMemberShares } from "@/utils/group-shares";
 
 async function list(rawInput: unknown = {}): Promise<ListGroupMembersResponse> {
   const request = parseInput(
@@ -292,18 +291,96 @@ async function updateShares(
       .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
       .map((m) => m.user_id),
   );
-  const normalized = validateAndNormalizeMemberShares(
-    request.memberShares,
-    request.splitMode ?? SPLIT_MODE.PERCENTAGE,
-    activeMemberIds,
-  );
-  if (!normalized.ok) {
-    throw new ValidationError(GROUP_SHARE_ERROR_CODES[normalized.errorKey]);
+  const splitMode = request.splitMode ?? SPLIT_MODE.PERCENTAGE;
+  const seen = new Set<string>();
+  const duplicateOrInactive = request.memberShares.find((item) => {
+    if (seen.has(item.userId)) return true;
+    seen.add(item.userId);
+    return false;
+  });
+  if (duplicateOrInactive) {
+    throw new ValidationError(GROUP_SHARE_ERROR_CODES.DUPLICATE_MEMBER_SHARE);
+  }
+  if (request.memberShares.some((item) => !activeMemberIds.has(item.userId))) {
+    throw new ValidationError(GROUP_SHARE_ERROR_CODES.INACTIVE_MEMBER_SHARE);
+  }
+
+  let normalizedShares: Array<{
+    userId: string;
+    sharePercentage: number;
+    shareUnits?: number;
+  }>;
+  if (splitMode === SPLIT_MODE.SHARES) {
+    if (
+      request.memberShares.some(
+        (item) =>
+          typeof item.shareUnits !== "number" ||
+          !Number.isInteger(item.shareUnits) ||
+          item.shareUnits < 1,
+      )
+    ) {
+      throw new ValidationError(GROUP_SHARE_ERROR_CODES.INVALID_SHARE_UNITS);
+    }
+    const totalUnits = request.memberShares.reduce(
+      (sum, item) => sum + (item.shareUnits as number),
+      0,
+    );
+    let assignedBps = 0;
+    normalizedShares = request.memberShares.map((item, idx) => {
+      const units = item.shareUnits as number;
+      const sharePercentage =
+        idx === request.memberShares.length - 1
+          ? Number(((10_000 - assignedBps) / 100).toFixed(2))
+          : (() => {
+              const bps = Math.round((units / totalUnits) * 10_000);
+              assignedBps += bps;
+              return Number((bps / 100).toFixed(2));
+            })();
+      return { userId: item.userId, sharePercentage, shareUnits: units };
+    });
+  } else {
+    if (
+      request.memberShares.some(
+        (item) =>
+          typeof item.sharePercentage !== "number" ||
+          !Number.isFinite(item.sharePercentage) ||
+          item.sharePercentage < 0 ||
+          item.sharePercentage > 100,
+      )
+    ) {
+      throw new ValidationError(
+        GROUP_SHARE_ERROR_CODES.INVALID_SHARE_PERCENTAGE,
+      );
+    }
+    if (
+      request.memberShares.some((item) => {
+        const scaled = (item.sharePercentage as number) * 100;
+        return Math.abs(scaled - Math.round(scaled)) > 1e-6;
+      })
+    ) {
+      throw new ValidationError(
+        GROUP_SHARE_ERROR_CODES.INVALID_SHARE_PRECISION,
+      );
+    }
+    const totalBps = request.memberShares.reduce(
+      (sum, item) => sum + Math.round((item.sharePercentage as number) * 100),
+      0,
+    );
+    if (totalBps !== 10_000) {
+      throw new ValidationError(GROUP_SHARE_ERROR_CODES.SHARE_TOTAL_MISMATCH);
+    }
+    normalizedShares = request.memberShares.map((item) => ({
+      userId: item.userId,
+      sharePercentage: Number(
+        (Math.round((item.sharePercentage as number) * 100) / 100).toFixed(2),
+      ),
+      ...(item.shareUnits !== undefined ? { shareUnits: item.shareUnits } : {}),
+    }));
   }
 
   const updatedRows = await groupMembersService.updateSharesBatch(
     request.groupId,
-    normalized.shares,
+    normalizedShares,
   );
   const userById = await hydrateMapById(
     updatedRows.map((row) => row.user_id),
@@ -312,14 +389,14 @@ async function updateShares(
   );
 
   return {
-    data: updatedRows.map((row) =>
-      GroupMemberResource.from({
+    data: GroupMemberResource.fromMany(
+      updatedRows.map((row) => ({
         ...row,
         user:
           userById.get(row.user_id) ?? buildFallbackUserResource(row.user_id),
         isCurrentUser: row.user_id === currentUserId,
         isGuest: false,
-      }),
+      })),
     ),
   };
 }

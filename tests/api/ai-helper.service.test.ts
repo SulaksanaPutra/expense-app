@@ -4,7 +4,7 @@ import type {
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
 import type * as RouterMod from "@/lib/api/gemini-model-router";
-import type * as AiHelperMod from "@/lib/api/ai-helper-gemini";
+import type * as AiHelperMod from "@/services/ai-helper.service";
 import type * as ErrorsMod from "@/lib/errors";
 let AiServiceUnavailableError: typeof ErrorsMod.AiServiceUnavailableError;
 import {
@@ -40,7 +40,7 @@ vi.mock("@google/genai", () => ({
   },
 }));
 
-let aiHelperGemini: typeof AiHelperMod.aiHelperGemini;
+let aiHelperService: typeof AiHelperMod.aiHelperService;
 let isModelInCooldown: typeof RouterMod.isModelInCooldown;
 let markModelCooldown: typeof RouterMod.markModelCooldown;
 
@@ -95,7 +95,7 @@ function makeStatusError(
   return err;
 }
 
-describe("aiHelperGemini — @google/genai client, tool loop & registry enforcement", () => {
+describe("aiHelperService — @google/genai client, tool loop & registry enforcement", () => {
   const originalGeminiKey = process.env.GEMINI_API_KEY;
   const originalGeminiModel = process.env.GEMINI_MODEL;
   const originalGeminiModels = process.env.GEMINI_MODELS;
@@ -103,12 +103,12 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
   beforeEach(async () => {
     vi.resetModules();
     const routerMod = await import("@/lib/api/gemini-model-router");
-    const helperMod = await import("@/lib/api/ai-helper-gemini");
+    const helperMod = await import("@/services/ai-helper.service");
     const errorsMod = await import("@/lib/errors");
     AiServiceUnavailableError = errorsMod.AiServiceUnavailableError;
     isModelInCooldown = routerMod.isModelInCooldown;
     markModelCooldown = routerMod.markModelCooldown;
-    aiHelperGemini = helperMod.aiHelperGemini;
+    aiHelperService = helperMod.aiHelperService;
     mockGenerateContent.mockReset();
     mockGoogleGenAIConstructor.mockReset();
     process.env.GEMINI_API_KEY = "test-gemini-api-key";
@@ -143,7 +143,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
     });
 
     await expect(
-      aiHelperGemini.generateReply(
+      aiHelperService.generateReply(
         {
           request: {
             message: "Explain equal splits",
@@ -160,7 +160,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
 
     mockGenerateContent.mockRejectedValueOnce(makeStatusError(500, "quota"));
     await expect(
-      aiHelperGemini.generateReply(
+      aiHelperService.generateReply(
         {
           request: {
             message: "Explain equal splits",
@@ -175,7 +175,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
 
     mockGenerateContent.mockRejectedValueOnce(new TypeError("network down"));
     await expect(
-      aiHelperGemini.generateReply(
+      aiHelperService.generateReply(
         {
           request: {
             message: "Explain equal splits",
@@ -201,7 +201,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
         followUpChips: ["Add a shared expense", "Explain equal split"],
       }),
     );
-    const explanation = await aiHelperGemini.generateReply(
+    const explanation = await aiHelperService.generateReply(
       {
         request: {
           message: "What can I do here?",
@@ -236,7 +236,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
         ],
       }),
     );
-    const proposal = await aiHelperGemini.generateReply(
+    const proposal = await aiHelperService.generateReply(
       {
         request: {
           message: "Add a $45 Whole Foods groceries expense",
@@ -266,7 +266,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
         previewFields: [{ label: "Amount", value: "$20.00" }],
       }),
     );
-    const offPage = await aiHelperGemini.generateReply(
+    const offPage = await aiHelperService.generateReply(
       {
         request: {
           message: "Record that I paid $20 to Sam",
@@ -317,7 +317,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
       })),
     }));
 
-    const output = await aiHelperGemini.generateReply(
+    const output = await aiHelperService.generateReply(
       {
         request: {
           message: "Remind Sam about rent",
@@ -353,7 +353,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
       items: [{ id: GROUP_ID, label: "Apartment 4B", detail: "ACTIVE" }],
     }));
 
-    const capped = await aiHelperGemini.generateReply(
+    const capped = await aiHelperService.generateReply(
       {
         request: {
           message: "Check my groups",
@@ -432,7 +432,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
         }),
       );
 
-    const output = await aiHelperGemini.generateReply(
+    const output = await aiHelperService.generateReply(
       {
         request: {
           message: "Find Apartment and Sam",
@@ -512,7 +512,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
         }),
       );
 
-    const output = await aiHelperGemini.generateReply(
+    const output = await aiHelperService.generateReply(
       {
         request: {
           message: "Search 7 groups at once",
@@ -580,7 +580,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
         }),
       );
 
-    await aiHelperGemini.generateReply(
+    await aiHelperService.generateReply(
       {
         request: {
           message: "Validate tool arguments",
@@ -626,7 +626,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
         }),
       );
 
-    const output = await aiHelperGemini.generateReply(
+    const output = await aiHelperService.generateReply(
       {
         request: {
           message: "Investigate my group expenses",
@@ -674,7 +674,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
       '```json\n{"broken": }\n```',
     ]) {
       mockGenerateContent.mockResolvedValueOnce({ text: raw });
-      const output = await aiHelperGemini.generateReply(
+      const output = await aiHelperService.generateReply(
         {
           request: {
             message: "Explain equal splits",
@@ -721,7 +721,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
       }),
     );
 
-    await aiHelperGemini.generateReply(
+    await aiHelperService.generateReply(
       {
         request: {
           message: "Make it $25 instead",
@@ -747,7 +747,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
       `[HANDOFF_CONTEXT] ${JSON.stringify(handoffContext)}`,
     );
 
-    await aiHelperGemini.generateReply(
+    await aiHelperService.generateReply(
       {
         request: {
           message: "Explain equal splits",
@@ -796,7 +796,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
         },
       }),
     );
-    const validRes = await aiHelperGemini.generateReply(
+    const validRes = await aiHelperService.generateReply(
       {
         request: {
           message: "Add a dinner expense",
@@ -826,7 +826,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
         },
       }),
     );
-    const unknownActionRes = await aiHelperGemini.generateReply(
+    const unknownActionRes = await aiHelperService.generateReply(
       {
         request: {
           message: "Delete everything",
@@ -854,7 +854,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
         },
       }),
     );
-    const oversizedRes = await aiHelperGemini.generateReply(
+    const oversizedRes = await aiHelperService.generateReply(
       {
         request: {
           message: "Edit an expense",
@@ -892,7 +892,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
           guidedFormHandoff,
         }),
       );
-      const malformedRes = await aiHelperGemini.generateReply(
+      const malformedRes = await aiHelperService.generateReply(
         {
           request: {
             message: "Malformed handoff",
@@ -923,7 +923,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
       },
     );
 
-    const output = await aiHelperGemini.generateReply(
+    const output = await aiHelperService.generateReply(
       {
         request: {
           message: "Hello",
@@ -943,7 +943,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
     mockGenerateContent.mockRejectedValue(makeStatusError(429, "rate limited"));
 
     await expect(
-      aiHelperGemini.generateReply(
+      aiHelperService.generateReply(
         {
           request: {
             message: "Hello",
@@ -970,7 +970,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
     );
 
     await expect(
-      aiHelperGemini.generateReply(
+      aiHelperService.generateReply(
         {
           request: {
             message: "Hello",
@@ -990,7 +990,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
     controller.abort("client-disconnected");
 
     await expect(
-      aiHelperGemini.generateReply(
+      aiHelperService.generateReply(
         {
           request: {
             message: "Hello",
@@ -1023,7 +1023,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
     );
 
     await expect(
-      aiHelperGemini.generateReply(
+      aiHelperService.generateReply(
         {
           request: {
             message: "Hello",
@@ -1061,7 +1061,7 @@ describe("aiHelperGemini — @google/genai client, tool loop & registry enforcem
     });
 
     await expect(
-      aiHelperGemini.generateReply(
+      aiHelperService.generateReply(
         {
           request: {
             message: "Check my groups",

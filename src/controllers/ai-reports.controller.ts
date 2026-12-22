@@ -1,36 +1,32 @@
 import { z } from "zod";
-import {
-  AiReportStatusResource,
-  type AiBuilderChatRequest,
-  type AiBuilderChatResponse,
-  type AiLivePreviewRequest,
-  type AiQuickChatRequest,
-  type AiQuickChatResponse,
-  type AiReportStatusResponse,
+import type {
+  AiBuilderChatRequest,
+  AiBuilderChatResponse,
+  AiLivePreviewRequest,
 } from "@/dto/ai-reports";
 import { ReportSpecResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import type { DispatchContext } from "@/lib/api/dispatch";
-import { getRouterHealthSnapshot } from "@/lib/api/gemini-model-router";
+import { aiReportsService } from "@/services/ai-reports.service";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { loadOptionalRecord } from "@/lib/errors/optional-record";
-import { hydrateMapById } from "@/lib/transform/hydration";
+import {
+  createActiveMembershipLoader,
+  createReportEntityResolver,
+} from "@/lib/transform/hydration";
 import { executeLiveReportQuery } from "@/lib/transform/report-live-execution";
 import { generateSampleReportPreview } from "@/lib/transform/report-sample-preview";
 import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
-import { aiReportsService } from "@/services/ai-reports.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
   AI_REPORT_LIMITS,
-  AI_REPORT_STATUS_REASON,
   GROUP_MEMBER_ERROR_CODES,
   GROUP_STATUS,
   MEMBER_STATUS,
@@ -49,108 +45,9 @@ import {
   REPORT_TIME_WINDOW,
   SPLIT_METHOD,
   type GroupMember,
-  type GroupStatus,
   type ReportEntityType,
   type User,
 } from "@/types";
-
-function createEntityResolver(
-  userId: string,
-  options?: { getMemberships?: () => Promise<GroupMember[]> },
-): (input: {
-  entityType: ReportEntityType;
-  query: string;
-}) => Promise<Array<{ id: string; name: string }>> {
-  let membershipsPromise: Promise<GroupMember[]> | null = null;
-  let groupsPromise: Promise<
-    Map<string, { id: string; name: string; status: GroupStatus }>
-  > | null = null;
-  let usersPromise: Promise<Map<string, User>> | null = null;
-
-  const getMemberships = (): Promise<GroupMember[]> => {
-    if (options?.getMemberships) return options.getMemberships();
-    if (!membershipsPromise) {
-      membershipsPromise = loadOptionalRecord(() =>
-        groupMembersService.listByUser(userId),
-      ).then((rows) =>
-        (rows ?? []).filter((m) => m.status === MEMBER_STATUS.ACTIVE),
-      );
-    }
-    return membershipsPromise;
-  };
-
-  const getGroups = (): Promise<
-    Map<string, { id: string; name: string; status: GroupStatus }>
-  > => {
-    if (!groupsPromise) {
-      groupsPromise = getMemberships().then(async (memberships) => {
-        const allowedGroupIds = Array.from(
-          new Set(memberships.map((m) => m.group_id)),
-        );
-        if (allowedGroupIds.length === 0) {
-          return new Map<
-            string,
-            { id: string; name: string; status: GroupStatus }
-          >();
-        }
-        const groups = await groupsService.listByIds(allowedGroupIds);
-        return groups.reduce((verified, group) => {
-          if (!verified.has(group.id)) {
-            verified.set(group.id, {
-              id: group.id,
-              name: group.name,
-              status: group.status,
-            });
-          }
-          return verified;
-        }, new Map<string, { id: string; name: string; status: GroupStatus }>());
-      });
-    }
-    return groupsPromise;
-  };
-
-  const getUsers = (): Promise<Map<string, User>> => {
-    if (!usersPromise) {
-      usersPromise = getMemberships().then(async (memberships) => {
-        const accessibleGroupIds = memberships.map((m) => m.group_id);
-        const coMembers =
-          accessibleGroupIds.length > 0
-            ? (
-                (await loadOptionalRecord(() =>
-                  groupMembersService.listByGroups(accessibleGroupIds),
-                )) ?? []
-              ).filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-            : [];
-        return hydrateMapById(
-          Array.from(new Set([userId, ...coMembers.map((m) => m.user_id)])),
-          (ids) => usersService.listByIds(ids),
-        );
-      });
-    }
-    return usersPromise;
-  };
-
-  return async ({ entityType, query }) => {
-    const needle = query.trim().toLowerCase();
-    if (entityType === REPORT_ENTITY_TYPE.GROUP) {
-      const groupMap = await getGroups();
-      return Array.from(groupMap.values())
-        .filter(
-          (g) => needle.length === 0 || g.name.toLowerCase().includes(needle),
-        )
-        .slice(0, REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES)
-        .map((g) => ({ id: g.id, name: g.name }));
-    }
-    const userMap = await getUsers();
-    return Array.from(userMap.values())
-      .filter(
-        (u) =>
-          needle.length === 0 || u.full_name.toLowerCase().includes(needle),
-      )
-      .slice(0, REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES)
-      .map((u) => ({ id: u.id, name: u.full_name }));
-  };
-}
 
 async function createChatTurn(
   rawInput: unknown,
@@ -365,17 +262,8 @@ async function createChatTurn(
   const anchorCycleSlug =
     request.anchorCycleSlug ?? getDefaultAnchorCycleSlug();
 
-  let membershipsPromise: Promise<GroupMember[]> | null = null;
-  const getMemberships = (): Promise<GroupMember[]> => {
-    if (!membershipsPromise) {
-      membershipsPromise = loadOptionalRecord(() =>
-        groupMembersService.listByUser(userId),
-      ).then((rows) =>
-        (rows ?? []).filter((m) => m.status === MEMBER_STATUS.ACTIVE),
-      );
-    }
-    return membershipsPromise;
-  };
+  const getMemberships = createActiveMembershipLoader(userId, MEMBER_STATUS.ACTIVE, groupMembersService.listByUser);
+  const resolveEntities = createReportEntityResolver(userId, MEMBER_STATUS.ACTIVE, REPORT_ENTITY_TYPE.GROUP, REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES, request.groups, getMemberships, groupMembersService.listByGroups, usersService.listByIds);
 
   let allowedUserIds: Set<string> | undefined;
   if ((request.currentSpec?.filters.paidByIds?.length ?? 0) > 0) {
@@ -396,7 +284,6 @@ async function createChatTurn(
     ]);
   }
 
-  const resolveEntities = createEntityResolver(userId, { getMemberships });
   const interpretation = await aiReportsService.interpretBuilderPrompt({
     messages: recentMessages,
     currentSpec: request.currentSpec ?? null,
@@ -681,219 +568,18 @@ async function createLivePreview(
       page: request.page,
       pageSize: request.pageSize,
       exportAll: request.export === true,
+      verifiedMembership,
     },
     {
       getByGroupAndUser: groupMembersService.getByGroupAndUser,
       listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: groupsService.listByIds,
       listUsersByIds: usersService.listByIds,
       runExpenseReportQuery: transactionsService.runExpenseReportQuery,
     },
   );
 }
 
-async function quickChat(
-  rawInput: unknown,
-  context?: DispatchContext,
-): Promise<AiQuickChatResponse> {
-  const userId = await authSession.getUserId();
-  const request: AiQuickChatRequest = parseInput(
-    z.object({
-      messages: z
-        .array(
-          z.object({
-            role: z.enum([AI_CHAT_ROLE.USER, AI_CHAT_ROLE.ASSISTANT]),
-            content: z
-              .string()
-              .trim()
-              .min(1)
-              .max(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH),
-          }),
-        )
-        .min(1)
-        .max(AI_REPORT_LIMITS.MAX_MESSAGES),
-      activeGroupId: z.uuid().nullable().optional(),
-      anchorCycleSlug: z
-        .string()
-        .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
-        .optional(),
-      groups: z
-        .array(
-          z.object({
-            id: z.uuid(),
-            name: z.string().trim().min(1).max(120),
-            status: z.enum([
-              GROUP_STATUS.ACTIVE,
-              GROUP_STATUS.NEEDS_RATIO_UPDATE,
-              GROUP_STATUS.ARCHIVED,
-            ]),
-            baseCurrency: z.string().trim().min(1).max(10).optional(),
-          }),
-        )
-        .max(200)
-        .optional(),
-    }),
-    rawInput,
-  );
-  if (request.activeGroupId) {
-    const activeGroupId = request.activeGroupId;
-    try {
-      await assertActiveGroupMember(
-        async () => userId,
-        (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
-        GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
-      );
-    } catch (err) {
-      if (err instanceof RecordNotFoundError)
-        throw new AccessDeniedError({
-          code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
-        });
-      throw err;
-    }
-  }
-
-  const recentMessages = request.messages.slice(
-    -REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS,
-  );
-  const anchorCycleSlug =
-    request.anchorCycleSlug ?? getDefaultAnchorCycleSlug();
-  const interpretation = await aiReportsService.interpretQuickChatPrompt({
-    messages: recentMessages,
-    activeGroupId: request.activeGroupId ?? null,
-    anchorCycleSlug,
-    resolveEntities: createEntityResolver(userId),
-    ...(context?.signal ? { signal: context.signal } : {}),
-  });
-
-  if (
-    interpretation.status === AI_CHAT_STATUS.READY &&
-    interpretation.spec !== null
-  ) {
-    const effectiveGroupId =
-      interpretation.scopeOverride?.groupId ??
-      request.activeGroupId ??
-      undefined;
-    if (effectiveGroupId && effectiveGroupId !== request.activeGroupId) {
-      try {
-        await assertActiveGroupMember(
-          async () => userId,
-          (uid) => groupMembersService.getByGroupAndUser(effectiveGroupId, uid),
-          GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
-        );
-      } catch (err) {
-        if (err instanceof RecordNotFoundError)
-          throw new AccessDeniedError({
-            code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
-          });
-        throw err;
-      }
-    }
-    const effectiveCycleSlug =
-      interpretation.scopeOverride?.cycleSlug ?? anchorCycleSlug;
-    const execution = await executeLiveReportQuery(
-      userId,
-      interpretation.spec,
-      {
-        groupId: effectiveGroupId,
-        cycleSlug: effectiveCycleSlug,
-        page: 1,
-        pageSize: REPORT_TEMPLATE_LIMITS.MAX_QUICK_CHAT_ROWS,
-        exportAll: false,
-      },
-      {
-        getByGroupAndUser: groupMembersService.getByGroupAndUser,
-        listMembersByUser: groupMembersService.listByUser,
-        listGroupsByIds: groupsService.listByIds,
-        listUsersByIds: usersService.listByIds,
-        runExpenseReportQuery: transactionsService.runExpenseReportQuery,
-      },
-    );
-
-    return {
-      data: {
-        status: interpretation.status,
-        assistantMessage: interpretation.assistantMessage,
-        suggestedName: interpretation.suggestedName,
-        suggestedDescription: interpretation.suggestedDescription,
-        spec: ReportSpecResource.from(interpretation.spec),
-        scopeOverride: interpretation.scopeOverride,
-        resolvedEntities: interpretation.resolvedEntities,
-        clarificationCandidates: interpretation.clarificationCandidates,
-        columns: execution.data.columns,
-        rows: execution.data.rows,
-        filters: execution.data.filters,
-        entities: execution.data.entities,
-      },
-      meta: {
-        isMock: false,
-        truncated: execution.meta?.truncated ?? false,
-        totalCount: execution.meta?.totalCount ?? 0,
-        limit: REPORT_TEMPLATE_LIMITS.MAX_QUICK_CHAT_ROWS,
-        ...(effectiveGroupId ? { groupId: effectiveGroupId } : {}),
-        cycleSlug: effectiveCycleSlug,
-        lastSyncedAt: execution.meta?.lastSyncedAt ?? null,
-      },
-    };
-  }
-
-  return {
-    data: {
-      status: interpretation.status,
-      assistantMessage: interpretation.assistantMessage,
-      suggestedName: interpretation.suggestedName,
-      suggestedDescription: interpretation.suggestedDescription,
-      spec: null,
-      scopeOverride: interpretation.scopeOverride,
-      resolvedEntities: interpretation.resolvedEntities,
-      clarificationCandidates: interpretation.clarificationCandidates,
-      columns: [],
-      rows: [],
-      filters: [],
-      entities: [],
-    },
-    meta: {
-      isMock: false,
-      truncated: false,
-      totalCount: 0,
-      limit: REPORT_TEMPLATE_LIMITS.MAX_QUICK_CHAT_ROWS,
-      ...(request.activeGroupId ? { groupId: request.activeGroupId } : {}),
-      cycleSlug: anchorCycleSlug,
-      lastSyncedAt: null,
-    },
-  };
-}
-
-async function status(): Promise<AiReportStatusResponse> {
-  await authSession.getUserId();
-  const hasKey = Boolean(process.env.GEMINI_API_KEY?.trim());
-  if (!hasKey) {
-    return {
-      data: AiReportStatusResource.from({
-        liveAvailable: false,
-        reason: AI_REPORT_STATUS_REASON.MISSING_API_KEY,
-      }),
-    };
-  }
-  const health = getRouterHealthSnapshot();
-  if (!health.isAnyModelAvailable) {
-    return {
-      data: AiReportStatusResource.from({
-        liveAvailable: false,
-        reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
-      }),
-    };
-  }
-  return {
-    data: AiReportStatusResource.from({
-      liveAvailable: true,
-      reason: AI_REPORT_STATUS_REASON.OK,
-    }),
-  };
-}
-
 export const aiReportsController = {
   createChatTurn,
   createLivePreview,
-  quickChat,
-  status,
 };
