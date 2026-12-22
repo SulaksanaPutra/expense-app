@@ -683,10 +683,7 @@ async function createLivePreview(
       exportAll: request.export === true,
     },
     {
-      getByGroupAndUser: (gid, uid) =>
-        verifiedMembership && gid === request.groupId && uid === userId
-          ? Promise.resolve(verifiedMembership)
-          : groupMembersService.getByGroupAndUser(gid, uid),
+      getByGroupAndUser: groupMembersService.getByGroupAndUser,
       listMembersByUser: groupMembersService.listByUser,
       listGroupsByIds: groupsService.listByIds,
       listUsersByIds: usersService.listByIds,
