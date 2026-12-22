@@ -1,13 +1,14 @@
 "use client";
 
-import { fetchResponse } from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { ToastItemProps } from "@/components/ui/toast";
-import {
-  PROVIDER_LABELS,
-  parseJsonResponse,
-} from "@/app/(app)/settings/utils/constants";
+import { PROVIDER_LABELS } from "@/app/(app)/settings/utils/constants";
 import type {
   DeleteSettlementHandleResponse,
   SettlementHandleResource,
@@ -116,16 +117,17 @@ export function useSettingsHandles(
           `/api/settings/handles/${encodeURIComponent(item.id)}/default`,
           { method: "POST" },
         );
-        const payload = await parseJsonResponse<
+        const payload = await parseJsonSafe<
           Partial<UpdateSettlementHandleResponse> & { error?: string }
-        >(response);
+        >(response, {});
         if (!response.ok || !payload.data) {
           pushToast({
             tone: "error",
             title: "Could not update default handle",
-            description:
-              payload.error ||
+            description: extractApiErrorMessage(
+              payload,
               "Unable to set default handle. Please try again.",
+            ),
           });
           return;
         }
@@ -170,15 +172,17 @@ export function useSettingsHandles(
           `/api/settings/handles/${encodeURIComponent(item.id)}`,
           { method: "DELETE" },
         );
-        const payload = await parseJsonResponse<
+        const payload = await parseJsonSafe<
           Partial<DeleteSettlementHandleResponse> & { error?: string }
-        >(response);
+        >(response, {});
         if (!response.ok || !payload.data?.deletedHandleId) {
           pushToast({
             tone: "error",
             title: "Could not delete handle",
-            description:
-              payload.error || "Unable to delete handle. Please try again.",
+            description: extractApiErrorMessage(
+              payload,
+              "Unable to delete handle. Please try again.",
+            ),
           });
           return;
         }

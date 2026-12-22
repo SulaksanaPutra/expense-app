@@ -16,12 +16,14 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { DeleteAccountResponse } from "@/dto/account";
 import type { ListGroupBalancesResponse } from "@/dto/group-balances";
 import type { ListGroupsResponse } from "@/dto/groups";
-import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
-import { formatMinorUnits } from "@/utils/money";
 import {
-  computeAccountBalances,
-  parseJsonResponse,
-} from "@/app/(app)/settings/utils/constants";
+  extractApiErrorMessage,
+  fetchJsonOrEmptyList,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
+import { formatMinorUnits } from "@/utils/money";
+import { computeAccountBalances } from "@/app/(app)/settings/utils/constants";
 
 export interface AccountDangerZoneProps {
   balances: ReturnType<typeof computeAccountBalances>["balances"];
@@ -104,14 +106,16 @@ export function AccountDangerZone({
       const response = await fetchResponse("/api/account", {
         method: "DELETE",
       });
-      const payload = await parseJsonResponse<
+      const payload = await parseJsonSafe<
         Partial<DeleteAccountResponse> & { error?: string }
-      >(response);
+      >(response, {});
 
       if (!response.ok) {
         setError(
-          payload.error ||
+          extractApiErrorMessage(
+            payload,
             "Unable to delete your account while unsettled balances remain.",
+          ),
         );
         setIsDeleting(false);
         return;

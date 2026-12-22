@@ -1,45 +1,16 @@
 import type { PaginationResponse } from "@/dto/common";
-import { fetchJsonOrEmptyList, HttpRequestError, fetchResponse} from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchJsonOrEmptyList,
+  fetchResponse,
+  HttpRequestError,
+  parseJsonSafe,
+} from "@/utils/http";
 import type {
   ListReportTemplatesRequest,
   ReportTemplateResource,
 } from "@/dto/report-templates";
 import { toReportSpecRequest } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
-
-export async function parseJsonResponse(res: Response): Promise<unknown> {
-  const contentType = res.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json")) {
-    return null;
-  }
-  let parsed: unknown = null;
-  try {
-    parsed = await res.json();
-  } catch (err) {
-    console.error("[reports-gallery-api] Failed to parse JSON response:", err);
-  }
-  return parsed;
-}
-
-export function extractErrorMessage(payload: unknown, fallback: string): string {
-  if (payload && typeof payload === "object" && "error" in payload) {
-    if (
-      typeof payload.error === "string" &&
-      payload.error.trim().length > 0
-    ) {
-      return payload.error;
-    }
-    if (
-      payload.error &&
-      typeof payload.error === "object" &&
-      "message" in payload.error &&
-      typeof payload.error.message === "string" &&
-      payload.error.message.trim().length > 0
-    ) {
-      return payload.error.message;
-    }
-  }
-  return fallback;
-}
 
 export async function listReportTemplatesApi(
   params: {
@@ -140,13 +111,13 @@ export async function runReportTemplateApi(
   const templateRes = await fetchResponse(`/api/report-templates/${encodedId}`, {
     method: "GET",
   });
-  const templatePayload = await parseJsonResponse(templateRes);
+  const templatePayload = await parseJsonSafe<unknown>(templateRes);
   if (!templateRes.ok) {
     return {
       ok: false,
       status: templateRes.status,
       data: null,
-      errorMessage: extractErrorMessage(templatePayload, "Could not load report template."),
+      errorMessage: extractApiErrorMessage(templatePayload, "Could not load report template."),
     };
   }
   const template =
@@ -178,13 +149,13 @@ export async function runReportTemplateApi(
       export: false,
     }),
   });
-  const execPayload = await parseJsonResponse(execRes);
+  const execPayload = await parseJsonSafe<unknown>(execRes);
   if (!execRes.ok) {
     return {
       ok: false,
       status: execRes.status,
       data: null,
-      errorMessage: extractErrorMessage(execPayload, "Could not run report."),
+      errorMessage: extractApiErrorMessage(execPayload, "Could not run report."),
     };
   }
 
@@ -249,13 +220,13 @@ export async function patchReportTemplateApi(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patch),
   });
-  const payload = await parseJsonResponse(res);
+  const payload = await parseJsonSafe<unknown>(res);
   if (!res.ok) {
     return {
       ok: false,
       status: res.status,
       data: null,
-      errorMessage: extractErrorMessage(payload, "Could not update template."),
+      errorMessage: extractApiErrorMessage(payload, "Could not update template."),
     };
   }
   const data =
@@ -276,13 +247,13 @@ export async function duplicateReportTemplateApi(
   const res = await fetchResponse(`/api/report-templates/${encodeURIComponent(templateId)}/duplicate`, {
     method: "POST",
   });
-  const payload = await parseJsonResponse(res);
+  const payload = await parseJsonSafe<unknown>(res);
   if (!res.ok) {
     return {
       ok: false,
       status: res.status,
       data: null,
-      errorMessage: extractErrorMessage(
+      errorMessage: extractApiErrorMessage(
         payload,
         res.status === 409
           ? "You have reached the maximum of 50 saved templates. Delete an existing template before duplicating or creating a new one."
@@ -308,13 +279,13 @@ export async function deleteReportTemplateApi(
   const res = await fetchResponse(`/api/report-templates/${encodeURIComponent(templateId)}`, {
     method: "DELETE",
   });
-  const payload = await parseJsonResponse(res);
+  const payload = await parseJsonSafe<unknown>(res);
   if (!res.ok) {
     return {
       ok: false,
       status: res.status,
       data: null,
-      errorMessage: extractErrorMessage(payload, "Could not delete template."),
+      errorMessage: extractApiErrorMessage(payload, "Could not delete template."),
     };
   }
   const data =

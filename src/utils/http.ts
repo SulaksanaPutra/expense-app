@@ -1,29 +1,65 @@
 export class HttpRequestError extends Error {
   readonly status: number;
   readonly code?: string;
+  readonly details?: unknown;
 
   constructor(
     message: string,
     status: number,
-    options?: ErrorOptions & { code?: string },
+    options?: ErrorOptions & { code?: string; details?: unknown },
   ) {
     super(message, options);
     this.name = "HttpRequestError";
     this.status = status;
     this.code = options?.code;
+    this.details = options?.details;
   }
+}
+
+export function extractApiErrorMessage(
+  payload: unknown,
+  fallback: string,
+): string {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    const trimmed = (payload as { error: string }).error.trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+  return fallback;
 }
 
 export async function parseJsonSafe<T>(
   response: Response,
   fallback: T,
-  context: string,
-): Promise<T> {
+  context?: string,
+): Promise<T>;
+export async function parseJsonSafe<T>(response: Response): Promise<T | null>;
+export async function parseJsonSafe<T>(
+  response: Response,
+  fallback?: T,
+  context?: string,
+): Promise<T | null> {
   void context;
+  const resolvedFallback = (
+    fallback === undefined ? null : fallback
+  ) as T | null;
   try {
+    if (typeof response.text === "function") {
+      const raw = await response.text();
+      if (!raw.trim()) {
+        return resolvedFallback;
+      }
+      return JSON.parse(raw) as T;
+    }
     return (await response.json()) as T;
   } catch {
-    return fallback;
+    return resolvedFallback;
   }
 }
 
@@ -74,14 +110,10 @@ export async function fetchJson<T>(
     }
   }
   if (!res.ok) {
-    const errMsg =
-      parsed &&
-      typeof parsed === "object" &&
-      "error" in parsed &&
-      typeof (parsed as { error?: unknown }).error === "string" &&
-      (parsed as { error: string }).error.trim().length > 0
-        ? (parsed as { error: string }).error.trim()
-        : `Request failed (${res.status})`;
+    const errMsg = extractApiErrorMessage(
+      parsed,
+      `Request failed (${res.status})`,
+    );
     const errCode =
       parsed &&
       typeof parsed === "object" &&
@@ -90,11 +122,14 @@ export async function fetchJson<T>(
       (parsed as { code: string }).code.trim().length > 0
         ? (parsed as { code: string }).code.trim()
         : undefined;
-    throw new HttpRequestError(
-      errMsg,
-      res.status,
-      errCode ? { code: errCode } : undefined,
-    );
+    const errDetails =
+      parsed && typeof parsed === "object" && "details" in parsed
+        ? (parsed as { details?: unknown }).details
+        : undefined;
+    throw new HttpRequestError(errMsg, res.status, {
+      ...(errCode ? { code: errCode } : {}),
+      ...(errDetails !== undefined ? { details: errDetails } : {}),
+    });
   }
   if (parsed === null) {
     throw new Error("Empty response from server");
