@@ -45,11 +45,11 @@ export function resolveScopedGroups<
 }
 
 export function useGroupsListQuery(
-  initialGroups: GroupStateContextValue["groups"][number][] = [],
+  initialGroups?: GroupStateContextValue["groups"][number][],
   userId: string = "anonymous",
 ) {
   const [initialDataUpdatedAt] = React.useState(() => Date.now());
-  const hasInitialData = initialGroups.length > 0;
+  const hasInitialData = initialGroups !== undefined;
 
   return useQuery<GroupStateContextValue["groups"][number][], Error>({
     queryKey: groupKeys.list(userId),
