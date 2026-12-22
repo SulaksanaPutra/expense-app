@@ -75,18 +75,21 @@ function parseCycleResetValue(value: string): {
   return { cycleResetDay: clampedDay, autoSettleOnReset: modeStr === "auto" };
 }
 
-function serializeDraft(draft: {
-  groupName: string;
-  category: GroupResource["category"];
-  splitMethod: GroupResource["splitMode"];
-  percentagesByUser: Record<string, string>;
-  sharesByUser: Record<string, string>;
-  currency: string;
-  cycleResetOption: string;
-  allowAnyMemberAddExpense: boolean;
-  requireReceiptOver100: boolean;
-  sendCycleCloseReminders: boolean;
-}, memberIds: string[]): string {
+function serializeDraft(
+  draft: {
+    groupName: string;
+    category: GroupResource["category"];
+    splitMethod: GroupResource["splitMode"];
+    percentagesByUser: Record<string, string>;
+    sharesByUser: Record<string, string>;
+    currency: string;
+    cycleResetOption: string;
+    allowAnyMemberAddExpense: boolean;
+    requireReceiptOver100: boolean;
+    sendCycleCloseReminders: boolean;
+  },
+  memberIds: string[],
+): string {
   return JSON.stringify({
     groupName: draft.groupName.trim(),
     category: draft.category,
@@ -102,6 +105,59 @@ function serializeDraft(draft: {
     requireReceiptOver100: draft.requireReceiptOver100,
     sendCycleCloseReminders: draft.sendCycleCloseReminders,
   });
+}
+
+interface RulesDraft {
+  groupName: string;
+  category: GroupResource["category"];
+  splitMethod: GroupResource["splitMode"];
+  percentagesByUser: Record<string, string>;
+  sharesByUser: Record<string, string>;
+  currency: string;
+  cycleResetOption: string;
+  allowAnyMemberAddExpense: boolean;
+  requireReceiptOver100: boolean;
+  sendCycleCloseReminders: boolean;
+}
+
+function reconcileSavedDraft(
+  prevSaved: RulesDraft,
+  nextDraft: RulesDraft,
+  succeeded: { groupOk: boolean; settingsOk: boolean },
+): RulesDraft {
+  const prevCycle = parseCycleResetValue(prevSaved.cycleResetOption);
+  const nextCycle = parseCycleResetValue(nextDraft.cycleResetOption);
+  const mergedCycleResetDay = succeeded.groupOk
+    ? nextCycle.cycleResetDay
+    : prevCycle.cycleResetDay;
+  const mergedAutoSettle = succeeded.settingsOk
+    ? nextCycle.autoSettleOnReset
+    : prevCycle.autoSettleOnReset;
+
+  return {
+    groupName: succeeded.groupOk ? nextDraft.groupName : prevSaved.groupName,
+    category: succeeded.groupOk ? nextDraft.category : prevSaved.category,
+    splitMethod: succeeded.groupOk
+      ? nextDraft.splitMethod
+      : prevSaved.splitMethod,
+    percentagesByUser: succeeded.groupOk
+      ? nextDraft.percentagesByUser
+      : prevSaved.percentagesByUser,
+    sharesByUser: succeeded.groupOk
+      ? nextDraft.sharesByUser
+      : prevSaved.sharesByUser,
+    currency: succeeded.groupOk ? nextDraft.currency : prevSaved.currency,
+    cycleResetOption: getCycleResetValue(mergedCycleResetDay, mergedAutoSettle),
+    allowAnyMemberAddExpense: succeeded.settingsOk
+      ? nextDraft.allowAnyMemberAddExpense
+      : prevSaved.allowAnyMemberAddExpense,
+    requireReceiptOver100: succeeded.settingsOk
+      ? nextDraft.requireReceiptOver100
+      : prevSaved.requireReceiptOver100,
+    sendCycleCloseReminders: succeeded.settingsOk
+      ? nextDraft.sendCycleCloseReminders
+      : prevSaved.sendCycleCloseReminders,
+  };
 }
 
 export function useGroupsRulesForm({
@@ -131,12 +187,14 @@ export function useGroupsRulesForm({
     },
   ) => void;
   onSavingChange?: (saving: boolean) => void;
-  onRegisterRulesGuard?: (guard: {
-  hasPending: boolean;
-  canFlush: boolean;
-  flush: () => Promise<boolean>;
-  discard: () => void;
-} | null) => void;
+  onRegisterRulesGuard?: (
+    guard: {
+      hasPending: boolean;
+      canFlush: boolean;
+      flush: () => Promise<boolean>;
+      discard: () => void;
+    } | null,
+  ) => void;
   onNotify: (toast: {
     tone: "success" | "error" | "info" | "warning";
     title: string;
@@ -162,18 +220,7 @@ export function useGroupsRulesForm({
   const initialShares = Object.fromEntries(
     activeMembers.map((m) => [m.userId, String(m.shareUnits ?? 1)]),
   );
-  const initialDraft: {
-  groupName: string;
-  category: GroupResource["category"];
-  splitMethod: GroupResource["splitMode"];
-  percentagesByUser: Record<string, string>;
-  sharesByUser: Record<string, string>;
-  currency: string;
-  cycleResetOption: string;
-  allowAnyMemberAddExpense: boolean;
-  requireReceiptOver100: boolean;
-  sendCycleCloseReminders: boolean;
-} = {
+  const initialDraft: RulesDraft = {
     groupName: group.name,
     category: group.category,
     splitMethod: group.splitMode,
@@ -215,8 +262,9 @@ export function useGroupsRulesForm({
     null,
   );
   const [saving, setSaving] = React.useState(false);
-  const [autoSaveStatus, setAutoSaveStatus] =
-    React.useState<"idle" | "pending" | "saving" | "saved" | "invalid" | "error">("idle");
+  const [autoSaveStatus, setAutoSaveStatus] = React.useState<
+    "idle" | "pending" | "saving" | "saved" | "invalid" | "error"
+  >("idle");
 
   const savingRef = React.useRef(false);
   const needsResaveRef = React.useRef(false);
@@ -224,18 +272,8 @@ export function useGroupsRulesForm({
   const savedHoldTimerRef = React.useRef<number | null>(null);
   const mountedRef = React.useRef(true);
   const hasUnsavedRef = React.useRef(false);
-  const latestDraftRef = React.useRef<{
-  groupName: string;
-  category: GroupResource["category"];
-  splitMethod: GroupResource["splitMode"];
-  percentagesByUser: Record<string, string>;
-  sharesByUser: Record<string, string>;
-  currency: string;
-  cycleResetOption: string;
-  allowAnyMemberAddExpense: boolean;
-  requireReceiptOver100: boolean;
-  sendCycleCloseReminders: boolean;
-}>(initialDraft);
+  const latestDraftRef = React.useRef<RulesDraft>(initialDraft);
+  const lastSavedDraftRef = React.useRef<RulesDraft>(initialDraft);
   const lastSavedSnapshotRef = React.useRef<string>(
     serializeDraft(initialDraft, activeMemberIds),
   );
@@ -299,20 +337,18 @@ export function useGroupsRulesForm({
   }, []);
 
   const validateDraft = React.useCallback(
-    (
-      draft: {
-  groupName: string;
-  category: GroupResource["category"];
-  splitMethod: GroupResource["splitMode"];
-  percentagesByUser: Record<string, string>;
-  sharesByUser: Record<string, string>;
-  currency: string;
-  cycleResetOption: string;
-  allowAnyMemberAddExpense: boolean;
-  requireReceiptOver100: boolean;
-  sendCycleCloseReminders: boolean;
-},
-    ):
+    (draft: {
+      groupName: string;
+      category: GroupResource["category"];
+      splitMethod: GroupResource["splitMode"];
+      percentagesByUser: Record<string, string>;
+      sharesByUser: Record<string, string>;
+      currency: string;
+      cycleResetOption: string;
+      allowAnyMemberAddExpense: boolean;
+      requireReceiptOver100: boolean;
+      sendCycleCloseReminders: boolean;
+    }):
       | {
           ok: true;
           trimmedName: string;
@@ -396,17 +432,17 @@ export function useGroupsRulesForm({
 
   const persistDraft = React.useCallback(
     async function runPersist(draft: {
-  groupName: string;
-  category: GroupResource["category"];
-  splitMethod: GroupResource["splitMode"];
-  percentagesByUser: Record<string, string>;
-  sharesByUser: Record<string, string>;
-  currency: string;
-  cycleResetOption: string;
-  allowAnyMemberAddExpense: boolean;
-  requireReceiptOver100: boolean;
-  sendCycleCloseReminders: boolean;
-}): Promise<boolean> {
+      groupName: string;
+      category: GroupResource["category"];
+      splitMethod: GroupResource["splitMode"];
+      percentagesByUser: Record<string, string>;
+      sharesByUser: Record<string, string>;
+      currency: string;
+      cycleResetOption: string;
+      allowAnyMemberAddExpense: boolean;
+      requireReceiptOver100: boolean;
+      sendCycleCloseReminders: boolean;
+    }): Promise<boolean> {
       const syncGuard = (hasPending: boolean, canFlush: boolean) => {
         hasUnsavedRef.current = hasPending;
         onRegisterRulesGuard?.(
@@ -469,7 +505,7 @@ export function useGroupsRulesForm({
 
       try {
         const encodedId = encodeURIComponent(group.id);
-        const [groupRes, settingsRes] = await Promise.all([
+        const [groupSettled, settingsSettled] = await Promise.allSettled([
           fetchResponse(`/api/groups/${encodedId}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -493,64 +529,119 @@ export function useGroupsRulesForm({
           }),
         ]);
 
-        const groupPayload = await parseJsonSafe<{
-          data?: GroupResource;
-          error?: string;
-        }>(groupRes, {}, "use-groups-rules-form:group");
-        const settingsPayload = await parseJsonSafe<{
-          data?: GroupSettingResource;
-          error?: string;
-        }>(settingsRes, {}, "use-groups-rules-form:settings");
+        let groupPayload: { data?: GroupResource; error?: string } = {};
+        let groupOk = false;
+        let groupError: string | null = null;
+        if (groupSettled.status === "fulfilled") {
+          groupPayload = await parseJsonSafe<{
+            data?: GroupResource;
+            error?: string;
+          }>(groupSettled.value, {}, "use-groups-rules-form:group");
+          if (groupSettled.value.ok && groupPayload.data) {
+            groupOk = true;
+          } else {
+            groupError = groupPayload.error || "Could not save group details.";
+          }
+        } else {
+          groupError =
+            groupSettled.reason instanceof Error
+              ? groupSettled.reason.message
+              : "Network error while saving group details.";
+        }
 
-        if (
-          !groupRes.ok ||
-          !groupPayload.data ||
-          !settingsRes.ok ||
-          !settingsPayload.data
-        ) {
+        let settingsPayload: { data?: GroupSettingResource; error?: string } =
+          {};
+        let settingsOk = false;
+        let settingsError: string | null = null;
+        if (settingsSettled.status === "fulfilled") {
+          settingsPayload = await parseJsonSafe<{
+            data?: GroupSettingResource;
+            error?: string;
+          }>(settingsSettled.value, {}, "use-groups-rules-form:settings");
+          if (settingsSettled.value.ok && settingsPayload.data) {
+            settingsOk = true;
+          } else {
+            settingsError =
+              settingsPayload.error || "Could not save group settings.";
+          }
+        } else {
+          settingsError =
+            settingsSettled.reason instanceof Error
+              ? settingsSettled.reason.message
+              : "Network error while saving group settings.";
+        }
+
+        if (groupOk || settingsOk) {
+          const reconciledDraft = reconcileSavedDraft(
+            lastSavedDraftRef.current,
+            draft,
+            { groupOk, settingsOk },
+          );
+          lastSavedDraftRef.current = reconciledDraft;
+          lastSavedSnapshotRef.current = serializeDraft(
+            reconciledDraft,
+            activeMemberIds,
+          );
+
+          const nextGroup: ReturnType<typeof composeSplitGroupViewModel> & {
+            isCurrentCycleClosed?: boolean;
+            auditLogs?: GroupAuditLogResource[];
+          } = {
+            ...group,
+            ...(groupOk && groupPayload.data ? groupPayload.data : {}),
+            ...(settingsOk && settingsPayload.data
+              ? {
+                  autoSettleOnReset: settingsPayload.data.autoSettleOnReset,
+                  allowAnyMemberAddExpense:
+                    settingsPayload.data.allowAnyMemberAddExpense,
+                  requireReceiptOver100:
+                    settingsPayload.data.requireReceiptOver100,
+                  sendCycleCloseReminders:
+                    settingsPayload.data.sendCycleCloseReminders,
+                }
+              : {}),
+            members: groupOk
+              ? group.members.map((m) => {
+                  const nextShare = check.updatedShareMap.get(m.userId);
+                  return nextShare
+                    ? {
+                        ...m,
+                        sharePercentage: nextShare.pct,
+                        shareUnits: nextShare.units,
+                      }
+                    : m;
+                })
+              : group.members,
+          };
+
+          onRulesSaved(nextGroup, toShellGroupSummary(nextGroup));
+        }
+
+        if (!groupOk || !settingsOk) {
           const errMsg =
-            groupPayload.error ||
-            settingsPayload.error ||
-            "Could not save split rules.";
+            groupOk && !settingsOk
+              ? `Group details saved, but group settings failed: ${settingsError}`
+              : !groupOk && settingsOk
+                ? `Group settings saved, but group details failed: ${groupError}`
+                : groupError === settingsError
+                  ? (groupError ?? "Could not save split rules.")
+                  : `Group details failed: ${groupError} Group settings failed: ${settingsError}`;
+          const toastTitle =
+            groupOk || settingsOk
+              ? "Partial auto-save failure"
+              : "Auto-save failed";
           if (mountedRef.current) {
             setValidationError(errMsg);
             setAutoSaveStatus("error");
           }
           onNotify({
             tone: "error",
-            title: "Auto-save failed",
+            title: toastTitle,
             description: errMsg,
           });
           syncGuard(true, true);
           return false;
         }
-
-        lastSavedSnapshotRef.current = snapshot;
-
-        const nextGroup: ReturnType<typeof composeSplitGroupViewModel> & {
-          isCurrentCycleClosed?: boolean;
-          auditLogs?: GroupAuditLogResource[];
-        } = {
-          ...group,
-          ...groupPayload.data,
-          autoSettleOnReset: settingsPayload.data.autoSettleOnReset,
-          allowAnyMemberAddExpense:
-            settingsPayload.data.allowAnyMemberAddExpense,
-          requireReceiptOver100: settingsPayload.data.requireReceiptOver100,
-          sendCycleCloseReminders: settingsPayload.data.sendCycleCloseReminders,
-          members: group.members.map((m) => {
-            const nextShare = check.updatedShareMap.get(m.userId);
-            return nextShare
-              ? {
-                  ...m,
-                  sharePercentage: nextShare.pct,
-                  shareUnits: nextShare.units,
-                }
-              : m;
-          }),
-        };
-
-        onRulesSaved(nextGroup, toShellGroupSummary(nextGroup));
 
         const latestSnapshot = serializeDraft(
           latestDraftRef.current,
@@ -644,18 +735,21 @@ export function useGroupsRulesForm({
   }, [persistDraft]);
 
   const scheduleAutoSave = React.useCallback(
-    (nextDraft: {
-  groupName: string;
-  category: GroupResource["category"];
-  splitMethod: GroupResource["splitMode"];
-  percentagesByUser: Record<string, string>;
-  sharesByUser: Record<string, string>;
-  currency: string;
-  cycleResetOption: string;
-  allowAnyMemberAddExpense: boolean;
-  requireReceiptOver100: boolean;
-  sendCycleCloseReminders: boolean;
-}, delayMs: number) => {
+    (
+      nextDraft: {
+        groupName: string;
+        category: GroupResource["category"];
+        splitMethod: GroupResource["splitMode"];
+        percentagesByUser: Record<string, string>;
+        sharesByUser: Record<string, string>;
+        currency: string;
+        cycleResetOption: string;
+        allowAnyMemberAddExpense: boolean;
+        requireReceiptOver100: boolean;
+        sendCycleCloseReminders: boolean;
+      },
+      delayMs: number,
+    ) => {
       latestDraftRef.current = nextDraft;
       if (!canEdit) return;
 
