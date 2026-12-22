@@ -1,0 +1,29 @@
+{
+  "issue": "FE-W34-02",
+  "commit_message": "chore(knip): remove duplicate alias exports, prune unused exports, and clean knip config",
+  "files": [
+    "knip.json",
+    "src/app/(app)/dashboard/hooks/use-dashboard-mobile-actions.ts",
+    "src/app/(app)/reports/components/ai-report-inspect-overlay.tsx",
+    "src/app/(app)/reports/utils/ai-report-builder-helpers.ts",
+    "src/app/(app)/reports/utils/ai-report-client.ts",
+    "src/app/(app)/reports/utils/ai-report-inspector.ts",
+    "src/components/shared/add-edit-expense-modal.tsx",
+    "src/components/shared/create-group-modal.tsx",
+    "src/components/shared/hooks/use-fx-rates.ts",
+    "src/components/shared/modal-inline-guide.tsx",
+    "src/components/shared/onboarding-context.tsx",
+    "src/components/shared/utils/create-group-helpers.ts",
+    "src/components/shared/utils/expense-modal-submit.ts",
+    "src/components/shell/ai-helper-inspect-overlay.tsx",
+    "src/components/shell/utils/ai-helper-client.ts",
+    "src/components/shell/utils/ai-helper-handoff.ts",
+    "src/components/ui/dialog.tsx",
+    "src/components/ui/segmented-control.tsx",
+    "src/types/ai-helper.ts",
+    "src/types/report-outbox.ts",
+    "tests/api/helpers/real-db.ts",
+    "tests/components/onboarding-tour-ui.test.tsx",
+    "tests/helpers/query-wrapper.tsx"
+  ]
+}

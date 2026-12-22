@@ -36,7 +36,7 @@ export const HELPER_FALLBACK_REASON = {
 
 export type { HelperFallbackReason };
 
-export const HELPER_CLIENT_LIMITS = {
+const HELPER_CLIENT_LIMITS = {
   CLIENT_TIMEOUT_MS: 45_000,
   FALLBACK_COOLDOWN_MS: 60_000,
   FALLBACK_COOLDOWN_STEPS_MS: [15_000, 30_000, 60_000],
@@ -51,10 +51,13 @@ export const HELPER_CLIENT_MESSAGES = {
   RETRY_LIVE_LABEL: "Reconnect",
   RECONNECTING_LABEL: "Reconnecting...",
   STILL_OFFLINE_LABEL: "Still offline",
-  INTERNAL_OFFLINE_NOTICE: "Live AI is offline right now. Replies are handled locally.",
-  INTERNAL_UNAVAILABLE_NOTICE: "Live AI is unavailable right now. Replies are handled locally.",
+  INTERNAL_OFFLINE_NOTICE:
+    "Live AI is offline right now. Replies are handled locally.",
+  INTERNAL_UNAVAILABLE_NOTICE:
+    "Live AI is unavailable right now. Replies are handled locally.",
   INTERNAL_TIMEOUT_NOTICE: "Live AI timed out. Replies are handled locally.",
-  INTERNAL_NETWORK_NOTICE: "Could not reach live AI. Replies are handled locally.",
+  INTERNAL_NETWORK_NOTICE:
+    "Could not reach live AI. Replies are handled locally.",
 } as const;
 
 export type {
@@ -131,7 +134,11 @@ export function isHelperLiveCooldownActive(
 
 export async function probeLiveAi(
   _snapshot?: HelperPageSnapshotRequest,
-  options?: { timeoutMs?: number; cooldownState?: HelperCooldownState; isOnline?: () => boolean },
+  options?: {
+    timeoutMs?: number;
+    cooldownState?: HelperCooldownState;
+    isOnline?: () => boolean;
+  },
 ): Promise<HelperProbeResult> {
   const cooldownState = options?.cooldownState ?? defaultCooldownState;
   const timeoutMs = options?.timeoutMs ?? 8_000;
@@ -160,11 +167,18 @@ export async function probeLiveAi(
       resetHelperLiveCooldown(cooldownState);
       return { ok: true };
     }
-    recordCooldown(cooldownState, HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE, Date.now());
+    recordCooldown(
+      cooldownState,
+      HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      Date.now(),
+    );
     return { ok: false, reason: HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE };
   } catch (err) {
-    const isAbort = timedOut || (err instanceof Error && err.name === "AbortError");
-    const reason = isAbort ? HELPER_FALLBACK_REASON.TIMEOUT : HELPER_FALLBACK_REASON.NETWORK_ERROR;
+    const isAbort =
+      timedOut || (err instanceof Error && err.name === "AbortError");
+    const reason = isAbort
+      ? HELPER_FALLBACK_REASON.TIMEOUT
+      : HELPER_FALLBACK_REASON.NETWORK_ERROR;
     recordCooldown(cooldownState, reason, Date.now());
     return { ok: false, reason };
   } finally {
@@ -188,7 +202,10 @@ export async function sendHelperChatMessage(
   const getFallbackResult = (reason: HelperFallbackReason) => {
     const outcome =
       cachedOutcome ??
-      generateInternalHelperTurn(options.request, options.guidedSession ?? null);
+      generateInternalHelperTurn(
+        options.request,
+        options.guidedSession ?? null,
+      );
     cachedOutcome = outcome;
     return buildInternalResult(outcome.result, reason);
   };
@@ -204,7 +221,10 @@ export async function sendHelperChatMessage(
     }
   } else if (!options.forceLive && options.preferLiveForRetweak) {
     const trimmedMessage = options.request.message.trim();
-    if (RETWEAK_CANCEL_RE.test(trimmedMessage) || DANGER_ZONE_RE.test(trimmedMessage)) {
+    if (
+      RETWEAK_CANCEL_RE.test(trimmedMessage) ||
+      DANGER_ZONE_RE.test(trimmedMessage)
+    ) {
       const outcome = generateInternalHelperTurn(
         options.request,
         options.guidedSession ?? null,
@@ -217,7 +237,12 @@ export async function sendHelperChatMessage(
   }
 
   if (!readIsOnline(options.isOnline)) {
-    recordCooldown(cooldownState, HELPER_FALLBACK_REASON.OFFLINE, nowMs, cooldownMs);
+    recordCooldown(
+      cooldownState,
+      HELPER_FALLBACK_REASON.OFFLINE,
+      nowMs,
+      cooldownMs,
+    );
     return getFallbackResult(HELPER_FALLBACK_REASON.OFFLINE);
   }
 
@@ -259,15 +284,19 @@ export async function sendHelperChatMessage(
       (Partial<HelperChatResponse> & Partial<ApiErrorResponse>) | null
     >(response, null, "ai-helper-chat");
 
-    const errorCode = typeof rawPayload?.code === "string" ? rawPayload.code : undefined;
-    const errorMessage = typeof rawPayload?.error === "string" ? rawPayload.error : undefined;
+    const errorCode =
+      typeof rawPayload?.code === "string" ? rawPayload.code : undefined;
+    const errorMessage =
+      typeof rawPayload?.error === "string" ? rawPayload.error : undefined;
 
     if (response.status === 429 || errorCode === "RATE_LIMIT_EXCEEDED") {
       return {
         ok: false,
         tone: "warning",
         title: "Helper rate limit reached",
-        description: errorMessage || "You have sent too many helper requests. Please wait a moment and try again.",
+        description:
+          errorMessage ||
+          "You have sent too many helper requests. Please wait a moment and try again.",
       };
     }
 
@@ -275,13 +304,24 @@ export async function sendHelperChatMessage(
       return {
         ok: false,
         tone: "error",
-        title: response.status === 401 ? "Authentication required" : "Access denied",
-        description: errorMessage || "You do not have access to LedgerSplit Helper right now. Please sign in again and retry.",
+        title:
+          response.status === 401 ? "Authentication required" : "Access denied",
+        description:
+          errorMessage ||
+          "You do not have access to LedgerSplit Helper right now. Please sign in again and retry.",
       };
     }
 
-    if (FALLBACK_HTTP_STATUSES.has(response.status) || errorCode === "AI_SERVICE_UNAVAILABLE") {
-      recordCooldown(cooldownState, HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE, nowFn(), cooldownMs);
+    if (
+      FALLBACK_HTTP_STATUSES.has(response.status) ||
+      errorCode === "AI_SERVICE_UNAVAILABLE"
+    ) {
+      recordCooldown(
+        cooldownState,
+        HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        nowFn(),
+        cooldownMs,
+      );
       return getFallbackResult(HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE);
     }
 
@@ -290,12 +330,19 @@ export async function sendHelperChatMessage(
         ok: false,
         tone: "error",
         title: "Unable to get a response",
-        description: errorMessage || "Something went wrong while contacting LedgerSplit Helper.",
+        description:
+          errorMessage ||
+          "Something went wrong while contacting LedgerSplit Helper.",
       };
     }
 
     if (!rawPayload?.data || typeof rawPayload.data !== "object") {
-      recordCooldown(cooldownState, HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE, nowFn(), cooldownMs);
+      recordCooldown(
+        cooldownState,
+        HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        nowFn(),
+        cooldownMs,
+      );
       return getFallbackResult(HELPER_FALLBACK_REASON.UPSTREAM_UNAVAILABLE);
     }
 
@@ -317,8 +364,11 @@ export async function sendHelperChatMessage(
         description: "The helper request was cancelled.",
       };
     }
-    const isAbort = timedOut || (err instanceof Error && err.name === "AbortError");
-    const reason = isAbort ? HELPER_FALLBACK_REASON.TIMEOUT : HELPER_FALLBACK_REASON.NETWORK_ERROR;
+    const isAbort =
+      timedOut || (err instanceof Error && err.name === "AbortError");
+    const reason = isAbort
+      ? HELPER_FALLBACK_REASON.TIMEOUT
+      : HELPER_FALLBACK_REASON.NETWORK_ERROR;
     recordCooldown(cooldownState, reason, nowFn(), cooldownMs);
     return getFallbackResult(reason);
   } finally {

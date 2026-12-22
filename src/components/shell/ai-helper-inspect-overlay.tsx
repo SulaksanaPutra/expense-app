@@ -21,15 +21,18 @@ export interface AiHelperInspectOverlayProps {
 function isOverlayOrHelperElement(el: Element): boolean {
   return Boolean(
     el.closest("[data-ai-inspect-overlay]") ||
-      el.closest("[data-ai-inspect-wrapper]") ||
-      el.closest("[data-ai-helper-root]"),
+    el.closest("[data-ai-inspect-wrapper]") ||
+    el.closest("[data-ai-helper-root]"),
   );
 }
 
-export function resolveInspectTargetFromEvent(
+function resolveInspectTargetFromEvent(
   event: MouseEvent,
 ): InspectedTargetInfo | null {
-  if (typeof document !== "undefined" && typeof document.elementsFromPoint === "function") {
+  if (
+    typeof document !== "undefined" &&
+    typeof document.elementsFromPoint === "function"
+  ) {
     const x = event.clientX;
     const y = event.clientY;
     if (Number.isFinite(x) && Number.isFinite(y)) {
@@ -58,7 +61,10 @@ function capturePreviewWithTimeout(el: HTMLElement): Promise<string | null> {
       window.clearTimeout(timer);
       resolve(value);
     };
-    const timer = window.setTimeout(() => done(null), PREVIEW_CAPTURE_TIMEOUT_MS);
+    const timer = window.setTimeout(
+      () => done(null),
+      PREVIEW_CAPTURE_TIMEOUT_MS,
+    );
     captureElementPreview(el).then(done, () => done(null));
   });
 }
@@ -123,7 +129,10 @@ export function AiHelperInspectOverlay({
 
       const resolved = resolveInspectTargetFromEvent(event);
       if (!resolved) {
-        if (currentTargetElRef.current !== null && clearTimerRef.current === null) {
+        if (
+          currentTargetElRef.current !== null &&
+          clearTimerRef.current === null
+        ) {
           clearTimerRef.current = window.setTimeout(() => {
             clearTimerRef.current = null;
             if (cancelled) return;
@@ -188,10 +197,15 @@ export function AiHelperInspectOverlay({
 
       if (!resolved) return;
 
-      void capturePreviewWithTimeout(resolved.targetEl).then((previewDataUrl) => {
-        if (cancelled) return;
-        onSelect({ ...resolved, previewImageDataUrl: previewDataUrl }, previewDataUrl);
-      });
+      void capturePreviewWithTimeout(resolved.targetEl).then(
+        (previewDataUrl) => {
+          if (cancelled) return;
+          onSelect(
+            { ...resolved, previewImageDataUrl: previewDataUrl },
+            previewDataUrl,
+          );
+        },
+      );
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -226,7 +240,11 @@ export function AiHelperInspectOverlay({
     };
   }, [active, onCancel, onSelect]);
 
-  React.useSyncExternalStore(subscribeInspectListeners, () => active, () => false);
+  React.useSyncExternalStore(
+    subscribeInspectListeners,
+    () => active,
+    () => false,
+  );
 
   if (!active) return null;
 

@@ -47,7 +47,7 @@ import {
 
 export const REPORT_RESPONSE_SOURCE = AI_REPORT_RESPONSE_SOURCE;
 export const REPORT_FALLBACK_REASON = AI_REPORT_FALLBACK_REASON;
-export const REPORT_CLIENT_LIMITS = {
+const REPORT_CLIENT_LIMITS = {
   CLIENT_TIMEOUT_MS: AI_REPORT_CLIENT_LIMITS.CLIENT_TIMEOUT_MS,
   PROBE_TIMEOUT_MS: AI_REPORT_CLIENT_LIMITS.PROBE_TIMEOUT_MS,
   FALLBACK_COOLDOWN_MS: AI_REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS,
@@ -113,7 +113,7 @@ export function isReportLiveCooldownActive(
   return state.untilMs > nowMs;
 }
 
-export function getReportLiveCooldownReason(
+function getReportLiveCooldownReason(
   nowMs: number = Date.now(),
   state: AiReportCooldownState = builderCooldownState,
 ): AiReportFallbackReason | null {

@@ -9,7 +9,7 @@ import {
   type RenderResult,
 } from "@testing-library/react";
 
-export function createTestQueryClient(): QueryClient {
+function createTestQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
@@ -23,11 +23,7 @@ export function createTestQueryClient(): QueryClient {
   });
 }
 
-export function TestQueryProvider({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function TestQueryProvider({ children }: { children: React.ReactNode }) {
   const [queryClient] = React.useState(createTestQueryClient);
   return (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

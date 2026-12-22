@@ -99,7 +99,8 @@ export function ModalInlineGuide({
       const tryAutoOpen = () => {
         if (cancelled) return;
         const hasVisible = steps.some(
-          (s) => getVisibleTargetRect(findModalTourTarget(s.sectionId)) !== null,
+          (s) =>
+            getVisibleTargetRect(findModalTourTarget(s.sectionId)) !== null,
         );
         if (hasVisible) {
           autoCheckedForOpenRef.current = true;
@@ -383,5 +384,3 @@ export function ModalInlineGuide({
     </>
   );
 }
-
-export const ModalSpotlightOverlay = ModalInlineGuide;

@@ -31,7 +31,7 @@ function isOverlayOrReportRootElement(el: Element): boolean {
   );
 }
 
-export function resolveReportInspectTargetFromEvent(
+function resolveReportInspectTargetFromEvent(
   event: MouseEvent,
   allowedTargetIds?: readonly AiReportInspectTargetId[],
 ): (AiReportInspectedTarget & { targetEl: HTMLElement }) | null {

@@ -14,7 +14,7 @@ import type {
 import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
 
-export const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 export function getReminderCooldownKey(
   groupId: string,

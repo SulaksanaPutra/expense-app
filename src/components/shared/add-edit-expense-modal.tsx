@@ -6,7 +6,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import {
   ModalGuideReplayButton,
-  ModalSpotlightOverlay,
+  ModalInlineGuide,
 } from "@/components/shared/modal-inline-guide";
 import type { ShellMembershipResource, ShellUserResource } from "@/dto/shell";
 import type { UserSettingResource } from "@/dto/user-settings";
@@ -192,7 +192,7 @@ function AddEditExpenseModalInner({
           />
         }
         overlay={
-          <ModalSpotlightOverlay
+          <ModalInlineGuide
             scope="add-expense"
             open={open}
             replayEpoch={guideReplayEpoch}

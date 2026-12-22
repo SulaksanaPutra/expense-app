@@ -46,7 +46,11 @@ export function useFxRate({
           signal,
         );
         const rawRate = payload?.data?.rate;
-        if (typeof rawRate === "number" && Number.isFinite(rawRate) && rawRate > 0) {
+        if (
+          typeof rawRate === "number" &&
+          Number.isFinite(rawRate) &&
+          rawRate > 0
+        ) {
           return {
             rate: rawRate,
             source: payload?.data?.isFallback ? "fallback" : "live",
@@ -132,7 +136,10 @@ export function useDashboardFxRates(
   const canFetch = Boolean(foreignCurrenciesKey) && typeof fetch === "function";
 
   const { data } = useQuery<Record<string, number> | null>({
-    queryKey: fxKeys.dashboardBatch(effectiveDisplayCurrency, foreignCurrenciesKey),
+    queryKey: fxKeys.dashboardBatch(
+      effectiveDisplayCurrency,
+      foreignCurrenciesKey,
+    ),
     enabled: canFetch,
     staleTime: FX_RATE_STALE_TIME_MS,
     initialData: seededInitialData,
@@ -169,5 +176,3 @@ export function useDashboardFxRates(
 
   return foreignCurrenciesKey ? (data ?? undefined) : undefined;
 }
-
-export const useFxRates = useDashboardFxRates;

@@ -217,7 +217,8 @@ export function Dialog({
     if (!closeOnBackdropClick) return;
     const isBackdropEl = (target: EventTarget | null): boolean =>
       target === dialogRef.current ||
-      (target instanceof HTMLElement && target.dataset.dialogBackdrop === "true");
+      (target instanceof HTMLElement &&
+        target.dataset.dialogBackdrop === "true");
     const startedOnBackdrop =
       pointerDownTargetRef.current === null ||
       isBackdropEl(pointerDownTargetRef.current);
@@ -361,5 +362,3 @@ export function useModalInstanceKey(open: boolean, baseKey: string): string {
   }
   return state.key;
 }
-
-export const Modal = Dialog;
