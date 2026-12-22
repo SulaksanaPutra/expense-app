@@ -1,16 +1,14 @@
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { groupBalancesController } from "@/controllers/group-balances.controller";
+import { groupsController } from "@/controllers/groups.controller";
 import { securitySessionsController } from "@/controllers/security-sessions.controller";
 import { settlementHandlesController } from "@/controllers/settlement-handles.controller";
-import {
-  getCachedGroupsList,
-  getCachedShellContext,
-  getCachedUserSettings,
-} from "@/app/(app)/utils/cached-loaders";
+import { shellController } from "@/controllers/shell.controller";
+import { userSettingsController } from "@/controllers/user-settings.controller";
 import type { UserSettingResource } from "@/dto/user-settings";
 import { handleSsrError } from "@/lib/errors/ssr";
-import { RecordNotFoundError } from "@/lib/errors";
+import { RecordNotFoundError, UnauthenticatedError } from "@/lib/errors";
 import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
 
 async function loadSettingOrFallback<T>(
@@ -52,8 +50,8 @@ export default async function SettingsPage(): Promise<ReactNode> {
   let balancesResponse: Awaited<
     ReturnType<typeof groupBalancesController.listByUser>
   >;
-  let groupsResponse: Awaited<ReturnType<typeof getCachedGroupsList>>;
-  let shellResponse: Awaited<ReturnType<typeof getCachedShellContext>>;
+  let groupsResponse: Awaited<ReturnType<typeof groupsController.list>> | { data: never[] };
+  let shellResponse: Awaited<ReturnType<typeof shellController.getContext>>;
 
   try {
     [
@@ -64,7 +62,10 @@ export default async function SettingsPage(): Promise<ReactNode> {
       groupsResponse,
       shellResponse,
     ] = await Promise.all([
-      getCachedUserSettings(),
+      loadSettingOrFallback(
+        () => userSettingsController.get().then((res) => res.data),
+        null,
+      ),
       loadOrEmptyList(() => settlementHandlesController.list()),
       loadSettingOrFallback(
         () => securitySessionsController.list(requestMeta),
@@ -83,8 +84,8 @@ export default async function SettingsPage(): Promise<ReactNode> {
         },
       ),
       loadOrEmptyList(() => groupBalancesController.listByUser()),
-      getCachedGroupsList(100),
-      getCachedShellContext(),
+      loadOrEmptyList(() => groupsController.list({ pageSize: 100 })),
+      shellController.getContext({}),
     ]);
   } catch (err) {
     handleSsrError(err);

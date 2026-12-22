@@ -1,19 +1,17 @@
 import { redirect } from "next/navigation";
+import { billingCyclesController } from "@/controllers/billing-cycles.controller";
 import { expensesController } from "@/controllers/expenses.controller";
 import { fxController } from "@/controllers/fx.controller";
+import { groupBalancesController } from "@/controllers/group-balances.controller";
+import { groupCycleSummariesController } from "@/controllers/group-cycle-summaries.controller";
+import { groupDebtsController } from "@/controllers/group-debts.controller";
 import { groupMembersController } from "@/controllers/group-members.controller";
+import { groupsController } from "@/controllers/groups.controller";
+import { remindersController } from "@/controllers/reminders.controller";
+import { settlementsController } from "@/controllers/settlements.controller";
+import { shellController } from "@/controllers/shell.controller";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
-import {
-  getCachedBillingCyclesList,
-  getCachedGroupBalancesList,
-  getCachedGroupCycleSummariesList,
-  getCachedGroupDebtsList,
-  getCachedGroupsList,
-  getCachedRemindersList,
-  getCachedSettlementsList,
-  getCachedShellContext,
-} from "@/app/(app)/utils/cached-loaders";
 import { GROUP_STATUS } from "@/types";
 import {
   getCurrentCycleSlug,
@@ -46,8 +44,8 @@ async function loadDashboardSsrData(options?: {
     settlementsRes,
     billingCyclesRes,
   ] = await Promise.all([
-    getCachedShellContext(),
-    getCachedGroupsList(100),
+    shellController.getContext({}),
+    loadOrEmptyList(() => groupsController.list({ pageSize: 100 })),
     loadOrEmptyList(() =>
       expensesController.list({
         ...(selectedGroupId ? { groupId: selectedGroupId } : {}),
@@ -56,13 +54,19 @@ async function loadDashboardSsrData(options?: {
         pageSize: 50,
       }),
     ),
-    getCachedRemindersList(selectedGroupId),
-    getCachedGroupBalancesList(),
-    getCachedGroupDebtsList(),
-    getCachedGroupCycleSummariesList(currentCycleSlug),
-    getCachedGroupCycleSummariesList(prevCycleSlug),
-    getCachedSettlementsList(1, 200),
-    getCachedBillingCyclesList(),
+    loadOrEmptyList(() =>
+      remindersController.list(selectedGroupId ? { groupId: selectedGroupId } : {}),
+    ),
+    loadOrEmptyList(() => groupBalancesController.list()),
+    loadOrEmptyList(() => groupDebtsController.list()),
+    loadOrEmptyList(() =>
+      groupCycleSummariesController.list({ cycleSlug: currentCycleSlug }),
+    ),
+    loadOrEmptyList(() =>
+      groupCycleSummariesController.list({ cycleSlug: prevCycleSlug }),
+    ),
+    loadOrEmptyList(() => settlementsController.list({ page: 1, pageSize: 200 })),
+    loadOrEmptyList(() => billingCyclesController.list({})),
   ]);
 
   const user = shellRes.data.user;

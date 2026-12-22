@@ -5,16 +5,11 @@ import { groupCycleSummariesController } from "@/controllers/group-cycle-summari
 import { groupDebtsController } from "@/controllers/group-debts.controller";
 import { groupMembersController } from "@/controllers/group-members.controller";
 import { groupSettingsController } from "@/controllers/group-settings.controller";
+import { groupsController } from "@/controllers/groups.controller";
+import { remindersController } from "@/controllers/reminders.controller";
+import { shellController } from "@/controllers/shell.controller";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
-import {
-  getCachedGroupBalancesList,
-  getCachedGroupCycleSummariesList,
-  getCachedGroupDebtsList,
-  getCachedGroupsList,
-  getCachedRemindersList,
-  getCachedShellContext,
-} from "@/app/(app)/utils/cached-loaders";
 import { GROUP_STATUS } from "@/types";
 import { parseCycleParam } from "@/utils/url-state";
 import { SplitGroupsClient } from "./components/split-groups-client";
@@ -38,12 +33,12 @@ async function loadSplitGroupsSsrData(
     activeDebtsRes,
     activeSummariesRes,
   ] = await Promise.all([
-    getCachedShellContext(),
-    getCachedGroupsList(100),
-    getCachedRemindersList(),
-    getCachedGroupBalancesList(),
-    getCachedGroupDebtsList(),
-    getCachedGroupCycleSummariesList(cycleSlug),
+    shellController.getContext({}),
+    loadOrEmptyList(() => groupsController.list({ pageSize: 100 })),
+    loadOrEmptyList(() => remindersController.list({})),
+    loadOrEmptyList(() => groupBalancesController.list()),
+    loadOrEmptyList(() => groupDebtsController.list()),
+    loadOrEmptyList(() => groupCycleSummariesController.list({ cycleSlug })),
   ]);
 
   const user = shellRes.data.user;
