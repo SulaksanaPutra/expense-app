@@ -20,6 +20,7 @@ vi.mock("@google/genai", () => ({
 }));
 
 import { aiReportsService } from "@/services/ai-reports.service";
+import { AI_GEMINI_CONFIG } from "@/types";
 
 const ALICE_UUID = "11111111-1111-4111-8111-111111111111";
 const ALICE_2_UUID = "22222222-2222-4222-8222-222222222222";
@@ -225,6 +226,125 @@ describe("aiReportsService (#239)", () => {
     expect(mockGenerateContent).toHaveBeenCalledTimes(4);
   });
 
+  it("clears unresolved entity entries when a later round resolves to a single exact match", async () => {
+    const resolveEntities = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { id: ALICE_UUID, name: "Alice Chen" },
+        { id: ALICE_2_UUID, name: "Alice Park" },
+      ])
+      .mockResolvedValueOnce([{ id: ALICE_UUID, name: "Alice Chen" }]);
+
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: "resolve_entities",
+            args: { entityType: "USER", query: "Alice" },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: "resolve_entities",
+            args: { entityType: "USER", query: "Alice Chen" },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          status: "READY",
+          assistantMessage: "Showing Alice Chen's expenses.",
+          suggestedName: "Alice Chen Spend",
+          suggestedDescription: "Filtered to Alice Chen.",
+          spec: {
+            schemaVersion: 1,
+            dataset: "EXPENSE_REPORTS",
+            timeWindow: "SINGLE_CYCLE",
+            groupBy: [],
+            metrics: ["SUM_AMOUNT"],
+            filters: { paidByIds: [ALICE_UUID] },
+            sort: { field: "expense_date", direction: "DESC" },
+          },
+          scopeOverride: null,
+        }),
+      });
+
+    const result = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Show Alice Chen's expenses" }],
+      resolveEntities,
+    });
+
+    expect(resolveEntities).toHaveBeenCalledTimes(2);
+    expect(result.status).toBe("READY");
+    expect(result.spec?.filters.paidByIds).toEqual([ALICE_UUID]);
+    expect(result.resolvedEntities).toEqual([
+      { entityType: "USER", id: ALICE_UUID, label: "Alice Chen" },
+    ]);
+    expect(result.clarificationCandidates).toEqual([]);
+  });
+
+  it("deduplicates unresolved candidates across keys when remaining in CLARIFY", async () => {
+    const resolveEntities = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { id: ALICE_UUID, name: "Alice Chen" },
+        { id: ALICE_2_UUID, name: "Alice Park" },
+      ])
+      .mockResolvedValueOnce([
+        { id: ALICE_UUID, name: "Alice Chen" },
+        { id: ALICE_2_UUID, name: "Alice Park" },
+      ]);
+
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: "resolve_entities",
+            args: { entityType: "USER", query: "Alice" },
+          },
+          {
+            name: "resolve_entities",
+            args: { entityType: "USER", query: "Ali" },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          status: "READY",
+          assistantMessage: "Which Alice?",
+          suggestedName: null,
+          suggestedDescription: null,
+          spec: {
+            schemaVersion: 1,
+            dataset: "EXPENSE_REPORTS",
+            timeWindow: "SINGLE_CYCLE",
+            groupBy: [],
+            metrics: ["SUM_AMOUNT"],
+            filters: {},
+            sort: { field: "expense_date", direction: "DESC" },
+          },
+          scopeOverride: null,
+        }),
+      });
+
+    const result = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Show Alice's expenses" }],
+      resolveEntities,
+    });
+
+    expect(result.status).toBe("CLARIFY");
+    expect(result.assistantMessage).toBe(
+      AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE,
+    );
+    expect(result.spec).toBeNull();
+    expect(result.clarificationCandidates).toEqual([
+      { entityType: "USER", id: ALICE_UUID, label: "Alice Chen" },
+      { entityType: "USER", id: ALICE_2_UUID, label: "Alice Park" },
+    ]);
+  });
+
   it("uses strictly server-side resolveEntities candidates on CLARIFY and ignores hallucinated LLM candidates", async () => {
     const ambiguousResolve = vi.fn().mockResolvedValue([
       { id: ALICE_UUID, name: "Alice Chen" },
@@ -260,6 +380,7 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(ambiguousResult.status).toBe("CLARIFY");
+    expect(ambiguousResult.assistantMessage).toBe("Which Alice did you mean?");
     expect(ambiguousResult.spec).toBeNull();
     expect(ambiguousResult.clarificationCandidates).toEqual([
       { entityType: "USER", id: ALICE_UUID, label: "Alice Chen" },
@@ -301,6 +422,9 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(unmatchedResult.status).toBe("CLARIFY");
+    expect(unmatchedResult.assistantMessage).toBe(
+      AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE,
+    );
     expect(unmatchedResult.spec).toBeNull();
     expect(unmatchedResult.clarificationCandidates).toEqual([]);
   });
@@ -331,7 +455,92 @@ describe("aiReportsService (#239)", () => {
     });
 
     expect(result.status).toBe("CLARIFY");
+    expect(result.assistantMessage).toBe(
+      AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE,
+    );
     expect(result.spec).toBeNull();
+  });
+
+  it("does not pre-seed verifiedUserIds from unauthorized currentSpec.filters.paidByIds", async () => {
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: "READY",
+        assistantMessage: "Here are the filtered expenses.",
+        suggestedName: "Injected Spend",
+        suggestedDescription: null,
+        spec: {
+          schemaVersion: 1,
+          dataset: "EXPENSE_REPORTS",
+          timeWindow: "SINGLE_CYCLE",
+          groupBy: [],
+          metrics: ["SUM_AMOUNT"],
+          filters: { paidByIds: [HALLUCINATED_UUID] },
+          sort: { field: "expense_date", direction: "DESC" },
+        },
+        scopeOverride: null,
+      }),
+    });
+
+    const unauthorizedResult = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Keep current filter" }],
+      currentSpec: {
+        schemaVersion: 1,
+        dataset: "EXPENSE_REPORTS",
+        timeWindow: "SINGLE_CYCLE",
+        groupBy: [],
+        metrics: ["SUM_AMOUNT"],
+        filters: { paidByIds: [HALLUCINATED_UUID] },
+        filterControls: [],
+        sort: { field: "expense_date", direction: "DESC" },
+      },
+      allowedUserIds: new Set([ALICE_UUID]),
+      resolveEntities: vi.fn(),
+    });
+
+    expect(unauthorizedResult.status).toBe("CLARIFY");
+    expect(unauthorizedResult.assistantMessage).toBe(
+      AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE,
+    );
+    expect(unauthorizedResult.spec).toBeNull();
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: "READY",
+        assistantMessage: "Here are Alice's expenses.",
+        suggestedName: "Alice Spend",
+        suggestedDescription: null,
+        spec: {
+          schemaVersion: 1,
+          dataset: "EXPENSE_REPORTS",
+          timeWindow: "SINGLE_CYCLE",
+          groupBy: [],
+          metrics: ["SUM_AMOUNT"],
+          filters: { paidByIds: [ALICE_UUID] },
+          sort: { field: "expense_date", direction: "DESC" },
+        },
+        scopeOverride: null,
+      }),
+    });
+
+    const allowedResult = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Sort by date ascending" }],
+      currentSpec: {
+        schemaVersion: 1,
+        dataset: "EXPENSE_REPORTS",
+        timeWindow: "SINGLE_CYCLE",
+        groupBy: [],
+        metrics: ["SUM_AMOUNT"],
+        filters: { paidByIds: [ALICE_UUID] },
+        filterControls: [],
+        sort: { field: "expense_date", direction: "DESC" },
+      },
+      allowedUserIds: new Set([ALICE_UUID]),
+      resolveEntities: vi.fn(),
+    });
+
+    expect(allowedResult.status).toBe("READY");
+    expect(allowedResult.assistantMessage).toBe("Here are Alice's expenses.");
+    expect(allowedResult.spec?.filters.paidByIds).toEqual([ALICE_UUID]);
   });
 
   it("normalizes mismatched sort.field for grouped vs ungrouped specs and bounds search/categories filters", async () => {
@@ -369,7 +578,7 @@ describe("aiReportsService (#239)", () => {
     expect(grouped.spec?.sort.field).toBe("SUM_AMOUNT");
     expect(grouped.spec?.filters.search).toHaveLength(200);
     expect(grouped.spec?.filters.categories).toHaveLength(50);
-    expect(grouped.spec?.filters.categories?.[0]).toHaveLength(100);
+    expect(grouped.spec?.filters.categories?.[0]).toHaveLength(80);
 
     mockGenerateContent.mockResolvedValueOnce({
       text: JSON.stringify({
@@ -622,5 +831,185 @@ describe("aiReportsService (#239)", () => {
 
     expect(triedModels).toEqual(["model-primary", "model-secondary"]);
     expect(result.assistantMessage).toBe("Handled on fallback model.");
+  });
+
+  it("uses a fresh AbortController per attempt so a model 1 timeout falls back cleanly to model 2", async () => {
+    vi.useFakeTimers();
+    process.env.GEMINI_MODELS = "model-timeout-1:15,model-timeout-2:5";
+    const triedModels: string[] = [];
+    const capturedSignals: Array<AbortSignal | undefined> = [];
+
+    mockGenerateContent.mockImplementation(
+      (req: { model: string; config?: { abortSignal?: AbortSignal } }) => {
+        triedModels.push(req.model);
+        capturedSignals.push(req.config?.abortSignal);
+        if (triedModels.length === 1) {
+          return new Promise(() => {});
+        }
+        return Promise.resolve({
+          text: JSON.stringify({
+            status: "UNSUPPORTED",
+            assistantMessage: "Fallback succeeded after timeout.",
+            suggestedName: null,
+            suggestedDescription: null,
+            spec: null,
+            scopeOverride: null,
+          }),
+        });
+      },
+    );
+
+    const pending = aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Show net balances" }],
+      resolveEntities: vi.fn(),
+    });
+
+    await vi.advanceTimersByTimeAsync(17_500);
+    const result = await pending;
+
+    expect(triedModels).toEqual(["model-timeout-1", "model-timeout-2"]);
+    expect(capturedSignals[0]?.aborted).toBe(true);
+    expect(capturedSignals[1]?.aborted).toBe(false);
+    expect(result.assistantMessage).toBe("Fallback succeeded after timeout.");
+  });
+
+  it("truncates an 81-char category to 80 chars while preserving an 80-char category", async () => {
+    const exact80 = "a".repeat(80);
+    const over81 = "b".repeat(81);
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: "READY",
+        assistantMessage: "Boundary test",
+        suggestedName: "Boundary",
+        suggestedDescription: null,
+        spec: {
+          schemaVersion: 1,
+          dataset: "EXPENSE_REPORTS",
+          timeWindow: "SINGLE_CYCLE",
+          groupBy: [],
+          metrics: ["SUM_AMOUNT"],
+          filters: { categories: [exact80, over81] },
+          sort: { field: "expense_date", direction: "DESC" },
+        },
+        scopeOverride: null,
+      }),
+    });
+
+    const result = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "Boundary test" }],
+      resolveEntities: vi.fn(),
+    });
+
+    expect(result.status).toBe("READY");
+    expect(result.spec?.filters.categories).toEqual([exact80, "b".repeat(80)]);
+  });
+
+  it.each([502, 504])(
+    "falls back cleanly to model 2 with a non-aborted signal on HTTP %i",
+    async (status) => {
+      process.env.GEMINI_MODELS = `model-${status}-1:15,model-${status}-2:5`;
+      const triedModels: string[] = [];
+      const capturedSignals: Array<AbortSignal | undefined> = [];
+
+      mockGenerateContent.mockImplementation(
+        async (req: {
+          model: string;
+          config?: { abortSignal?: AbortSignal };
+        }) => {
+          triedModels.push(req.model);
+          capturedSignals.push(req.config?.abortSignal);
+          if (triedModels.length === 1) {
+            throw Object.assign(new Error(`HTTP ${status}`), { status });
+          }
+          return {
+            text: JSON.stringify({
+              status: "UNSUPPORTED",
+              assistantMessage: `Fallback succeeded after ${status}.`,
+              suggestedName: null,
+              suggestedDescription: null,
+              spec: null,
+              scopeOverride: null,
+            }),
+          };
+        },
+      );
+
+      const result = await aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "Show net balances" }],
+        resolveEntities: vi.fn(),
+      });
+
+      expect(triedModels).toEqual([`model-${status}-1`, `model-${status}-2`]);
+      expect(capturedSignals[0]?.aborted).toBe(false);
+      expect(capturedSignals[1]?.aborted).toBe(false);
+      expect(result.assistantMessage).toBe(
+        `Fallback succeeded after ${status}.`,
+      );
+    },
+  );
+
+  it("short-circuits immediately without calling Gemini when parent signal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "Show spend" }],
+        resolveEntities: vi.fn(),
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(AiServiceUnavailableError);
+
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+  });
+
+  it("aborts in-flight attempt and prevents fallback model calls when parent signal aborts", async () => {
+    process.env.GEMINI_MODELS = "model-abort-1:15,model-abort-2:5";
+    const controller = new AbortController();
+    const triedModels: string[] = [];
+    let capturedSignal: AbortSignal | undefined;
+
+    mockGenerateContent.mockImplementation(
+      (req: { model: string; config?: { abortSignal?: AbortSignal } }) => {
+        triedModels.push(req.model);
+        capturedSignal = req.config?.abortSignal;
+        controller.abort();
+        return new Promise(() => {});
+      },
+    );
+
+    await expect(
+      aiReportsService.interpretQuickChatPrompt({
+        messages: [{ role: "user", content: "Show spend" }],
+        resolveEntities: vi.fn(),
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(AiServiceUnavailableError);
+
+    expect(triedModels).toEqual(["model-abort-1"]);
+    expect(capturedSignal?.aborted).toBe(true);
+  });
+
+  it("prevents fallback model calls when parent signal aborts on a retryable HTTP 429 error", async () => {
+    process.env.GEMINI_MODELS = "model-abort-429-1:15,model-abort-429-2:5";
+    const controller = new AbortController();
+    const triedModels: string[] = [];
+
+    mockGenerateContent.mockImplementation(async (req: { model: string }) => {
+      triedModels.push(req.model);
+      controller.abort();
+      throw Object.assign(new Error("429 RESOURCE_EXHAUSTED"), { status: 429 });
+    });
+
+    await expect(
+      aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "Show spend" }],
+        resolveEntities: vi.fn(),
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(AiServiceUnavailableError);
+
+    expect(triedModels).toEqual(["model-abort-429-1"]);
   });
 });

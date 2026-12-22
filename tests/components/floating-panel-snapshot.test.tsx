@@ -224,6 +224,100 @@ describe("PageSnapshotContext", () => {
     expect(screen.getByTestId("snapshot-inspector")).toHaveTextContent("null");
   });
 
+  it("deduplicates identical serialized snapshots and clears only on null transition or unmount", () => {
+    const initial = makeSnapshot();
+    const duplicate = makeSnapshot();
+    const updated = makeSnapshot({ cycleSlug: "2026-12" });
+
+    const seenSnapshots: Array<HelperPageSnapshotRequest | null> = [];
+    function SnapshotRecorder() {
+      const { snapshot } = usePageSnapshot();
+      React.useEffect(() => {
+        seenSnapshots.push(snapshot);
+      }, [snapshot]);
+      return (
+        <pre data-testid="snapshot-inspector">
+          {snapshot ? JSON.stringify(snapshot) : "null"}
+        </pre>
+      );
+    }
+
+    const { rerender } = render(
+      <PageSnapshotProvider>
+        <SnapshotPublisher snapshot={initial} />
+        <SnapshotRecorder />
+      </PageSnapshotProvider>,
+    );
+
+    expect(seenSnapshots).toEqual([null, initial]);
+
+    // New object reference with identical serialized content must not republish
+    rerender(
+      <PageSnapshotProvider>
+        <SnapshotPublisher snapshot={duplicate} />
+        <SnapshotRecorder />
+      </PageSnapshotProvider>,
+    );
+
+    expect(seenSnapshots).toEqual([null, initial]);
+
+    // Updating snapshot must publish next snapshot directly without intermediate null clear
+    rerender(
+      <PageSnapshotProvider>
+        <SnapshotPublisher snapshot={updated} />
+        <SnapshotRecorder />
+      </PageSnapshotProvider>,
+    );
+
+    expect(seenSnapshots).toEqual([null, initial, updated]);
+
+    // Transitioning to null clears snapshot once
+    rerender(
+      <PageSnapshotProvider>
+        <SnapshotPublisher snapshot={null} />
+        <SnapshotRecorder />
+      </PageSnapshotProvider>,
+    );
+
+    expect(seenSnapshots).toEqual([null, initial, updated, null]);
+
+    // Staying null does not trigger redundant clears
+    rerender(
+      <PageSnapshotProvider>
+        <SnapshotPublisher snapshot={null} />
+        <SnapshotRecorder />
+      </PageSnapshotProvider>,
+    );
+
+    expect(seenSnapshots).toEqual([null, initial, updated, null]);
+
+    // Re-publishing after null and unmounting clears the snapshot
+    rerender(
+      <PageSnapshotProvider>
+        <SnapshotPublisher snapshot={initial} />
+        <SnapshotRecorder />
+      </PageSnapshotProvider>,
+    );
+
+    expect(seenSnapshots).toEqual([null, initial, updated, null, initial]);
+
+    rerender(
+      <PageSnapshotProvider>
+        {null}
+        <SnapshotRecorder />
+      </PageSnapshotProvider>,
+    );
+
+    expect(seenSnapshots).toEqual([
+      null,
+      initial,
+      updated,
+      null,
+      initial,
+      null,
+    ]);
+  });
+
   it("resets snapshot automatically when pathname transitions", () => {
     const initial = makeSnapshot({
       pageId: "dashboard",

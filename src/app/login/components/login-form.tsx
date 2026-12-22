@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { isPasskeyDisabledError } from "@/utils/auth-errors";
-import { parseJsonSafe, fetchResponse} from "@/utils/http";
+import { parseJsonSafe, fetchResponse } from "@/utils/http";
 import { DEFAULT_AUTH_REDIRECT, sanitizeRedirectPath } from "@/utils/url-state";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -155,11 +155,12 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       });
 
       const payload = await parseJsonSafe<{
-        data?: { redirectUrl?: string };
+        data?: { url?: string };
         error?: string;
       }>(response, {}, "login-form:googleSignIn");
 
-      if (!response.ok || !payload.data?.redirectUrl) {
+      const targetUrl = payload.data?.url;
+      if (!response.ok || !targetUrl) {
         setAuthError(
           payload.error || "Unable to start Google sign-in. Please try again.",
         );
@@ -167,7 +168,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         return;
       }
 
-      window.location.assign(payload.data.redirectUrl);
+      window.location.assign(targetUrl);
     } catch (error) {
       setAuthError(
         error instanceof Error
@@ -206,18 +207,20 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       const payload = await parseJsonSafe<{
         data?: { redirectUrl?: string };
         error?: string;
-        code?: string;
+        details?: { code?: string };
       }>(response, {}, "login-form:passkeySignIn");
 
       if (!response.ok) {
         const errInfo = {
           status: response.status,
-          code: payload.code,
+          code: payload.details?.code,
           message: payload.error,
         };
         setAuthError(
           isPasskeyDisabledError(errInfo)
-            ? payload.error || PASSKEY_DISABLED_SIGNIN_MESSAGE
+            ? isPasskeyDisabledError(payload.error)
+              ? payload.error || PASSKEY_DISABLED_SIGNIN_MESSAGE
+              : PASSKEY_DISABLED_SIGNIN_MESSAGE
             : payload.error || "Passkey sign-in failed. Please try again.",
         );
         setIsSigningInPasskey(false);

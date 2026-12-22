@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/select";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import {
   ModalGuideReplayButton,
-  ModalSpotlightOverlay,
+  ModalInlineGuide,
 } from "@/components/shared/modal-inline-guide";
 import type { ShellMembershipResource } from "@/dto/shell";
 import type { GroupMemberResource } from "@/dto/group-members";
@@ -153,7 +153,7 @@ function CreateGroupModalInner({
         />
       }
       overlay={
-        <ModalSpotlightOverlay
+        <ModalInlineGuide
           scope="create-group"
           open={open}
           replayEpoch={guideReplayEpoch}
@@ -231,79 +231,82 @@ function CreateGroupModalInner({
 
         {!isEdit && (
           <>
-        <div data-modal-tour="rules" className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="text-body-sm font-medium text-on-surface">
-                Default Split Method
-              </span>
-              <InfoTooltip
-                label="About Default Split Rule"
-                content="Pre-selects the split method for new expenses in this group. You can still override it on any individual expense."
+            <div data-modal-tour="rules" className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="text-body-sm font-medium text-on-surface">
+                    Default Split Method
+                  </span>
+                  <InfoTooltip
+                    label="About Default Split Rule"
+                    content="Pre-selects the split method for new expenses in this group. You can still override it on any individual expense."
+                  />
+                </span>
+                <SegmentedControl
+                  id="create-group-split-method"
+                  idPrefix="create-group-split-method"
+                  role="radiogroup"
+                  ariaLabel="Default Split Method"
+                  variant="pill-tabs"
+                  fullWidth
+                  options={SPLIT_METHOD_OPTIONS}
+                  value={state.splitMethod}
+                  onChange={state.setSplitMethod}
+                  className="h-11"
+                />
+              </div>
+
+              <Select
+                id="create-group-currency-select"
+                label="Currency"
+                aria-label="Currency"
+                options={CURRENCY_OPTIONS}
+                value={state.baseCurrency}
+                onChange={state.setBaseCurrency}
               />
-            </span>
-            <SegmentedControl
-              id="create-group-split-method"
-              idPrefix="create-group-split-method"
-              role="radiogroup"
-              ariaLabel="Default Split Method"
-              variant="pill-tabs"
-              fullWidth
-              options={SPLIT_METHOD_OPTIONS}
-              value={state.splitMethod}
-              onChange={state.setSplitMethod}
-              className="h-11"
+            </div>
+
+            <CreateGroupMembersSection
+              isEdit={isEdit}
+              visibleMemberCount={state.visibleMemberCount}
+              currentUserName={currentUserName}
+              existingActiveMembers={state.existingActiveMembers}
+              memberEmailInput={state.memberEmailInput}
+              guestNameInput={state.guestNameInput}
+              addedEmails={state.addedEmails}
+              addedGuests={state.addedGuests}
+              memberEmailError={state.errors.memberEmail}
+              onMemberEmailChange={(val) => {
+                state.setMemberEmailInput(val);
+                if (state.errors.memberEmail) {
+                  state.setErrors((prev) => ({
+                    ...prev,
+                    memberEmail: undefined,
+                  }));
+                }
+              }}
+              onAddMemberEmail={state.handleAddMemberEmail}
+              onRemoveAddedEmail={(email) =>
+                state.setAddedEmails((prev) =>
+                  prev.filter((item) => item !== email),
+                )
+              }
+              onGuestNameChange={state.setGuestNameInput}
+              onAddGuestName={state.handleAddGuestName}
+              onRemoveGuestName={(guestName) =>
+                state.setAddedGuests((prev) =>
+                  prev.filter((g) => g !== guestName),
+                )
+              }
+              onRemoveExistingMember={(userId) =>
+                state.setRemovedMemberIds((prev) =>
+                  prev.includes(userId) ? prev : [...prev, userId],
+                )
+              }
             />
-          </div>
-
-          <Select
-            id="create-group-currency-select"
-            label="Currency"
-            aria-label="Currency"
-            options={CURRENCY_OPTIONS}
-            value={state.baseCurrency}
-            onChange={state.setBaseCurrency}
-          />
-        </div>
-
-        <CreateGroupMembersSection
-          isEdit={isEdit}
-          visibleMemberCount={state.visibleMemberCount}
-          currentUserName={currentUserName}
-          existingActiveMembers={state.existingActiveMembers}
-          memberEmailInput={state.memberEmailInput}
-          guestNameInput={state.guestNameInput}
-          addedEmails={state.addedEmails}
-          addedGuests={state.addedGuests}
-          memberEmailError={state.errors.memberEmail}
-          onMemberEmailChange={(val) => {
-            state.setMemberEmailInput(val);
-            if (state.errors.memberEmail) {
-              state.setErrors((prev) => ({ ...prev, memberEmail: undefined }));
-            }
-          }}
-          onAddMemberEmail={state.handleAddMemberEmail}
-          onRemoveAddedEmail={(email) =>
-            state.setAddedEmails((prev) =>
-              prev.filter((item) => item !== email),
-            )
-          }
-          onGuestNameChange={state.setGuestNameInput}
-          onAddGuestName={state.handleAddGuestName}
-          onRemoveGuestName={(guestName) =>
-            state.setAddedGuests((prev) => prev.filter((g) => g !== guestName))
-          }
-          onRemoveExistingMember={(userId) =>
-            state.setRemovedMemberIds((prev) =>
-              prev.includes(userId) ? prev : [...prev, userId],
-            )
-          }
-        />
           </>
         )}
       </form>
     </Dialog>
   );
 }
-
-export const CreateEditGroupModal = CreateGroupModal;

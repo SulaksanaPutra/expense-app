@@ -207,7 +207,10 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
       .join(" ");
 
     const monthLabel = React.useMemo(() => {
-      return formatUtcDate(new Date(Date.UTC(viewMonth.year, viewMonth.month, 1)), { month: "long", year: "numeric" });
+      return formatUtcDate(
+        new Date(Date.UTC(viewMonth.year, viewMonth.month, 1)),
+        { month: "long", year: "numeric" },
+      );
     }, [viewMonth.year, viewMonth.month]);
 
     const calendarDays = React.useMemo(() => {

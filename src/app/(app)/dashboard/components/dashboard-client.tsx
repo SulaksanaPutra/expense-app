@@ -17,6 +17,7 @@ import { resolveScopedGroups } from "@/components/shared/hooks/use-group-queries
 import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
 import { useActiveGroup } from "@/components/shell/active-group-context";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
+import { stepCycleSlug } from "@/utils/cycles";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 import type { ExpenseResource } from "@/dto/expenses";
@@ -34,7 +35,6 @@ import {
 import {
   formatCycleRangePill,
   formatShortCycleLabel,
-  stepCycleSlugSafe,
   useDashboardLedgerState,
   useIsDesktop,
 } from "../hooks/use-dashboard-ledger";
@@ -243,9 +243,7 @@ export function DashboardClient({
 
   const cycleLabel = formatCycleLabel(cycle);
   const shortCycleLabel = formatShortCycleLabel(cycle);
-  const prevShortCycleLabel = formatShortCycleLabel(
-    stepCycleSlugSafe(cycle, -1),
-  );
+  const prevShortCycleLabel = formatShortCycleLabel(stepCycleSlug(cycle, -1));
   const cycleRangePill = formatCycleRangePill(
     cycle,
     derived.activeLedgerGroup?.cycleResetDay ??

@@ -4,13 +4,19 @@ import type {
   AiQuickChatDataResource,
   AiQuickChatRequest,
   AiQuickChatResponse,
+  AiReportStatusResponse,
 } from "@/dto/ai-reports";
 import type { ApiErrorResponse } from "@/dto/common";
 import type { ReportSpecRequest } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import {
+  AI_REPORT_STATUS_REASON,
+  type AiReportStatusReason,
+} from "@/types/report-templates";
+import {
   AI_REPORT_CLIENT_LIMITS,
   AI_REPORT_FALLBACK_REASON,
+  AI_REPORT_LIMITS,
   AI_REPORT_RESPONSE_SOURCE,
   type AiReportContextHandshakeEntry,
   type AiReportCooldownState,
@@ -29,7 +35,10 @@ import {
 } from "@/utils/ai-report-ui-types";
 import { fetchResponse, parseJsonSafe } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { buildSamplePreviewExecution } from "./ai-report-builder-helpers";
+import {
+  buildSamplePreviewExecution,
+  FILTER_CONTROL_DEFAULT_LABELS,
+} from "./ai-report-builder-helpers";
 import { buildDeterministicOptionCatalog } from "./ai-report-deterministic-catalog";
 import {
   evaluateInternalReportTurn,
@@ -38,7 +47,7 @@ import {
 
 export const REPORT_RESPONSE_SOURCE = AI_REPORT_RESPONSE_SOURCE;
 export const REPORT_FALLBACK_REASON = AI_REPORT_FALLBACK_REASON;
-export const REPORT_CLIENT_LIMITS = {
+const REPORT_CLIENT_LIMITS = {
   CLIENT_TIMEOUT_MS: AI_REPORT_CLIENT_LIMITS.CLIENT_TIMEOUT_MS,
   PROBE_TIMEOUT_MS: AI_REPORT_CLIENT_LIMITS.PROBE_TIMEOUT_MS,
   FALLBACK_COOLDOWN_MS: AI_REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS,
@@ -57,9 +66,13 @@ export type {
 } from "@/utils/ai-report-ui-types";
 
 const FALLBACK_HTTP_STATUSES = new Set([500, 502, 503, 504]);
-const LOCAL_DEV_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
-const defaultCooldownState: AiReportCooldownState = {
+export const builderCooldownState: AiReportCooldownState = {
+  untilMs: 0,
+  reason: null,
+};
+
+export const quickChatCooldownState: AiReportCooldownState = {
   untilMs: 0,
   reason: null,
 };
@@ -67,11 +80,6 @@ const defaultCooldownState: AiReportCooldownState = {
 function isReportClientOffline(override?: () => boolean): boolean {
   if (typeof override === "function") {
     return !override();
-  }
-  const hostname =
-    typeof window !== "undefined" ? (window.location?.hostname ?? "") : "";
-  if (LOCAL_DEV_HOSTS.has(hostname)) {
-    return false;
   }
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
@@ -86,23 +94,28 @@ function recordReportCooldown(
   state.reason = reason;
 }
 
-export function resetReportLiveCooldown(
-  state: AiReportCooldownState = defaultCooldownState,
-): void {
-  state.untilMs = 0;
-  state.reason = null;
+export function resetReportLiveCooldown(state?: AiReportCooldownState): void {
+  if (state) {
+    state.untilMs = 0;
+    state.reason = null;
+    return;
+  }
+  builderCooldownState.untilMs = 0;
+  builderCooldownState.reason = null;
+  quickChatCooldownState.untilMs = 0;
+  quickChatCooldownState.reason = null;
 }
 
 export function isReportLiveCooldownActive(
   nowMs: number = Date.now(),
-  state: AiReportCooldownState = defaultCooldownState,
+  state: AiReportCooldownState = builderCooldownState,
 ): boolean {
   return state.untilMs > nowMs;
 }
 
-export function getReportLiveCooldownReason(
+function getReportLiveCooldownReason(
   nowMs: number = Date.now(),
-  state: AiReportCooldownState = defaultCooldownState,
+  state: AiReportCooldownState = builderCooldownState,
 ): AiReportFallbackReason | null {
   if (state.untilMs <= nowMs) {
     return null;
@@ -175,7 +188,7 @@ function toDataSpec(
   };
 }
 
-function toSpecRequestFromDataSpec(
+export function toSpecRequestFromDataSpec(
   spec: AiBuilderChatDataResource["spec"] | null | undefined,
   fallback: ReportSpecRequest,
 ): ReportSpecRequest {
@@ -211,7 +224,7 @@ function toSpecRequestFromDataSpec(
           ? [
               {
                 key: key as ReportSpecRequest["filterControls"][number]["key"],
-                label: key,
+                label: FILTER_CONTROL_DEFAULT_LABELS[key] ?? key,
                 control,
                 ...(key === "search" && spec.filterSearchFields?.length
                   ? { searchFields: [...spec.filterSearchFields] }
@@ -320,19 +333,27 @@ export function buildContextHandshakeMessages(
     );
   }
 
+  const maxLen = AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH;
   const handshakeNote = `[Context handshake]\n${parts.join("\n")}`;
 
   for (let idx = cloned.length - 1; idx >= 0; idx -= 1) {
     if (cloned[idx].role === "user") {
+      const base = cloned[idx].content;
+      const separator = "\n\n";
+      const budget = maxLen - base.length - separator.length;
+      const content =
+        budget <= 0
+          ? base.slice(0, maxLen)
+          : `${base}${separator}${handshakeNote.slice(0, budget)}`;
       cloned[idx] = {
         role: "user",
-        content: `${cloned[idx].content}\n\n${handshakeNote}`,
+        content,
       };
       return cloned;
     }
   }
 
-  cloned.push({ role: "user", content: handshakeNote });
+  cloned.push({ role: "user", content: handshakeNote.slice(0, maxLen) });
   return cloned;
 }
 
@@ -457,7 +478,7 @@ export async function sendReportBuilderMessage(
   const timeoutMs = params.timeoutMs ?? REPORT_CLIENT_LIMITS.CLIENT_TIMEOUT_MS;
   const cooldownMs =
     params.cooldownMs ?? REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;
-  const cooldownState = params.cooldownState ?? defaultCooldownState;
+  const cooldownState = params.cooldownState ?? builderCooldownState;
   const latestUserText = getLatestUserMessage(params.messages);
 
   if (!params.forceLive) {
@@ -656,6 +677,10 @@ export async function sendReportBuilderMessage(
   }
 }
 
+type DeterministicQuickExecResult =
+  | { ok: true; payload: ReportExecutionResponse }
+  | { ok: false; error: ReportClientErrorResult };
+
 async function executeDeterministicQuickSpec(params: {
   spec: ReportSpecRequest;
   groupId?: string | null;
@@ -664,10 +689,20 @@ async function executeDeterministicQuickSpec(params: {
   isOnline: () => boolean;
   timeoutMs: number;
   signal?: AbortSignal;
-}): Promise<ReportExecutionResponse> {
+}): Promise<DeterministicQuickExecResult> {
   const effectiveCycleSlug = params.cycleSlug || "";
   if (isReportClientOffline(params.isOnline)) {
-    return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+    return {
+      ok: false,
+      error: {
+        ok: false,
+        status: 0,
+        tone: "warning",
+        title: "Unable to run Quick Report Chat",
+        description:
+          "You appear to be offline. Reconnect to the internet to load live report data.",
+      },
+    };
   }
 
   const hasSpecificGroup =
@@ -696,7 +731,24 @@ async function executeDeterministicQuickSpec(params: {
       signal: controller.signal,
     });
     if (!response.ok) {
-      return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+      const errorPayload = await parseJsonSafe<Partial<ApiErrorResponse> | null>(
+        response,
+        null,
+        "reports-execute-quick-error",
+      );
+      return {
+        ok: false,
+        error: mapHardHttpError(
+          response.status,
+          typeof errorPayload?.code === "string"
+            ? errorPayload.code
+            : undefined,
+          typeof errorPayload?.error === "string"
+            ? errorPayload.error
+            : undefined,
+          "Quick Report Chat",
+        ),
+      };
     }
     const payload = await parseJsonSafe<ReportExecutionResponse | null>(
       response,
@@ -704,14 +756,34 @@ async function executeDeterministicQuickSpec(params: {
       "reports-execute-quick",
     );
     if (!payload?.data) {
-      return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+      return {
+        ok: false,
+        error: {
+          ok: false,
+          status: 500,
+          tone: "error",
+          title: "Unable to run Quick Report Chat",
+          description:
+            "Received an invalid response while loading live report data. Please try again.",
+        },
+      };
     }
-    return payload;
+    return { ok: true, payload };
   } catch (err) {
     if (params.signal?.aborted) {
       throw err;
     }
-    return buildSamplePreviewExecution(params.spec, effectiveCycleSlug);
+    return {
+      ok: false,
+      error: {
+        ok: false,
+        status: 500,
+        tone: "error",
+        title: "Unable to run Quick Report Chat",
+        description:
+          "Something went wrong while loading live report data. Please try again.",
+      },
+    };
   } finally {
     cleanup();
   }
@@ -725,7 +797,7 @@ export async function sendQuickReportChatMessage(
   const timeoutMs = params.timeoutMs ?? REPORT_CLIENT_LIMITS.CLIENT_TIMEOUT_MS;
   const cooldownMs =
     params.cooldownMs ?? REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;
-  const cooldownState = params.cooldownState ?? defaultCooldownState;
+  const cooldownState = params.cooldownState ?? quickChatCooldownState;
   const latestUserText = getLatestUserMessage(params.messages);
   const currentSpec = params.currentSpec ?? createDefaultQuickSpec();
   const effectiveCycleSlug = params.anchorCycleSlug ?? "";
@@ -745,18 +817,22 @@ export async function sendQuickReportChatMessage(
       internalTurn.outcome === "CLARIFY"
     ) {
       const nextSpec = internalTurn.spec ?? currentSpec;
-      const execution =
-        internalTurn.outcome === "HANDLED"
-          ? await executeDeterministicQuickSpec({
-              spec: nextSpec,
-              groupId: params.activeGroupId,
-              cycleSlug: effectiveCycleSlug,
-              groups: params.groups,
-              isOnline: () => !isReportClientOffline(params.isOnline),
-              timeoutMs,
-              signal: params.signal,
-            })
-          : null;
+      let execution: ReportExecutionResponse | null = null;
+      if (internalTurn.outcome === "HANDLED") {
+        const execResult = await executeDeterministicQuickSpec({
+          spec: nextSpec,
+          groupId: params.activeGroupId,
+          cycleSlug: effectiveCycleSlug,
+          groups: params.groups,
+          isOnline: () => !isReportClientOffline(params.isOnline),
+          timeoutMs,
+          signal: params.signal,
+        });
+        if (!execResult.ok) {
+          return execResult.error;
+        }
+        execution = execResult.payload;
+      }
       const emptyPreview = execution?.data ?? buildEmptyPreview();
 
       const data: AiQuickChatDataResource = {
@@ -944,11 +1020,23 @@ export async function sendQuickReportChatMessage(
   }
 }
 
+function mapStatusReasonToFallbackReason(
+  statusReason: AiReportStatusReason | undefined,
+): AiReportFallbackReason {
+  switch (statusReason) {
+    case AI_REPORT_STATUS_REASON.MISSING_API_KEY:
+    case AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN:
+      return REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE;
+    default:
+      return REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE;
+  }
+}
+
 export async function probeReportLiveAi(
   params: ProbeReportLiveAiParams = {},
 ): Promise<ReportProbeResult> {
   const nowFn = params.now ?? Date.now;
-  const cooldownState = params.cooldownState ?? defaultCooldownState;
+  const cooldownState = params.cooldownState ?? builderCooldownState;
   const timeoutMs = params.timeoutMs ?? REPORT_CLIENT_LIMITS.PROBE_TIMEOUT_MS;
   const cooldownMs =
     params.cooldownMs ?? REPORT_CLIENT_LIMITS.FALLBACK_COOLDOWN_MS;
@@ -963,37 +1051,34 @@ export async function probeReportLiveAi(
     return { ok: false, reason: REPORT_FALLBACK_REASON.OFFLINE };
   }
 
-  const { controller, didTimeout, cleanup } =
-    createLinkedAbortController(timeoutMs);
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(
+    timeoutMs,
+    params.signal,
+  );
 
   try {
-    const response = await fetchResponse("/api/ai/reports/builder", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [{ role: "user", content: "ping" }],
-        currentSpec: params.currentSpec ?? createDefaultQuickSpec(),
-        anchorCycleSlug: params.anchorCycleSlug ?? "",
-        ...(params.groupId && params.groupId !== ALL_GROUPS_VALUE
-          ? { groupId: params.groupId }
-          : {}),
-      }),
+    const response = await fetchResponse("/api/ai/reports/status", {
+      method: "GET",
       signal: controller.signal,
     });
+    const payload = await parseJsonSafe<Partial<AiReportStatusResponse> | null>(
+      response,
+      null,
+      "ai-report-status",
+    );
 
-    if (response.ok) {
+    if (response.ok && payload?.data?.liveAvailable === true) {
       resetReportLiveCooldown(cooldownState);
       return { ok: true };
     }
 
-    recordReportCooldown(
-      cooldownState,
-      REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
-      nowFn(),
-      cooldownMs,
-    );
-    return { ok: false, reason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE };
+    const reason = mapStatusReasonToFallbackReason(payload?.data?.reason);
+    recordReportCooldown(cooldownState, reason, nowFn(), cooldownMs);
+    return { ok: false, reason };
   } catch (err) {
+    if (params.signal?.aborted && !didTimeout()) {
+      throw err;
+    }
     const isAbort =
       didTimeout() || (err instanceof Error && err.name === "AbortError");
     const reason = isAbort

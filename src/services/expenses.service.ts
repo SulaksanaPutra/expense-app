@@ -16,6 +16,14 @@ import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 async function list(
   request: ListExpensesRequest = {},
 ): Promise<ListExpensesOutput> {
+  const requestedGroupId = request.groupId?.trim();
+  const hasExplicitGroup = Boolean(
+    requestedGroupId && requestedGroupId !== ALL_GROUPS_VALUE,
+  );
+  if (!hasExplicitGroup && request.groupIds?.length === 0) {
+    return { expenses: [], totalCount: 0 };
+  }
+
   const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(request);
   let query = supabase
@@ -23,9 +31,10 @@ async function list(
     .select("*", { count: "exact" })
     .is("deleted_at", null);
 
-  const requestedGroupId = request.groupId?.trim();
-  if (requestedGroupId && requestedGroupId !== ALL_GROUPS_VALUE) {
+  if (hasExplicitGroup && requestedGroupId) {
     query = query.eq("group_id", requestedGroupId);
+  } else if (request.groupIds !== undefined) {
+    query = query.in("group_id", request.groupIds);
   }
 
   const requestedCategory = request.category?.trim();

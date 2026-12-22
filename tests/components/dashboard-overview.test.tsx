@@ -2,12 +2,7 @@
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import {
-  cleanup,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery as render } from "../helpers/query-wrapper";
@@ -509,6 +504,15 @@ function mockFlatDashboardFetch(params: {
         JSON.stringify({
           data: filtered,
           meta: { totalCount: filtered.length, cycleSlug },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (path === "/api/notifications") {
+      return new Response(
+        JSON.stringify({
+          data: [],
+          meta: { totalCount: 0, limit: 30, unreadCount: 0 },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
@@ -1079,6 +1083,10 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     ];
 
     mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
+    mockFlatDashboardFetch({
+      expenses: overBudgetExpenses,
+      summariesByCycle: { "2026-11": overBudgetSummaries },
+    });
     render(
       <AppShell
         groups={[SHELL_GROUPS[0]]}

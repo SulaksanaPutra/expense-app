@@ -419,10 +419,25 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
     ]);
   });
 
-  it("allows explicit FORMER_MEMBER groupId, caps export=true at 10,000 rows, and blocks non-members with 403", async () => {
+  it("rejects explicit FORMER_MEMBER groupId and non-members with 403, and caps export=true at 10,000 rows for ACTIVE member", async () => {
     serviceMocks.getUserId.mockResolvedValue(USER_ID);
     serviceMocks.getMemberByGroupAndUser.mockResolvedValue(
       makeMember(GROUP_FORMER_ID, MEMBER_STATUS.FORMER_MEMBER),
+    );
+    const formerErr = await reportsController
+      .executeUnsaved({
+        groupId: GROUP_FORMER_ID,
+        cycleSlug: "2026-02",
+        export: "true",
+        spec: makeBaseSpec(),
+      })
+      .catch((caught: unknown) => caught);
+    expect(formerErr).toBeInstanceOf(AccessDeniedError);
+    expect(mapDomainErrorToHttp(formerErr).status).toBe(403);
+    expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
+
+    serviceMocks.getMemberByGroupAndUser.mockResolvedValue(
+      makeMember(GROUP_ACTIVE_ID, MEMBER_STATUS.ACTIVE),
     );
     serviceMocks.listUsersByIds.mockResolvedValue([
       makeUser(USER_ID, "Jordan Lee", "jordan@example.com"),
@@ -431,7 +446,7 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       rows: [
         {
           expense_id: "e-arch",
-          group_id: GROUP_FORMER_ID,
+          group_id: GROUP_ACTIVE_ID,
           paid_by: USER_ID,
           amount_cents: 900,
           currency: "USD",
@@ -443,7 +458,7 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
     });
 
     const response = await reportsController.executeUnsaved({
-      groupId: GROUP_FORMER_ID,
+      groupId: GROUP_ACTIVE_ID,
       cycleSlug: "2026-02",
       export: "true",
       spec: makeBaseSpec(),
@@ -451,7 +466,7 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
 
     expect(serviceMocks.runExpenseReportQuery).toHaveBeenCalledWith(
       expect.objectContaining({
-        groupIds: [GROUP_FORMER_ID],
+        groupIds: [GROUP_ACTIVE_ID],
         exportAll: true,
       }),
     );

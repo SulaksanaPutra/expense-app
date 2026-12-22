@@ -27,6 +27,10 @@ import {
 
 const SEARCH_DEBOUNCE_MS = 300;
 const getNoopSnapshot = () => 0;
+const getEmptySearchSnapshot = () => "";
+const getLocationSearchSnapshot = () =>
+  typeof window !== "undefined" ? window.location.search : "";
+const subscribeNoop = () => () => {};
 
 export function useReportViewerState(params: {
   template: ReportTemplateResource;
@@ -66,20 +70,26 @@ export function useReportViewerState(params: {
     [defaultCategories, defaultDate, defaultDateFrom, defaultDateTo, defaultIsLocked, defaultPaidById, defaultSearch, defaultSplitMethod],
   );
 
+  const clientSearch = React.useSyncExternalStore(
+    subscribeNoop,
+    getLocationSearchSnapshot,
+    getEmptySearchSnapshot,
+  );
+  const [didHydrateClientSearch, setDidHydrateClientSearch] = React.useState(
+    initialSearch !== undefined,
+  );
+
   const [initialUrlState] = React.useState(() =>
-    parseReportUrlFilters(
-      initialSearch ?? (typeof window !== "undefined" ? window.location.search : ""),
-      {
-        date: defaultDate,
-        dateFrom: defaultDateFrom,
-        dateTo: defaultDateTo,
-        categories: defaultCategories,
-        paidById: defaultPaidById,
-        splitMethod: defaultSplitMethod,
-        isLocked: defaultIsLocked,
-        searchQuery: defaultSearch,
-      },
-    ),
+    parseReportUrlFilters(initialSearch ?? "", {
+      date: defaultDate,
+      dateFrom: defaultDateFrom,
+      dateTo: defaultDateTo,
+      categories: defaultCategories,
+      paidById: defaultPaidById,
+      splitMethod: defaultSplitMethod,
+      isLocked: defaultIsLocked,
+      searchQuery: defaultSearch,
+    }),
   );
 
   const [date, setDate] = React.useState<string>(initialUrlState.filters.date);
@@ -99,6 +109,26 @@ export function useReportViewerState(params: {
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [exportTruncated, setExportTruncated] = React.useState<boolean>(false);
   const [resetVersion, setResetVersion] = React.useState<number>(0);
+
+  if (
+    !didHydrateClientSearch &&
+    initialSearch === undefined &&
+    clientSearch !== ""
+  ) {
+    const hydrated = parseReportUrlFilters(clientSearch, filterDefaults);
+    setDidHydrateClientSearch(true);
+    if (hydrated.hasUrlOverrides) {
+      setDate(hydrated.filters.date);
+      setDateFrom(hydrated.filters.dateFrom);
+      setDateTo(hydrated.filters.dateTo);
+      setCategories(hydrated.filters.categories);
+      setPaidById(hydrated.filters.paidById);
+      setSplitMethod(hydrated.filters.splitMethod);
+      setIsLocked(hydrated.filters.isLocked);
+      setSearchQuery(hydrated.filters.searchQuery);
+      setDebouncedSearchQuery(hydrated.filters.searchQuery);
+    }
+  }
 
   const searchDebounceTimerRef = React.useRef<number | null>(null);
   const clearSearchDebounceTimer = React.useCallback(() => {
@@ -193,6 +223,9 @@ export function useReportViewerState(params: {
       createReportRunQueryString({
         activeGroupId,
         cycle,
+        date,
+        dateFrom,
+        dateTo,
         categories,
         paidById,
         splitMethod,
@@ -209,6 +242,9 @@ export function useReportViewerState(params: {
       activeGroupId,
       categories,
       cycle,
+      date,
+      dateFrom,
+      dateTo,
       debouncedSearchQuery,
       filterDefaults,
       isLocked,
@@ -247,6 +283,9 @@ export function useReportViewerState(params: {
         activeGroupId,
         activeGroupIds,
         cycle,
+        date,
+        dateFrom,
+        dateTo,
         categories,
         paidById,
         splitMethod,
@@ -262,6 +301,9 @@ export function useReportViewerState(params: {
       activeGroupIds,
       categories,
       cycle,
+      date,
+      dateFrom,
+      dateTo,
       debouncedSearchQuery,
       isLocked,
       page,
@@ -282,6 +324,9 @@ export function useReportViewerState(params: {
       activeGroupId,
       activeGroupIds,
       cycle,
+      date: initialUrlState.filters.date,
+      dateFrom: initialUrlState.filters.dateFrom,
+      dateTo: initialUrlState.filters.dateTo,
       categories: initialUrlState.filters.categories,
       paidById: initialUrlState.filters.paidById,
       splitMethod: initialUrlState.filters.splitMethod,
@@ -397,14 +442,19 @@ export function useReportViewerState(params: {
     return Array.from(byId.values());
   }, [cachedGroupList, groups, groupsHydrationQuery.data]);
 
+  const shouldSyncUrl =
+    initialSearch !== undefined ||
+    didHydrateClientSearch ||
+    clientSearch === "";
+
   const filterUrl = React.useMemo(() => {
-    if (typeof window === "undefined") return null;
+    if (typeof window === "undefined" || !shouldSyncUrl) return null;
     return buildReportFilterUrl(
       window.location.href,
       { date, dateFrom, dateTo, categories, paidById, splitMethod, isLocked, searchQuery: debouncedSearchQuery },
       filterDefaults,
     );
-  }, [categories, date, dateFrom, dateTo, debouncedSearchQuery, filterDefaults, isLocked, paidById, splitMethod]);
+  }, [categories, date, dateFrom, dateTo, debouncedSearchQuery, filterDefaults, isLocked, paidById, shouldSyncUrl, splitMethod]);
 
   const subscribeFilterUrl = React.useCallback(() => {
     if (typeof window === "undefined" || filterUrl === null) {
@@ -503,7 +553,7 @@ export function useReportViewerState(params: {
     refreshingRef.current = true;
     setRefreshing(true);
     setErrorMessage(null);
-    const spec = createMergedSpec(searchQuery);
+    const spec = createMergedSpec();
     try {
       const res = await executeReportSpec(
         {
@@ -559,7 +609,6 @@ export function useReportViewerState(params: {
     recordSeenPayers,
     refreshing,
     reportQueryKey,
-    searchQuery,
     template.id,
   ]);
 

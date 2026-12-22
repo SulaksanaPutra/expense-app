@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import { resetGeminiRouterForTests } from "@/lib/api/gemini-model-router";
 import { AiServiceUnavailableError } from "@/lib/errors";
-import { aiHelperService } from "@/services/ai-helper.service";
 import {
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
   HELPER_CHAT_ROLE,
   HELPER_ENTITY_KIND,
   HELPER_GEMINI_CONFIG,
-  HELPER_HTTP_METHOD,
   HELPER_LIMITS,
   HELPER_MESSAGES,
   HELPER_PAGE_ID,
@@ -16,6 +15,26 @@ import {
   MEMBER_ROLE,
 } from "@/types";
 import { HELPER_PAGE_REGISTRY } from "@/utils/ai-helper-page-registry";
+
+const mockGenerateContent = vi.fn();
+const mockGoogleGenAIConstructor = vi.fn();
+
+vi.mock("@google/genai", () => ({
+  GoogleGenAI: class MockGoogleGenAI {
+    models = {
+      generateContent: mockGenerateContent,
+    };
+    constructor(options: { apiKey: string }) {
+      mockGoogleGenAIConstructor(options);
+    }
+  },
+  Type: {
+    OBJECT: "OBJECT",
+    STRING: "STRING",
+  },
+}));
+
+import { aiHelperService } from "@/services/ai-helper.service";
 
 const GROUP_ID = "22222222-2222-4222-8222-222222222222";
 
@@ -38,24 +57,19 @@ function buildSnapshot(
   };
 }
 
-function jsonResp(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
+function geminiTextResp(text: string): { text: string } {
+  return { text };
 }
 
-function geminiTextResp(text: string): Response {
-  return jsonResp({
-    candidates: [
-      {
-        content: {
-          role: "model",
-          parts: [{ text }],
-        },
-      },
-    ],
-  });
+function makeStatusError(
+  status: number,
+  message = "upstream error",
+): Error & {
+  status: number;
+} {
+  const err = new Error(message) as Error & { status: number };
+  err.status = status;
+  return err;
 }
 
 const emptyResolver = vi.fn(async () => ({
@@ -67,6 +81,9 @@ const originalEnv = { ...process.env };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockGenerateContent.mockReset();
+  mockGoogleGenAIConstructor.mockReset();
+  resetGeminiRouterForTests();
   process.env.GEMINI_API_KEY = "test-api-key";
   delete process.env.GEMINI_MODEL;
 });
@@ -77,7 +94,7 @@ afterEach(() => {
 });
 
 describe("aiHelperService mutation coverage", () => {
-  it("validates API key, builds Gemini request with default/custom model, history roles, and global fetch fallback", async () => {
+  it("validates API key, builds Gemini SDK request with default/custom model, history roles, and tools", async () => {
     process.env.GEMINI_API_KEY = "   ";
     await expect(
       aiHelperService.generateReply(
@@ -91,10 +108,11 @@ describe("aiHelperService mutation coverage", () => {
         emptyResolver,
       ),
     ).rejects.toThrow(AiServiceUnavailableError);
+    expect(mockGoogleGenAIConstructor).not.toHaveBeenCalled();
 
     process.env.GEMINI_API_KEY = "  my-key  ";
     process.env.GEMINI_MODEL = "   ";
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    mockGenerateContent.mockResolvedValueOnce(
       geminiTextResp(
         JSON.stringify({
           kind: HELPER_RESPONSE_KIND.EXPLANATION,
@@ -126,35 +144,33 @@ describe("aiHelperService mutation coverage", () => {
       emptyResolver,
     );
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchSpy.mock.calls[0]!;
-    expect(url).toBe(
-      `${HELPER_GEMINI_CONFIG.API_BASE}/${encodeURIComponent(HELPER_GEMINI_CONFIG.DEFAULT_MODEL)}${HELPER_GEMINI_CONFIG.GENERATE_CONTENT_SUFFIX}`,
-    );
-    expect(init?.method).toBe(HELPER_HTTP_METHOD.POST);
-    expect(init?.headers).toEqual({
-      [HELPER_GEMINI_CONFIG.CONTENT_TYPE_HEADER]:
-        HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON,
-      [HELPER_GEMINI_CONFIG.API_KEY_HEADER]: "my-key",
+    expect(mockGoogleGenAIConstructor).toHaveBeenCalledWith({
+      apiKey: "my-key",
     });
-
-    const parsedBody = JSON.parse(String(init?.body)) as {
-      systemInstruction: { parts: Array<{ text: string }> };
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    const callArg = mockGenerateContent.mock.calls[0]?.[0] as {
+      model: string;
       contents: Array<{ role: string; parts: Array<{ text: string }> }>;
-      tools: Array<{
-        functionDeclarations: Array<{
-          name: string;
-          description: string;
-          parameters: {
-            type: string;
-            properties: Record<string, unknown>;
-            required: string[];
-          };
+      config: {
+        systemInstruction: string;
+        tools: Array<{
+          functionDeclarations: Array<{
+            name: string;
+            description: string;
+            parameters: {
+              type: string;
+              properties: Record<string, unknown>;
+              required: string[];
+            };
+          }>;
         }>;
-      }>;
-      generationConfig: { temperature: number };
+        temperature: number;
+        thinkingConfig?: { thinkingBudget: number };
+        abortSignal?: AbortSignal;
+      };
     };
-    expect(parsedBody.tools).toEqual([
+    expect(callArg.model).toBe(HELPER_GEMINI_CONFIG.DEFAULT_MODEL);
+    expect(callArg.config.tools).toEqual([
       {
         functionDeclarations: [
           {
@@ -177,13 +193,11 @@ describe("aiHelperService mutation coverage", () => {
       },
     ]);
     const pageEntry = HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES];
-    expect(parsedBody.systemInstruction.parts[0]?.text).toContain(
-      pageEntry.displayName,
-    );
-    expect(parsedBody.systemInstruction.parts[0]?.text).toContain(
+    expect(callArg.config.systemInstruction).toContain(pageEntry.displayName);
+    expect(callArg.config.systemInstruction).toContain(
       HELPER_GEMINI_CONFIG.SYSTEM_PROMPT_INTRO,
     );
-    expect(parsedBody.contents).toEqual([
+    expect(callArg.contents).toEqual([
       { role: HELPER_GEMINI_CONFIG.ROLE_USER, parts: [{ text: "prev q" }] },
       { role: HELPER_GEMINI_CONFIG.ROLE_MODEL, parts: [{ text: "prev a" }] },
       {
@@ -191,9 +205,11 @@ describe("aiHelperService mutation coverage", () => {
         parts: [{ text: "How does split work?" }],
       },
     ]);
-    expect(parsedBody.generationConfig.temperature).toBe(
-      HELPER_LIMITS.DEFAULT_TEMPERATURE,
-    );
+    expect(callArg.config.temperature).toBe(HELPER_LIMITS.DEFAULT_TEMPERATURE);
+    expect(callArg.config.thinkingConfig).toEqual({
+      thinkingBudget: HELPER_LIMITS.DEFAULT_THINKING_BUDGET,
+    });
+    expect(callArg.config.abortSignal).toBeInstanceOf(AbortSignal);
 
     expect(out.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(out.message).toBe("Explained");
@@ -207,9 +223,7 @@ describe("aiHelperService mutation coverage", () => {
 
     // Custom GEMINI_MODEL with surrounding whitespace is trimmed
     process.env.GEMINI_MODEL = "  gemini-2.5-pro  ";
-    const customModelFetcher = vi.fn<(url: string) => Promise<Response>>(
-      async () => geminiTextResp("ok"),
-    );
+    mockGenerateContent.mockResolvedValueOnce(geminiTextResp("ok"));
     const customOut = await aiHelperService.generateReply(
       {
         request: {
@@ -219,16 +233,15 @@ describe("aiHelperService mutation coverage", () => {
         },
       },
       emptyResolver,
-      customModelFetcher,
     );
-    expect(customModelFetcher.mock.calls[0]?.[0]).toBe(
-      `${HELPER_GEMINI_CONFIG.API_BASE}/gemini-2.5-pro${HELPER_GEMINI_CONFIG.GENERATE_CONTENT_SUFFIX}`,
-    );
+    expect(
+      (mockGenerateContent.mock.calls[1]?.[0] as { model: string }).model,
+    ).toBe("gemini-2.5-pro");
     expect(customOut.followUpChips).toEqual(pageEntry.quickChips);
     expect(customOut.capabilities).toEqual(pageEntry.capabilities);
   });
 
-  it("maps fetcher rejections, non-OK HTTP, bad JSON, empty candidates/parts/text to AiServiceUnavailableError", async () => {
+  it("maps SDK rejections, upstream HTTP status, null response, and empty/non-string text to AiServiceUnavailableError", async () => {
     const req = {
       request: {
         message: "Test",
@@ -238,58 +251,36 @@ describe("aiHelperService mutation coverage", () => {
     };
 
     // Error throw
+    mockGenerateContent.mockRejectedValueOnce(new TypeError("net err"));
     await expect(
-      aiHelperService.generateReply(req, emptyResolver, async () => {
-        throw new TypeError("net err");
-      }),
+      aiHelperService.generateReply(req, emptyResolver),
     ).rejects.toMatchObject({ details: { cause: "TypeError" } });
 
     // Non-Error throw
+    mockGenerateContent.mockRejectedValueOnce("raw-error");
     await expect(
-      aiHelperService.generateReply(req, emptyResolver, async () => {
-        throw "raw-error";
-      }),
+      aiHelperService.generateReply(req, emptyResolver),
     ).rejects.toMatchObject({ details: { cause: "raw-error" } });
 
-    // Non-OK status
+    // Upstream HTTP status
+    mockGenerateContent.mockRejectedValueOnce(makeStatusError(502, "rate"));
     await expect(
-      aiHelperService.generateReply(req, emptyResolver, async () =>
-        jsonResp({ error: "rate" }, 502),
-      ),
+      aiHelperService.generateReply(req, emptyResolver),
     ).rejects.toMatchObject({ details: { upstreamStatus: 502 } });
 
+    resetGeminiRouterForTests();
+
     // Null response
+    mockGenerateContent.mockResolvedValueOnce(null);
     await expect(
-      aiHelperService.generateReply(
-        req,
-        emptyResolver,
-        async () => null as unknown as Response,
-      ),
+      aiHelperService.generateReply(req, emptyResolver),
     ).rejects.toMatchObject({ details: { upstreamStatus: 0 } });
 
-    // Invalid JSON body
-    await expect(
-      aiHelperService.generateReply(
-        req,
-        emptyResolver,
-        async () => new Response("not-json", { status: 200 }),
-      ),
-    ).rejects.toMatchObject({ details: { cause: expect.any(String) } });
-
-    // Empty candidates / null candidate / empty parts / non-string text / empty text
-    for (const body of [
-      null,
-      "primitive",
-      { candidates: [] },
-      { candidates: [null] },
-      { candidates: [{ content: { parts: [] } }] },
-      { candidates: [{ content: { parts: [{ text: 123 }] } }] },
-      { candidates: [{ content: { parts: [{ text: "   " }] } }] },
-    ]) {
+    // Empty / non-string text
+    for (const body of [{}, { text: 123 }, { text: "   " }]) {
+      mockGenerateContent.mockResolvedValueOnce(body);
       await expect(
-        aiHelperService.generateReply(req, emptyResolver, async () =>
-          jsonResp(body),
-        ),
+        aiHelperService.generateReply(req, emptyResolver),
       ).rejects.toThrow(AiServiceUnavailableError);
     }
   });
@@ -304,40 +295,22 @@ describe("aiHelperService mutation coverage", () => {
       })),
     }));
 
-    const seenBodies: Array<Record<string, unknown>> = [];
-    let callIdx = 0;
-    const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
-      seenBodies.push(
-        JSON.parse(String(init?.body)) as Record<string, unknown>,
-      );
-      callIdx += 1;
-      if (callIdx === 1) {
-        return jsonResp({
-          candidates: [
-            {
-              content: {
-                role: "model",
-                parts: [
-                  {
-                    functionCall: {
-                      name: HELPER_GEMINI_CONFIG.TOOL_NAME,
-                      args: {
-                        entityKind: "INVALID_KIND",
-                        groupId: `  ${GROUP_ID}  `,
-                        search: "  alice  ",
-                      },
-                    },
-                  },
-                ],
-              },
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+            args: {
+              entityKind: "INVALID_KIND",
+              groupId: `  ${GROUP_ID}  `,
+              search: "  alice  ",
             },
-          ],
-        });
-      }
-      return geminiTextResp(
-        '```json\n{"kind":"EXPLANATION","message":""}\n```',
+          },
+        ],
+      })
+      .mockResolvedValueOnce(
+        geminiTextResp('```json\n{"kind":"EXPLANATION","message":""}\n```'),
       );
-    });
 
     const out = await aiHelperService.generateReply(
       {
@@ -348,7 +321,6 @@ describe("aiHelperService mutation coverage", () => {
         },
       },
       resolver,
-      fetcher,
     );
 
     expect(resolver).toHaveBeenCalledWith({
@@ -356,14 +328,19 @@ describe("aiHelperService mutation coverage", () => {
       groupId: GROUP_ID,
       search: "alice",
     });
-    const round2Contents = seenBodies[1]?.contents as Array<{
-      role: string;
-      parts: Array<{ functionResponse?: { response: { items: unknown[] } } }>;
-    }>;
+    const round2Call = mockGenerateContent.mock.calls[1]?.[0] as {
+      contents: Array<{
+        role: string;
+        parts: Array<{ functionResponse?: { response: { items: unknown[] } } }>;
+      }>;
+    };
     const fnResp =
-      round2Contents[round2Contents.length - 1]?.parts[0]?.functionResponse;
+      round2Call.contents[round2Call.contents.length - 1]?.parts[0]
+        ?.functionResponse;
     expect(fnResp?.response.items).toHaveLength(HELPER_LIMITS.ENTITY_LIMIT);
-    expect(round2Contents[round2Contents.length - 2]?.parts).toHaveLength(1);
+    expect(
+      round2Call.contents[round2Call.contents.length - 2]?.parts,
+    ).toHaveLength(1);
     expect(out.message).toBe(HELPER_MESSAGES.DEFAULT_EXPLANATION);
 
     // Tool call with whitespace-only groupId/search omits both fields; unknown functionCall is ignored
@@ -371,7 +348,26 @@ describe("aiHelperService mutation coverage", () => {
       entityKind: HELPER_ENTITY_KIND.GROUPS,
       items: [],
     }));
-    let blankCall = 0;
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          { name: "other_tool", args: {} },
+          {
+            name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+            args: {
+              entityKind: HELPER_ENTITY_KIND.GROUPS,
+              groupId: "   ",
+              search: "   ",
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce(
+        geminiTextResp(
+          '```json\n  {"kind":"EXPLANATION","message":"   "}  \n```',
+        ),
+      );
+
     const blankArgsOut = await aiHelperService.generateReply(
       {
         request: {
@@ -381,36 +377,6 @@ describe("aiHelperService mutation coverage", () => {
         },
       },
       blankArgsResolver,
-      async () => {
-        blankCall += 1;
-        if (blankCall === 1) {
-          return jsonResp({
-            candidates: [
-              {
-                content: {
-                  role: "model",
-                  parts: [
-                    { functionCall: { name: "other_tool", args: {} } },
-                    {
-                      functionCall: {
-                        name: HELPER_GEMINI_CONFIG.TOOL_NAME,
-                        args: {
-                          entityKind: HELPER_ENTITY_KIND.GROUPS,
-                          groupId: "   ",
-                          search: "   ",
-                        },
-                      },
-                    },
-                  ],
-                },
-              },
-            ],
-          });
-        }
-        return geminiTextResp(
-          '```json\n  {"kind":"EXPLANATION","message":"   "}  \n```',
-        );
-      },
     );
     expect(blankArgsResolver).toHaveBeenCalledWith({
       entityKind: HELPER_ENTITY_KIND.GROUPS,
@@ -420,26 +386,16 @@ describe("aiHelperService mutation coverage", () => {
       HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].quickChips,
     );
 
-    // Exhaust MAX_TOOL_ROUNDS -> TOOL_LOOP_LIMIT_FALLBACK
-    const infiniteToolFetcher = vi.fn(async () =>
-      jsonResp({
-        candidates: [
-          {
-            content: {
-              role: "model",
-              parts: [
-                {
-                  functionCall: {
-                    name: HELPER_GEMINI_CONFIG.TOOL_NAME,
-                    args: { entityKind: HELPER_ENTITY_KIND.GROUPS },
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      }),
-    );
+    // Exhaust round > MAX_TOOL_ROUNDS -> TOOL_LOOP_LIMIT_FALLBACK
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValue({
+      functionCalls: [
+        {
+          name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+          args: { entityKind: HELPER_ENTITY_KIND.GROUPS },
+        },
+      ],
+    });
     const loopOut = await aiHelperService.generateReply(
       {
         request: {
@@ -449,10 +405,18 @@ describe("aiHelperService mutation coverage", () => {
         },
       },
       emptyResolver,
-      infiniteToolFetcher,
     );
-    expect(infiniteToolFetcher).toHaveBeenCalledTimes(
-      HELPER_LIMITS.MAX_TOOL_ROUNDS,
+    expect(mockGenerateContent).toHaveBeenCalledTimes(
+      HELPER_LIMITS.MAX_TOOL_ROUNDS + 1,
+    );
+    const finalConfig = (
+      mockGenerateContent.mock.calls[HELPER_LIMITS.MAX_TOOL_ROUNDS]?.[0] as {
+        config: { tools?: unknown; responseMimeType?: string };
+      }
+    ).config;
+    expect(finalConfig.tools).toBeUndefined();
+    expect(finalConfig.responseMimeType).toBe(
+      HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON,
     );
     expect(loopOut.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(loopOut.message).toBe(HELPER_MESSAGES.TOOL_LOOP_LIMIT_FALLBACK);
@@ -468,44 +432,40 @@ describe("aiHelperService mutation coverage", () => {
     });
 
     // Plain text explanation
-    const plain = await aiHelperService.generateReply(
-      req(),
-      emptyResolver,
-      async () => geminiTextResp("Plain helpful answer"),
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp("Plain helpful answer"),
     );
+    const plain = await aiHelperService.generateReply(req(), emptyResolver);
     expect(plain.message).toBe("Plain helpful answer");
 
-    // Malformed JSON, JSON array, JSON null, and partial-brace text fall back to plain explanation
-    for (const raw of [
-      "{not valid json}",
-      "[1,2,3]",
-      "null",
-      "{starts only",
-      "ends only}",
-    ]) {
-      const fb = await aiHelperService.generateReply(
-        req(),
-        emptyResolver,
-        async () => geminiTextResp(raw),
-      );
+    // Malformed JSON starting with "{" returns DEFAULT_EXPLANATION instead of leaking raw JSON
+    for (const raw of ["{not valid json}", "{starts only"]) {
+      mockGenerateContent.mockResolvedValueOnce(geminiTextResp(raw));
+      const fb = await aiHelperService.generateReply(req(), emptyResolver);
+      expect(fb.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(fb.message).toBe(HELPER_MESSAGES.DEFAULT_EXPLANATION);
+    }
+
+    // Non-object JSON array, JSON null, and trailing-brace text fall back to plain explanation
+    for (const raw of ["[1,2,3]", "null", "ends only}"]) {
+      mockGenerateContent.mockResolvedValueOnce(geminiTextResp(raw));
+      const fb = await aiHelperService.generateReply(req(), emptyResolver);
       expect(fb.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
       expect(fb.message).toBe(raw);
     }
 
     // Redirect proposal with explicit reason preserves activeGroupId & cycleSlug in href
-    const redir1 = await aiHelperService.generateReply(
-      req(),
-      emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL,
-            message: "Go to dashboard",
-            redirectPageId: HELPER_PAGE_ID.DASHBOARD,
-            redirectReason: "  View summary there  ",
-          }),
-        ),
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL,
+          message: "Go to dashboard",
+          redirectPageId: HELPER_PAGE_ID.DASHBOARD,
+          redirectReason: "  View summary there  ",
+        }),
+      ),
     );
+    const redir1 = await aiHelperService.generateReply(req(), emptyResolver);
     expect(redir1.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
     expect(redir1.redirectProposal?.reason).toBe("View summary there");
     expect(redir1.capabilities).toEqual(
@@ -517,101 +477,98 @@ describe("aiHelperService mutation coverage", () => {
     expect(JSON.stringify(redir1.redirectProposal)).toContain("cycle=2026-12");
 
     // Non-REDIRECT kind with redirectPageId does NOT become a redirect
-    const notRedir = await aiHelperService.generateReply(
-      req(),
-      emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.EXPLANATION,
-            message: "Just explaining",
-            redirectPageId: HELPER_PAGE_ID.SETTINGS,
-          }),
-        ),
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Just explaining",
+          redirectPageId: HELPER_PAGE_ID.SETTINGS,
+        }),
+      ),
     );
+    const notRedir = await aiHelperService.generateReply(req(), emptyResolver);
     expect(notRedir.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(notRedir.redirectProposal).toBeNull();
 
     // Non-ACTION kind with actionType does NOT trigger action handler
-    const notAction = await aiHelperService.generateReply(
-      req(),
-      emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.EXPLANATION,
-            message: "Explaining expense",
-            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
-          }),
-        ),
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.EXPLANATION,
+          message: "Explaining expense",
+          actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+        }),
+      ),
     );
+    const notAction = await aiHelperService.generateReply(req(), emptyResolver);
     expect(notAction.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(notAction.actionProposal).toBeNull();
 
-    const redir2 = await aiHelperService.generateReply(
-      req(),
-      emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL,
-            message: "Fallback reason text",
-            redirectPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
-            redirectReason: "   ",
-          }),
-        ),
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL,
+          message: "Fallback reason text",
+          redirectPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+          redirectReason: "   ",
+        }),
+      ),
     );
+    const redir2 = await aiHelperService.generateReply(req(), emptyResolver);
     expect(redir2.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
     expect(redir2.redirectProposal?.reason).toBe("Fallback reason text");
 
     // Admin role decline (CLOSE_BILLING_CYCLE requiresAdmin)
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+          message: "Close cycle",
+          actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
+          payload: {},
+        }),
+      ),
+    );
     const adminDecline = await aiHelperService.generateReply(
       req({ currentUserRole: MEMBER_ROLE.MEMBER }),
       emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-            message: "Close cycle",
-            actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
-            payload: {},
-          }),
-        ),
     );
     expect(adminDecline.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(adminDecline.message).toBe(HELPER_MESSAGES.ADMIN_ROLE_DECLINE);
 
     // Archived group decline
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+          message: "Create expense",
+          actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+          payload: {},
+        }),
+      ),
+    );
     const archivedDecline = await aiHelperService.generateReply(
       req({ activeGroupStatus: GROUP_STATUS.ARCHIVED }),
       emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-            message: "Create expense",
-            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
-            payload: {},
-          }),
-        ),
     );
     expect(archivedDecline.message).toBe(
       HELPER_MESSAGES.ARCHIVED_GROUP_DECLINE,
     );
 
     // Locked cycle decline on EXPENSES page vs non-EXPENSES page
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+          message: "Add expense",
+          actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+          payload: {},
+        }),
+      ),
+    );
     const lockedExpenses = await aiHelperService.generateReply(
       req({ pageId: HELPER_PAGE_ID.EXPENSES, isCycleLocked: true }),
       emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-            message: "Add expense",
-            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
-            payload: {},
-          }),
-        ),
     );
     expect(lockedExpenses.message).toBe(HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE);
     expect(lockedExpenses.followUpChips).toEqual([
@@ -619,6 +576,16 @@ describe("aiHelperService mutation coverage", () => {
       HELPER_MESSAGES.LOCKED_CHIP_EXPLAIN,
     ]);
 
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+          message: "Add expense",
+          actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+          payload: {},
+        }),
+      ),
+    );
     const lockedOther = await aiHelperService.generateReply(
       req({
         pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
@@ -626,81 +593,75 @@ describe("aiHelperService mutation coverage", () => {
         isCycleLocked: true,
       }),
       emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-            message: "Add expense",
-            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
-            payload: {},
-          }),
-        ),
     );
     expect(lockedOther.message).toBe(HELPER_MESSAGES.LOCKED_CYCLE_DECLINE);
 
     // MEMBER can propose non-admin action (CREATE_EXPENSE) -> kills requiresAdmin || MEMBER and MEMBER===true
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+          message: "Member expense",
+          actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+          payload: {
+            groupId: GROUP_ID,
+            description: "Coffee",
+            category: "Groceries",
+            amountCents: 500,
+          },
+        }),
+      ),
+    );
     const memberExpense = await aiHelperService.generateReply(
       req({ currentUserRole: MEMBER_ROLE.MEMBER }),
       emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-            message: "Member expense",
-            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
-            payload: {
-              groupId: GROUP_ID,
-              description: "Coffee",
-              category: "Groceries",
-              amountCents: 500,
-            },
-          }),
-        ),
     );
     expect(memberExpense.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
 
     // ADMIN can propose admin-only action (CLOSE_BILLING_CYCLE) without admin decline
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+          message: "Close cycle",
+          actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
+          payload: { groupId: GROUP_ID, cycleSlug: "2026-12" },
+        }),
+      ),
+    );
     const adminClose = await aiHelperService.generateReply(
       req({ currentUserRole: MEMBER_ROLE.ADMIN }),
       emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-            message: "Close cycle",
-            actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
-            payload: { groupId: GROUP_ID, cycleSlug: "2026-12" },
-          }),
-        ),
     );
     expect(adminClose.message).not.toBe(HELPER_MESSAGES.ADMIN_ROLE_DECLINE);
     expect(adminClose.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
 
     // Valid ACTION_PROPOSAL with filtered previewFields
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+          message: "Ready to add expense",
+          actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+          payload: {
+            groupId: GROUP_ID,
+            description: "Dinner",
+            category: "Groceries",
+            amountCents: 4500,
+          },
+          previewFields: [
+            null,
+            "not-an-object",
+            { label: 99, value: "bad-label" },
+            { label: "Amount", value: "$45.00" },
+            { label: "Bad", value: 123 },
+          ],
+        }),
+      ),
+    );
     const validAction = await aiHelperService.generateReply(
       req(),
       emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-            message: "Ready to add expense",
-            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
-            payload: {
-              groupId: GROUP_ID,
-              description: "Dinner",
-              category: "Groceries",
-              amountCents: 4500,
-            },
-            previewFields: [
-              null,
-              "not-an-object",
-              { label: 99, value: "bad-label" },
-              { label: "Amount", value: "$45.00" },
-              { label: "Bad", value: 123 },
-            ],
-          }),
-        ),
     );
     expect(validAction.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
     expect(validAction.capabilities).toEqual(
@@ -714,59 +675,59 @@ describe("aiHelperService mutation coverage", () => {
     ]);
 
     // OFF_PAGE redirect when proposing RECORD_SETTLEMENT on EXPENSES page
-    const offPage = await aiHelperService.generateReply(
-      req(),
-      emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-            message: "Record settlement",
-            actionType: HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
-            payload: {
-              groupId: GROUP_ID,
-              payerId: "11111111-1111-4111-8111-111111111111",
-              recipientId: "33333333-3333-4333-8333-333333333333",
-              amountCents: 2000,
-            },
-          }),
-        ),
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+          message: "Record settlement",
+          actionType: HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
+          payload: {
+            groupId: GROUP_ID,
+            payerId: "11111111-1111-4111-8111-111111111111",
+            recipientId: "33333333-3333-4333-8333-333333333333",
+            amountCents: 2000,
+          },
+        }),
+      ),
     );
+    const offPage = await aiHelperService.generateReply(req(), emptyResolver);
     expect(offPage.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
     expect(offPage.redirectProposal?.targetPageId).toBe(
       HELPER_PAGE_ID.DASHBOARD,
     );
 
     // INVALID_PROPOSAL_DECLINE on invalid payload
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+          message: "Broken payload",
+          actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+          payload: { bad: true },
+        }),
+      ),
+    );
     const invalidProp = await aiHelperService.generateReply(
       req(),
       emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-            message: "Broken payload",
-            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
-            payload: { bad: true },
-          }),
-        ),
     );
     expect(invalidProp.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(invalidProp.message).toBe(HELPER_MESSAGES.INVALID_PROPOSAL_DECLINE);
 
     // DANGER_ZONE_DECLINE on non-allowlisted destructive actionType
+    mockGenerateContent.mockResolvedValueOnce(
+      geminiTextResp(
+        JSON.stringify({
+          kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+          message: "Delete account",
+          actionType: "DELETE_ACCOUNT",
+          payload: {},
+        }),
+      ),
+    );
     const dangerZone = await aiHelperService.generateReply(
       req(),
       emptyResolver,
-      async () =>
-        geminiTextResp(
-          JSON.stringify({
-            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-            message: "Delete account",
-            actionType: "DELETE_ACCOUNT",
-            payload: {},
-          }),
-        ),
     );
     expect(dangerZone.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(dangerZone.message).toBe(HELPER_MESSAGES.DANGER_ZONE_DECLINE);

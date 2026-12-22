@@ -57,10 +57,7 @@ export function useExpensesListFetch(params: {
   const seededInitialData = React.useMemo(() => {
     if (!initialData || !isInitialScope) return undefined;
     const fallbackTotal = initialData.expenses.length;
-    const fallbackTotalPages = Math.max(
-      1,
-      Math.ceil(fallbackTotal / pageSize),
-    );
+    const fallbackTotalPages = Math.max(1, Math.ceil(fallbackTotal / pageSize));
     return {
       expenses: initialData.expenses,
       pagination: initialData.pagination ?? {

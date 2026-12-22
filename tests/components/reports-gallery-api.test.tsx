@@ -2,12 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deleteReportTemplateApi,
   duplicateReportTemplateApi,
-  extractErrorMessage,
   listReportTemplatesApi,
-  parseJsonResponse,
   patchReportTemplateApi,
   runReportTemplateApi,
 } from "@/app/(app)/reports/utils/reports-gallery-api";
+import { extractApiErrorMessage, parseJsonSafe } from "@/utils/http";
 import type { ReportTemplateResource } from "@/dto/report-templates";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -73,53 +72,55 @@ afterEach(() => {
 });
 
 describe("reports-gallery-api edge cases", () => {
-  describe("parseJsonResponse", () => {
-    it("returns null for non-JSON content types and malformed JSON bodies", async () => {
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
+  describe("parseJsonSafe", () => {
+    it("returns null for non-JSON text and malformed JSON bodies", async () => {
       const textRes = new Response("plain text error", {
         status: 502,
         headers: { "Content-Type": "text/plain" },
       });
-      await expect(parseJsonResponse(textRes)).resolves.toBeNull();
-      expect(errorSpy).not.toHaveBeenCalled();
+      await expect(parseJsonSafe(textRes)).resolves.toBeNull();
 
       const badJsonRes = new Response("{not-valid-json", {
         status: 500,
         headers: { "Content-Type": "application/json; charset=utf-8" },
       });
-      await expect(parseJsonResponse(badJsonRes)).resolves.toBeNull();
-      expect(errorSpy).toHaveBeenCalledTimes(1);
+      await expect(parseJsonSafe(badJsonRes)).resolves.toBeNull();
     });
   });
 
-  describe("extractErrorMessage", () => {
-    it("extracts direct string errors and nested error.message values", () => {
+  describe("extractApiErrorMessage", () => {
+    it("extracts canonical string error values", () => {
       expect(
-        extractErrorMessage({ error: "Template limit exceeded" }, "Fallback"),
+        extractApiErrorMessage(
+          { error: "Template limit exceeded" },
+          "Fallback",
+        ),
       ).toBe("Template limit exceeded");
       expect(
-        extractErrorMessage(
+        extractApiErrorMessage({ error: "  Trimmed error  " }, "Fallback"),
+      ).toBe("Trimmed error");
+    });
+
+    it("falls back when error payload is blank, nested, missing, or non-object", () => {
+      expect(extractApiErrorMessage({ error: "   " }, "Fallback")).toBe(
+        "Fallback",
+      );
+      expect(
+        extractApiErrorMessage(
           { error: { message: "Nested validation failure" } },
           "Fallback",
         ),
-      ).toBe("Nested validation failure");
-    });
-
-    it("falls back when error payload is blank, missing, or non-object", () => {
-      expect(extractErrorMessage({ error: "   " }, "Fallback")).toBe(
-        "Fallback",
-      );
-      expect(
-        extractErrorMessage({ error: { message: "  \t " } }, "Fallback"),
       ).toBe("Fallback");
-      expect(extractErrorMessage({ error: { message: 404 } }, "Fallback")).toBe(
-        "Fallback",
-      );
-      expect(extractErrorMessage({}, "Fallback")).toBe("Fallback");
-      expect(extractErrorMessage(null, "Fallback")).toBe("Fallback");
-      expect(extractErrorMessage(undefined, "Fallback")).toBe("Fallback");
-      expect(extractErrorMessage("raw error string", "Fallback")).toBe(
+      expect(
+        extractApiErrorMessage({ error: { message: "  \t " } }, "Fallback"),
+      ).toBe("Fallback");
+      expect(
+        extractApiErrorMessage({ error: { message: 404 } }, "Fallback"),
+      ).toBe("Fallback");
+      expect(extractApiErrorMessage({}, "Fallback")).toBe("Fallback");
+      expect(extractApiErrorMessage(null, "Fallback")).toBe("Fallback");
+      expect(extractApiErrorMessage(undefined, "Fallback")).toBe("Fallback");
+      expect(extractApiErrorMessage("raw error string", "Fallback")).toBe(
         "Fallback",
       );
     });

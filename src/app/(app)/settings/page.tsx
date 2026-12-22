@@ -13,7 +13,10 @@ import { handleSsrError } from "@/lib/errors/ssr";
 import { RecordNotFoundError } from "@/lib/errors";
 import { loadOrEmptyList } from "@/lib/api/ssr-helpers";
 
-async function loadSettingOrFallback<T>(loader: () => Promise<T>, fallback: T): Promise<T> {
+async function loadSettingOrFallback<T>(
+  loader: () => Promise<T>,
+  fallback: T,
+): Promise<T> {
   try {
     return await loader();
   } catch (err) {
@@ -63,19 +66,22 @@ export default async function SettingsPage(): Promise<ReactNode> {
     ] = await Promise.all([
       getCachedUserSettings(),
       loadOrEmptyList(() => settlementHandlesController.list()),
-      loadSettingOrFallback(() => securitySessionsController.list(requestMeta), {
-        data: {
-          sso: {
-            googleConnected: false,
-            email: "",
-            providerLabel: "Google",
-            statusLabel: "Not connected",
-            twoFactorEnforced: false,
+      loadSettingOrFallback(
+        () => securitySessionsController.list(requestMeta),
+        {
+          data: {
+            sso: {
+              googleConnected: false,
+              email: "",
+              providerLabel: "Google",
+              statusLabel: "Not connected",
+              twoFactorEnforced: false,
+            },
+            passkeys: [],
+            sessions: [],
           },
-          passkeys: [],
-          sessions: [],
         },
-      }),
+      ),
       loadOrEmptyList(() => groupBalancesController.listByUser()),
       getCachedGroupsList(100),
       getCachedShellContext(),

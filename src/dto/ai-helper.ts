@@ -128,6 +128,7 @@ export interface HelperEntityLookupOutput {
 
 export interface HelperGenerateReplyRequest {
   request: HelperChatRequest;
+  signal?: AbortSignal;
 }
 
 export interface HelperChatOutput {

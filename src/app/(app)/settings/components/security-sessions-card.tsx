@@ -1,6 +1,10 @@
 "use client";
 
-import { fetchResponse } from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -16,7 +20,6 @@ import type {
   SecuritySessionsResource,
 } from "@/dto/security-sessions";
 import { isPasskeyDisabledError } from "@/utils/auth-errors";
-import { parseJsonResponse } from "@/app/(app)/settings/utils/constants";
 import {
   ActiveSessionsList,
   EnrolledPasskeysList,
@@ -87,23 +90,29 @@ export function SecuritySessionsCard({
         body: JSON.stringify({ friendlyName: fallbackName }),
       });
 
-      const payload = await parseJsonResponse<{
+      const payload = await parseJsonSafe<{
         data?: { id?: string; friendly_name?: string; created_at?: string };
         error?: string;
-        code?: string;
-      }>(res);
+        details?: { code?: string };
+      }>(res, {});
 
       if (!res.ok) {
+        const extractedError = extractApiErrorMessage(
+          payload,
+          "Unable to register passkey. Verify that passkeys are enabled for your account.",
+        );
         const errInfo = {
           status: res.status,
-          code: payload.code,
-          message: payload.error,
+          code: payload.details?.code,
+          message:
+            typeof payload.error === "string" ? payload.error : extractedError,
         };
         setSecurityError(
           isPasskeyDisabledError(errInfo)
-            ? payload.error || PASSKEY_DISABLED_MESSAGE
-            : payload.error ||
-                "Unable to register passkey. Verify that passkeys are enabled for your account.",
+            ? isPasskeyDisabledError(payload.error)
+              ? extractedError || PASSKEY_DISABLED_MESSAGE
+              : PASSKEY_DISABLED_MESSAGE
+            : extractedError,
         );
         return;
       }
@@ -161,13 +170,16 @@ export function SecuritySessionsCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: session.id }),
       });
-      const payload = await parseJsonResponse<
+      const payload = await parseJsonSafe<
         Partial<RevokeSessionsResponse> & { error?: string }
-      >(res);
+      >(res, {});
 
       if (!res.ok || !payload.data) {
         setSecurityError(
-          payload.error || "Unable to revoke the selected session.",
+          extractApiErrorMessage(
+            payload,
+            "Unable to revoke the selected session.",
+          ),
         );
         return;
       }
@@ -201,13 +213,16 @@ export function SecuritySessionsCard({
       const res = await fetchResponse("/api/settings/sessions/revoke-others", {
         method: "POST",
       });
-      const payload = await parseJsonResponse<
+      const payload = await parseJsonSafe<
         Partial<RevokeSessionsResponse> & { error?: string }
-      >(res);
+      >(res, {});
 
       if (!res.ok || !payload.data) {
         setSecurityError(
-          payload.error || "Unable to sign out other active devices.",
+          extractApiErrorMessage(
+            payload,
+            "Unable to sign out other active devices.",
+          ),
         );
         return;
       }

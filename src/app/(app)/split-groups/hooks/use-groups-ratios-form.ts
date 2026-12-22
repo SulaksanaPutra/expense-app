@@ -8,7 +8,7 @@ import {
   computeEqualSharePercentages,
   validateShareUnits,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import { parseJsonSafe, fetchResponse} from "@/utils/http";
+import { parseJsonSafe, fetchResponse } from "@/utils/http";
 
 export function useGroupsRatiosForm({
   group,
@@ -126,7 +126,11 @@ export function useGroupsRatiosForm({
     setError(null);
 
     const activeIds = activeMembers.map((m) => m.userId);
-    let memberShares: Array<{ userId: string; sharePercentage: number }> = [];
+    let memberShares: Array<{
+      userId: string;
+      sharePercentage: number;
+      shareUnits?: number;
+    }> = [];
 
     if (splitMode === "EQUAL") {
       memberShares = activeMembers.map((member) => ({
@@ -151,6 +155,7 @@ export function useGroupsRatiosForm({
       memberShares = activeMembers.map((member) => ({
         userId: member.userId,
         sharePercentage: check.percentagesByUser.get(member.userId) ?? 0,
+        shareUnits: check.unitsByUser.get(member.userId) ?? 1,
       }));
     } else {
       memberShares = activeMembers.map((member) => ({
@@ -188,18 +193,30 @@ export function useGroupsRatiosForm({
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ splitMode }),
+          body: JSON.stringify({ splitMode, memberShares }),
         },
       );
       const payload = await parseJsonSafe<{
         error?: string;
         data?: GroupResource;
+        meta?: {
+          memberShares?: Array<{
+            userId: string;
+            sharePercentage: number;
+            shareUnits: number;
+          }>;
+        };
       }>(response, {}, "use-groups-ratios-form:submit");
 
       if (!response.ok || !payload.data) {
         setError(payload.error || "Unable to save split ratios.");
         return;
       }
+
+      const resolvedMemberShares =
+        payload.meta?.memberShares && payload.meta.memberShares.length > 0
+          ? payload.meta.memberShares
+          : memberShares;
 
       const modeLabel =
         payload.data.splitMode === "EQUAL"
@@ -211,7 +228,7 @@ export function useGroupsRatiosForm({
         groupId: payload.data.id,
         groupStatus: payload.data.status,
         splitMode: payload.data.splitMode,
-        memberShares,
+        memberShares: resolvedMemberShares,
         auditEntry: {
           id: `audit-ratios-${Date.now()}`,
           groupId: payload.data.id,

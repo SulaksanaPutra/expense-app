@@ -43,7 +43,9 @@ export function SsoProviderBanner({ sso }: { sso: SsoProviderStatusResource }) {
           </div>
           <div className="truncate text-label-sm text-ink-muted-48">
             {isGoogleConnected
-              ? `Connected as ${sso.email} · 2FA Enforced`
+              ? sso.twoFactorEnforced
+                ? `Connected as ${sso.email} · 2FA Enforced`
+                : `Connected as ${sso.email}`
               : `Signed in as ${sso.email} · Email & Passkey Auth`}
           </div>
         </div>

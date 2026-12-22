@@ -117,19 +117,3 @@ export function computeAccountBalances(
     unsettledGroups,
   };
 }
-
-export async function parseJsonResponse<T extends { error?: string }>(
-  response: Response,
-): Promise<T> {
-  const rawText = await response.text();
-  if (!rawText.trim()) {
-    return {} as T;
-  }
-  try {
-    return JSON.parse(rawText) as T;
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Invalid JSON response from server.";
-    return { error: message } as T;
-  }
-}

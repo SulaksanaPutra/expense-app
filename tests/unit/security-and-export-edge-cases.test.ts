@@ -392,24 +392,28 @@ describe("rate-limit boundary conditions", () => {
       remaining: 2,
       retryAfterSeconds: 0,
       backend: "memory",
+      degraded: false,
     });
     expect(second).toEqual({
       allowed: true,
       remaining: 1,
       retryAfterSeconds: 0,
       backend: "memory",
+      degraded: false,
     });
     expect(third).toEqual({
       allowed: true,
       remaining: 0,
       retryAfterSeconds: 0,
       backend: "memory",
+      degraded: false,
     });
     expect(fourth).toEqual({
       allowed: false,
       remaining: 0,
       retryAfterSeconds: 60,
       backend: "memory",
+      degraded: false,
     });
   });
 
@@ -439,6 +443,7 @@ describe("rate-limit boundary conditions", () => {
       remaining: 0,
       retryAfterSeconds: 40,
       backend: "memory",
+      degraded: false,
     });
 
     const blockedOneMsEarly = await checkRateLimit({
@@ -452,6 +457,7 @@ describe("rate-limit boundary conditions", () => {
       remaining: 0,
       retryAfterSeconds: 1,
       backend: "memory",
+      degraded: false,
     });
 
     const allowedAtExactExpiry = await checkRateLimit({
@@ -465,6 +471,7 @@ describe("rate-limit boundary conditions", () => {
       remaining: 0,
       retryAfterSeconds: 0,
       backend: "memory",
+      degraded: false,
     });
 
     const blockedAgainUntilSecondHitExpires = await checkRateLimit({
@@ -478,6 +485,7 @@ describe("rate-limit boundary conditions", () => {
       remaining: 0,
       retryAfterSeconds: 10,
       backend: "memory",
+      degraded: false,
     });
   });
 
@@ -508,6 +516,7 @@ describe("rate-limit boundary conditions", () => {
       remaining: 0,
       retryAfterSeconds: 0,
       backend: "memory",
+      degraded: false,
     });
 
     resetInMemoryRateLimitsForTests();
@@ -523,6 +532,7 @@ describe("rate-limit boundary conditions", () => {
       remaining: 0,
       retryAfterSeconds: 0,
       backend: "memory",
+      degraded: false,
     });
   });
 
@@ -538,6 +548,7 @@ describe("rate-limit boundary conditions", () => {
       remaining: 0,
       retryAfterSeconds: 0,
       backend: "memory",
+      degraded: false,
     });
 
     const second = await checkRateLimit({
@@ -551,6 +562,7 @@ describe("rate-limit boundary conditions", () => {
       remaining: 0,
       retryAfterSeconds: 1,
       backend: "memory",
+      degraded: false,
     });
   });
 });

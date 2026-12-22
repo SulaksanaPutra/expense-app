@@ -77,24 +77,48 @@ export function usePageSnapshot(): PageSnapshotContextValue {
   return React.useContext(PageSnapshotContext) ?? NOOP_PAGE_SNAPSHOT_CONTEXT;
 }
 
-const getNoopSnapshot = () => 0;
-
 export function usePublishPageSnapshot(
   snapshot: HelperPageSnapshotRequest | null,
 ): void {
   const { publishSnapshot, clearSnapshot } = usePageSnapshot();
   const serialized = snapshot ? JSON.stringify(snapshot) : null;
+  const lastSerializedRef = React.useRef<string | null>(null);
+  const lastPageIdRef = React.useRef<
+    HelperPageSnapshotRequest["pageId"] | undefined
+  >(undefined);
+  const clearSnapshotRef = React.useRef(clearSnapshot);
 
-  const subscribe = React.useCallback(() => {
+  React.useEffect(() => {
+    clearSnapshotRef.current = clearSnapshot;
+  }, [clearSnapshot]);
+
+  React.useEffect(() => {
     if (serialized === null) {
-      return () => {};
+      if (lastSerializedRef.current !== null) {
+        const previousPageId = lastPageIdRef.current;
+        lastSerializedRef.current = null;
+        lastPageIdRef.current = undefined;
+        clearSnapshot(previousPageId);
+      }
+      return;
+    }
+    if (lastSerializedRef.current === serialized) {
+      return;
     }
     const parsed = JSON.parse(serialized) as HelperPageSnapshotRequest;
+    lastSerializedRef.current = serialized;
+    lastPageIdRef.current = parsed.pageId;
     publishSnapshot(parsed);
-    return () => {
-      clearSnapshot(parsed.pageId);
-    };
   }, [clearSnapshot, publishSnapshot, serialized]);
 
-  React.useSyncExternalStore(subscribe, getNoopSnapshot, getNoopSnapshot);
+  React.useEffect(() => {
+    return () => {
+      const previousPageId = lastPageIdRef.current;
+      if (previousPageId !== undefined) {
+        clearSnapshotRef.current(previousPageId);
+      }
+      lastSerializedRef.current = null;
+      lastPageIdRef.current = undefined;
+    };
+  }, []);
 }

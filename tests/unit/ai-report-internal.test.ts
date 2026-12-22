@@ -125,7 +125,9 @@ describe("ai-report-internal", () => {
 
       expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
       expect(result.spec).not.toBeNull();
-      expect(result.spec?.timeWindow).toBe(REPORT_TIME_WINDOW.TRAILING_3_CYCLES);
+      expect(result.spec?.timeWindow).toBe(
+        REPORT_TIME_WINDOW.TRAILING_3_CYCLES,
+      );
       expect(result.spec?.filters.categories).toEqual(
         expect.arrayContaining([
           EXPENSE_CATEGORY.GROCERIES,
@@ -480,7 +482,9 @@ describe("ai-report-internal", () => {
       });
 
       expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
-      expect(result.spec?.timeWindow).toBe(REPORT_TIME_WINDOW.TRAILING_6_CYCLES);
+      expect(result.spec?.timeWindow).toBe(
+        REPORT_TIME_WINDOW.TRAILING_6_CYCLES,
+      );
     });
 
     it("updates filters when scoped to report-filter-bar", () => {

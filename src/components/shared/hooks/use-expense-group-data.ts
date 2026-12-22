@@ -27,7 +27,14 @@ export function useExpenseGroupData(
           currentUserStatus?: ShellMembershipResource["status"] | null;
           activeSplitCount: number;
         }) & {
-        members?: { id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }[];
+        members?: {
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }[];
         allowAnyMemberAddExpense?: boolean;
         requireReceiptOver100?: boolean;
       })
@@ -45,7 +52,16 @@ export function useExpenseGroupData(
   const shouldFetchMembers = canFetch && !hasProvidedMembers;
   const shouldFetchSettings = canFetch && !hasProvidedSettings;
 
-  const membersQuery = useQuery<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }[]>({
+  const membersQuery = useQuery<
+    {
+      id: string;
+      fullName: string;
+      email?: string;
+      avatarUrl?: string | null;
+      sharePercentage?: number;
+      shareUnits?: number;
+    }[]
+  >({
     queryKey: groupKeys.members(groupId),
     enabled: shouldFetchMembers,
     staleTime: GROUP_DATA_STALE_TIME_MS,
@@ -76,7 +92,10 @@ export function useExpenseGroupData(
     },
   });
 
-  const settingsQuery = useQuery<{ allowAnyMemberAddExpense: boolean; requireReceiptOver100: boolean }>({
+  const settingsQuery = useQuery<{
+    allowAnyMemberAddExpense: boolean;
+    requireReceiptOver100: boolean;
+  }>({
     queryKey: groupKeys.settings(groupId),
     enabled: shouldFetchSettings,
     staleTime: GROUP_DATA_STALE_TIME_MS,

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { fetchJsonOrNull, parseJsonSafe, fetchResponse} from "@/utils/http";
+import { fetchJsonOrNull, parseJsonSafe, fetchResponse } from "@/utils/http";
 import type { ApiResponse } from "@/dto/common";
 import type { GroupInvitePreviewStatusResource } from "@/dto/group-invites";
 import {
@@ -110,11 +110,11 @@ export function useJoinGroupActions({
       });
 
       const payload = await parseJsonSafe<{
-        data?: { url?: string; redirectUrl?: string };
+        data?: { url?: string };
         error?: string;
       }>(response, {}, "use-join-group-actions:googleOAuth");
 
-      const targetUrl = payload.data?.url ?? payload.data?.redirectUrl;
+      const targetUrl = payload.data?.url;
       if (!response.ok || !targetUrl) {
         setJoinError(payload.error || "Unable to start Google sign-in.");
         setIsSendingGoogle(false);
@@ -222,18 +222,20 @@ export function useJoinGroupActions({
       const payload = await parseJsonSafe<{
         data?: { ok?: boolean };
         error?: string;
-        code?: string;
+        details?: { code?: string };
       }>(response, {}, "use-join-group-actions:passkey");
 
       if (!response.ok) {
         const errInfo = {
           status: response.status,
-          code: payload.code,
+          code: payload.details?.code,
           message: payload.error,
         };
         setJoinError(
           isPasskeyDisabledError(errInfo)
-            ? payload.error || PASSKEY_DISABLED_ONBOARDING_MESSAGE
+            ? isPasskeyDisabledError(payload.error)
+              ? payload.error || PASSKEY_DISABLED_ONBOARDING_MESSAGE
+              : PASSKEY_DISABLED_ONBOARDING_MESSAGE
             : payload.error ||
                 (isAuthenticated
                   ? "Unable to register passkey."

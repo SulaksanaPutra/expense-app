@@ -23,7 +23,6 @@ export {
   parsePageParam,
   parseSortParam,
   parseStatusParam,
-  stepCycleSlugSafe,
 } from "@/app/(app)/expenses/utils/expenses-helpers";
 
 function getNextSettlementDate(cycleSlug: string, anchorDay = 1) {

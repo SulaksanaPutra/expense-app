@@ -1,6 +1,10 @@
 "use client";
 
-import { fetchResponse } from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import * as React from "react";
 import type { ToastItemProps } from "@/components/ui/toast";
 import type {
@@ -10,7 +14,7 @@ import type {
 import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
 
-export const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 export function getReminderCooldownKey(
   groupId: string,
@@ -199,7 +203,7 @@ export function useDashboardMobileActions({
             amountCents,
           }),
         });
-        const payload = (await response.json()) as {
+        const payload = await parseJsonSafe<{
           data?: SendReminderOutput;
           error?: string;
           details?: {
@@ -208,7 +212,7 @@ export function useDashboardMobileActions({
             nextAllowedAt?: string;
             lastSentAt?: string;
           };
-        };
+        }>(response, {});
 
         if (response.status === 429) {
           const cooldown = buildCooldownFromErrorDetails(
@@ -220,9 +224,10 @@ export function useDashboardMobileActions({
           onPushToast({
             tone: "warning",
             title: "Reminder cooldown active",
-            description:
-              payload.error ||
+            description: extractApiErrorMessage(
+              payload,
               `${debtorName}: ${formatCooldownLabel(cooldown.remainingHours)}.`,
+            ),
           });
           return;
         }
@@ -231,7 +236,10 @@ export function useDashboardMobileActions({
           onPushToast({
             tone: "error",
             title: "Could not send reminder",
-            description: payload.error || "Unable to send settlement reminder.",
+            description: extractApiErrorMessage(
+              payload,
+              "Unable to send settlement reminder.",
+            ),
           });
           return;
         }
@@ -302,10 +310,10 @@ export function useDashboardMobileActions({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ groupId: settlement.groupId }),
         });
-        const payload = (await response.json()) as {
+        const payload = await parseJsonSafe<{
           data?: unknown;
           error?: string;
-        };
+        }>(response, {});
         if (!response.ok || !payload.data) {
           onPushToast({
             tone: "error",
@@ -313,7 +321,10 @@ export function useDashboardMobileActions({
               action === "confirm"
                 ? "Could not confirm payment"
                 : "Could not dismiss payment",
-            description: payload.error || "Unable to update settlement status.",
+            description: extractApiErrorMessage(
+              payload,
+              "Unable to update settlement status.",
+            ),
           });
           return;
         }

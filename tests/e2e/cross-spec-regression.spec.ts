@@ -41,7 +41,7 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     await context.close();
   });
 
-  test("verifies cross-route App Shell state, zero overflow on all routes, and group lifecycle via UI", async ({
+  test("verifies cross-route App Shell state and zero horizontal overflow on dashboard, expenses, split-groups, and settings", async ({
     page,
     errorGuard,
   }, testInfo) => {

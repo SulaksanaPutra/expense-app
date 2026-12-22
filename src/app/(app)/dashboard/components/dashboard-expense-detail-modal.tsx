@@ -77,7 +77,8 @@ export function DashboardExpenseDetailModal({
   const inspectIsAdmin =
     inspectIsActiveMember && inspectGroup?.currentUserRole === "ADMIN";
   const inspectIsCreator =
-    inspectIsActiveMember && retainedInspectExpense?.createdBy === currentUserId;
+    inspectIsActiveMember &&
+    retainedInspectExpense?.createdBy === currentUserId;
   const inspectIsArchived = inspectGroup?.status === "ARCHIVED";
   const canModifyInspect =
     Boolean(retainedInspectExpense) &&
@@ -229,7 +230,7 @@ export function DashboardExpenseDetailModal({
               <a
                 id="dashboard-inspect-receipt-link"
                 aria-label="View attached receipt"
-                href={`/api/receipts?path=${encodeURIComponent(retainedInspectExpense.receiptUrl)}`}
+                href={`/api/receipts?path=${encodeURIComponent(retainedInspectExpense.receiptUrl)}&format=redirect`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"

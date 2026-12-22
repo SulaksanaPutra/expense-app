@@ -24,11 +24,12 @@ export const HELPER_UI_LIMITS = {
   MAX_HANDOFF_PAYLOAD_JSON_LENGTH: 4000,
 } as const;
 
-export const MAX_HISTORY_TURNS = 10;
-export const MAX_SNAPSHOT_ENTITIES = 50;
-export const EXPLAIN_PAGE_TRIGGER_RE = /^(explain\s+this\s+page|inspect\s+this\s+page)$/i;
+const MAX_HISTORY_TURNS = 10;
+const MAX_SNAPSHOT_ENTITIES = 50;
+export const EXPLAIN_PAGE_TRIGGER_RE =
+  /^(explain\s+this\s+page|inspect\s+this\s+page)$/i;
 
-export const GUIDED_FLOW_ACTION_SET = new Set<string>([
+const GUIDED_FLOW_ACTION_SET = new Set<string>([
   "CREATE_EXPENSE",
   "CREATE_EXPENSE_ADJUSTMENT",
   "CREATE_GROUP",
@@ -60,7 +61,9 @@ export function truncateHandoffText(text: string, maxLength: number): string {
   return text.slice(0, maxLength);
 }
 
-export function parseGuidedFormValuesJson(valuesJson: string): Record<string, string> | null {
+export function parseGuidedFormValuesJson(
+  valuesJson: string,
+): Record<string, string> | null {
   let parsed: unknown = null;
   try {
     parsed = JSON.parse(valuesJson);
@@ -136,18 +139,26 @@ export function buildActiveProposalContext(
       .slice(0, HELPER_UI_LIMITS.MAX_HANDOFF_PREVIEW_FIELDS)
       .map((field) => ({
         label: truncateHandoffText(field.label, 80),
-        value: truncateHandoffText(field.value, HELPER_UI_LIMITS.MAX_HANDOFF_TEXT_LENGTH),
+        value: truncateHandoffText(
+          field.value,
+          HELPER_UI_LIMITS.MAX_HANDOFF_TEXT_LENGTH,
+        ),
       })),
     source: activeProposalEntry.responseSource,
   };
 }
 
 export function buildHandoffContext(params: {
-  lastInspectedElement: NonNullable<HelperHandoffContextRequest["lastInspectedElement"]> | null;
-  activeProposal: NonNullable<HelperHandoffContextRequest["activeProposal"]> | null;
+  lastInspectedElement: NonNullable<
+    HelperHandoffContextRequest["lastInspectedElement"]
+  > | null;
+  activeProposal: NonNullable<
+    HelperHandoffContextRequest["activeProposal"]
+  > | null;
   lastDeterministicSummary: string | null;
 }): HelperHandoffContextRequest | undefined {
-  const { lastInspectedElement, activeProposal, lastDeterministicSummary } = params;
+  const { lastInspectedElement, activeProposal, lastDeterministicSummary } =
+    params;
   if (!lastInspectedElement && !activeProposal && !lastDeterministicSummary) {
     return undefined;
   }
@@ -158,7 +169,9 @@ export function buildHandoffContext(params: {
   };
 }
 
-export function buildHistoryTurns(messages: ChatEntry[]): HelperChatTurnRequest[] {
+export function buildHistoryTurns(
+  messages: ChatEntry[],
+): HelperChatTurnRequest[] {
   return messages
     .map<HelperChatTurnRequest>((entry) =>
       entry.role === "user"
@@ -178,7 +191,11 @@ export function buildShellGroupSummaries(
   return groups
     .filter((group) => group.name.trim().length > 0)
     .slice(0, MAX_SNAPSHOT_ENTITIES)
-    .map((group) => ({ id: group.id, name: group.name.trim(), status: group.status }));
+    .map((group) => ({
+      id: group.id,
+      name: group.name.trim(),
+      status: group.status,
+    }));
 }
 
 export function buildEffectiveSnapshot(params: {
@@ -193,17 +210,29 @@ export function buildEffectiveSnapshot(params: {
     baseCurrency?: string | null;
   } | null;
   cycle: string;
-  user: { displayCurrency?: string | null; baseCurrency?: string | null } | null;
+  user: {
+    displayCurrency?: string | null;
+    baseCurrency?: string | null;
+  } | null;
 }): HelperPageSnapshotRequest | null {
-  const { pageConfig, snapshot, shellGroupSummaries, activeGroupId, activeGroup, cycle, user } =
-    params;
+  const {
+    pageConfig,
+    snapshot,
+    shellGroupSummaries,
+    activeGroupId,
+    activeGroup,
+    cycle,
+    user,
+  } = params;
   if (!pageConfig) return null;
   if (
     snapshot &&
     snapshot.pageId === pageConfig.pageId &&
     snapshot.pathname === pageConfig.pathname
   ) {
-    return snapshot.groups ? snapshot : { ...snapshot, groups: shellGroupSummaries };
+    return snapshot.groups
+      ? snapshot
+      : { ...snapshot, groups: shellGroupSummaries };
   }
   const normalizedGroupId =
     !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
@@ -215,7 +244,11 @@ export function buildEffectiveSnapshot(params: {
     activeGroupStatus: activeGroup?.status ?? null,
     currentUserRole: activeGroup?.currentUserRole ?? null,
     cycleSlug: cycle || null,
-    currency: activeGroup?.baseCurrency ?? user?.displayCurrency ?? user?.baseCurrency ?? null,
+    currency:
+      activeGroup?.baseCurrency ??
+      user?.displayCurrency ??
+      user?.baseCurrency ??
+      null,
     isCycleLocked: false,
     visibleKpis: [],
     activeFilterSummary: null,

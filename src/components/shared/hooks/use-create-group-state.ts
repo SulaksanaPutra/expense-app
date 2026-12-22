@@ -136,10 +136,10 @@ export function useCreateGroupState({
     },
     enabled: Boolean(
       open &&
-        isEdit &&
-        groupId &&
-        !providedMembers &&
-        typeof fetch === "function",
+      isEdit &&
+      groupId &&
+      !providedMembers &&
+      typeof fetch === "function",
     ),
     staleTime: 0,
   });

@@ -21,7 +21,6 @@ const REPORT_SORT_COLUMN_MAP: Record<string, string> = {
   CURRENCY: "currency",
 };
 
-
 export async function handleMockRpc(
   fnName: string,
   args: Record<string, unknown> = {},
@@ -552,8 +551,7 @@ export async function handleMockRpc(
       });
 
       const lastSyncedAt = filtered.reduce<string | null>((latest, row) => {
-        const synced =
-          typeof row.synced_at === "string" ? row.synced_at : null;
+        const synced = typeof row.synced_at === "string" ? row.synced_at : null;
         if (!synced) return latest;
         if (!latest || synced > latest) return synced;
         return latest;

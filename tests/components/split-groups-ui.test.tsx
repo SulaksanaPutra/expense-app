@@ -2,12 +2,7 @@
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import {
-  cleanup,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -824,7 +819,9 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     expect(allMutationCalls[3][0]).toBe("/api/groups/grp-utilities/settings");
     expect(allMutationCalls[3][1]?.method).toBe("PATCH");
     await waitFor(() => {
-      expect(within(newCard).getByText("Utilities & Fiber")).toBeInTheDocument();
+      expect(
+        within(newCard).getByText("Utilities & Fiber"),
+      ).toBeInTheDocument();
       expect(within(newCard).getByText("Other")).toBeInTheDocument();
     });
   }, 15_000);
@@ -849,22 +846,17 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       screen.getByText("Database connection timed out."),
     ).toBeInTheDocument();
 
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(
-        async () =>
-          new Response(JSON.stringify({ data: [] }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
-      );
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
 
     await user.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
-        "/api/groups",
-        expect.anything(),
-      );
+      expect(fetchSpy).toHaveBeenCalledWith("/api/groups", expect.anything());
     });
     expect(refreshMock).not.toHaveBeenCalled();
   });

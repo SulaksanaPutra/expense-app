@@ -183,16 +183,17 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
     );
   });
 
-  it("surfaces 501 PASSKEY_UNSUPPORTED cleanly without falling back to fake metadata writes", async () => {
+  it("surfaces 409 DOMAIN_CONFLICT with PASSKEY_UNSUPPORTED details cleanly without falling back to fake metadata writes", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           error:
             "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
-          code: "PASSKEY_UNSUPPORTED",
+          code: "DOMAIN_CONFLICT",
+          details: { code: "PASSKEY_UNSUPPORTED" },
         }),
-        { status: 501, headers: { "Content-Type": "application/json" } },
+        { status: 409, headers: { "Content-Type": "application/json" } },
       ),
     );
 
@@ -370,6 +371,28 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
         /Signed in as magic@example.com · Email & Passkey Auth/i,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("omits '2FA Enforced' when googleConnected is true and twoFactorEnforced is false", () => {
+    render(
+      <SecuritySessionsCard
+        initialData={{
+          ...SECURITY_FIXTURE,
+          sso: {
+            googleConnected: true,
+            email: "sso@example.com",
+            providerLabel: "Google Workspace SSO",
+            statusLabel: "Connected",
+            twoFactorEnforced: false,
+          },
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByText("Connected as sso@example.com"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/2FA Enforced/i)).not.toBeInTheDocument();
   });
 });
 

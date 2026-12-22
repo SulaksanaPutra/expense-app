@@ -64,23 +64,6 @@ export function isBillingCycleClosedForWindow(
   });
 }
 
-export function stepCycleSlugSafe(
-  cycleSlug: string,
-  deltaMonths: number,
-): string {
-  const safe = parseCycleParam(cycleSlug);
-  const [yStr, mStr] = safe.split("-");
-  const safeDelta = Number.isFinite(deltaMonths) ? Math.trunc(deltaMonths) : 0;
-  const d = new Date(
-    Date.UTC(
-      Number.parseInt(yStr, 10),
-      Number.parseInt(mStr, 10) - 1 + safeDelta,
-      1,
-    ),
-  );
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
 export function getUserShareCents(
   expense: Pick<ExpenseResource, "splitBreakdown">,
   userId: string,
@@ -97,7 +80,10 @@ export function formatShortCycleLabel(cycleSlug: string): string {
   if (!Number.isFinite(year) || !Number.isFinite(monthIdx)) {
     return cycleSlug;
   }
-  return formatUtcDate(new Date(Date.UTC(year, monthIdx, 1)), { month: "short", year: "numeric" });
+  return formatUtcDate(new Date(Date.UTC(year, monthIdx, 1)), {
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export function formatCycleRangePill(cycleSlug: string, anchorDay = 1): string {

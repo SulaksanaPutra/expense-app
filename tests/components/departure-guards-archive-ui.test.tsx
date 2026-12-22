@@ -2,12 +2,7 @@
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import {
-  cleanup,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery as render } from "../helpers/query-wrapper";
@@ -498,37 +493,55 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
         throw new Error(`Unexpected fetch URL: ${url}`);
       });
 
-    render(
-      <AccountDangerZone
-        balances={[
-          {
-            groupId: "grp-settled",
-            groupName: "Coffee Club",
-            groupStatus: "ACTIVE",
-            baseCurrency: "USD",
-            memberStatus: "ACTIVE",
-            role: "MEMBER",
-            balanceCents: 0,
-          },
-        ]}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Delete Account" }));
-    const allowedDialog = screen.getByRole("dialog", {
-      name: "Delete LedgerSplit Account?",
+    const originalLocation = window.location;
+    const assignMock = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...originalLocation, assign: assignMock },
     });
-    const confirmDeleteBtn = within(allowedDialog).getByRole("button", {
-      name: "Delete Account",
-    });
-    expect(confirmDeleteBtn).not.toBeDisabled();
-    await user.click(confirmDeleteBtn);
 
-    expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/account",
-      expect.objectContaining({ method: "DELETE" }),
-    );
-    expect(pushMock).toHaveBeenCalledWith("/login");
+    try {
+      render(
+        <AccountDangerZone
+          balances={[
+            {
+              groupId: "grp-settled",
+              groupName: "Coffee Club",
+              groupStatus: "ACTIVE",
+              baseCurrency: "USD",
+              memberStatus: "ACTIVE",
+              role: "MEMBER",
+              balanceCents: 0,
+            },
+          ]}
+        />,
+      );
+
+      await user.click(screen.getByRole("button", { name: "Delete Account" }));
+      const allowedDialog = screen.getByRole("dialog", {
+        name: "Delete LedgerSplit Account?",
+      });
+      const confirmDeleteBtn = within(allowedDialog).getByRole("button", {
+        name: "Delete Account",
+      });
+      expect(confirmDeleteBtn).not.toBeDisabled();
+      await user.click(confirmDeleteBtn);
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/groups?pageSize=100",
+        undefined,
+      );
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/account",
+        expect.objectContaining({ method: "DELETE" }),
+      );
+      expect(assignMock).toHaveBeenCalledWith("/login");
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
   });
 
   it("allows ADMIN to remove a member with non-zero balance via ConfirmDialog, transitioning to FORMER_MEMBER", async () => {

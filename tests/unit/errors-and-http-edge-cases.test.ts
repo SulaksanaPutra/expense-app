@@ -50,6 +50,7 @@ import {
   fetchJson,
   fetchJsonOrEmptyList,
   fetchJsonOrNull,
+  extractApiErrorMessage,
   parseJsonSafe,
 } from "@/utils/http";
 
@@ -810,18 +811,37 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
     });
   });
 
-  it("constructs HttpRequestError with status, code, and cause", () => {
+  it("constructs HttpRequestError with status, code, details, and cause", () => {
     const cause = new SyntaxError("Unexpected token");
-    const err = new HttpRequestError("Failed", 422, { code: "INVALID", cause });
+    const details = { code: "PASSKEY_UNSUPPORTED", field: "credential" };
+    const err = new HttpRequestError("Failed", 422, {
+      code: "DOMAIN_CONFLICT",
+      details,
+      cause,
+    });
     expect(err).toBeInstanceOf(Error);
     expect(err.name).toBe("HttpRequestError");
     expect(err.message).toBe("Failed");
     expect(err.status).toBe(422);
-    expect(err.code).toBe("INVALID");
+    expect(err.code).toBe("DOMAIN_CONFLICT");
+    expect(err.details).toEqual(details);
     expect(err.cause).toBe(cause);
   });
 
-  it("parseJsonSafe returns parsed JSON on valid Response and fallback on malformed or empty Response", async () => {
+  it("extractApiErrorMessage returns trimmed canonical error string or fallback", () => {
+    expect(extractApiErrorMessage({ error: "  Conflict  " }, "Fallback")).toBe(
+      "Conflict",
+    );
+    expect(
+      extractApiErrorMessage({ error: { message: "Nested" } }, "Fallback"),
+    ).toBe("Fallback");
+    expect(extractApiErrorMessage({ error: "   " }, "Fallback")).toBe(
+      "Fallback",
+    );
+    expect(extractApiErrorMessage(null, "Fallback")).toBe("Fallback");
+  });
+
+  it("parseJsonSafe returns parsed JSON on valid Response and fallback/null on malformed or empty Response", async () => {
     const valid = new Response(JSON.stringify({ items: [1, 2] }), {
       headers: { "Content-Type": "application/json" },
     });
@@ -840,6 +860,9 @@ describe("HTTP client utilities (parseJsonSafe, fetchJson, canonical 404 helpers
 
     const empty = new Response("", { status: 200 });
     expect(await parseJsonSafe(empty, "default", "test")).toBe("default");
+
+    const invalidNoFallback = new Response("not-json", { status: 500 });
+    expect(await parseJsonSafe(invalidNoFallback)).toBeNull();
   });
 
   it("fetchJson parses objects, falsy JSON primitives, and forwards RequestInit", async () => {

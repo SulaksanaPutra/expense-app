@@ -1,10 +1,25 @@
 import { GEMINI_ROTATION_CONFIG } from "@/types";
 
+export interface GeminiModelHealthEntry {
+  model: string;
+  inCooldown: boolean;
+  cooldownRemainingMs: number;
+}
+
+export interface GeminiRouterHealthSnapshot {
+  totalModels: number;
+  availableModels: number;
+  coolingDownModels: number;
+  isAnyModelAvailable: boolean;
+  nextAvailableInMs: number;
+  models: GeminiModelHealthEntry[];
+}
+
 const currentWeights = new Map<string, number>();
 const cooldownUntilByModel = new Map<string, number>();
 let lastPoolSignature = "";
 
-export function selectModelOrder(now: number = Date.now()): string[] {
+function resolveModelPool(): Array<{ model: string; weight: number }> {
   const rawModels = process.env[GEMINI_ROTATION_CONFIG.MODELS_ENV];
   const fallbackModel = process.env[GEMINI_ROTATION_CONFIG.MODEL_ENV];
 
@@ -55,6 +70,12 @@ export function selectModelOrder(now: number = Date.now()): string[] {
     });
   }
 
+  return pool;
+}
+
+export function selectModelOrder(now: number = Date.now()): string[] {
+  const pool = resolveModelPool();
+
   const signature = pool.map((e) => `${e.model}:${e.weight}`).join(",");
   if (signature !== lastPoolSignature) {
     currentWeights.clear();
@@ -62,7 +83,7 @@ export function selectModelOrder(now: number = Date.now()): string[] {
   }
 
   const available = pool.filter(
-    (entry) => (cooldownUntilByModel.get(entry.model) ?? 0) <= now,
+    (entry) => !isModelInCooldown(entry.model, now),
   );
 
   if (available.length > 0) {
@@ -75,7 +96,8 @@ export function selectModelOrder(now: number = Date.now()): string[] {
       let bestWeight = Number.NEGATIVE_INFINITY;
       for (const entry of available) {
         totalWeight += entry.weight;
-        const nextWeight = (currentWeights.get(entry.model) ?? 0) + entry.weight;
+        const nextWeight =
+          (currentWeights.get(entry.model) ?? 0) + entry.weight;
         currentWeights.set(entry.model, nextWeight);
         if (nextWeight > bestWeight) {
           bestWeight = nextWeight;
@@ -109,9 +131,72 @@ export function markModelCooldown(
   cooldownUntilByModel.set(model, now + GEMINI_ROTATION_CONFIG.COOLDOWN_MS);
 }
 
+export function isModelInCooldown(
+  model: string,
+  now: number = Date.now(),
+): boolean {
+  return (cooldownUntilByModel.get(model) ?? 0) > now;
+}
+
+export function getRouterHealthSnapshot(
+  now: number = Date.now(),
+): GeminiRouterHealthSnapshot {
+  const pool = resolveModelPool();
+  const models: GeminiModelHealthEntry[] = pool.map((entry) => {
+    const cooldownUntil = cooldownUntilByModel.get(entry.model) ?? 0;
+    const cooldownRemainingMs = Math.max(0, cooldownUntil - now);
+    return {
+      model: entry.model,
+      inCooldown: cooldownRemainingMs > 0,
+      cooldownRemainingMs,
+    };
+  });
+
+  const coolingDownModels = models.filter((entry) => entry.inCooldown).length;
+  const availableModels = models.length - coolingDownModels;
+  const isAnyModelAvailable = availableModels > 0;
+  const nextAvailableInMs = isAnyModelAvailable
+    ? 0
+    : models.reduce(
+        (min, entry) =>
+          entry.cooldownRemainingMs < min ? entry.cooldownRemainingMs : min,
+        Number.POSITIVE_INFINITY,
+      );
+
+  return {
+    totalModels: models.length,
+    availableModels,
+    coolingDownModels,
+    isAnyModelAvailable,
+    nextAvailableInMs: Number.isFinite(nextAvailableInMs)
+      ? nextAvailableInMs
+      : 0,
+    models,
+  };
+}
+
+export function resetGeminiRouterForTests(): void {
+  currentWeights.clear();
+  cooldownUntilByModel.clear();
+  lastPoolSignature = "";
+}
+
 export function isRetryableGeminiStatus(status: number): boolean {
   return (
     status === GEMINI_ROTATION_CONFIG.HTTP_TOO_MANY_REQUESTS ||
-    status === GEMINI_ROTATION_CONFIG.HTTP_SERVICE_UNAVAILABLE
+    status === GEMINI_ROTATION_CONFIG.HTTP_INTERNAL_SERVER_ERROR ||
+    status === GEMINI_ROTATION_CONFIG.HTTP_BAD_GATEWAY ||
+    status === GEMINI_ROTATION_CONFIG.HTTP_SERVICE_UNAVAILABLE ||
+    status === GEMINI_ROTATION_CONFIG.HTTP_GATEWAY_TIMEOUT
   );
+}
+
+export function createAttemptSignal(
+  timeoutMs: number = GEMINI_ROTATION_CONFIG.DEFAULT_ATTEMPT_TIMEOUT_MS,
+  parentSignal?: AbortSignal,
+): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  return parentSignal
+    ? AbortSignal.any([parentSignal, timeoutSignal])
+    : timeoutSignal;
 }

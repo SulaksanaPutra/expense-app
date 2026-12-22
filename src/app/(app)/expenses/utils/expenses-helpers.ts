@@ -109,23 +109,6 @@ export function isGroupSettledForUser(
   return !hasOpenDebt;
 }
 
-export function stepCycleSlugSafe(
-  cycleSlug: string,
-  deltaMonths: number,
-): string {
-  const safe = parseCycleParam(cycleSlug);
-  const [yStr, mStr] = safe.split("-");
-  const safeDelta = Number.isFinite(deltaMonths) ? Math.trunc(deltaMonths) : 0;
-  const d = new Date(
-    Date.UTC(
-      Number.parseInt(yStr, 10),
-      Number.parseInt(mStr, 10) - 1 + safeDelta,
-      1,
-    ),
-  );
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
 export function isBillingCycleClosedForWindow(
   groupId: string,
   cycleSlug: string,

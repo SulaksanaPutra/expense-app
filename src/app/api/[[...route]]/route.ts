@@ -32,6 +32,7 @@ import { settlementsController } from "@/controllers/settlements.controller";
 import { shellController } from "@/controllers/shell.controller";
 import { userSettingsController } from "@/controllers/user-settings.controller";
 import type { ApiErrorResponse } from "@/dto/common";
+import type { DispatchContext } from "@/lib/api/dispatch";
 import { RateLimitExceededError, ValidationDomainError } from "@/lib/errors";
 import { mapDomainErrorToHttp } from "@/lib/errors/http";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -82,6 +83,7 @@ const RATE_LIMIT_EXEMPT_PATHS = new Set<string>([
   "/api/health",
   "/api/ready",
   "/api/ai-helper/status",
+  "/api/ai/reports/status",
 ]);
 
 function rateLimit(
@@ -123,6 +125,9 @@ function rateLimit(
       windowSeconds,
       backend: isReadOnlyGlobalBucket ? "memory" : "supabase",
     });
+    if (result.degraded && process.env.NODE_ENV !== "production") {
+      c.header("X-RateLimit-Backend", "memory-degraded");
+    }
     if (!result.allowed) {
       throw new RateLimitExceededError({
         retryAfterSeconds: result.retryAfterSeconds,
@@ -191,12 +196,12 @@ function extractDeviceMeta(c: Context): {
 }
 
 function dispatch<T>(
-  controllerFn: (rawInput: unknown) => Promise<T>,
+  controllerFn: (rawInput: unknown, context?: DispatchContext) => Promise<T>,
   successStatus: ContentfulStatusCode = 200,
 ): (c: Context) => Promise<Response> {
   return async (c: Context): Promise<Response> => {
     const rawInput = await extractRawInput(c);
-    const result = await controllerFn(rawInput);
+    const result = await controllerFn(rawInput, { signal: c.req.raw.signal });
     return c.json(result, successStatus);
   };
 }
@@ -328,6 +333,11 @@ app.post(
 app.post("/reports/preview", dispatch(reportsController.preview));
 app.post("/reports/execute", dispatch(reportsController.executeUnsaved));
 
+app.get("/ai/reports/status", async (c) => {
+  c.header("Cache-Control", "no-store");
+  const result = await aiReportsController.status();
+  return c.json(result, 200);
+});
 app.post("/ai/reports/builder", dispatch(aiReportsController.createChatTurn));
 app.post(
   "/ai/reports/preview",
@@ -399,10 +409,7 @@ app.get(
   "/group-debts",
   dispatch(() => groupDebtsController.list()),
 );
-app.get(
-  "/group-cycle-summaries",
-  dispatch(groupCycleSummariesController.list),
-);
+app.get("/group-cycle-summaries", dispatch(groupCycleSummariesController.list));
 
 app.get("/group-members", dispatch(groupMembersController.list));
 app.post("/group-members", dispatch(groupMembersController.add, 201));

@@ -27,6 +27,18 @@ export interface CreateGroupRequest {
   guestNames?: string[];
 }
 
+export interface GroupMemberShareInput {
+  userId: string;
+  sharePercentage?: number;
+  shareUnits?: number;
+}
+
+export interface GroupMemberShareResource {
+  userId: string;
+  sharePercentage: number;
+  shareUnits: number;
+}
+
 export interface UpdateGroupRequest {
   groupId: string;
   name?: string;
@@ -34,6 +46,7 @@ export interface UpdateGroupRequest {
   baseCurrency?: string;
   splitMode?: SplitMode;
   cycleResetDay?: number;
+  memberShares?: GroupMemberShareInput[];
 }
 
 export interface ListGroupsOutput {
@@ -137,7 +150,10 @@ export type ListGroupsResponse = ApiResponse<
 
 export type CreateGroupResponse = ApiResponse<GroupResource>;
 
-export type UpdateGroupResponse = ApiResponse<GroupResource>;
+export type UpdateGroupResponse = ApiResponse<
+  GroupResource,
+  { memberShares?: GroupMemberShareResource[] }
+>;
 
 export type ArchiveGroupResponse = ApiResponse<ArchiveGroupResource>;
 

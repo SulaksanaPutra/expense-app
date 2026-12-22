@@ -168,7 +168,9 @@ export function FilterPopover({
         />
       </Button>
 
-      {panelNode && portalTarget ? createPortal(panelNode, portalTarget) : panelNode}
+      {panelNode && portalTarget
+        ? createPortal(panelNode, portalTarget)
+        : panelNode}
     </div>
   );
 }

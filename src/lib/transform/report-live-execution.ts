@@ -101,8 +101,9 @@ export async function executeLiveReportQuery(
   let scopedGroupMap: Map<string, LiveReportGroupMeta> | null = null;
 
   if (options.groupId) {
+    let membership: GroupMember;
     try {
-      await deps.getByGroupAndUser(options.groupId, userId);
+      membership = await deps.getByGroupAndUser(options.groupId, userId);
     } catch (err) {
       if (err instanceof RecordNotFoundError) {
         throw new AccessDeniedError({
@@ -110,6 +111,11 @@ export async function executeLiveReportQuery(
         });
       }
       throw err;
+    }
+    if (!membership || membership.status !== MEMBER_STATUS.ACTIVE) {
+      throw new AccessDeniedError({
+        code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+      });
     }
     scopedGroupIds = [options.groupId];
   } else if (options.groupIds !== undefined) {
@@ -129,7 +135,11 @@ export async function executeLiveReportQuery(
           throw err;
         }
       }
-      const allowedGroupIds = new Set(memberships.map((m) => m.group_id));
+      const allowedGroupIds = new Set(
+        memberships
+          .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+          .map((m) => m.group_id),
+      );
       for (const requestedId of requestedGroupIds) {
         if (!allowedGroupIds.has(requestedId)) {
           throw new AccessDeniedError({
@@ -390,7 +400,6 @@ export async function executeLiveReportQuery(
       };
     },
   );
-
 
   const uniqueGroupIds = Array.from(
     new Set(

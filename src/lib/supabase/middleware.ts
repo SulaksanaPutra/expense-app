@@ -51,7 +51,10 @@ export function verifyVerifiedUserHeaders(
     return null;
   }
   const ageMs = nowMs - issuedAtMs;
-  if (ageMs < -VERIFIED_USER_MAX_FUTURE_SKEW_MS || ageMs > VERIFIED_USER_MAX_AGE_MS) {
+  if (
+    ageMs < -VERIFIED_USER_MAX_FUTURE_SKEW_MS ||
+    ageMs > VERIFIED_USER_MAX_AGE_MS
+  ) {
     return null;
   }
   const expectedSig = createHmac("sha256", getInternalAuthHeaderSecret())

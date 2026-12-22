@@ -1,8 +1,12 @@
+import * as Sentry from "@sentry/nextjs";
 import { QueryTimeoutError } from "@/lib/errors";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 
 export const MAX_IN_MEMORY_BUCKETS = 10_000;
 const RATE_LIMIT_RPC_TIMEOUT_MS = 1000;
+
+type RateLimitFallbackReason =
+  "rpc_error" | "invalid_rpc_payload" | "rpc_timeout" | "rpc_exception";
 
 const inMemoryBuckets = new Map<string, number[]>();
 
@@ -19,6 +23,26 @@ function touchInMemoryBucket(key: string, timestamps: number[]): void {
   inMemoryBuckets.set(key, timestamps);
 }
 
+function reportMemoryFallback(
+  key: string,
+  reason: RateLimitFallbackReason,
+  err?: unknown,
+): void {
+  const bucket = key.split(":")[0] || key;
+  if (err !== undefined) {
+    console.warn("[rate-limit] RPC fallback", err);
+  } else {
+    console.warn("[rate-limit] RPC fallback", reason);
+  }
+  Sentry.captureMessage("rate_limit_memory_fallback", {
+    level: "warning",
+    extra: {
+      bucket,
+      reason,
+    },
+  });
+}
+
 export async function checkRateLimit(params: {
   key: string;
   limit: number;
@@ -30,6 +54,7 @@ export async function checkRateLimit(params: {
   remaining: number;
   retryAfterSeconds: number;
   backend: "supabase" | "memory";
+  degraded: boolean;
 }> {
   const { key, limit, windowSeconds, nowMs, backend = "supabase" } = params;
   const normalizedKey = key.trim().toLowerCase();
@@ -38,6 +63,7 @@ export async function checkRateLimit(params: {
     ? Math.max(1, Math.trunc(windowSeconds))
     : 1;
   const hasCustomNowMs = typeof nowMs === "number" && Number.isFinite(nowMs);
+  let degraded = false;
 
   if (
     backend !== "memory" &&
@@ -92,7 +118,10 @@ export async function checkRateLimit(params: {
         }
       });
 
-      if (!error && data) {
+      if (error) {
+        degraded = true;
+        reportMemoryFallback(normalizedKey, "rpc_error", error);
+      } else if (data) {
         const row = Array.isArray(data) ? data[0] : data;
         if (
           row &&
@@ -105,11 +134,20 @@ export async function checkRateLimit(params: {
             remaining: row.remaining,
             retryAfterSeconds: row.retry_after_seconds,
             backend: "supabase",
+            degraded: false,
           };
         }
+        degraded = true;
+        reportMemoryFallback(normalizedKey, "invalid_rpc_payload");
+      } else {
+        degraded = true;
+        reportMemoryFallback(normalizedKey, "invalid_rpc_payload");
       }
     } catch (err) {
-      console.warn("[rate-limit] RPC fallback", err);
+      degraded = true;
+      const reason: RateLimitFallbackReason =
+        err instanceof QueryTimeoutError ? "rpc_timeout" : "rpc_exception";
+      reportMemoryFallback(normalizedKey, reason, err);
     }
   }
 
@@ -143,6 +181,7 @@ export async function checkRateLimit(params: {
       remaining: 0,
       retryAfterSeconds,
       backend: "memory",
+      degraded,
     };
   }
 
@@ -153,5 +192,6 @@ export async function checkRateLimit(params: {
     remaining: Math.max(0, safeLimit - recent.length),
     retryAfterSeconds: 0,
     backend: "memory",
+    degraded,
   };
 }

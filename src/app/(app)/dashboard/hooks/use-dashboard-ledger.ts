@@ -4,7 +4,9 @@ import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getBillingCycleWindow } from "@/app/(app)/dashboard/utils/dashboard-cycles";
 import { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
+import { resolveGroupCycleAnchorDay } from "@/utils/cycles";
 import { useDashboardFxRates } from "@/components/shared/hooks/use-fx-rates";
 import { useGroupMetricsQuery } from "@/components/shared/hooks/use-group-queries";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
@@ -32,8 +34,20 @@ export { useIsDesktop } from "@/components/shell/hooks/use-is-desktop";
 export {
   formatCycleRangePill,
   formatShortCycleLabel,
-  stepCycleSlugSafe,
 } from "@/app/(app)/dashboard/utils/dashboard-rollup";
+
+function isExpenseInBillingCycle(
+  expenseDate: string,
+  cycleSlug: string,
+  anchorDay: number,
+): boolean {
+  const parsedMs = /^\d{4}-\d{2}-\d{2}$/.test(expenseDate)
+    ? Date.parse(`${expenseDate}T00:00:00.000Z`)
+    : Date.parse(expenseDate);
+  if (!Number.isFinite(parsedMs)) return false;
+  const { startMs, endMs } = getBillingCycleWindow(cycleSlug, anchorDay);
+  return parsedMs >= startMs && parsedMs < endMs;
+}
 
 export function useDashboardLedgerState(params: {
   initialExpenses: ExpenseResource[];
@@ -103,14 +117,84 @@ export function useDashboardLedgerState(params: {
   const [initialScopeKey] = React.useState(() => scopeKey);
   const [initialDataUpdatedAt] = React.useState(() => Date.now());
 
-  const [addedExpenses, setAddedExpenses] = React.useState<ExpenseResource[]>(
-    [],
+  const [addedExpensesState, setAddedExpensesState] = React.useState<{
+    scopeKey: string;
+    items: ExpenseResource[];
+  }>({ scopeKey, items: [] });
+  const [editedExpensesState, setEditedExpensesState] = React.useState<{
+    scopeKey: string;
+    items: Record<string, ExpenseResource>;
+  }>({ scopeKey, items: {} });
+  const [deletedExpenseIdsState, setDeletedExpenseIdsState] = React.useState<{
+    scopeKey: string;
+    items: string[];
+  }>({ scopeKey, items: [] });
+
+  const [prevScopeKey, setPrevScopeKey] = React.useState(scopeKey);
+  if (prevScopeKey !== scopeKey) {
+    setPrevScopeKey(scopeKey);
+    setAddedExpensesState({ scopeKey, items: [] });
+    setEditedExpensesState({ scopeKey, items: {} });
+    setDeletedExpenseIdsState({ scopeKey, items: [] });
+  }
+
+  const addedExpenses = React.useMemo(
+    () =>
+      addedExpensesState.scopeKey === scopeKey ? addedExpensesState.items : [],
+    [addedExpensesState, scopeKey],
   );
-  const [editedExpenses, setEditedExpenses] = React.useState<
-    Record<string, ExpenseResource>
-  >({});
-  const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>(
-    [],
+  const editedExpenses = React.useMemo(
+    () =>
+      editedExpensesState.scopeKey === scopeKey
+        ? editedExpensesState.items
+        : {},
+    [editedExpensesState, scopeKey],
+  );
+  const deletedExpenseIds = React.useMemo(
+    () =>
+      deletedExpenseIdsState.scopeKey === scopeKey
+        ? deletedExpenseIdsState.items
+        : [],
+    [deletedExpenseIdsState, scopeKey],
+  );
+
+  const setAddedExpenses = React.useCallback<
+    React.Dispatch<React.SetStateAction<ExpenseResource[]>>
+  >(
+    (updater) => {
+      setAddedExpensesState((prev) => {
+        const current = prev.scopeKey === scopeKey ? prev.items : [];
+        const next = typeof updater === "function" ? updater(current) : updater;
+        return { scopeKey, items: next };
+      });
+    },
+    [scopeKey],
+  );
+
+  const setEditedExpenses = React.useCallback<
+    React.Dispatch<React.SetStateAction<Record<string, ExpenseResource>>>
+  >(
+    (updater) => {
+      setEditedExpensesState((prev) => {
+        const current = prev.scopeKey === scopeKey ? prev.items : {};
+        const next = typeof updater === "function" ? updater(current) : updater;
+        return { scopeKey, items: next };
+      });
+    },
+    [scopeKey],
+  );
+
+  const setDeletedExpenseIds = React.useCallback<
+    React.Dispatch<React.SetStateAction<string[]>>
+  >(
+    (updater) => {
+      setDeletedExpenseIdsState((prev) => {
+        const current = prev.scopeKey === scopeKey ? prev.items : [];
+        const next = typeof updater === "function" ? updater(current) : updater;
+        return { scopeKey, items: next };
+      });
+    },
+    [scopeKey],
   );
 
   const hasFetch = typeof fetch === "function";
@@ -198,7 +282,12 @@ export function useDashboardLedgerState(params: {
     ],
   );
 
-  const ledgerQuery = useQuery<{ expenses: ExpenseResource[]; totalExpenseCount: number; settlements: SettlementResource[]; reminderCooldowns: ReminderCooldownResource[] }>({
+  const ledgerQuery = useQuery<{
+    expenses: ExpenseResource[];
+    totalExpenseCount: number;
+    settlements: SettlementResource[];
+    reminderCooldowns: ReminderCooldownResource[];
+  }>({
     queryKey,
     enabled: hasScopedGroups && hasFetch,
     staleTime: 30_000,
@@ -290,11 +379,16 @@ export function useDashboardLedgerState(params: {
   const ledgerExpenses = React.useMemo(() => {
     const deletedSet = new Set(deletedExpenseIds);
     const byId = new Map<string, ExpenseResource>();
+    const groupById = new Map(scopedGroups.map((g) => [g.id, g]));
     for (const item of addedExpenses) {
       if (
-        !deletedSet.has(item.id) &&
-        (activeGroupId === ALL_GROUPS_VALUE || item.groupId === activeGroupId)
+        deletedSet.has(item.id) ||
+        (activeGroupId !== ALL_GROUPS_VALUE && item.groupId !== activeGroupId)
       ) {
+        continue;
+      }
+      const anchorDay = resolveGroupCycleAnchorDay(groupById.get(item.groupId));
+      if (isExpenseInBillingCycle(item.expenseDate, cycle, anchorDay)) {
         byId.set(item.id, item);
       }
     }
@@ -316,8 +410,10 @@ export function useDashboardLedgerState(params: {
     activeGroupId,
     addedExpenses,
     baseExpenses,
+    cycle,
     deletedExpenseIds,
     editedExpenses,
+    scopedGroups,
   ]);
 
   const serverBalances = React.useMemo(

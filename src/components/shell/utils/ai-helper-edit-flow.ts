@@ -6,7 +6,9 @@ import {
   isValidHelperIsoDate,
   makeHelperExplanation,
   matchHelperFlowOption,
+  parseHelperMinorUnits,
 } from "@/utils/ai-helper-shared";
+import { formatMinorUnitsDecimal } from "@/utils/money";
 import type {
   EditFlowAction,
   EditFlowOption,
@@ -25,9 +27,8 @@ export type {
   EditInputKind,
 };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const POSITIVE_AMOUNT_RE = /^\$?\s*(\d+)(?:\.(\d{1,2}))?$/;
-const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const EXPENSE_FIELD_OPTIONS: readonly EditFlowOption[] = [
   { label: "Merchant / Description", value: "description" },
@@ -69,25 +70,22 @@ const FLOW_TITLE: Readonly<Record<EditFlowAction, string>> = {
   EDIT_SETTLEMENT_HANDLE: "Edit settlement handle",
 };
 
-function parsePositiveMinorUnits(raw: string, currency: string | null): number | null {
-  const match = raw.trim().replace(/,/g, "").match(POSITIVE_AMOUNT_RE);
-  if (!match) return null;
-  const whole = Number(match[1]);
-  const fracRaw = match[2];
-  const isZeroDec = currency ? ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) : false;
-  if (isZeroDec && fracRaw && Number(fracRaw) > 0) return null;
-  const minor = isZeroDec ? whole : whole * 100 + Number((fracRaw ?? "").padEnd(2, "0").slice(0, 2));
-  if (!Number.isSafeInteger(minor) || minor <= 0) return null;
-  return minor;
+function parsePositiveMinorUnits(
+  raw: string,
+  currency: string | null,
+): number | null {
+  return parseHelperMinorUnits(raw, currency, { allowSigned: false });
 }
 
-function formatMinorUnitsForInput(rawCents: string, currency: string | null): string | undefined {
+function toEditableAmountString(
+  rawCents: string,
+  currency: string | null,
+): string | undefined {
   const trimmed = rawCents.trim();
   if (!/^\d+$/.test(trimmed)) return undefined;
   const cents = Number(trimmed);
   if (!Number.isSafeInteger(cents) || cents <= 0) return undefined;
-  const isZeroDec = currency ? ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) : false;
-  return isZeroDec ? String(cents) : (cents / 100).toFixed(2);
+  return formatMinorUnitsDecimal(cents, currency ?? "USD");
 }
 
 function scoreMatch(haystack: string, query: string): number {
@@ -112,7 +110,10 @@ export function searchTopExpenses(
   const expenses = snapshot.expenses ?? [];
   const scored = expenses
     .map((exp) => {
-      const amountStr = formatHelperMinorUnits(exp.amountCents, snapshot.currency);
+      const amountStr = formatHelperMinorUnits(
+        exp.amountCents,
+        snapshot.currency,
+      );
       const haystack = `${exp.description} ${amountStr} ${exp.amountCents / 100}`;
       return { exp, score: scoreMatch(haystack, query) };
     })
@@ -120,7 +121,8 @@ export function searchTopExpenses(
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
-  const chosen = scored.length > 0 ? scored.map((s) => s.exp) : expenses.slice(0, 3);
+  const chosen =
+    scored.length > 0 ? scored.map((s) => s.exp) : expenses.slice(0, 3);
   return {
     hadExactMatches: scored.length > 0,
     matches: chosen.map((exp) => ({
@@ -136,12 +138,16 @@ export function searchTopGroups(
 ): { matches: EditFlowOption[]; hadExactMatches: boolean } {
   const groups = snapshot.groups ?? [];
   const scored = groups
-    .map((group) => ({ group, score: scoreMatch(`${group.name} ${group.status}`, query) }))
+    .map((group) => ({
+      group,
+      score: scoreMatch(`${group.name} ${group.status}`, query),
+    }))
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
-  const chosen = scored.length > 0 ? scored.map((s) => s.group) : groups.slice(0, 3);
+  const chosen =
+    scored.length > 0 ? scored.map((s) => s.group) : groups.slice(0, 3);
   return {
     hadExactMatches: scored.length > 0,
     matches: chosen.map((group) => ({ label: group.name, value: group.id })),
@@ -154,28 +160,51 @@ export function searchTopHandles(
 ): { matches: EditFlowOption[]; hadExactMatches: boolean } {
   const handles = snapshot.settlementHandles ?? [];
   const scored = handles
-    .map((item) => ({ item, score: scoreMatch(`${item.provider} ${item.handle}`, query) }))
+    .map((item) => ({
+      item,
+      score: scoreMatch(`${item.provider} ${item.handle}`, query),
+    }))
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
-  const chosen = scored.length > 0 ? scored.map((s) => s.item) : handles.slice(0, 3);
+  const chosen =
+    scored.length > 0 ? scored.map((s) => s.item) : handles.slice(0, 3);
   return {
     hadExactMatches: scored.length > 0,
-    matches: chosen.map((item) => ({ label: `${item.provider} ${item.handle}`, value: item.id })),
+    matches: chosen.map((item) => ({
+      label: `${item.provider} ${item.handle}`,
+      value: item.id,
+    })),
   };
 }
 
-export function detectEditFlowIntent(message: string, pageId: string): EditFlowAction | null {
+export function detectEditFlowIntent(
+  message: string,
+  pageId: string,
+): EditFlowAction | null {
   const norm = message.trim().toLowerCase();
   if (!norm) return null;
-  if (pageId === "expenses" && /^(edit|update|modify|change)\s+(?:an?\s+|existing\s+)?expense$/.test(norm)) {
+  if (
+    pageId === "expenses" &&
+    /^(edit|update|modify|change)\s+(?:an?\s+|existing\s+)?expense$/.test(norm)
+  ) {
     return "EDIT_EXPENSE";
   }
-  if (pageId === "split-groups" && /^(edit|update|modify|change)\s+(?:a\s+|existing\s+)?(?:split\s+)?group$/.test(norm)) {
+  if (
+    pageId === "split-groups" &&
+    /^(edit|update|modify|change)\s+(?:a\s+|existing\s+)?(?:split\s+)?group$/.test(
+      norm,
+    )
+  ) {
     return "EDIT_GROUP";
   }
-  if (pageId === "settings" && /^(edit|update|modify|change)\s+(?:a\s+|existing\s+)?(?:settlement\s+|payout\s+)?handle$/.test(norm)) {
+  if (
+    pageId === "settings" &&
+    /^(edit|update|modify|change)\s+(?:a\s+|existing\s+)?(?:settlement\s+|payout\s+)?handle$/.test(
+      norm,
+    )
+  ) {
     return "EDIT_SETTLEMENT_HANDLE";
   }
   return null;
@@ -187,9 +216,28 @@ function makeStepMeta(
   totalSteps: number,
   fieldLabel: string,
   inputKind: EditInputKind,
-  extra?: Partial<Pick<EditFlowPromptMeta, "options" | "placeholder" | "min" | "max" | "step" | "switchLabel" | "defaultValue">>,
+  extra?: Partial<
+    Pick<
+      EditFlowPromptMeta,
+      | "options"
+      | "placeholder"
+      | "min"
+      | "max"
+      | "step"
+      | "switchLabel"
+      | "defaultValue"
+    >
+  >,
 ): EditFlowPromptMeta {
-  return { action, flowTitle: FLOW_TITLE[action], stepIndex, totalSteps, fieldLabel, inputKind, ...extra };
+  return {
+    action,
+    flowTitle: FLOW_TITLE[action],
+    stepIndex,
+    totalSteps,
+    fieldLabel,
+    inputKind,
+    ...extra,
+  };
 }
 
 function invalidEditStepReply(
@@ -297,37 +345,110 @@ function resolveFieldOption(
   return null;
 }
 
-export function startEditFlow(action: EditFlowAction, snapshot: HelperPageSnapshotRequest): EditFlowStepResult {
+export function startEditFlow(
+  action: EditFlowAction,
+  snapshot: HelperPageSnapshotRequest,
+): EditFlowStepResult {
   if (action === "EDIT_EXPENSE") {
     if (snapshot.activeGroupStatus === "ARCHIVED") {
-      return { reply: makeHelperExplanation("This group is archived and read-only, so expenses cannot be edited right now."), nextSession: null, promptMeta: null };
+      return {
+        reply: makeHelperExplanation(
+          "This group is archived and read-only, so expenses cannot be edited right now.",
+        ),
+        nextSession: null,
+        promptMeta: null,
+      };
     }
     if (!snapshot.activeGroupId || !UUID_RE.test(snapshot.activeGroupId)) {
-      return { reply: makeHelperExplanation("Select a specific split group first so I know which expense to edit."), nextSession: null, promptMeta: null };
+      return {
+        reply: makeHelperExplanation(
+          "Select a specific split group first so I know which expense to edit.",
+        ),
+        nextSession: null,
+        promptMeta: null,
+      };
     }
     if (snapshot.isCycleLocked) {
-      return { reply: makeHelperExplanation("This billing cycle is locked, so existing expenses cannot be edited directly. Add an expense adjustment instead."), nextSession: null, promptMeta: null };
+      return {
+        reply: makeHelperExplanation(
+          "This billing cycle is locked, so existing expenses cannot be edited directly. Add an expense adjustment instead.",
+        ),
+        nextSession: null,
+        promptMeta: null,
+      };
     }
     if (!snapshot.expenses || snapshot.expenses.length === 0) {
-      return { reply: makeHelperExplanation("There are no expenses in this view to edit yet."), nextSession: null, promptMeta: null };
+      return {
+        reply: makeHelperExplanation(
+          "There are no expenses in this view to edit yet.",
+        ),
+        nextSession: null,
+        promptMeta: null,
+      };
     }
-    const meta = makeStepMeta(action, 0, 4, "Search expense", "text", { placeholder: "Name, category, or amount" });
-    return { reply: makeHelperExplanation("Which expense would you like to edit? Type a name, category, or amount to search."), nextSession: { action, pageId: snapshot.pageId, stepIndex: 0, values: {} }, promptMeta: meta };
+    const meta = makeStepMeta(action, 0, 4, "Search expense", "text", {
+      placeholder: "Name, category, or amount",
+    });
+    return {
+      reply: makeHelperExplanation(
+        "Which expense would you like to edit? Type a name, category, or amount to search.",
+      ),
+      nextSession: {
+        action,
+        pageId: snapshot.pageId,
+        stepIndex: 0,
+        values: {},
+      },
+      promptMeta: meta,
+    };
   }
 
   if (action === "EDIT_GROUP") {
     if (!snapshot.groups || snapshot.groups.length === 0) {
-      return { reply: makeHelperExplanation("There are no split groups available to edit yet."), nextSession: null, promptMeta: null };
+      return {
+        reply: makeHelperExplanation(
+          "There are no split groups available to edit yet.",
+        ),
+        nextSession: null,
+        promptMeta: null,
+      };
     }
-    const meta = makeStepMeta(action, 0, 4, "Search group", "text", { placeholder: "Type a group name" });
-    return { reply: makeHelperExplanation("Which split group would you like to edit? Type a group name to search."), nextSession: { action, pageId: snapshot.pageId, stepIndex: 0, values: {} }, promptMeta: meta };
+    const meta = makeStepMeta(action, 0, 4, "Search group", "text", {
+      placeholder: "Type a group name",
+    });
+    return {
+      reply: makeHelperExplanation(
+        "Which split group would you like to edit? Type a group name to search.",
+      ),
+      nextSession: {
+        action,
+        pageId: snapshot.pageId,
+        stepIndex: 0,
+        values: {},
+      },
+      promptMeta: meta,
+    };
   }
 
   if (!snapshot.settlementHandles || snapshot.settlementHandles.length === 0) {
-    return { reply: makeHelperExplanation("There are no settlement handles saved yet. Try adding one first."), nextSession: null, promptMeta: null };
+    return {
+      reply: makeHelperExplanation(
+        "There are no settlement handles saved yet. Try adding one first.",
+      ),
+      nextSession: null,
+      promptMeta: null,
+    };
   }
-  const meta = makeStepMeta(action, 0, 4, "Search handle", "text", { placeholder: "Provider or handle" });
-  return { reply: makeHelperExplanation("Which settlement handle would you like to edit? Type a provider or handle to search."), nextSession: { action, pageId: snapshot.pageId, stepIndex: 0, values: {} }, promptMeta: meta };
+  const meta = makeStepMeta(action, 0, 4, "Search handle", "text", {
+    placeholder: "Provider or handle",
+  });
+  return {
+    reply: makeHelperExplanation(
+      "Which settlement handle would you like to edit? Type a provider or handle to search.",
+    ),
+    nextSession: { action, pageId: snapshot.pageId, stepIndex: 0, values: {} },
+    promptMeta: meta,
+  };
 }
 
 export function hydrateEditFlow(
@@ -354,8 +475,15 @@ export function hydrateEditFlow(
     const field = resolveFieldOption(partialValues, EXPENSE_FIELD_OPTIONS);
     if (!field) {
       return {
-        reply: makeHelperExplanation(`Editing ${expenseLabel}. Which field would you like to change?`),
-        nextSession: { action, pageId: snapshot.pageId, stepIndex: 2, values: baseValues },
+        reply: makeHelperExplanation(
+          `Editing ${expenseLabel}. Which field would you like to change?`,
+        ),
+        nextSession: {
+          action,
+          pageId: snapshot.pageId,
+          stepIndex: 2,
+          values: baseValues,
+        },
         promptMeta: makeStepMeta(action, 2, 4, "Field to update", "select", {
           options: [...EXPENSE_FIELD_OPTIONS],
           placeholder: "Select a field",
@@ -366,7 +494,10 @@ export function hydrateEditFlow(
     const rawFieldValue = partialValues[field.value]?.trim();
     const defaultValue =
       field.value === "amountCents"
-        ? rawExplicitValue || (rawFieldValue ? formatMinorUnitsForInput(rawFieldValue, snapshot.currency) : undefined)
+        ? rawExplicitValue ||
+          (rawFieldValue
+            ? toEditableAmountString(rawFieldValue, snapshot.currency)
+            : undefined)
         : rawExplicitValue || rawFieldValue || undefined;
     const values: Record<string, string> = {
       ...baseValues,
@@ -393,8 +524,15 @@ export function hydrateEditFlow(
     const field = resolveFieldOption(partialValues, GROUP_FIELD_OPTIONS);
     if (!field) {
       return {
-        reply: makeHelperExplanation(`Editing ${group.name}. Which field would you like to update?`),
-        nextSession: { action, pageId: snapshot.pageId, stepIndex: 2, values: baseValues },
+        reply: makeHelperExplanation(
+          `Editing ${group.name}. Which field would you like to update?`,
+        ),
+        nextSession: {
+          action,
+          pageId: snapshot.pageId,
+          stepIndex: 2,
+          values: baseValues,
+        },
         promptMeta: makeStepMeta(action, 2, 4, "Field to update", "select", {
           options: [...GROUP_FIELD_OPTIONS],
           placeholder: "Select a field",
@@ -402,7 +540,9 @@ export function hydrateEditFlow(
       };
     }
     const defaultValue =
-      partialValues.value?.trim() || partialValues[field.value]?.trim() || undefined;
+      partialValues.value?.trim() ||
+      partialValues[field.value]?.trim() ||
+      undefined;
     const values: Record<string, string> = {
       ...baseValues,
       field: field.value,
@@ -416,7 +556,9 @@ export function hydrateEditFlow(
   }
 
   const rawId = partialValues.handleId?.trim() ?? "";
-  const handle = (snapshot.settlementHandles ?? []).find((item) => item.id === rawId);
+  const handle = (snapshot.settlementHandles ?? []).find(
+    (item) => item.id === rawId,
+  );
   if (!handle) {
     return started;
   }
@@ -428,8 +570,15 @@ export function hydrateEditFlow(
   const field = resolveFieldOption(partialValues, HANDLE_FIELD_OPTIONS);
   if (!field) {
     return {
-      reply: makeHelperExplanation(`Editing ${handleLabel}. Which field would you like to update?`),
-      nextSession: { action, pageId: snapshot.pageId, stepIndex: 2, values: baseValues },
+      reply: makeHelperExplanation(
+        `Editing ${handleLabel}. Which field would you like to update?`,
+      ),
+      nextSession: {
+        action,
+        pageId: snapshot.pageId,
+        stepIndex: 2,
+        values: baseValues,
+      },
       promptMeta: makeStepMeta(action, 2, 4, "Field to update", "select", {
         options: [...HANDLE_FIELD_OPTIONS],
         placeholder: "Select a field",
@@ -437,7 +586,9 @@ export function hydrateEditFlow(
     };
   }
   const defaultValue =
-    partialValues.value?.trim() || partialValues[field.value]?.trim() || undefined;
+    partialValues.value?.trim() ||
+    partialValues[field.value]?.trim() ||
+    undefined;
   const values: Record<string, string> = {
     ...baseValues,
     field: field.value,
@@ -446,7 +597,12 @@ export function hydrateEditFlow(
   return {
     reply: makeHelperExplanation(`Enter the new value for ${field.label}.`),
     nextSession: { action, pageId: snapshot.pageId, stepIndex: 3, values },
-    promptMeta: buildHandleFieldMeta(action, field.value, field.label, defaultValue),
+    promptMeta: buildHandleFieldMeta(
+      action,
+      field.value,
+      field.label,
+      defaultValue,
+    ),
   };
 }
 
@@ -466,7 +622,13 @@ function finalizeEditProposal(
     cycleSlug: snapshot.cycleSlug,
   });
   if (!validation.ok) {
-    return { reply: makeHelperExplanation("I could not build a valid update proposal from those details. Please try again."), nextSession: null, promptMeta: null };
+    return {
+      reply: makeHelperExplanation(
+        "I could not build a valid update proposal from those details. Please try again.",
+      ),
+      nextSession: null,
+      promptMeta: null,
+    };
   }
   const entry = HELPER_PAGE_REGISTRY[snapshot.pageId];
   return {
@@ -498,30 +660,94 @@ export function advanceEditFlow(
 ): EditFlowStepResult {
   const trimmed = input.trim();
   if (/^(cancel|stop|exit)$/i.test(trimmed)) {
-    return { reply: makeHelperExplanation("Cancelled. What would you like to do next?"), nextSession: null, promptMeta: null };
+    return {
+      reply: makeHelperExplanation(
+        "Cancelled. What would you like to do next?",
+      ),
+      nextSession: null,
+      promptMeta: null,
+    };
   }
 
   if (session.action === "EDIT_EXPENSE") {
     if (session.stepIndex === 0) {
       const { matches, hadExactMatches } = searchTopExpenses(trimmed, snapshot);
-      const next: EditFlowSession = { ...session, stepIndex: 1, values: { ...session.values, query: trimmed } };
+      const next: EditFlowSession = {
+        ...session,
+        stepIndex: 1,
+        values: { ...session.values, query: trimmed },
+      };
       const msg = hadExactMatches
         ? "Choose the expense you want to update from the top matches."
         : "Nothing matched that search directly. Here are up to 3 recent expenses instead.";
-      return { reply: makeHelperExplanation(msg), nextSession: next, promptMeta: makeStepMeta(session.action, 1, 4, "Choose expense", "select", { options: matches, placeholder: "Select an expense" }) };
+      return {
+        reply: makeHelperExplanation(msg),
+        nextSession: next,
+        promptMeta: makeStepMeta(
+          session.action,
+          1,
+          4,
+          "Choose expense",
+          "select",
+          { options: matches, placeholder: "Select an expense" },
+        ),
+      };
     }
     if (session.stepIndex === 1) {
-      const options = searchTopExpenses(session.values.query ?? "", snapshot).matches;
-      const meta = makeStepMeta(session.action, 1, 4, "Choose expense", "select", { options, placeholder: "Select an expense" });
+      const options = searchTopExpenses(
+        session.values.query ?? "",
+        snapshot,
+      ).matches;
+      const meta = makeStepMeta(
+        session.action,
+        1,
+        4,
+        "Choose expense",
+        "select",
+        { options, placeholder: "Select an expense" },
+      );
       const picked = matchHelperFlowOption(trimmed, options);
       if (!picked) {
-        return invalidEditStepReply(session, meta, "Choose one of the listed expenses");
+        return invalidEditStepReply(
+          session,
+          meta,
+          "Choose one of the listed expenses",
+        );
       }
-      const next: EditFlowSession = { ...session, stepIndex: 2, values: { ...session.values, expenseId: picked.value, expenseLabel: picked.label } };
-      return { reply: makeHelperExplanation("Which field would you like to change?"), nextSession: next, promptMeta: makeStepMeta(session.action, 2, 4, "Field to update", "select", { options: [...EXPENSE_FIELD_OPTIONS], placeholder: "Select a field" }) };
+      const next: EditFlowSession = {
+        ...session,
+        stepIndex: 2,
+        values: {
+          ...session.values,
+          expenseId: picked.value,
+          expenseLabel: picked.label,
+        },
+      };
+      return {
+        reply: makeHelperExplanation("Which field would you like to change?"),
+        nextSession: next,
+        promptMeta: makeStepMeta(
+          session.action,
+          2,
+          4,
+          "Field to update",
+          "select",
+          {
+            options: [...EXPENSE_FIELD_OPTIONS],
+            placeholder: "Select a field",
+          },
+        ),
+      };
     }
     if (session.stepIndex === 2) {
-      const meta = makeStepMeta(session.action, 2, 4, "Field to update", "select", { options: [...EXPENSE_FIELD_OPTIONS], placeholder: "Select a field" });
+      const meta = makeStepMeta(
+        session.action,
+        2,
+        4,
+        "Field to update",
+        "select",
+        { options: [...EXPENSE_FIELD_OPTIONS], placeholder: "Select a field" },
+      );
       const field = matchHelperFlowOption(trimmed, EXPENSE_FIELD_OPTIONS);
       if (!field) {
         return invalidEditStepReply(
@@ -530,8 +756,20 @@ export function advanceEditFlow(
           "Choose a field to update: Merchant / Description, Amount, Category, or Date",
         );
       }
-      const next: EditFlowSession = { ...session, stepIndex: 3, values: { ...session.values, field: field.value, fieldLabel: field.label } };
-      return { reply: makeHelperExplanation(`Enter the new value for ${field.label}.`), nextSession: next, promptMeta: buildExpenseFieldMeta(session.action, field.value) };
+      const next: EditFlowSession = {
+        ...session,
+        stepIndex: 3,
+        values: {
+          ...session.values,
+          field: field.value,
+          fieldLabel: field.label,
+        },
+      };
+      return {
+        reply: makeHelperExplanation(`Enter the new value for ${field.label}.`),
+        nextSession: next,
+        promptMeta: buildExpenseFieldMeta(session.action, field.value),
+      };
     }
     const fieldKey = session.values.field ?? "description";
     const groupId = snapshot.activeGroupId ?? "";
@@ -546,7 +784,19 @@ export function advanceEditFlow(
           "Enter a positive amount such as 42.50",
         );
       }
-      return finalizeEditProposal("UPDATE_EXPENSE", snapshot, { groupId, expenseId, amountCents: minor }, [{ label: "Expense", value: targetLabel }, { label: "New Amount", value: formatHelperMinorUnits(minor, snapshot.currency) }], "Review this expense update and confirm to save it.");
+      return finalizeEditProposal(
+        "UPDATE_EXPENSE",
+        snapshot,
+        { groupId, expenseId, amountCents: minor },
+        [
+          { label: "Expense", value: targetLabel },
+          {
+            label: "New Amount",
+            value: formatHelperMinorUnits(minor, snapshot.currency),
+          },
+        ],
+        "Review this expense update and confirm to save it.",
+      );
     }
     if (fieldKey === "category") {
       const cat = matchHelperFlowOption(trimmed, EXPENSE_CATEGORY_OPTIONS);
@@ -557,7 +807,16 @@ export function advanceEditFlow(
           "Choose one of the listed categories",
         );
       }
-      return finalizeEditProposal("UPDATE_EXPENSE", snapshot, { groupId, expenseId, category: cat.value }, [{ label: "Expense", value: targetLabel }, { label: "New Category", value: cat.label }], "Review this expense update and confirm to save it.");
+      return finalizeEditProposal(
+        "UPDATE_EXPENSE",
+        snapshot,
+        { groupId, expenseId, category: cat.value },
+        [
+          { label: "Expense", value: targetLabel },
+          { label: "New Category", value: cat.label },
+        ],
+        "Review this expense update and confirm to save it.",
+      );
     }
     if (fieldKey === "expenseDate") {
       if (!isValidHelperIsoDate(trimmed)) {
@@ -567,7 +826,16 @@ export function advanceEditFlow(
           "Pick a valid date in YYYY-MM-DD format",
         );
       }
-      return finalizeEditProposal("UPDATE_EXPENSE", snapshot, { groupId, expenseId, expenseDate: trimmed }, [{ label: "Expense", value: targetLabel }, { label: "New Date", value: trimmed }], "Review this expense update and confirm to save it.");
+      return finalizeEditProposal(
+        "UPDATE_EXPENSE",
+        snapshot,
+        { groupId, expenseId, expenseDate: trimmed },
+        [
+          { label: "Expense", value: targetLabel },
+          { label: "New Date", value: trimmed },
+        ],
+        "Review this expense update and confirm to save it.",
+      );
     }
     if (trimmed.length < 1 || trimmed.length > 120) {
       return invalidEditStepReply(
@@ -576,36 +844,118 @@ export function advanceEditFlow(
         "Enter a description between 1 and 120 characters",
       );
     }
-    return finalizeEditProposal("UPDATE_EXPENSE", snapshot, { groupId, expenseId, description: trimmed }, [{ label: "Expense", value: targetLabel }, { label: "New Description", value: trimmed }], "Review this expense update and confirm to save it.");
+    return finalizeEditProposal(
+      "UPDATE_EXPENSE",
+      snapshot,
+      { groupId, expenseId, description: trimmed },
+      [
+        { label: "Expense", value: targetLabel },
+        { label: "New Description", value: trimmed },
+      ],
+      "Review this expense update and confirm to save it.",
+    );
   }
 
   if (session.action === "EDIT_GROUP") {
     if (session.stepIndex === 0) {
       const { matches, hadExactMatches } = searchTopGroups(trimmed, snapshot);
-      const next: EditFlowSession = { ...session, stepIndex: 1, values: { ...session.values, query: trimmed } };
+      const next: EditFlowSession = {
+        ...session,
+        stepIndex: 1,
+        values: { ...session.values, query: trimmed },
+      };
       const msg = hadExactMatches
         ? "Choose the split group you want to edit."
         : "Nothing matched that search directly. Here are up to 3 groups instead.";
-      return { reply: makeHelperExplanation(msg), nextSession: next, promptMeta: makeStepMeta(session.action, 1, 4, "Choose group", "select", { options: matches, placeholder: "Select a group" }) };
+      return {
+        reply: makeHelperExplanation(msg),
+        nextSession: next,
+        promptMeta: makeStepMeta(
+          session.action,
+          1,
+          4,
+          "Choose group",
+          "select",
+          { options: matches, placeholder: "Select a group" },
+        ),
+      };
     }
     if (session.stepIndex === 1) {
-      const options = searchTopGroups(session.values.query ?? "", snapshot).matches;
-      const meta = makeStepMeta(session.action, 1, 4, "Choose group", "select", { options, placeholder: "Select a group" });
+      const options = searchTopGroups(
+        session.values.query ?? "",
+        snapshot,
+      ).matches;
+      const meta = makeStepMeta(
+        session.action,
+        1,
+        4,
+        "Choose group",
+        "select",
+        { options, placeholder: "Select a group" },
+      );
       const picked = matchHelperFlowOption(trimmed, options);
       if (!picked) {
-        return invalidEditStepReply(session, meta, "Choose one of the listed groups");
+        return invalidEditStepReply(
+          session,
+          meta,
+          "Choose one of the listed groups",
+        );
       }
-      const next: EditFlowSession = { ...session, stepIndex: 2, values: { ...session.values, groupId: picked.value, groupLabel: picked.label } };
-      return { reply: makeHelperExplanation("Which field would you like to update?"), nextSession: next, promptMeta: makeStepMeta(session.action, 2, 4, "Field to update", "select", { options: [...GROUP_FIELD_OPTIONS], placeholder: "Select a field" }) };
+      const next: EditFlowSession = {
+        ...session,
+        stepIndex: 2,
+        values: {
+          ...session.values,
+          groupId: picked.value,
+          groupLabel: picked.label,
+        },
+      };
+      return {
+        reply: makeHelperExplanation("Which field would you like to update?"),
+        nextSession: next,
+        promptMeta: makeStepMeta(
+          session.action,
+          2,
+          4,
+          "Field to update",
+          "select",
+          { options: [...GROUP_FIELD_OPTIONS], placeholder: "Select a field" },
+        ),
+      };
     }
     if (session.stepIndex === 2) {
-      const meta = makeStepMeta(session.action, 2, 4, "Field to update", "select", { options: [...GROUP_FIELD_OPTIONS], placeholder: "Select a field" });
+      const meta = makeStepMeta(
+        session.action,
+        2,
+        4,
+        "Field to update",
+        "select",
+        { options: [...GROUP_FIELD_OPTIONS], placeholder: "Select a field" },
+      );
       const field = matchHelperFlowOption(trimmed, GROUP_FIELD_OPTIONS);
       if (!field) {
-        return invalidEditStepReply(session, meta, "Choose Group Name, Split Mode, or Cycle Reset Day");
+        return invalidEditStepReply(
+          session,
+          meta,
+          "Choose Group Name, Split Mode, or Cycle Reset Day",
+        );
       }
-      const next: EditFlowSession = { ...session, stepIndex: 3, values: { ...session.values, field: field.value, fieldLabel: field.label } };
-      return { reply: makeHelperExplanation(`Choose the new value for ${field.label}.`), nextSession: next, promptMeta: buildGroupFieldMeta(session.action, field.value) };
+      const next: EditFlowSession = {
+        ...session,
+        stepIndex: 3,
+        values: {
+          ...session.values,
+          field: field.value,
+          fieldLabel: field.label,
+        },
+      };
+      return {
+        reply: makeHelperExplanation(
+          `Choose the new value for ${field.label}.`,
+        ),
+        nextSession: next,
+        promptMeta: buildGroupFieldMeta(session.action, field.value),
+      };
     }
     const fieldKey = session.values.field ?? "name";
     const groupId = session.values.groupId ?? "";
@@ -619,7 +969,16 @@ export function advanceEditFlow(
           "Choose Equal or Custom",
         );
       }
-      return finalizeEditProposal("UPDATE_GROUP", snapshot, { groupId, splitMode: mode.value }, [{ label: "Group", value: groupLabel }, { label: "Split Mode", value: mode.label }], "Review this group update and confirm to save it.");
+      return finalizeEditProposal(
+        "UPDATE_GROUP",
+        snapshot,
+        { groupId, splitMode: mode.value },
+        [
+          { label: "Group", value: groupLabel },
+          { label: "Split Mode", value: mode.label },
+        ],
+        "Review this group update and confirm to save it.",
+      );
     }
     if (fieldKey === "cycleResetDay") {
       const day = /^\d{1,2}$/.test(trimmed) ? Number(trimmed) : NaN;
@@ -630,7 +989,16 @@ export function advanceEditFlow(
           "Enter a whole number between 1 and 28",
         );
       }
-      return finalizeEditProposal("UPDATE_GROUP", snapshot, { groupId, cycleResetDay: day }, [{ label: "Group", value: groupLabel }, { label: "Cycle Reset Day", value: String(day) }], "Review this group update and confirm to save it.");
+      return finalizeEditProposal(
+        "UPDATE_GROUP",
+        snapshot,
+        { groupId, cycleResetDay: day },
+        [
+          { label: "Group", value: groupLabel },
+          { label: "Cycle Reset Day", value: String(day) },
+        ],
+        "Review this group update and confirm to save it.",
+      );
     }
     if (trimmed.length < 1 || trimmed.length > 120) {
       return invalidEditStepReply(
@@ -639,50 +1007,158 @@ export function advanceEditFlow(
         "Enter a group name between 1 and 120 characters",
       );
     }
-    return finalizeEditProposal("UPDATE_GROUP", snapshot, { groupId, name: trimmed }, [{ label: "Group", value: groupLabel }, { label: "New Name", value: trimmed }], "Review this group update and confirm to save it.");
+    return finalizeEditProposal(
+      "UPDATE_GROUP",
+      snapshot,
+      { groupId, name: trimmed },
+      [
+        { label: "Group", value: groupLabel },
+        { label: "New Name", value: trimmed },
+      ],
+      "Review this group update and confirm to save it.",
+    );
   }
 
   if (session.stepIndex === 0) {
     const { matches, hadExactMatches } = searchTopHandles(trimmed, snapshot);
-    const next: EditFlowSession = { ...session, stepIndex: 1, values: { ...session.values, query: trimmed } };
+    const next: EditFlowSession = {
+      ...session,
+      stepIndex: 1,
+      values: { ...session.values, query: trimmed },
+    };
     const msg = hadExactMatches
       ? "Choose the settlement handle you want to update."
       : "Nothing matched that search directly. Here are up to 3 saved handles instead.";
-    return { reply: makeHelperExplanation(msg), nextSession: next, promptMeta: makeStepMeta(session.action, 1, 4, "Choose handle", "select", { options: matches, placeholder: "Select a handle" }) };
+    return {
+      reply: makeHelperExplanation(msg),
+      nextSession: next,
+      promptMeta: makeStepMeta(
+        session.action,
+        1,
+        4,
+        "Choose handle",
+        "select",
+        { options: matches, placeholder: "Select a handle" },
+      ),
+    };
   }
   if (session.stepIndex === 1) {
-    const options = searchTopHandles(session.values.query ?? "", snapshot).matches;
-    const meta = makeStepMeta(session.action, 1, 4, "Choose handle", "select", { options, placeholder: "Select a handle" });
+    const options = searchTopHandles(
+      session.values.query ?? "",
+      snapshot,
+    ).matches;
+    const meta = makeStepMeta(session.action, 1, 4, "Choose handle", "select", {
+      options,
+      placeholder: "Select a handle",
+    });
     const picked = matchHelperFlowOption(trimmed, options);
     if (!picked) {
-      return invalidEditStepReply(session, meta, "Choose one of the listed handles");
+      return invalidEditStepReply(
+        session,
+        meta,
+        "Choose one of the listed handles",
+      );
     }
-    const next: EditFlowSession = { ...session, stepIndex: 2, values: { ...session.values, handleId: picked.value, handleLabel: picked.label } };
-    return { reply: makeHelperExplanation("Which field would you like to update?"), nextSession: next, promptMeta: makeStepMeta(session.action, 2, 4, "Field to update", "select", { options: [...HANDLE_FIELD_OPTIONS], placeholder: "Select a field" }) };
+    const next: EditFlowSession = {
+      ...session,
+      stepIndex: 2,
+      values: {
+        ...session.values,
+        handleId: picked.value,
+        handleLabel: picked.label,
+      },
+    };
+    return {
+      reply: makeHelperExplanation("Which field would you like to update?"),
+      nextSession: next,
+      promptMeta: makeStepMeta(
+        session.action,
+        2,
+        4,
+        "Field to update",
+        "select",
+        { options: [...HANDLE_FIELD_OPTIONS], placeholder: "Select a field" },
+      ),
+    };
   }
   if (session.stepIndex === 2) {
-    const meta = makeStepMeta(session.action, 2, 4, "Field to update", "select", { options: [...HANDLE_FIELD_OPTIONS], placeholder: "Select a field" });
+    const meta = makeStepMeta(
+      session.action,
+      2,
+      4,
+      "Field to update",
+      "select",
+      { options: [...HANDLE_FIELD_OPTIONS], placeholder: "Select a field" },
+    );
     const field = matchHelperFlowOption(trimmed, HANDLE_FIELD_OPTIONS);
     if (!field) {
-      return invalidEditStepReply(session, meta, "Choose Handle Value, Display Note, or Set as Default");
+      return invalidEditStepReply(
+        session,
+        meta,
+        "Choose Handle Value, Display Note, or Set as Default",
+      );
     }
-    const next: EditFlowSession = { ...session, stepIndex: 3, values: { ...session.values, field: field.value, fieldLabel: field.label } };
-    return { reply: makeHelperExplanation(`Enter the new value for ${field.label}.`), nextSession: next, promptMeta: buildHandleFieldMeta(session.action, field.value, field.label) };
+    const next: EditFlowSession = {
+      ...session,
+      stepIndex: 3,
+      values: {
+        ...session.values,
+        field: field.value,
+        fieldLabel: field.label,
+      },
+    };
+    return {
+      reply: makeHelperExplanation(`Enter the new value for ${field.label}.`),
+      nextSession: next,
+      promptMeta: buildHandleFieldMeta(
+        session.action,
+        field.value,
+        field.label,
+      ),
+    };
   }
   const fieldKey = session.values.field ?? "handle";
   const handleId = session.values.handleId ?? "";
   const handleLabel = session.values.handleLabel ?? handleId;
   if (fieldKey === "isDefault") {
     const isDefault = /^(true|yes|on|enable|enabled)$/i.test(trimmed);
-    return finalizeEditProposal("UPDATE_SETTLEMENT_HANDLE", snapshot, { handleId, isDefault }, [{ label: "Handle", value: handleLabel }, { label: "Default", value: isDefault ? "Yes" : "No" }], "Review this handle update and confirm to save it.");
+    return finalizeEditProposal(
+      "UPDATE_SETTLEMENT_HANDLE",
+      snapshot,
+      { handleId, isDefault },
+      [
+        { label: "Handle", value: handleLabel },
+        { label: "Default", value: isDefault ? "Yes" : "No" },
+      ],
+      "Review this handle update and confirm to save it.",
+    );
   }
   if (trimmed.length < 1 || trimmed.length > 120) {
     return invalidEditStepReply(
       session,
-      makeStepMeta(session.action, 3, 4, session.values.fieldLabel ?? "Value", "text", { placeholder: "Enter value" }),
+      makeStepMeta(
+        session.action,
+        3,
+        4,
+        session.values.fieldLabel ?? "Value",
+        "text",
+        { placeholder: "Enter value" },
+      ),
       "Enter a value between 1 and 120 characters",
     );
   }
-  const payload = fieldKey === "displayNote" ? { handleId, displayNote: trimmed } : { handleId, handle: trimmed };
-  return finalizeEditProposal("UPDATE_SETTLEMENT_HANDLE", snapshot, payload, [{ label: "Handle", value: handleLabel }, { label: session.values.fieldLabel ?? "Value", value: trimmed }], "Review this handle update and confirm to save it.");
+  const payload =
+    fieldKey === "displayNote"
+      ? { handleId, displayNote: trimmed }
+      : { handleId, handle: trimmed };
+  return finalizeEditProposal(
+    "UPDATE_SETTLEMENT_HANDLE",
+    snapshot,
+    payload,
+    [
+      { label: "Handle", value: handleLabel },
+      { label: session.values.fieldLabel ?? "Value", value: trimmed },
+    ],
+    "Review this handle update and confirm to save it.",
+  );
 }

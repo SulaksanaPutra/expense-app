@@ -2,12 +2,7 @@
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import {
-  cleanup,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery as render } from "../helpers/query-wrapper";
@@ -412,7 +407,9 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
       );
       expect(screen.getByText("Unsaved rule changes")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Stay" }));
-      expect(screen.queryByText("Unsaved rule changes")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("Unsaved rule changes"),
+      ).not.toBeInTheDocument();
 
       // 2. Switch to Shares and set 3x / 1x
       await user.click(

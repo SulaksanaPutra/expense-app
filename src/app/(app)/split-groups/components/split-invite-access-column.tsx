@@ -254,7 +254,10 @@ export function SplitInviteAccessColumn({
           )}
           {autoSaveStatus === "saving" && (
             <span className="inline-flex items-center gap-1.5 text-outline">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              <Loader2
+                className="h-3.5 w-3.5 animate-spin"
+                aria-hidden="true"
+              />
               Saving changes...
             </span>
           )}

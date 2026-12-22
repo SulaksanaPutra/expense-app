@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
+import { stepCycleSlug } from "@/utils/cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
@@ -16,7 +17,6 @@ import {
   getBillingCycleWindow,
   getUserShareCents as getDashboardUserShareCents,
   isBillingCycleClosedForWindow as isDashboardBillingCycleClosedForWindow,
-  stepCycleSlugSafe as stepDashboardCycleSlugSafe,
 } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 import {
   computeExpensesKpiSummary,
@@ -31,7 +31,6 @@ import {
   parsePageParam,
   parseSortParam,
   parseStatusParam,
-  stepCycleSlugSafe as stepExpensesCycleSlugSafe,
 } from "@/app/(app)/expenses/utils/expenses-rollup";
 import {
   convertMinorUnitsToCurrency,
@@ -684,12 +683,10 @@ describe("billing cycle helpers, member permissions, shares, and filter parsers"
     expect(win.startMs).toBe(Date.UTC(2026, 11, 1, 0, 0, 0, 0));
     expect(win.endMs).toBe(Date.UTC(2027, 0, 1, 0, 0, 0, 0));
 
-    expect(stepDashboardCycleSlugSafe("2026-12", 1)).toBe("2027-01");
-    expect(stepDashboardCycleSlugSafe("2026-01", -1)).toBe("2025-12");
-    expect(stepDashboardCycleSlugSafe("2026-12", Number.NaN)).toBe("2026-12");
-    expect(stepExpensesCycleSlugSafe("2026-12", Number.POSITIVE_INFINITY)).toBe(
-      "2026-12",
-    );
+    expect(stepCycleSlug("2026-12", 1)).toBe("2027-01");
+    expect(stepCycleSlug("2026-01", -1)).toBe("2025-12");
+    expect(stepCycleSlug("2026-12", Number.NaN)).toBe("2026-12");
+    expect(stepCycleSlug("2026-12", Number.POSITIVE_INFINITY)).toBe("2026-12");
 
     expect(formatShortCycleLabel("2026-12")).toBe("Dec 2026");
     expect(formatShortCycleLabel("not-a-cycle")).toBe("not-a-cycle");

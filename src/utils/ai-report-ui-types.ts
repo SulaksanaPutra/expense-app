@@ -77,11 +77,7 @@ export type AiReportInspectTargetId =
   (typeof AI_REPORT_INSPECT_TARGET_ID)[keyof typeof AI_REPORT_INSPECT_TARGET_ID];
 
 export type AiReportInspectTargetKind =
-  | "section"
-  | "filter"
-  | "control"
-  | "table"
-  | "column";
+  "section" | "filter" | "control" | "table" | "column";
 
 export interface AiReportInspectTargetEntry {
   id: AiReportInspectTargetId;
@@ -236,7 +232,7 @@ export const AI_REPORT_LIMITS = {
   MAX_MESSAGE_LENGTH: 2000,
   MAX_SEARCH_LENGTH: 200,
   MAX_CATEGORIES: 50,
-  MAX_CATEGORY_LENGTH: 100,
+  MAX_CATEGORY_LENGTH: 80,
   MAX_METRICS: 4,
 } as const;
 
@@ -300,8 +296,7 @@ export interface ReportBuilderClientSuccess {
 }
 
 export type ReportBuilderClientResult =
-  | ReportBuilderClientSuccess
-  | ReportClientErrorResult;
+  ReportBuilderClientSuccess | ReportClientErrorResult;
 
 export interface QuickReportChatClientSuccess {
   ok: true;
@@ -317,12 +312,10 @@ export interface QuickReportChatClientSuccess {
 }
 
 export type QuickReportChatClientResult =
-  | QuickReportChatClientSuccess
-  | ReportClientErrorResult;
+  QuickReportChatClientSuccess | ReportClientErrorResult;
 
 export type ReportProbeResult =
-  | { ok: true }
-  | { ok: false; reason: AiReportFallbackReason };
+  { ok: true } | { ok: false; reason: AiReportFallbackReason };
 
 export interface SendReportBuilderMessageParams {
   messages: AiBuilderChatRequest["messages"];
@@ -369,6 +362,7 @@ export interface ProbeReportLiveAiParams {
   cooldownState?: AiReportCooldownState;
   now?: () => number;
   isOnline?: () => boolean;
+  signal?: AbortSignal;
 }
 
 export interface QuickReportChatTurn {

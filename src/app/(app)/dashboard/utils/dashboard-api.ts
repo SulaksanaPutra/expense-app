@@ -1,4 +1,4 @@
-import { stepCycleSlugSafe } from "@/app/(app)/dashboard/utils/dashboard-cycles";
+import { stepCycleSlug } from "@/utils/cycles";
 import type { ListBillingCyclesResponse } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { ListGroupBalancesResponse } from "@/dto/group-balances";
@@ -29,7 +29,7 @@ export async function fetchDashboardFlatSnapshot(params: {
     signal,
   } = params;
 
-  const prevCycle = stepCycleSlugSafe(cycle, -1);
+  const prevCycle = stepCycleSlug(cycle, -1);
   const isSingleGroup = Boolean(
     activeGroupId && activeGroupId !== ALL_GROUPS_VALUE,
   );

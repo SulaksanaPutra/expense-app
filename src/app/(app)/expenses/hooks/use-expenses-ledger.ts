@@ -223,7 +223,11 @@ export function useExpensesLedgerState(params: {
       }),
     [refreshLedger],
   );
-  React.useSyncExternalStore(subscribeHelperMutation, () => 0, () => 0);
+  React.useSyncExternalStore(
+    subscribeHelperMutation,
+    () => 0,
+    () => 0,
+  );
 
   const mergedGroups = React.useMemo(
     () => mergeExpensesGroups(initialGroups, shellGroups, archivedGroupIds),
@@ -486,6 +490,5 @@ export {
   parseOwnershipParam,
   parseSortParam,
   parseStatusParam,
-  stepCycleSlugSafe,
 } from "@/app/(app)/expenses/utils/expenses-rollup";
 export { useExpensesFilters } from "./use-expenses-filters";

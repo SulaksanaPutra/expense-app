@@ -1,6 +1,5 @@
 import { fetchResponse, parseJsonSafe } from "@/utils/http";
 import type {
-  AiBuilderChatRequest,
   AiBuilderChatResponse,
   AiLivePreviewRequest,
 } from "@/dto/ai-reports";
@@ -43,7 +42,7 @@ export function createDefaultReportSpec(): ReportSpecRequest {
   };
 }
 
-const FILTER_CONTROL_DEFAULT_LABELS: Record<string, string> = {
+export const FILTER_CONTROL_DEFAULT_LABELS: Record<string, string> = {
   expenseDate: "Expense Date",
   categories: "Categories",
   paidByIds: "Paid By",
@@ -173,51 +172,6 @@ export class BuilderApiError extends Error {
   }
 }
 
-export async function postBuilderChat(
-  params: {
-    messages: AiBuilderChatRequest["messages"];
-    currentSpec: ReportSpecRequest;
-    anchorCycleSlug: string;
-    groups?: AiBuilderChatRequest["groups"];
-  },
-  signal?: AbortSignal,
-): Promise<AiBuilderChatResponse> {
-  const response = await fetchResponse("/api/ai/reports/builder", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      messages: params.messages,
-      currentSpec: params.currentSpec,
-      anchorCycleSlug: params.anchorCycleSlug,
-      ...(params.groups ? { groups: params.groups } : {}),
-    }),
-    signal,
-  });
-  if (!response.ok) {
-    throw new BuilderApiError(
-      await readBuilderErrorMessage(
-        response,
-        response.status === 429
-          ? "Too many AI requests right now. Please wait a moment before trying again."
-          : `AI assistant unavailable (${response.status}). You can still edit the title and filters manually.`,
-      ),
-      response.status,
-    );
-  }
-  const parsed = await parseJsonSafe<AiBuilderChatResponse | null>(
-    response,
-    null,
-    "postBuilderChat",
-  );
-  if (!parsed) {
-    throw new BuilderApiError(
-      "AI assistant returned an unreadable response. Please try again.",
-      response.status,
-    );
-  }
-  return parsed;
-}
-
 export async function postLivePreview(
   params: {
     spec: ReportSpecRequest;
@@ -334,16 +288,29 @@ export async function saveAndRunReportTemplate(params: {
           : Array.isArray(execPayload.data?.rows)
             ? execPayload.data.rows.length
             : 0;
-      await fetchResponse(`/api/report-templates/${encodeURIComponent(saved.data.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lastRunAt: new Date().toISOString(),
-          lastRunRowCount: rowCount,
-        }),
-      });
+      const patchRes = await fetchResponse(
+        `/api/report-templates/${encodeURIComponent(saved.data.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lastRunAt: new Date().toISOString(),
+            lastRunRowCount: rowCount,
+          }),
+        },
+      );
+      if (!patchRes.ok) {
+        console.warn(
+          "[saveAndRunReportTemplate] Failed to update template run metadata",
+          { templateId: saved.data.id, status: patchRes.status },
+        );
+      }
     }
-  } catch {
+  } catch (err) {
+    console.warn(
+      "[saveAndRunReportTemplate] Post-save run metadata update failed",
+      { templateId: saved.data.id, error: err },
+    );
     return saved;
   }
   return saved;

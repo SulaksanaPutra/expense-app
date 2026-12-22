@@ -39,7 +39,6 @@ import {
 import {
   ModalGuideReplayButton,
   ModalInlineGuide,
-  ModalSpotlightOverlay,
 } from "@/components/shared/modal-inline-guide";
 import {
   OnboardingProvider,
@@ -1012,10 +1011,6 @@ describe("Contextual Onboarding & Product Tour Module", () => {
         </div>
       );
     }
-
-    it("exports ModalSpotlightOverlay alias", () => {
-      expect(ModalSpotlightOverlay).toBe(ModalInlineGuide);
-    });
 
     it("stays silent in 0x0 jsdom on initial open, but opens centered when replayed via replayEpoch", async () => {
       vi.useFakeTimers();

@@ -6,13 +6,20 @@ import {
   type UpdateGroupSettingsResponse,
 } from "@/dto/group-settings";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { AccessDeniedError } from "@/lib/errors";
+import { AccessDeniedError, DomainConflictError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupSettingsService } from "@/services/group-settings.service";
+import { groupsService } from "@/services/groups.service";
 import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
-import { GROUP_MEMBER_ERROR_CODES, MEMBER_ROLE, MEMBER_STATUS } from "@/types";
+import {
+  GROUP_AUDIT_EVENT_TYPE,
+  GROUP_MEMBER_ERROR_CODES,
+  GROUP_STATUS,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
+} from "@/types";
 
 async function get(rawInput: unknown): Promise<GetGroupSettingsResponse> {
   const request = parseInput(
@@ -57,6 +64,13 @@ async function update(rawInput: unknown): Promise<UpdateGroupSettingsResponse> {
   ) {
     throw new AccessDeniedError({
       code: GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
+    });
+  }
+
+  const existing = await groupsService.getById(request.groupId);
+  if (existing.status === GROUP_STATUS.ARCHIVED) {
+    throw new DomainConflictError({
+      code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
     });
   }
 

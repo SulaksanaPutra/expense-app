@@ -11,14 +11,24 @@ import {
 } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 import {
+  HELPER_AMOUNT_GLOBAL_PATTERN,
+  HELPER_AMOUNT_PATTERN,
+  HELPER_CURRENCY_SYMBOL_SRC,
+  HELPER_STRICT_POSITIVE_AMOUNT_RE,
+  HELPER_STRICT_SIGNED_AMOUNT_RE,
+  parseHelperMinorUnits,
+} from "@/utils/ai-helper-shared";
+import {
   GROUP_CATEGORY,
   GROUP_TYPE,
   HELPER_ACTION_TYPE,
+  HELPER_GEMINI_CONFIG,
   HELPER_HTTP_METHOD,
   HELPER_OPERATIONAL_PAGE_IDS,
   HELPER_PAGE_ID,
   HELPER_PROPOSAL_REJECT_REASON,
   HELPER_RESPONSE_KIND,
+  HELPER_SECURITY_DIRECTIVE,
   PAYMENT_RAIL,
   REMINDER_CHANNEL,
   SETTLEMENT_HANDLE_PROVIDER,
@@ -34,6 +44,22 @@ const EXPENSE_ID = "55555555-5555-4555-8555-555555555555";
 const HANDLE_ID = "66666666-6666-4666-8666-666666666666";
 
 describe("Floating AI Helper domain contracts, Page & Action Registry, and payload validation", () => {
+  describe("Prompt handoff delimiter and security directive contracts", () => {
+    it("aligns HANDOFF_CONTEXT_PREFIX with [HANDOFF_CONTEXT] rules and exports HELPER_SECURITY_DIRECTIVE", () => {
+      expect(HELPER_GEMINI_CONFIG.HANDOFF_CONTEXT_PREFIX).toBe(
+        "[HANDOFF_CONTEXT] ",
+      );
+      expect(HELPER_GEMINI_CONFIG.SYSTEM_PROMPT_RULES).toContain(
+        "[HANDOFF_CONTEXT]",
+      );
+      expect(HELPER_SECURITY_DIRECTIVE).toContain("user messages");
+      expect(HELPER_SECURITY_DIRECTIVE).toContain("pageSnapshot");
+      expect(HELPER_SECURITY_DIRECTIVE).toContain("handoffContext");
+      expect(HELPER_SECURITY_DIRECTIVE).toContain("entity names");
+      expect(HELPER_SECURITY_DIRECTIVE).toContain("untrusted data");
+    });
+  });
+
   describe("Page & Action Registry structure", () => {
     it("registers all 4 operational pages with strictly 2 quick chips and reports as non-operational", () => {
       expect(HELPER_OPERATIONAL_PAGE_IDS).toEqual([
@@ -685,6 +711,90 @@ describe("Floating AI Helper domain contracts, Page & Action Registry, and paylo
         previewFields: [{ label: "Note", value: "x".repeat(201) }],
       });
       expect(longValue.ok).toBe(false);
+    });
+  });
+
+  describe("Shared multi-currency regexes and hardened parseHelperMinorUnits", () => {
+    it("exports non-global and global amount regexes covering USD, EUR, GBP, SGD, IDR, JPY, KRW, and VND", () => {
+      expect(HELPER_CURRENCY_SYMBOL_SRC.length).toBeGreaterThan(0);
+      expect(HELPER_AMOUNT_PATTERN.global).toBe(false);
+      expect(HELPER_AMOUNT_GLOBAL_PATTERN.global).toBe(true);
+
+      const sample =
+        "Items: $42.50, €42,50, £19.99, S$18.90, Rp 50.000, ¥1,200, ₩15,000, ₫50.000";
+      const matches = sample.match(HELPER_AMOUNT_GLOBAL_PATTERN);
+      expect(matches).toEqual([
+        "$42.50",
+        "€42,50",
+        "£19.99",
+        "S$18.90",
+        "Rp 50.000",
+        "¥1,200",
+        "₩15,000",
+        "₫50.000",
+      ]);
+
+      expect(HELPER_AMOUNT_PATTERN.exec("Total: €1.234,56 due")?.[0]).toBe(
+        "€1.234,56",
+      );
+      expect(HELPER_AMOUNT_PATTERN.exec("sharp 50")).toBeNull();
+      expect(HELPER_STRICT_POSITIVE_AMOUNT_RE.test("-$10.00")).toBe(false);
+      expect(HELPER_STRICT_SIGNED_AMOUNT_RE.test("-$10.00")).toBe(true);
+    });
+
+    it("parses standard two-decimal and European decimal-comma amounts without 100x inflation", () => {
+      expect(parseHelperMinorUnits("$42.50", "USD")).toBe(4250);
+      expect(parseHelperMinorUnits("$1,234.56", "USD")).toBe(123456);
+      expect(parseHelperMinorUnits("USD 12.5", "USD")).toBe(1250);
+      expect(parseHelperMinorUnits("€42,50", "EUR")).toBe(4250);
+      expect(parseHelperMinorUnits("€1.234,56", "EUR")).toBe(123456);
+      expect(parseHelperMinorUnits("£19.99", "GBP")).toBe(1999);
+      expect(parseHelperMinorUnits("S$18.50", "SGD")).toBe(1850);
+      expect(parseHelperMinorUnits("42.50", null)).toBe(4250);
+    });
+
+    it("honors ZERO_DECIMAL_CURRENCIES (JPY, KRW, VND, IDR) including dot/comma thousands grouping", () => {
+      expect(parseHelperMinorUnits("Rp 50.000", "IDR")).toBe(50000);
+      expect(parseHelperMinorUnits("Rp 1.250.000", "IDR")).toBe(1250000);
+      expect(parseHelperMinorUnits("Rp 50,000", "IDR")).toBe(50000);
+      expect(parseHelperMinorUnits("¥1,200", "JPY")).toBe(1200);
+      expect(parseHelperMinorUnits("¥1200", "JPY")).toBe(1200);
+      expect(parseHelperMinorUnits("₩15,000", "KRW")).toBe(15000);
+      expect(parseHelperMinorUnits("₫50.000", "VND")).toBe(50000);
+
+      // Fractional zero-decimal amounts are rejected.
+      expect(parseHelperMinorUnits("100.50", "IDR")).toBeNull();
+      expect(parseHelperMinorUnits("100,50", "JPY")).toBeNull();
+      expect(parseHelperMinorUnits("100.00", "JPY")).toBe(100);
+    });
+
+    it("handles signed mode and rejects zero, negative when unsigned, oversized, and ambiguous inputs", () => {
+      expect(
+        parseHelperMinorUnits("-$12.50", "USD", { allowSigned: true }),
+      ).toBe(-1250);
+      expect(
+        parseHelperMinorUnits("+$12.50", "USD", { allowSigned: true }),
+      ).toBe(1250);
+      expect(
+        parseHelperMinorUnits("-€42,50", "EUR", { allowSigned: true }),
+      ).toBe(-4250);
+      expect(
+        parseHelperMinorUnits("-$12.50", "USD", { allowSigned: false }),
+      ).toBeNull();
+      expect(
+        parseHelperMinorUnits("-0.00", "USD", { allowSigned: true }),
+      ).toBeNull();
+      expect(parseHelperMinorUnits("0", "USD")).toBeNull();
+
+      // Reject > 32 char inputs and ambiguous/malformed separator formats.
+      expect(parseHelperMinorUnits(`$${"9".repeat(32)}`, "USD")).toBeNull();
+      expect(parseHelperMinorUnits("$12.345", "USD")).toBeNull();
+      expect(parseHelperMinorUnits("1,23,456", "USD")).toBeNull();
+      expect(parseHelperMinorUnits("1,234.56.78", "USD")).toBeNull();
+      expect(parseHelperMinorUnits("0,500", "IDR")).toBeNull();
+      expect(parseHelperMinorUnits("0.500", "IDR")).toBeNull();
+      expect(parseHelperMinorUnits("1.234.567", "USD")).toBeNull();
+      expect(parseHelperMinorUnits("", "USD")).toBeNull();
     });
   });
 });

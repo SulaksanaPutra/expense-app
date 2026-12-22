@@ -1,6 +1,10 @@
 "use client";
 
-import { fetchResponse } from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import * as React from "react";
 import type { SelectOptionProps } from "@/components/ui/select";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -13,10 +17,10 @@ import type {
 import {
   formatMinorUnits,
   parseCurrencyInputToMinorUnits,
+  formatMinorUnitsDecimal,
 } from "@/utils/money";
 import {
   buildPaymentDeepLink,
-  formatMinorPlain,
   formatSettlementTag,
   generateIdempotencyKey,
   getDefaultHandle,
@@ -87,7 +91,7 @@ export function useRecordSettlementState({
   );
   const [amountInput, setAmountInput] = React.useState<string>(
     selectedDebt
-      ? formatMinorPlain(selectedDebt.amountCents, selectedDebt.currency)
+      ? formatMinorUnitsDecimal(selectedDebt.amountCents, selectedDebt.currency)
       : "",
   );
   const [paymentRail, setPaymentRail] = React.useState<
@@ -132,7 +136,9 @@ export function useRecordSettlementState({
     const match =
       debts.find((d) => getSettlementDebtKey(d) === nextKey) ?? null;
     if (match) {
-      setAmountInput(formatMinorPlain(match.amountCents, match.currency));
+      setAmountInput(
+        formatMinorUnitsDecimal(match.amountCents, match.currency),
+      );
       const nextDefault = getDefaultHandle(getSortedRecipientHandles(match));
       if (nextDefault) {
         setSelectedHandleId(nextDefault.id);
@@ -262,12 +268,15 @@ export function useRecordSettlementState({
         },
         body: JSON.stringify(requestBody),
       });
-      const payload =
-        (await response.json()) as Partial<CreateSettlementResponse> & {
+      const payload = await parseJsonSafe<
+        Partial<CreateSettlementResponse> & {
           error?: string;
-        };
+        }
+      >(response, {});
       if (!response.ok || !payload.data) {
-        setErrorMessage(payload.error || "Unable to record settlement.");
+        setErrorMessage(
+          extractApiErrorMessage(payload, "Unable to record settlement."),
+        );
         return;
       }
       setIdempotencyKey(generateIdempotencyKey());

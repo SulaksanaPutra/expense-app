@@ -36,6 +36,7 @@ import {
   toReportSpecRequest,
 } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 import {
+  builderCooldownState,
   probeReportLiveAi,
   resetReportLiveCooldown,
   sendReportBuilderMessage,
@@ -170,6 +171,7 @@ export function useAiReportBuilder(params: {
 
   const activeControllerRef = React.useRef<AbortController | null>(null);
   const chatControllerRef = React.useRef<AbortController | null>(null);
+  const probeControllerRef = React.useRef<AbortController | null>(null);
   const previewSeqRef = React.useRef(0);
   const savingRef = React.useRef(false);
 
@@ -177,6 +179,7 @@ export function useAiReportBuilder(params: {
     return () => {
       activeControllerRef.current?.abort();
       chatControllerRef.current?.abort();
+      probeControllerRef.current?.abort();
     };
   }, []);
   React.useSyncExternalStore(
@@ -188,7 +191,7 @@ export function useAiReportBuilder(params: {
   const subscribeConnectivity = React.useCallback(() => {
     if (typeof window === "undefined") return () => {};
     const handleOnline = () => {
-      resetReportLiveCooldown();
+      resetReportLiveCooldown(builderCooldownState);
       setFallbackReason(null);
       setReconnectFeedback(null);
     };
@@ -206,6 +209,49 @@ export function useAiReportBuilder(params: {
     subscribeConnectivity,
     getZeroSnapshot,
     getZeroSnapshot,
+  );
+
+  const handleTestLiveData = React.useCallback(
+    async (targetPage = 1, overrideSpec?: ReportSpecRequest) => {
+      activeControllerRef.current?.abort();
+      const controller = new AbortController();
+      activeControllerRef.current = controller;
+      const seq = ++previewSeqRef.current;
+
+      setPreviewLoading(true);
+      setPreviewError(null);
+      try {
+        const payload = await postLivePreview(
+          {
+            spec: overrideSpec ?? spec,
+            activeGroupId,
+            anchorCycleSlug: cycle,
+            page: targetPage,
+            groups,
+          },
+          controller.signal,
+        );
+        if (controller.signal.aborted || seq !== previewSeqRef.current) return;
+        setPreview(payload);
+        setPage(targetPage);
+      } catch (err: unknown) {
+        if (
+          controller.signal.aborted ||
+          seq !== previewSeqRef.current ||
+          isAbortError(err)
+        ) {
+          return;
+        }
+        setPreviewError(
+          err instanceof Error ? err.message : "Failed to load live preview.",
+        );
+      } finally {
+        if (seq === previewSeqRef.current) {
+          setPreviewLoading(false);
+        }
+      }
+    },
+    [activeGroupId, cycle, groups, spec],
   );
 
   const handleSendMessage = React.useCallback(
@@ -290,8 +336,8 @@ export function useAiReportBuilder(params: {
         return;
       }
 
-      if (selectedTarget && /\ballow\s+sort(?:\s+by\s+it)?\b/i.test(text)) {
-        const targetKey = selectedTarget.targetKey ?? "";
+      if (effectiveTarget && /\ballow\s+sort(?:\s+by\s+it)?\b/i.test(text)) {
+        const targetKey = effectiveTarget.targetKey ?? "";
         const canSort = Boolean(targetKey);
         const stamp = Date.now();
         if (canSort) {
@@ -304,7 +350,7 @@ export function useAiReportBuilder(params: {
             {
               id: `assistant-${stamp}-${prev.length}`,
               role: "assistant" as const,
-              content: `Enabled sorting on ${selectedTarget.label}.`,
+              content: `Enabled sorting on ${effectiveTarget.label}.`,
               responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
             },
           ]);
@@ -315,7 +361,7 @@ export function useAiReportBuilder(params: {
             {
               id: `assistant-${stamp}-${prev.length}`,
               role: "assistant" as const,
-              content: `${selectedTarget.label} does not support sorting.`,
+              content: `${effectiveTarget.label} does not support sorting.`,
               responseSource: AI_REPORT_RESPONSE_SOURCE.INTERNAL,
             },
           ]);
@@ -342,6 +388,7 @@ export function useAiReportBuilder(params: {
           handshakeEntries,
           selectedTarget: effectiveTarget,
           pendingAction,
+          cooldownState: builderCooldownState,
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -350,6 +397,9 @@ export function useAiReportBuilder(params: {
           setMessages((prev) =>
             prev.filter((item) => item.id !== userMessageId),
           );
+          if (!overridePrompt) {
+            setChatInput((prev) => (prev.trim().length === 0 ? text : prev));
+          }
           setAiError({
             title: result.title,
             message: result.description,
@@ -408,18 +458,29 @@ export function useAiReportBuilder(params: {
           setPendingAction(null);
         }
         if (result.data.status === "READY") {
-          setPreview(
-            toPreviewExecution(
-              { data: result.data, meta: result.meta },
-              cycle,
-            ),
-          );
+          const wasLive = Boolean(preview && !preview.meta?.isMock);
+          activeControllerRef.current?.abort();
+          previewSeqRef.current += 1;
+          if (wasLive && result.data.spec) {
+            void handleTestLiveData(1, toReportSpecRequest(result.data.spec));
+          } else {
+            setPreviewLoading(false);
+            setPreview(
+              toPreviewExecution(
+                { data: result.data, meta: result.meta },
+                cycle,
+              ),
+            );
+          }
           setPage(1);
           setSelectedTarget(null);
         }
       } catch (err: unknown) {
         if (controller.signal.aborted || isAbortError(err)) return;
         setMessages((prev) => prev.filter((item) => item.id !== userMessageId));
+        if (!overridePrompt) {
+          setChatInput((prev) => (prev.trim().length === 0 ? text : prev));
+        }
         setAiError({
           title: "AI assistant unavailable",
           message:
@@ -440,9 +501,11 @@ export function useAiReportBuilder(params: {
       cycle,
       enabledSortFields.length,
       groups,
+      handleTestLiveData,
       handshakeEntries,
       messages,
       pendingAction,
+      preview,
       selectedTarget,
       spec,
       title,
@@ -451,15 +514,21 @@ export function useAiReportBuilder(params: {
 
   const handleReconnect = React.useCallback(async () => {
     if (isReconnecting) return;
+    probeControllerRef.current?.abort();
+    const controller = new AbortController();
+    probeControllerRef.current = controller;
     setIsReconnecting(true);
     setReconnectFeedback(null);
-    resetReportLiveCooldown();
+    resetReportLiveCooldown(builderCooldownState);
     try {
       const probe = await probeReportLiveAi({
         anchorCycleSlug: cycle,
         groupId: activeGroupId,
         currentSpec: spec,
+        cooldownState: builderCooldownState,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (probe.ok) {
         setFallbackReason(null);
         setReconnectFeedback(null);
@@ -467,53 +536,15 @@ export function useAiReportBuilder(params: {
         setFallbackReason(probe.reason);
         setReconnectFeedback(AI_REPORT_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
       }
+    } catch (err: unknown) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      throw err;
     } finally {
-      setIsReconnecting(false);
+      if (probeControllerRef.current === controller) {
+        setIsReconnecting(false);
+      }
     }
   }, [activeGroupId, cycle, isReconnecting, spec]);
-
-  const handleTestLiveData = React.useCallback(
-    async (targetPage = 1, overrideSpec?: ReportSpecRequest) => {
-      activeControllerRef.current?.abort();
-      const controller = new AbortController();
-      activeControllerRef.current = controller;
-      const seq = ++previewSeqRef.current;
-
-      setPreviewLoading(true);
-      setPreviewError(null);
-      try {
-        const payload = await postLivePreview(
-          {
-            spec: overrideSpec ?? spec,
-            activeGroupId,
-            anchorCycleSlug: cycle,
-            page: targetPage,
-            groups,
-          },
-          controller.signal,
-        );
-        if (controller.signal.aborted || seq !== previewSeqRef.current) return;
-        setPreview(payload);
-        setPage(targetPage);
-      } catch (err: unknown) {
-        if (
-          controller.signal.aborted ||
-          seq !== previewSeqRef.current ||
-          isAbortError(err)
-        ) {
-          return;
-        }
-        setPreviewError(
-          err instanceof Error ? err.message : "Failed to load live preview.",
-        );
-      } finally {
-        if (seq === previewSeqRef.current) {
-          setPreviewLoading(false);
-        }
-      }
-    },
-    [activeGroupId, cycle, groups, spec],
-  );
 
   const handleToggleLiveData = React.useCallback(async () => {
     const currentlyLive = Boolean(preview && !preview.meta?.isMock);

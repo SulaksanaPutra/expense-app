@@ -127,7 +127,9 @@ function splitIntoShards(files, shardCount) {
 function parseShardSpec(spec) {
   const match = String(spec || "").match(/^(\d+)\/(\d+)$/);
   if (!match) {
-    throw new Error(`Invalid --shard format "${spec}". Expected "<index>/<total>", e.g. 1/4.`);
+    throw new Error(
+      `Invalid --shard format "${spec}". Expected "<index>/<total>", e.g. 1/4.`,
+    );
   }
   const index = Number(match[1]);
   const total = Number(match[2]);
@@ -174,10 +176,14 @@ function cmdList(args) {
   const shardCount = Number(args.shards ?? 4);
   const files = collectMutateFiles();
   const shards = splitIntoShards(files, shardCount);
-  console.log(`Total mutate files: ${files.length} across ${shardCount} shard(s)\n`);
+  console.log(
+    `Total mutate files: ${files.length} across ${shardCount} shard(s)\n`,
+  );
   shards.forEach((shard, idx) => {
     const kb = (shard.bytes / 1024).toFixed(1);
-    console.log(`Shard ${idx + 1}/${shardCount}: ${shard.files.length} files (${kb} KB)`);
+    console.log(
+      `Shard ${idx + 1}/${shardCount}: ${shard.files.length} files (${kb} KB)`,
+    );
     console.log(shard.files.join(","));
     console.log("");
   });
@@ -188,7 +194,9 @@ function cmdRun(args) {
   const files = collectMutateFiles();
   const shards = splitIntoShards(files, total);
   const shard = shards[index - 1];
-  const outFile = toPosix(args.out || `reports/shards/incremental-${index}-of-${total}.json`);
+  const outFile = toPosix(
+    args.out || `reports/shards/incremental-${index}-of-${total}.json`,
+  );
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
 
   const strykerArgs = [
@@ -213,7 +221,9 @@ function cmdRun(args) {
     `[stryker-shard] Shard ${index}/${total}: ${shard.files.length} files (${(shard.bytes / 1024).toFixed(1)} KB) -> ${outFile}`,
   );
   if (args["dry-run"]) {
-    console.log(`[stryker-shard] Dry run command:\nnpx ${strykerArgs.join(" ")}`);
+    console.log(
+      `[stryker-shard] Dry run command:\nnpx ${strykerArgs.join(" ")}`,
+    );
     return;
   }
 
@@ -256,7 +266,9 @@ function cmdMerge(args) {
 
     // 1. Merge testFiles and build oldTestId -> newTestId map for this shard.
     const oldToNewTestId = Object.create(null);
-    for (const [rawTestPath, testEntry] of Object.entries(shard.testFiles || {})) {
+    for (const [rawTestPath, testEntry] of Object.entries(
+      shard.testFiles || {},
+    )) {
       const testPath = toPosix(rawTestPath);
       if (!mergedTestFiles[testPath]) {
         mergedTestFiles[testPath] = {
@@ -265,7 +277,10 @@ function cmdMerge(args) {
         };
       }
       const existingByKey = new Map(
-        mergedTestFiles[testPath].tests.map((t) => [testCanonicalKey(testPath, t), t.id]),
+        mergedTestFiles[testPath].tests.map((t) => [
+          testCanonicalKey(testPath, t),
+          t.id,
+        ]),
       );
       for (const test of testEntry.tests || []) {
         const key = testCanonicalKey(testPath, test);
@@ -303,12 +318,16 @@ function cmdMerge(args) {
     for (const [rawFilePath, fileEntry] of Object.entries(shard.files || {})) {
       const filePath = toPosix(rawFilePath);
       if (mergedFiles[filePath]) {
-        console.warn(`[stryker-shard] Warning: duplicate file "${filePath}" from ${inputPath}; overwriting with later shard.`);
+        console.warn(
+          `[stryker-shard] Warning: duplicate file "${filePath}" from ${inputPath}; overwriting with later shard.`,
+        );
       }
       const remappedMutants = (fileEntry.mutants || []).map((m) => ({
         ...m,
         id: String(nextMutantId++),
-        ...(m.coveredBy !== undefined ? { coveredBy: remapIds(m.coveredBy) } : {}),
+        ...(m.coveredBy !== undefined
+          ? { coveredBy: remapIds(m.coveredBy) }
+          : {}),
         ...(m.killedBy !== undefined ? { killedBy: remapIds(m.killedBy) } : {}),
       }));
       mergedFiles[filePath] = {
@@ -320,7 +339,9 @@ function cmdMerge(args) {
   }
 
   const merged = {
-    ...(baseReport.schemaVersion ? { schemaVersion: baseReport.schemaVersion } : {}),
+    ...(baseReport.schemaVersion
+      ? { schemaVersion: baseReport.schemaVersion }
+      : {}),
     ...(baseReport.thresholds ? { thresholds: baseReport.thresholds } : {}),
     ...(baseReport.projectRoot ? { projectRoot: baseReport.projectRoot } : {}),
     ...(baseReport.config ? { config: baseReport.config } : {}),
@@ -331,9 +352,13 @@ function cmdMerge(args) {
 
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(outFile, JSON.stringify(merged), "utf8");
-  console.log(`[stryker-shard] Merged ${rawInputs.length} shard(s) -> ${outFile}`);
+  console.log(
+    `[stryker-shard] Merged ${rawInputs.length} shard(s) -> ${outFile}`,
+  );
   if (droppedRefs > 0) {
-    console.warn(`[stryker-shard] Dropped ${droppedRefs} dangling coveredBy/killedBy reference(s).`);
+    console.warn(
+      `[stryker-shard] Dropped ${droppedRefs} dangling coveredBy/killedBy reference(s).`,
+    );
   }
   console.log(JSON.stringify(summarizeReport(merged), null, 2));
 }
@@ -396,6 +421,8 @@ try {
     process.exit(1);
   }
 } catch (error) {
-  console.error(`[stryker-shard] ${error instanceof Error ? error.message : String(error)}`);
+  console.error(
+    `[stryker-shard] ${error instanceof Error ? error.message : String(error)}`,
+  );
   process.exit(1);
 }

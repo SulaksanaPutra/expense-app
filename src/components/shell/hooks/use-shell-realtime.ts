@@ -291,27 +291,32 @@ export function useShellRealtime({
           latestExpenseAt,
           latestSettlementAt,
         ]);
-        const cursor =
-          maxIsoTimestamp([latestNotifAt, ledgerUpdatedAt]) ??
-          new Date().toISOString();
+        const cursor: string | null = maxIsoTimestamp([
+          latestNotifAt,
+          ledgerUpdatedAt,
+        ]);
 
         const prevCursor = lastSyncCursorRef.current;
         const prevLedgerAt = lastLedgerUpdatedAtRef.current;
         const prevCursorMs = prevCursor ? new Date(prevCursor).getTime() : NaN;
-        const cursorMs = new Date(cursor).getTime();
+        const cursorMs = cursor ? new Date(cursor).getTime() : NaN;
         const hasChanges =
-          Boolean(prevCursor) &&
+          prevCursor !== null &&
+          cursor !== null &&
           !Number.isNaN(prevCursorMs) &&
           !Number.isNaN(cursorMs) &&
           cursorMs > prevCursorMs;
 
-        lastSyncCursorRef.current = cursor;
+        if (cursor !== null) {
+          lastSyncCursorRef.current = cursor;
+        }
         if (ledgerUpdatedAt) {
           lastLedgerUpdatedAtRef.current = ledgerUpdatedAt;
         }
 
         const cursorChanged =
-          Boolean(prevCursor && cursor !== prevCursor) || hasChanges;
+          (cursor !== null && prevCursor !== null && cursor !== prevCursor) ||
+          hasChanges;
         const ledgerChanged = Boolean(
           ledgerUpdatedAt &&
           ledgerUpdatedAt !== prevLedgerAt &&

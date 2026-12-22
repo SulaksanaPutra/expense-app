@@ -1,6 +1,8 @@
+import { createTransformer } from "@/lib/transform";
 import type {
   AiChatRole,
   AiChatStatus,
+  AiReportStatusReason,
   GroupStatus,
   ReportDataset,
   ReportEntityType,
@@ -19,6 +21,26 @@ import type {
 import type { ApiResponse } from "./common";
 import type { ReportSpecRequest } from "./report-templates";
 import type { ReportExecutionDataResource } from "./reports";
+
+export interface AiReportStatusOutput {
+  liveAvailable: boolean;
+  reason: AiReportStatusReason;
+}
+
+export interface AiReportStatusResource {
+  liveAvailable: boolean;
+  reason: AiReportStatusReason;
+}
+
+export const AiReportStatusResource = createTransformer<
+  AiReportStatusOutput,
+  AiReportStatusResource
+>("AiReportStatusResource", {
+  liveAvailable: "liveAvailable",
+  reason: "reason",
+});
+
+export type AiReportStatusResponse = ApiResponse<AiReportStatusResource>;
 
 export interface AiBuilderChatRequest {
   messages: Array<{ role: AiChatRole; content: string }>;

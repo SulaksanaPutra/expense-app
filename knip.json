@@ -6,61 +6,20 @@
   },
   // Playwright plugin covering both E2E specs and Tier 1 a11y/mobile-geometry specs
   "playwright": {
-    "config": [
-      "playwright.config.ts",
-      "verifications/tier1/a11y/playwright.a11y.config.ts"
-    ]
+    "config": ["playwright.config.ts"]
   },
-  // Standalone verification configs & Tier 1/2/3 CLI scripts invoked by CI / Tier 1 runner rather than static imports
+  // Standalone CLI scripts invoked directly rather than via static imports
   "entry": [
     "scripts/seed-demo.mjs",
     "scripts/seed-schemathesis.mjs",
-    "scripts/stryker-shard.mjs",
-    "verifications/tier1/a11y/audit-a11y-dom-ids.mjs",
-    "verifications/tier1/a11y/audit-arbitrary-classes.mjs",
-    "verifications/tier1/a11y/check-design-tokens.mjs",
-    "verifications/tier1/arch/.dependency-cruiser.mjs",
-    "verifications/tier1/arch/verify-architecture-patterns.mjs",
-    "verifications/tier1/arch/verify-centralized-formatters.mjs",
-    "verifications/tier1/arch/verify-layer-boundaries.mjs",
-    "verifications/tier1/arch/verify-no-raw-client-fetch.mjs",
-    "verifications/tier1/arch/verify-no-use-effect.mjs",
-    "verifications/tier1/arch/verify-query-key-factories.mjs",
-    "verifications/tier1/arch/verify-route-loading.mjs",
-    "verifications/tier1/arch/verify-ui-primitives.mjs",
-    "verifications/tier1/business-logic/stryker.config.mjs",
-    "verifications/tier1/check-agents-md-drift.mjs",
-    "verifications/tier1/db/run-squawk.mjs",
-    "verifications/tier1/perf/network-n-plus-one.spec.ts",
-    "verifications/tier1/perf/playwright.network-n-plus-one.config.ts",
-    "verifications/tier1/semgrep/check-production-stubs.mjs",
-    "verifications/tier1/semgrep/check-suppressions.mjs",
-    "verifications/tier2/run-tier2-local.mjs",
-    "verifications/tier2/security-triage.mjs",
-    "verifications/tier2/visual-audit.mjs",
-    "verifications/tier3/evaluator-harness.mjs",
-    "verifications/tier3/graduate-ratchet.mjs",
-    "verifications/tier3/run-tier3-local.mjs"
-  ],
-  // Reference config templates are not active workspace entrypoints
-  "ignore": [
-    // Reference config templates are not active workspace entrypoints
-    "verifications/tier1/configs/**"
+    "scripts/stryker-shard.mjs"
   ],
   // Documented ignore entries — every entry carries an explicit reason
   "ignoreDependencies": [
-    // Transitive JSDoc @type-only import shipped inside @stryker-mutator/core (verifications/tier1/business-logic/stryker.config.mjs)
-    "@stryker-mutator/api",
-    // Invoked via CLI by Tier 1 mutation-testing gate (verifications/tier1/business-logic/stryker.config.mjs)
+    // Invoked via CLI by Tier 1 mutation-testing gate (stryker)
     "@stryker-mutator/typescript-checker",
-    // Invoked via CLI by Tier 1 mutation-testing gate (verifications/tier1/business-logic/stryker.config.mjs)
+    // Invoked via CLI by Tier 1 mutation-testing gate (stryker)
     "@stryker-mutator/vitest-runner"
-  ],
-  "ignoreBinaries": [
-    // System PostgreSQL client installed in CI and invoked via execFileSync in verifications/tier1/db/splinter-runner.mjs
-    "psql",
-    // System Semgrep CLI installed in CI and invoked by verifications/tier2/run-tier2-local.mjs
-    "semgrep"
   ],
   // Locked category ratchet (ADR-0015 Section 2.4):
   // Cleaned categories are locked to "error" (0 allowed — prevents --max-issues net-zero swaps).

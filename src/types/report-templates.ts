@@ -208,6 +208,15 @@ export const AI_CHAT_STATUS = {
 
 export type AiChatStatus = (typeof AI_CHAT_STATUS)[keyof typeof AI_CHAT_STATUS];
 
+export const AI_REPORT_STATUS_REASON = {
+  OK: "OK",
+  MISSING_API_KEY: "MISSING_API_KEY",
+  ALL_MODELS_COOLING_DOWN: "ALL_MODELS_COOLING_DOWN",
+} as const;
+
+export type AiReportStatusReason =
+  (typeof AI_REPORT_STATUS_REASON)[keyof typeof AI_REPORT_STATUS_REASON];
+
 export const AI_TOOL_NAME = {
   RESOLVE_ENTITIES: "resolve_entities",
 } as const;
@@ -248,7 +257,7 @@ export const AI_GEMINI_CONFIG = {
   TELEMETRY_ERROR_MESSAGE_MAX_LENGTH: 200,
   JSON_OPEN_BRACE: "{",
   JSON_CLOSE_BRACE: "}",
-  JSON_QUOTE: "\"",
+  JSON_QUOTE: '"',
   JSON_ESCAPE: "\\",
   SPACE: " ",
   TOOL_DESCRIPTION:
@@ -259,6 +268,8 @@ export const AI_GEMINI_CONFIG = {
   CAPABILITIES_LABEL: "Capabilities JSON: ",
   ANCHOR_CYCLE_LABEL: "Current anchor cycle: ",
   CURRENT_SPEC_LABEL: "Current template spec: ",
+  CLARIFY_DOWNGRADE_MESSAGE:
+    "I couldn't verify one or more people or groups referenced in this report. Please confirm who you meant before I generate it.",
   RESPONSE_MIME_TYPE_JSON: "application/json",
   TELEMETRY_EVENT: "ai_report_interpretation",
   TELEMETRY_ERROR_STATUS: "ERROR",
@@ -295,7 +306,7 @@ export const AI_REPORT_LIMITS = {
   MAX_MESSAGE_LENGTH: 2000,
   MAX_SEARCH_LENGTH: 200,
   MAX_CATEGORIES: 50,
-  MAX_CATEGORY_LENGTH: 100,
+  MAX_CATEGORY_LENGTH: 80,
   MAX_METRICS: 4,
 } as const;
 

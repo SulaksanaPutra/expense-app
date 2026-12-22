@@ -8,7 +8,10 @@ import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { ChatControllerMode, GuidedFlowPromptMeta } from "@/utils/ai-helper-ui-types";
+import type {
+  ChatControllerMode,
+  GuidedFlowPromptMeta,
+} from "@/utils/ai-helper-ui-types";
 
 export type { ChatControllerMode };
 
@@ -54,9 +57,11 @@ export function AiHelperChatController({
   const [trackedStepKey, setTrackedStepKey] = React.useState(stepKey);
   const [formValue, setFormValue] = React.useState<string>(() => {
     if (!guidedPromptMeta) return "";
-    if (guidedPromptMeta.defaultValue !== undefined) return guidedPromptMeta.defaultValue;
+    if (guidedPromptMeta.defaultValue !== undefined)
+      return guidedPromptMeta.defaultValue;
     if (guidedPromptMeta.inputKind === "switch") return "true";
-    if (guidedPromptMeta.inputKind === "segmented") return guidedPromptMeta.options?.[0]?.value ?? "";
+    if (guidedPromptMeta.inputKind === "segmented")
+      return guidedPromptMeta.options?.[0]?.value ?? "";
     return "";
   });
 
@@ -76,10 +81,13 @@ export function AiHelperChatController({
   }
 
   if (mode === "GUIDED_FORM" && guidedPromptMeta) {
-    const isLastStep = guidedPromptMeta.stepIndex + 1 >= guidedPromptMeta.totalSteps;
+    const isLastStep =
+      guidedPromptMeta.stepIndex + 1 >= guidedPromptMeta.totalSteps;
     const submitLabel = isLastStep ? "Submit" : "Next";
     const canSubmit =
-      guidedPromptMeta.inputKind === "switch" ? true : formValue.trim().length > 0;
+      guidedPromptMeta.inputKind === "switch"
+        ? true
+        : formValue.trim().length > 0;
 
     return (
       <form
@@ -95,7 +103,8 @@ export function AiHelperChatController({
       >
         <div className="flex items-center justify-between gap-2 text-xs text-on-surface-variant">
           <span className="font-medium">
-            Step {guidedPromptMeta.stepIndex + 1} of {guidedPromptMeta.totalSteps}
+            Step {guidedPromptMeta.stepIndex + 1} of{" "}
+            {guidedPromptMeta.totalSteps}
           </span>
           <span className="truncate">{guidedPromptMeta.fieldLabel}</span>
         </div>
@@ -106,14 +115,17 @@ export function AiHelperChatController({
             data-testid="floating-ai-helper-guided-input"
             type="text"
             aria-label={guidedPromptMeta.fieldLabel}
-            placeholder={guidedPromptMeta.placeholder ?? guidedPromptMeta.fieldLabel}
+            placeholder={
+              guidedPromptMeta.placeholder ?? guidedPromptMeta.fieldLabel
+            }
             value={formValue}
             onChange={(event) => setFormValue(event.target.value)}
             disabled={isSending}
           />
         ) : null}
 
-        {guidedPromptMeta.inputKind === "number" || guidedPromptMeta.inputKind === "amount" ? (
+        {guidedPromptMeta.inputKind === "number" ||
+        guidedPromptMeta.inputKind === "amount" ? (
           <Input
             id="floating-ai-helper-guided-input-number"
             data-testid="floating-ai-helper-guided-input"
@@ -121,9 +133,14 @@ export function AiHelperChatController({
             inputMode="decimal"
             min={guidedPromptMeta.min}
             max={guidedPromptMeta.max}
-            step={guidedPromptMeta.step ?? (guidedPromptMeta.inputKind === "amount" ? "0.01" : "1")}
+            step={
+              guidedPromptMeta.step ??
+              (guidedPromptMeta.inputKind === "amount" ? "0.01" : "1")
+            }
             aria-label={guidedPromptMeta.fieldLabel}
-            placeholder={guidedPromptMeta.placeholder ?? guidedPromptMeta.fieldLabel}
+            placeholder={
+              guidedPromptMeta.placeholder ?? guidedPromptMeta.fieldLabel
+            }
             value={formValue}
             onChange={(event) => setFormValue(event.target.value)}
             disabled={isSending}
@@ -162,10 +179,14 @@ export function AiHelperChatController({
           <Switch
             id="floating-ai-helper-guided-switch"
             data-testid="floating-ai-helper-guided-switch"
-            aria-label={guidedPromptMeta.switchLabel ?? guidedPromptMeta.fieldLabel}
+            aria-label={
+              guidedPromptMeta.switchLabel ?? guidedPromptMeta.fieldLabel
+            }
             label={`${guidedPromptMeta.switchLabel ?? guidedPromptMeta.fieldLabel} (${formValue === "true" ? "On" : "Off"})`}
             checked={formValue === "true"}
-            onCheckedChange={(checked) => setFormValue(checked ? "true" : "false")}
+            onCheckedChange={(checked) =>
+              setFormValue(checked ? "true" : "false")
+            }
             disabled={isSending}
           />
         ) : null}
@@ -217,7 +238,9 @@ export function AiHelperChatController({
   }
 
   const isConfirmation = mode === "CONFIRMATION";
-  const isChatBusy = isConfirmation ? isSending || isConfirmingAction : isSending;
+  const isChatBusy = isConfirmation
+    ? isSending || isConfirmingAction
+    : isSending;
   const containerTestId = isConfirmation
     ? "ai-helper-controller-confirmation"
     : mode === "STARTER"
@@ -225,7 +248,10 @@ export function AiHelperChatController({
       : "ai-helper-controller-chat";
 
   return (
-    <div data-testid={containerTestId} className="flex shrink-0 flex-col gap-2.5">
+    <div
+      data-testid={containerTestId}
+      className="flex shrink-0 flex-col gap-2.5"
+    >
       {isConfirmation ? (
         <div className="flex items-center justify-end gap-2">
           {canEditInForm && onEditInForm ? (
@@ -266,7 +292,10 @@ export function AiHelperChatController({
           </Button>
         </div>
       ) : quickChips.length > 0 ? (
-        <div data-testid="floating-ai-helper-quick-chips" className="flex flex-wrap gap-1.5">
+        <div
+          data-testid="floating-ai-helper-quick-chips"
+          className="flex flex-wrap gap-1.5"
+        >
           {quickChips.map((chip, index) => (
             <Button
               key={chip}
@@ -321,7 +350,9 @@ export function AiHelperChatController({
           disabled={isChatBusy || !draft.trim()}
           className="shrink-0"
         >
-          {!isSending ? <Send className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}
+          {!isSending ? (
+            <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : null}
         </Button>
       </form>
     </div>

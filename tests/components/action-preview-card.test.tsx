@@ -40,33 +40,78 @@ describe("ActionPreviewCard", () => {
     render(<ActionPreviewCard proposal={proposal} onEditDetails={vi.fn()} />);
 
     const card = screen.getByTestId("action-preview-card");
-    expect(card).toHaveClass("rounded-panel", "border", "border-hairline", "bg-canvas");
+    expect(card).toHaveClass(
+      "rounded-panel",
+      "border",
+      "border-hairline",
+      "bg-canvas",
+    );
     expect(card.querySelectorAll("section")).toHaveLength(0);
 
     expect(screen.getByText("Record Settlement")).toBeInTheDocument();
-    expect(screen.queryByTestId("action-preview-card-status")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("action-preview-card-status"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
 
     expect(screen.getByText("Group")).toBeInTheDocument();
     expect(screen.getByText("Apt 4B Roommates")).toBeInTheDocument();
     expect(screen.getByText("$45.00")).toHaveClass("tabular-nums");
 
-    expect(screen.getByRole("button", { name: "Confirm & Run" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Edit Details" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Confirm & Run" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Edit Details" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   });
 
-  it("hides inline action buttons and keeps no Ready badge when hideActions is true", () => {
+  it("hides inline action buttons and keeps no Ready badge when hideActions is true without onEditDetails", () => {
     const proposal = makeProposal();
+    render(<ActionPreviewCard proposal={proposal} hideActions />);
+
+    expect(
+      screen.queryByTestId("action-preview-card-status"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Confirm & Run" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Edit Details" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("safely ignores Edit Details and Revise in Chat clicks when onEditDetails is omitted", async () => {
+    const user = userEvent.setup();
+    const proposal = makeProposal();
+    const executeRequest = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      text: async () => JSON.stringify({ error: "Validation failed." }),
+    } as Response);
+
     render(
-      <ActionPreviewCard proposal={proposal} onEditDetails={vi.fn()} hideActions />,
+      <ActionPreviewCard proposal={proposal} executeRequest={executeRequest} />,
     );
 
-    expect(screen.queryByTestId("action-preview-card-status")).not.toBeInTheDocument();
-    expect(screen.queryByText("Ready")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Confirm & Run" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit Details" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Edit Details" }));
+    expect(executeRequest).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Confirm & Run" }));
+    expect(
+      await screen.findByTestId("action-preview-card-error"),
+    ).toHaveTextContent("Validation failed.");
+
+    await user.click(screen.getByRole("button", { name: "Revise in Chat" }));
+    expect(screen.getByTestId("action-preview-card-status")).toHaveTextContent(
+      "Failed",
+    );
+    expect(executeRequest).toHaveBeenCalledTimes(1);
   });
 
   it("executes READY -> EXECUTING -> COMPLETED once, shows Saved badge, and enforces single-use", async () => {
@@ -91,7 +136,9 @@ describe("ActionPreviewCard", () => {
       />,
     );
 
-    expect(screen.queryByTestId("action-preview-card-status")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("action-preview-card-status"),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Confirm & Run" }));
 
@@ -148,7 +195,7 @@ describe("ActionPreviewCard", () => {
         status: 400,
         text: async () =>
           JSON.stringify({
-            error: { message: "Amount exceeds remaining balance." },
+            error: "Amount exceeds remaining balance.",
           }),
       } as Response)
       .mockResolvedValueOnce({
