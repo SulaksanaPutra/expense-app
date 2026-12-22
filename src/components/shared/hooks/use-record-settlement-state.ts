@@ -1,6 +1,10 @@
 "use client";
 
-import { fetchResponse } from "@/utils/http";
+import {
+  extractApiErrorMessage,
+  fetchResponse,
+  parseJsonSafe,
+} from "@/utils/http";
 import * as React from "react";
 import type { SelectOptionProps } from "@/components/ui/select";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -262,12 +266,15 @@ export function useRecordSettlementState({
         },
         body: JSON.stringify(requestBody),
       });
-      const payload =
-        (await response.json()) as Partial<CreateSettlementResponse> & {
+      const payload = await parseJsonSafe<
+        Partial<CreateSettlementResponse> & {
           error?: string;
-        };
+        }
+      >(response, {});
       if (!response.ok || !payload.data) {
-        setErrorMessage(payload.error || "Unable to record settlement.");
+        setErrorMessage(
+          extractApiErrorMessage(payload, "Unable to record settlement."),
+        );
         return;
       }
       setIdempotencyKey(generateIdempotencyKey());

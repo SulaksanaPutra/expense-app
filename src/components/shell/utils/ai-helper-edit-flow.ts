@@ -73,7 +73,7 @@ function parsePositiveMinorUnits(raw: string, currency: string | null): number |
   return parseHelperMinorUnits(raw, currency, { allowSigned: false });
 }
 
-function formatMinorUnitsForInput(rawCents: string, currency: string | null): string | undefined {
+function toEditableAmountString(rawCents: string, currency: string | null): string | undefined {
   const trimmed = rawCents.trim();
   if (!/^\d+$/.test(trimmed)) return undefined;
   const cents = Number(trimmed);
@@ -357,7 +357,7 @@ export function hydrateEditFlow(
     const rawFieldValue = partialValues[field.value]?.trim();
     const defaultValue =
       field.value === "amountCents"
-        ? rawExplicitValue || (rawFieldValue ? formatMinorUnitsForInput(rawFieldValue, snapshot.currency) : undefined)
+        ? rawExplicitValue || (rawFieldValue ? toEditableAmountString(rawFieldValue, snapshot.currency) : undefined)
         : rawExplicitValue || rawFieldValue || undefined;
     const values: Record<string, string> = {
       ...baseValues,

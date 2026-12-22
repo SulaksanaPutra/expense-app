@@ -465,10 +465,10 @@ describe("expensesService mutation coverage", () => {
       { method: "range", args: [10, 19] },
     ]);
 
-    const emptyCalls = mockUserClient([]);
+    getClientMock.mockClear();
     const emptyResult = await expensesService.list({ groupIds: [] });
     expect(emptyResult).toEqual({ expenses: [], totalCount: 0 });
-    expect(emptyCalls).toEqual([]);
+    expect(getClientMock).not.toHaveBeenCalled();
   });
 
   it("getById filters deleted_at null and optionally groupId", async () => {

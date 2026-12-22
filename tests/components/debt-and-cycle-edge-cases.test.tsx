@@ -34,7 +34,6 @@ import {
   isValidCycleSlug,
   parseCycleParam,
   stepCycleSlug,
-  stepCycleSlug,
 } from "@/utils/cycles";
 import { formatCycleLabel } from "@/utils/url-state";
 

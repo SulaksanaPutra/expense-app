@@ -532,10 +532,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
       expect(confirmDeleteBtn).not.toBeDisabled();
       await user.click(confirmDeleteBtn);
 
-      expect(fetchSpy).toHaveBeenCalledWith(
-        "/api/groups?pageSize=100",
-        expect.anything(),
-      );
+      expect(fetchSpy).toHaveBeenCalledWith("/api/groups?pageSize=100", undefined);
       expect(fetchSpy).toHaveBeenCalledWith(
         "/api/account",
         expect.objectContaining({ method: "DELETE" }),
