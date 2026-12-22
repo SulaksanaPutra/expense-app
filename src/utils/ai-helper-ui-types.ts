@@ -13,7 +13,7 @@ export const HELPER_UI_INTENT_PATTERN_SOURCE = {
   REPORT:
     "\\b(report|reports|export\\s+(?:csv|pdf)|download\\s+(?:csv|pdf|report)|monthly\\s+summary|spending\\s+chart|analytics|category\\s+breakdown|export\\s+expenses)\\b",
   DANGER_ZONE:
-    "\\b(delete\\s+(?:my\\s+)?account|remove\\s+(?:my\\s+)?account|hard[\\s-]?delete|delete\\s+(?:the\\s+|this\\s+)?group|delete\\s+(?:the\\s+|this\\s+)?expense|remove\\s+(?:a\\s+|this\\s+)?member|kick\\s+member|revoke\\s+(?:all\\s+|other\\s+)?sessions?)\\b",
+    "\\b(delete\\s+(?:my\\s+)?account|remove\\s+(?:my\\s+)?account|hard[\\s-]?delete|delete\\s+(?:the\\s+|this\\s+)?group|delete\\s+(?:[^\\s]+\\s+){0,3}expenses?|remove\\s+(?:a\\s+|this\\s+)?member|kick\\s+member|revoke\\s+(?:all\\s+|other\\s+)?sessions?)\\b",
   ADMIN_ACTION:
     "\\b(close\\s+(?:the\\s+|this\\s+)?(?:billing\\s+)?cycle|update\\s+group\\s+settings|change\\s+group\\s+settings|rename\\s+(?:the\\s+|this\\s+)?group|update\\s+(?:the\\s+|this\\s+)?group|invite\\s+(?:a\\s+)?(?:new\\s+)?member|send\\s+(?:an?\\s+)?invite)\\b",
   MUTATION:

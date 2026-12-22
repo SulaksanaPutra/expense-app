@@ -174,6 +174,23 @@ export function matchHelperFlowOption(
     const idx = Number(normalized) - 1;
     if (idx >= 0 && idx < options.length) return options[idx] ?? null;
   }
+  if (normalized.length >= 2) {
+    const tokenRe = new RegExp(
+      `\\b${normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
+      "i",
+    );
+    const tokenMatches = options.filter(
+      (opt) => tokenRe.test(opt.label) || tokenRe.test(opt.value),
+    );
+    if (tokenMatches.length === 1) return tokenMatches[0] ?? null;
+
+    const substringMatches = options.filter(
+      (opt) =>
+        opt.label.toLowerCase().includes(normalized) ||
+        opt.value.toLowerCase().includes(normalized),
+    );
+    if (substringMatches.length === 1) return substringMatches[0] ?? null;
+  }
   return null;
 }
 

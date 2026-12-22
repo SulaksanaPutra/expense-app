@@ -4,6 +4,7 @@ import type {
   HelperStatusResponse,
 } from "@/dto/ai-helper";
 import type { ApiErrorResponse } from "@/dto/common";
+import { makeHelperExplanation } from "@/utils/ai-helper-shared";
 import {
   HELPER_INTERNAL_TURN_STATUS,
   HELPER_UI_INTENT_PATTERN_SOURCE,
@@ -68,7 +69,8 @@ export type {
 };
 
 const FALLBACK_HTTP_STATUSES = new Set([500, 502, 503, 504]);
-const RETWEAK_CANCEL_RE = /^(cancel|stop|exit|never\s*mind)$/i;
+const RETWEAK_CANCEL_RE =
+  /^(cancel(?:\s+edit)?|stop|exit|never\s*mind|forget\s+it|abort)$/i;
 const DANGER_ZONE_RE = new RegExp(
   HELPER_UI_INTENT_PATTERN_SOURCE.DANGER_ZONE,
   HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE,
@@ -221,10 +223,19 @@ export async function sendHelperChatMessage(
     }
   } else if (!options.forceLive && options.preferLiveForRetweak) {
     const trimmedMessage = options.request.message.trim();
-    if (
-      RETWEAK_CANCEL_RE.test(trimmedMessage) ||
-      DANGER_ZONE_RE.test(trimmedMessage)
-    ) {
+    if (RETWEAK_CANCEL_RE.test(trimmedMessage)) {
+      return buildInternalResult(
+        {
+          reply: makeHelperExplanation(
+            "Cancelled. What would you like to do next?",
+          ),
+          nextSession: null,
+          promptMeta: null,
+        },
+        activeCooldownReason,
+      );
+    }
+    if (DANGER_ZONE_RE.test(trimmedMessage)) {
       const outcome = generateInternalHelperTurn(
         options.request,
         options.guidedSession ?? null,
@@ -297,6 +308,17 @@ export async function sendHelperChatMessage(
         description:
           errorMessage ||
           "You have sent too many helper requests. Please wait a moment and try again.",
+      };
+    }
+
+    if (response.status === 403 && errorCode === "GROUP_MEMBER_REQUIRED") {
+      return {
+        ok: false,
+        tone: "error",
+        title: "Group access expired",
+        description:
+          errorMessage ||
+          "You are no longer a member of the selected group. Switch to another active group or refresh the page to continue.",
       };
     }
 

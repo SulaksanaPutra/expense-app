@@ -71,7 +71,7 @@ export function FloatingPanel({
         className,
       )}
     >
-      <header className="px-4 py-3.5 border-b border-hairline bg-canvas flex items-center justify-between gap-3">
+      <header className="shrink-0 px-4 py-3.5 border-b border-hairline bg-canvas flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {headerIcon ? (
             <span
@@ -121,7 +121,7 @@ export function FloatingPanel({
 
       <div
         data-testid={`${resolvedTestId}-body`}
-        className="overflow-y-auto floating-panel-body-max-h"
+        className="min-h-0 flex-1 overflow-y-auto floating-panel-body-max-h"
       >
         {children}
       </div>
@@ -129,7 +129,7 @@ export function FloatingPanel({
       {footer ? (
         <div
           data-testid={`${resolvedTestId}-footer`}
-          className="border-t border-hairline bg-canvas px-4 py-3"
+          className="shrink-0 border-t border-hairline bg-canvas px-4 py-3"
         >
           {footer}
         </div>
