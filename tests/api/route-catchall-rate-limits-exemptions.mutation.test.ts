@@ -31,8 +31,8 @@ vi.mock("@/controllers/health.controller", () => ({
     getReady: ctrl.healthGetReady,
   },
 }));
-vi.mock("@/controllers/ai-reports.controller", () => ({
-  aiReportsController: { status: ctrl.aiReportsStatus },
+vi.mock("@/controllers/ai-reports-quick.controller", () => ({
+  aiReportsQuickController: { status: ctrl.aiReportsStatus },
 }));
 vi.mock("@/controllers/report-outbox.controller", () => ({
   reportOutboxController: { runCron: ctrl.reportOutboxRunCron },

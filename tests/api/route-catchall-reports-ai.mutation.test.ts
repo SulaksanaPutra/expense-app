@@ -28,8 +28,6 @@ vi.mock("@/controllers/ai-reports.controller", () => ({
   aiReportsController: {
     createChatTurn: ctrl.aiReportsChatTurn,
     createLivePreview: ctrl.aiReportsLivePreview,
-    quickChat: ctrl.aiReportsQuickChat,
-    status: ctrl.aiReportsStatus,
   },
 }));
 vi.mock("@/controllers/report-templates.controller", () => ({
@@ -87,13 +85,6 @@ describe("route-catchall-reports-ai", () => {
         mock: ctrl.reportsExecuteUnsaved,
       },
       {
-        method: "GET",
-        path: "/api/ai/reports/status",
-        status: 200,
-        mock: ctrl.aiReportsStatus,
-        expectNoStore: true,
-      },
-      {
         method: "POST",
         path: "/api/ai/reports/builder",
         status: 200,
@@ -104,12 +95,6 @@ describe("route-catchall-reports-ai", () => {
         path: "/api/ai/reports/preview",
         status: 200,
         mock: ctrl.aiReportsLivePreview,
-      },
-      {
-        method: "POST",
-        path: "/api/ai/reports/quick-chat",
-        status: 200,
-        mock: ctrl.aiReportsQuickChat,
       },
       {
         method: "GET",

@@ -43,6 +43,11 @@ vi.mock("@/controllers/ai-reports.controller", () => ({
   aiReportsController: {
     createChatTurn: routeMocks.createChatTurn,
     createLivePreview: routeMocks.createLivePreview,
+  },
+}));
+
+vi.mock("@/controllers/ai-reports-quick.controller", () => ({
+  aiReportsQuickController: {
     quickChat: routeMocks.quickChat,
     status: routeMocks.status,
   },
