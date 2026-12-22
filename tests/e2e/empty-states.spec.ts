@@ -188,10 +188,6 @@ test.describe("Issue #261 — Fresh User Empty-States E2E (Desktop & Mobile)", (
       await expect(
         page.getByText("No saved report templates yet"),
       ).toBeVisible();
-      await expect(
-        page.getByTestId("reports-empty-quick-chat-btn"),
-      ).toBeVisible();
-      await expect(page.getByTestId("reports-empty-create-btn")).toBeVisible();
       await assertNoHorizontalOverflow(page, "reports-empty");
 
       // 6. Settings empty state (no settlement handles)

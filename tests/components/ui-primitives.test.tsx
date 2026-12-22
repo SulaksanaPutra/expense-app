@@ -726,42 +726,32 @@ describe("Table and Pagination", () => {
     expect(onPageChange).toHaveBeenCalledWith(2);
   });
 
-  it("renders EmptyState with icon, title, description, action, and className", () => {
+  it("renders EmptyState with title, description, and className", () => {
     render(
       <EmptyState
         data-testid="custom-empty"
-        icon={<span data-testid="empty-icon">icon</span>}
         title="No archived groups"
         description="Groups you archive from the active view will appear here."
-        action={<Button size="sm">Create Group</Button>}
         className="max-w-none bg-surface-pearl"
       />,
     );
 
     const empty = screen.getByTestId("custom-empty");
     expect(empty).toHaveClass("max-w-none", "bg-surface-pearl");
-    expect(screen.getByTestId("empty-icon").parentElement).toHaveAttribute(
-      "aria-hidden",
-      "true",
-    );
     expect(screen.getByText("No archived groups")).toBeInTheDocument();
     expect(
       screen.getByText(
         "Groups you archive from the active view will appear here.",
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Create Group" }),
-    ).toBeInTheDocument();
   });
 
-  it("TableEmpty delegates to EmptyState with optional icon and default tr aria-label", () => {
+  it("TableEmpty delegates to EmptyState with default tr aria-label", () => {
     const { rerender } = render(
       <Table>
         <TableBody>
           <TableEmpty
             colSpan={4}
-            icon={<span data-testid="table-empty-icon">icon</span>}
             title="No archived groups"
             description="Archived groups appear here."
           />
@@ -771,7 +761,6 @@ describe("Table and Pagination", () => {
 
     const row = screen.getByText("No archived groups").closest("tr");
     expect(row).toHaveAttribute("aria-label", "No archived groups");
-    expect(screen.getByTestId("table-empty-icon")).toBeInTheDocument();
     expect(screen.getByText("Archived groups appear here.")).toBeInTheDocument();
 
     rerender(

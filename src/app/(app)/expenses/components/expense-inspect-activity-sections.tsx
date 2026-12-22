@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { AlertBanner } from "@/components/ui/alert-banner";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseRevisionResource } from "@/dto/expense-revisions";
 import { formatMinorUnits } from "@/utils/money";
@@ -40,11 +41,19 @@ export function ExpenseInspectActivitySections({
             Post-Close Adjustments ({adjustments.length})
           </span>
           {adjustments.length === 0 ? (
-            <p className="text-xs text-outline">
-              {isLoadingMeta
-                ? "Loading adjustments..."
-                : "No offsetting adjustments logged for this expense."}
-            </p>
+            <EmptyState
+              title={
+                isLoadingMeta
+                  ? "Loading adjustments"
+                  : "No post-close adjustments"
+              }
+              description={
+                isLoadingMeta
+                  ? "Loading adjustments..."
+                  : "No offsetting adjustments logged for this expense."
+              }
+              className="py-2"
+            />
           ) : (
             <ul className="divide-y divide-divider-soft rounded-panel border border-hairline bg-canvas">
               {adjustments.map((adj) => (

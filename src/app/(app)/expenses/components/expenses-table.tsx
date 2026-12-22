@@ -4,8 +4,6 @@ import type { GroupResource } from "@/dto/groups";
 import type { ListExpensesRequest } from "@/dto/expenses";
 
 import * as React from "react";
-import { Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -78,9 +76,6 @@ export function ExpensesTable({
   highlightedExpenseId,
   settleableDebts,
   onSortChange,
-  onResetFilters,
-  onRetry,
-  onOpenAddExpense,
   onInspectExpense,
   onEditExpense,
   onAdjustExpense,
@@ -157,20 +152,6 @@ export function ExpensesTable({
                 colSpan={8}
                 title="Unable to load expenses"
                 description={loadError}
-                action={
-                  onRetry ? (
-                    <Button
-                      id="expenses-table-retry-btn"
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      aria-label="Retry"
-                      onClick={onRetry}
-                    >
-                      Retry
-                    </Button>
-                  ) : undefined
-                }
               />
             ) : hasActiveFilters ? (
               <TableEmpty
@@ -179,18 +160,6 @@ export function ExpensesTable({
                 colSpan={8}
                 title="No matching expenses"
                 description="Try clearing your category, ownership, status, or search filters."
-                action={
-                  <Button
-                    id="expenses-empty-reset-filters-btn"
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    aria-label="Clear all filters"
-                    onClick={onResetFilters}
-                  >
-                    Clear all filters
-                  </Button>
-                }
               />
             ) : (
               <TableEmpty
@@ -202,23 +171,6 @@ export function ExpensesTable({
                   initialGroups.length === 0
                     ? "Create or join a split group first to start logging shared expenses."
                     : `No expenses logged for ${activeGroupName ?? "all active groups"} in ${cycleLabel}.`
-                }
-                action={
-                  initialGroups.length > 0 ? (
-                    <Button
-                      id="expenses-empty-add-expense-btn"
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      aria-label="Add Expense"
-                      leftIcon={
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      }
-                      onClick={onOpenAddExpense}
-                    >
-                      Add Expense
-                    </Button>
-                  ) : undefined
                 }
               />
             )

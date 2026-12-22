@@ -146,9 +146,6 @@ export function SplitGroupArchivedView({
             ) : archivedGroups.length === 0 ? (
               <TableEmpty
                 colSpan={6}
-                icon={
-                  <Archive className="h-6 w-6 text-outline" aria-hidden="true" />
-                }
                 title="No archived groups"
                 description="Groups you archive from the active view will appear here."
               />

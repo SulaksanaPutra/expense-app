@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReportDataTable } from "@/app/(app)/reports/components/report-data-table";
 import { QuickReportAnswerCard } from "@/app/(app)/reports/components/quick-report-answer-card";
@@ -95,9 +95,14 @@ describe("ReportDataTable empty states", () => {
       "aria-label",
       "No matching report rows",
     );
-    const clearBtn = screen.getByRole("button", { name: "Clear all filters" });
-    fireEvent.click(clearBtn);
-    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText(
+        "Try adjusting your inline filters or clearing them to see more results.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Clear all filters" }),
+    ).not.toBeInTheDocument();
   });
 
   it("uses custom emptyTitle for aria-label instead of a hardcoded label", () => {

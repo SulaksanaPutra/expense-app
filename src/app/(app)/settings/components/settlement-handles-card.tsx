@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dropdown } from "@/components/ui/select";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { DropdownItemProps } from "@/components/ui/select";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import { cn } from "@/utils/cn";
@@ -116,16 +117,12 @@ export function SettlementHandlesCard({
       </p>
 
       {handles.length === 0 ? (
-        <Card
-          variant="sub-card"
-          padding="sm"
-          className="flex flex-col items-start gap-3 rounded-panel"
-        >
-          <p className="text-body-sm text-on-surface-variant">
-            No settlement handles configured yet. Add a bank transfer, PayPal,
-            Wise, Venmo, or custom local payout method so peers can settle up
-            easily.
-          </p>
+        <Card variant="sub-card" padding="sm" className="rounded-panel">
+          <EmptyState
+            title="No settlement handles configured yet"
+            description="Add a bank transfer, PayPal, Wise, Venmo, or custom local payout method so peers can settle up easily."
+            className="max-w-none py-3"
+          />
         </Card>
       ) : (
         <div className="space-y-3 pt-1">

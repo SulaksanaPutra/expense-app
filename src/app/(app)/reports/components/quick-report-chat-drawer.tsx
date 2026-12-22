@@ -10,6 +10,7 @@ import { useOptionalActiveGroup } from "@/components/shell/active-group-context"
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import type { ReportSpecResource } from "@/dto/report-templates";
 import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
@@ -226,13 +227,12 @@ export function QuickReportChatDrawer({
         )}
 
         {chat.turns.length === 0 ? (
-          <div
+          <EmptyState
             data-testid="quick-chat-empty-state"
-            className="rounded-2xl border border-hairline bg-canvas p-3.5 text-sm text-on-surface-variant"
-          >
-            Ask about your spending across categories, payers, groups, or
-            cycles. Pick a prompt below or type your own question.
-          </div>
+            title="Ask about your spending"
+            description="Ask about your spending across categories, payers, groups, or cycles. Pick a prompt below or type your own question."
+            className="max-w-none rounded-2xl border border-hairline bg-canvas p-4"
+          />
         ) : (
           chat.turns.map((turn) =>
             turn.role === "user" ? (

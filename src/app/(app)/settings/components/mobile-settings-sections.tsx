@@ -5,6 +5,7 @@ import { CheckCircle2, Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dropdown, type DropdownItemProps } from "@/components/ui/select";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Switch } from "@/components/ui/switch";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type { NotificationPrefsResource } from "@/dto/user-settings";
@@ -34,9 +35,11 @@ export function MobileSettlementHandlesSection({
       </h2>
       <div className="divide-y divide-divider-soft rounded-card border border-hairline bg-surface-container-lowest px-4 text-xs">
         {settlementHandles.length === 0 ? (
-          <div className="py-3 text-ink-muted-48">
-            No settlement handles configured yet.
-          </div>
+          <EmptyState
+            title="No settlement handles"
+            description="No settlement handles configured yet."
+            className="py-4"
+          />
         ) : (
           settlementHandles.map((item) => {
             const providerLabel = PROVIDER_LABELS[item.provider];

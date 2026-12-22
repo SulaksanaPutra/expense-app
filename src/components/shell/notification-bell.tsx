@@ -6,6 +6,7 @@ import { Bell, Calendar } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import { cn } from "@/utils/cn";
@@ -244,11 +245,19 @@ export function NotificationBell({
           </div>
 
           {visibleNotifications.length === 0 ? (
-            <p className="px-4 py-6 text-center text-xs leading-relaxed text-outline">
-              {notifFilter === "unread"
-                ? "No unread notifications."
-                : "All caught up. New expenses, share revisions, and settlement nudges appear here."}
-            </p>
+            <EmptyState
+              title={
+                notifFilter === "unread"
+                  ? "No unread notifications"
+                  : "All caught up"
+              }
+              description={
+                notifFilter === "unread"
+                  ? "No unread notifications."
+                  : "All caught up. New expenses, share revisions, and settlement nudges appear here."
+              }
+              className="px-4 py-6"
+            />
           ) : (
             <ul className="max-h-80 divide-y divide-divider-soft overflow-y-auto tabular-nums">
               {visibleNotifications.map((item) => {
