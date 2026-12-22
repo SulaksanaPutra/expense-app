@@ -1,22 +1,28 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  createAttemptSignal,
-  getRouterHealthSnapshot,
-  isModelInCooldown,
-  isRetryableGeminiStatus,
-  markModelCooldown,
-  resetGeminiRouterForTests,
-  selectModelOrder,
-} from "@/lib/api/gemini-model-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as RouterMod from "@/lib/api/gemini-model-router";
+
+let createAttemptSignal: typeof RouterMod.createAttemptSignal;
+let getRouterHealthSnapshot: typeof RouterMod.getRouterHealthSnapshot;
+let isModelInCooldown: typeof RouterMod.isModelInCooldown;
+let isRetryableGeminiStatus: typeof RouterMod.isRetryableGeminiStatus;
+let markModelCooldown: typeof RouterMod.markModelCooldown;
+let selectModelOrder: typeof RouterMod.selectModelOrder;
 
 describe("gemini-model-router", () => {
   const originalModels = process.env.GEMINI_MODELS;
   const originalModel = process.env.GEMINI_MODEL;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     delete process.env.GEMINI_MODELS;
     delete process.env.GEMINI_MODEL;
-    resetGeminiRouterForTests();
+    vi.resetModules();
+    const mod = await import("@/lib/api/gemini-model-router");
+    createAttemptSignal = mod.createAttemptSignal;
+    getRouterHealthSnapshot = mod.getRouterHealthSnapshot;
+    isModelInCooldown = mod.isModelInCooldown;
+    isRetryableGeminiStatus = mod.isRetryableGeminiStatus;
+    markModelCooldown = mod.markModelCooldown;
+    selectModelOrder = mod.selectModelOrder;
   });
 
   afterEach(() => {
@@ -30,7 +36,6 @@ describe("gemini-model-router", () => {
     } else {
       process.env.GEMINI_MODEL = originalModel;
     }
-    resetGeminiRouterForTests();
   });
 
   it("falls back to GEMINI_MODEL and default model when GEMINI_MODELS is unset", () => {
@@ -225,18 +230,19 @@ describe("gemini-model-router", () => {
     });
   });
 
-  describe("resetGeminiRouterForTests", () => {
-    it("clears cooldowns and weight rotation state", () => {
+  describe("fresh module isolation", () => {
+    it("starts with clean cooldowns and weight rotation state on reload", async () => {
       process.env.GEMINI_MODELS = "reset-a:10,reset-b:5";
       markModelCooldown("reset-a", 1_000);
       expect(isModelInCooldown("reset-a", 5_000)).toBe(true);
       selectModelOrder(5_000);
 
-      resetGeminiRouterForTests();
+      vi.resetModules();
+      const fresh = await import("@/lib/api/gemini-model-router");
 
-      expect(isModelInCooldown("reset-a", 5_000)).toBe(false);
-      expect(getRouterHealthSnapshot(5_000).isAnyModelAvailable).toBe(true);
-      expect(selectModelOrder(5_000)[0]).toBe("reset-a");
+      expect(fresh.isModelInCooldown("reset-a", 5_000)).toBe(false);
+      expect(fresh.getRouterHealthSnapshot(5_000).isAnyModelAvailable).toBe(true);
+      expect(fresh.selectModelOrder(5_000)[0]).toBe("reset-a");
     });
   });
 });

@@ -175,12 +175,6 @@ export function getRouterHealthSnapshot(
   };
 }
 
-export function resetGeminiRouterForTests(): void {
-  currentWeights.clear();
-  cooldownUntilByModel.clear();
-  lastPoolSignature = "";
-}
-
 export function isRetryableGeminiStatus(status: number): boolean {
   return (
     status === GEMINI_ROTATION_CONFIG.HTTP_TOO_MANY_REQUESTS ||
