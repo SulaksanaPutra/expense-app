@@ -1739,6 +1739,27 @@ export function evaluateInternalReportTurn(
   const message = input.message.trim();
   const availablePayers = input.availablePayers ?? [];
 
+  if (
+    /^(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|greetings)[?!.]*$/i.test(
+      message,
+    )
+  ) {
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      assistantMessage:
+        "Hi! I can help build or adjust this report—try asking to add a column, add an Expense Date or Category filter, group by category, or change the cycle window.",
+      suggestedName: null,
+      suggestedDescription: null,
+      spec: null,
+      clarificationCandidates: [],
+      quickChips: ["Add filter", "Add column", "Group by category", "Trailing 3 cycles"],
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+      changeSummary: null,
+    };
+  }
+
   if (!message) {
     return {
       outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,

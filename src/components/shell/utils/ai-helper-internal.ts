@@ -139,7 +139,7 @@ const ISO_DATE_INLINE_RE = /\b(\d{4}-\d{2}-\d{2})\b/;
 const OUT_OF_SCOPE_RE =
   /\b(trends?|forecast(?:s|ing)?|predict(?:ion|ions)?|project(?:ion|ions)?|compar(?:e|ison|ing)|year[\s-]over[\s-]year|month[\s-]over[\s-]month|percentage\s+change|tax(?:es)?|invest(?:ment|ing|ments)?|stock(?:s)?|crypto|weather)\b/i;
 const CREATE_EXPENSE_RE =
-  /\b(add|create|log|record|new)\s+(?:an?\s+)?(?:new\s+)?(?:shared\s+)?expense\b/i;
+  /\b(add|create|log|record|new|generate|make)\s+(?:me\s+)?(?:an?\s+)?(?:new\s+)?(?:shared\s+)?expense\b/i;
 const SHORTHAND_PREFIX =
   "(?:please\\s+|can\\s+you\\s+|could\\s+you\\s+)?(?:log|spend|spent|paid|bought|record|add\\s+exp)";
 const AMOUNT_TOKEN =

@@ -34,6 +34,7 @@ import {
   HELPER_RESPONSE_SOURCE,
   HELPER_STATUS_REASON,
   MEMBER_ROLE,
+  MEMBER_STATUS,
   SETTLEMENT_HANDLE_PROVIDER,
   SETTLEMENT_STATUS,
 } from "@/types";
@@ -295,26 +296,45 @@ async function chat(
   const snapshot = request.pageSnapshot;
 
   const activeGroupId = snapshot.activeGroupId;
+  let verifiedActiveGroupId: string | null = activeGroupId;
+  let verifiedActiveGroupName: string | null = snapshot.activeGroupName;
   let verifiedRole = snapshot.currentUserRole;
   let verifiedGroupStatus = snapshot.activeGroupStatus;
   let verifiedIsCycleLocked = false;
+
   if (activeGroupId && activeGroupId !== ALL_GROUPS_VALUE) {
-    const membership = await assertActiveGroupMember(
-      async () => userId,
-      (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
+    const memberships = await groupMembersService.listByUser(userId);
+    const activeMembership = memberships.find(
+      (item) =>
+        item.group_id === activeGroupId &&
+        item.status === MEMBER_STATUS.ACTIVE,
     );
-    const access = await transactionsService.verifyReceiptUploadAccess({
-      groupId: activeGroupId,
-      userId,
-    });
-    verifiedRole = membership.role;
-    verifiedGroupStatus = access.groupStatus;
-    verifiedIsCycleLocked =
-      snapshot.cycleSlug !== null ? snapshot.isCycleLocked : false;
+    if (activeMembership) {
+      const membership = await assertActiveGroupMember(
+        async () => userId,
+        (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
+      );
+      const access = await transactionsService.verifyReceiptUploadAccess({
+        groupId: activeGroupId,
+        userId,
+      });
+      verifiedRole = membership.role;
+      verifiedGroupStatus = access.groupStatus;
+      verifiedIsCycleLocked =
+        snapshot.cycleSlug !== null ? snapshot.isCycleLocked : false;
+    } else {
+      verifiedActiveGroupId = null;
+      verifiedActiveGroupName = null;
+      verifiedRole = null;
+      verifiedGroupStatus = null;
+      verifiedIsCycleLocked = false;
+    }
   }
 
   const serverVerifiedSnapshot = {
     ...snapshot,
+    activeGroupId: verifiedActiveGroupId,
+    activeGroupName: verifiedActiveGroupName,
     currentUserRole: verifiedRole,
     activeGroupStatus: verifiedGroupStatus,
     isCycleLocked: verifiedIsCycleLocked,

@@ -4,6 +4,7 @@ const {
   getUserIdMock,
   resolveRateLimitActorKeyMock,
   getByGroupAndUserMock,
+  listByUserMock,
   verifyReceiptUploadAccessMock,
   generateReplyMock,
   checkRateLimitMock,
@@ -11,6 +12,7 @@ const {
   getUserIdMock: vi.fn(),
   resolveRateLimitActorKeyMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
+  listByUserMock: vi.fn(),
   verifyReceiptUploadAccessMock: vi.fn(),
   generateReplyMock: vi.fn(),
   checkRateLimitMock: vi.fn(),
@@ -27,6 +29,7 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@/services/group-members.service", () => ({
   groupMembersService: {
     getByGroupAndUser: getByGroupAndUserMock,
+    listByUser: listByUserMock,
   },
 }));
 
@@ -106,6 +109,14 @@ describe("POST /api/ai-helper/chat — HTTP route, auth, validation & stacked ra
       role: MEMBER_ROLE.ADMIN,
       status: MEMBER_STATUS.ACTIVE,
     });
+    listByUserMock.mockResolvedValue([
+      {
+        group_id: GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      },
+    ]);
     verifyReceiptUploadAccessMock.mockResolvedValue({
       groupStatus: GROUP_STATUS.ACTIVE,
       allowAnyMemberAddExpense: true,
