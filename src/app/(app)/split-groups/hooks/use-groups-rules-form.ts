@@ -107,24 +107,24 @@ function serializeDraft(
   });
 }
 
-interface RulesDraft {
-  groupName: string;
-  category: GroupResource["category"];
-  splitMethod: GroupResource["splitMode"];
-  percentagesByUser: Record<string, string>;
-  sharesByUser: Record<string, string>;
-  currency: string;
-  cycleResetOption: string;
-  allowAnyMemberAddExpense: boolean;
-  requireReceiptOver100: boolean;
-  sendCycleCloseReminders: boolean;
-}
-
-function reconcileSavedDraft(
-  prevSaved: RulesDraft,
-  nextDraft: RulesDraft,
+function reconcileSavedDraft<
+  T extends {
+    groupName: string;
+    category: GroupResource["category"];
+    splitMethod: GroupResource["splitMode"];
+    percentagesByUser: Record<string, string>;
+    sharesByUser: Record<string, string>;
+    currency: string;
+    cycleResetOption: string;
+    allowAnyMemberAddExpense: boolean;
+    requireReceiptOver100: boolean;
+    sendCycleCloseReminders: boolean;
+  },
+>(
+  prevSaved: T,
+  nextDraft: T,
   succeeded: { groupOk: boolean; settingsOk: boolean },
-): RulesDraft {
+): T {
   const prevCycle = parseCycleResetValue(prevSaved.cycleResetOption);
   const nextCycle = parseCycleResetValue(nextDraft.cycleResetOption);
   const mergedCycleResetDay = succeeded.groupOk
@@ -220,7 +220,18 @@ export function useGroupsRulesForm({
   const initialShares = Object.fromEntries(
     activeMembers.map((m) => [m.userId, String(m.shareUnits ?? 1)]),
   );
-  const initialDraft: RulesDraft = {
+  const initialDraft: {
+    groupName: string;
+    category: GroupResource["category"];
+    splitMethod: GroupResource["splitMode"];
+    percentagesByUser: Record<string, string>;
+    sharesByUser: Record<string, string>;
+    currency: string;
+    cycleResetOption: string;
+    allowAnyMemberAddExpense: boolean;
+    requireReceiptOver100: boolean;
+    sendCycleCloseReminders: boolean;
+  } = {
     groupName: group.name,
     category: group.category,
     splitMethod: group.splitMode,
@@ -272,8 +283,8 @@ export function useGroupsRulesForm({
   const savedHoldTimerRef = React.useRef<number | null>(null);
   const mountedRef = React.useRef(true);
   const hasUnsavedRef = React.useRef(false);
-  const latestDraftRef = React.useRef<RulesDraft>(initialDraft);
-  const lastSavedDraftRef = React.useRef<RulesDraft>(initialDraft);
+  const latestDraftRef = React.useRef(initialDraft);
+  const lastSavedDraftRef = React.useRef(initialDraft);
   const lastSavedSnapshotRef = React.useRef<string>(
     serializeDraft(initialDraft, activeMemberIds),
   );

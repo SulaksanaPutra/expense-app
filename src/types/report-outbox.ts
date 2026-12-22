@@ -1,6 +1,3 @@
-export type ReportOutboxEventType =
-  "EXPENSE_CREATED" | "EXPENSE_UPDATED" | "EXPENSE_DELETED" | "EXPENSES_LOCKED";
-
 export const REPORT_OUTBOX_STATUS = {
   PENDING: "PENDING",
   PROCESSING: "PROCESSING",
@@ -38,7 +35,11 @@ export const REPORT_OUTBOX_TABLE = {
 
 export interface ReportOutboxEvent {
   id: number;
-  event_type: ReportOutboxEventType;
+  event_type:
+    | "EXPENSE_CREATED"
+    | "EXPENSE_UPDATED"
+    | "EXPENSE_DELETED"
+    | "EXPENSES_LOCKED";
   payload:
     Record<string, unknown> | unknown[] | string | number | boolean | null;
   status: ReportOutboxStatus;

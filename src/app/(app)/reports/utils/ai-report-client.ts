@@ -677,10 +677,6 @@ export async function sendReportBuilderMessage(
   }
 }
 
-type DeterministicQuickExecResult =
-  | { ok: true; payload: ReportExecutionResponse }
-  | { ok: false; error: ReportClientErrorResult };
-
 async function executeDeterministicQuickSpec(params: {
   spec: ReportSpecRequest;
   groupId?: string | null;
@@ -689,7 +685,10 @@ async function executeDeterministicQuickSpec(params: {
   isOnline: () => boolean;
   timeoutMs: number;
   signal?: AbortSignal;
-}): Promise<DeterministicQuickExecResult> {
+}): Promise<
+  | { ok: true; payload: ReportExecutionResponse }
+  | { ok: false; error: ReportClientErrorResult }
+> {
   const effectiveCycleSlug = params.cycleSlug || "";
   if (isReportClientOffline(params.isOnline)) {
     return {

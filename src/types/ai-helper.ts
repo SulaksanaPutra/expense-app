@@ -82,8 +82,16 @@ export const HELPER_FALLBACK_REASON = {
 export type HelperFallbackReason =
   (typeof HELPER_FALLBACK_REASON)[keyof typeof HELPER_FALLBACK_REASON];
 
+export const HELPER_CARD_STATUS = {
+  READY: "READY",
+  EXECUTING: "EXECUTING",
+  COMPLETED: "COMPLETED",
+  FAILED: "FAILED",
+  CANCELLED: "CANCELLED",
+} as const;
+
 export type HelperCardStatus =
-  "READY" | "EXECUTING" | "COMPLETED" | "FAILED" | "CANCELLED";
+  (typeof HELPER_CARD_STATUS)[keyof typeof HELPER_CARD_STATUS];
 
 export const HELPER_CHAT_ROLE = {
   USER: "user",
