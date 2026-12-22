@@ -19,6 +19,7 @@ import {
 } from "@/types";
 
 const MAX_TOOL_CALLS_PER_ROUND = 5;
+const MAX_FILTER_CONTROLS = 10;
 const CYCLE_SLUG_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const JSON_FENCE_REGEX = /^```(?:json)?\s*([\s\S]*?)\s*```$/i;
@@ -34,6 +35,32 @@ const VALID_SEARCHABLE_FIELDS: readonly string[] = Object.values(REPORT_SEARCHAB
 const VALID_STATUSES: readonly string[] = Object.values(AI_CHAT_STATUS);
 const VALID_REPORT_ICONS: readonly string[] = Object.values(REPORT_ICON);
 const VALID_REPORT_ICON_COLORS: readonly string[] = Object.values(REPORT_ICON_COLOR);
+const COLUMN_KEY_ALIASES: Readonly<Record<string, string>> = {
+  paidBy: "paidById",
+  paid_by: "paidById",
+  group: "groupId",
+  group_id: "groupId",
+  expense_date: "expenseDate",
+  split_method: "splitMethod",
+  amount_cents: "amountCents",
+  amount: "amountCents",
+  is_locked: "isLocked",
+  cycle_slug: "cycleSlug",
+  sum_amount: "sumAmountCents",
+  avg_amount: "avgAmountCents",
+  max_expense_date: "maxExpenseDate",
+};
+const FILTER_KEY_ALIASES: Readonly<Record<string, ReportFilterKey>> = {
+  date: "expenseDate",
+  expense_date: "expenseDate",
+  category: "categories",
+  paidBy: "paidByIds",
+  paid_by: "paidByIds",
+  splitMethod: "splitMethods",
+  split_method: "splitMethods",
+  locked: "isLocked",
+  is_locked: "isLocked",
+};
 const GROUPED_SORT_FIELDS: readonly string[] = [
   REPORT_SORT_FIELD.SUM_AMOUNT, REPORT_SORT_FIELD.COUNT, REPORT_SORT_FIELD.AVG_AMOUNT,
   REPORT_SORT_FIELD.MAX_EXPENSE_DATE, REPORT_SORT_FIELD.CATEGORY, REPORT_SORT_FIELD.CYCLE_SLUG,
@@ -106,6 +133,9 @@ async function interpretReportPrompt(
     const controller = new AbortController();
     const client = new GoogleGenAI({ apiKey });
     const dataset = REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS];
+    const defaultFilterLabels = new Map<ReportFilterKey, string>(
+      dataset.filters.map((f) => [f.key, f.label]),
+    );
     const instructionParts = [
       AI_GEMINI_CONFIG.SYSTEM_INSTRUCTION_PREFIX,
       AI_REPORT_SECURITY_DIRECTIVE,
@@ -113,6 +143,7 @@ async function interpretReportPrompt(
       `${AI_GEMINI_CONFIG.CAPABILITIES_LABEL}${JSON.stringify({
         dataset: dataset.dataset,
         timeWindows: Object.values(REPORT_TIME_WINDOW),
+        allowedColumns: dataset.columns.map((c) => ({ key: c.key, label: c.label })),
         allowedGroupBy: dataset.allowedGroupBy,
         maxGroupByDimensions: REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS,
         allowedMetrics: dataset.allowedMetrics,
@@ -121,7 +152,7 @@ async function interpretReportPrompt(
         splitMethods: Object.values(SPLIT_METHOD),
         allowedIcons: Object.values(REPORT_ICON),
         allowedIconColors: Object.values(REPORT_ICON_COLOR),
-        filters: dataset.filters.map((f) => ({ key: f.key, control: f.control })),
+        filters: dataset.filters.map((f) => ({ key: f.key, label: f.label, control: f.control })),
       })}`,
     ];
     if (input.anchorCycleSlug)
@@ -420,16 +451,17 @@ async function interpretReportPrompt(
           const seenControlKeys = new Set<string>();
           for (const rawCtrl of rawFilterControls) {
             if (!isPlainRecord(rawCtrl)) continue;
-            const key =
-              typeof rawCtrl.key === "string" && (REPORT_FILTER_KEYS as readonly string[]).includes(rawCtrl.key)
-                ? (rawCtrl.key as ReportFilterKey)
-                : null;
+            const rawKey = typeof rawCtrl.key === "string" ? rawCtrl.key.trim() : "";
+            const aliasedKey = FILTER_KEY_ALIASES[rawKey] ?? rawKey;
+            const key = (REPORT_FILTER_KEYS as readonly string[]).includes(aliasedKey)
+              ? (aliasedKey as ReportFilterKey)
+              : null;
             const control =
               typeof rawCtrl.control === "string" && VALID_FILTER_CONTROLS.includes(rawCtrl.control)
                 ? (rawCtrl.control as ReportFilterControl)
                 : null;
-            const label = trimNonEmpty(rawCtrl.label);
-            if (!key || !control || !label || seenControlKeys.has(key)) continue;
+            if (!key || !control || seenControlKeys.has(key)) continue;
+            const label = trimNonEmpty(rawCtrl.label) ?? defaultFilterLabels.get(key) ?? key;
             seenControlKeys.add(key);
             const searchFields =
               control === REPORT_FILTER_CONTROL.SEARCH
@@ -441,9 +473,27 @@ async function interpretReportPrompt(
               control,
               ...(searchFields && searchFields.length > 0 ? { searchFields } : {}),
             });
+            if (filterControls.length >= MAX_FILTER_CONTROLS) break;
           }
 
-          const rawColumns = filterStringArray(rawSpec.columns).slice(0, 20);
+          const allowedColumnKeys = new Set<string>(dataset.columns.map((c) => c.key));
+          if (groupBy.length > 0) {
+            allowedColumnKeys.add("cycleSlug");
+            allowedColumnKeys.add("currency");
+            allowedColumnKeys.add("sumAmountCents");
+            allowedColumnKeys.add("count");
+            allowedColumnKeys.add("avgAmountCents");
+            allowedColumnKeys.add("maxExpenseDate");
+            allowedColumnKeys.add("lockState");
+          }
+          const rawColumns: string[] = [];
+          for (const item of filterStringArray(rawSpec.columns)) {
+            const canonical = COLUMN_KEY_ALIASES[item] ?? item;
+            if (!allowedColumnKeys.has(canonical) || rawColumns.includes(canonical)) continue;
+            rawColumns.push(canonical);
+            if (rawColumns.length >= 20) break;
+          }
+
           spec = {
             schemaVersion: 1,
             dataset: REPORT_DATASET.EXPENSE_REPORTS,
@@ -498,9 +548,15 @@ async function interpretReportPrompt(
         if (nextOverride.groupId || nextOverride.cycleSlug) scopeOverride = nextOverride;
       }
 
+      const finalAssistantMessage =
+        spec === null &&
+        /\b(?:added|removed|updated)\b.*\b(?:column|filter)\b/i.test(assistantMessage)
+          ? "I couldn't apply that column or filter change automatically. Please specify the exact column or filter you'd like to update."
+          : assistantMessage;
+
       const normalized: AiReportInterpretationOutput = {
         status: finalStatus,
-        assistantMessage,
+        assistantMessage: finalAssistantMessage,
         suggestedName: trimNonEmpty(parsed.suggestedName),
         suggestedDescription: trimNonEmpty(parsed.suggestedDescription),
         spec,

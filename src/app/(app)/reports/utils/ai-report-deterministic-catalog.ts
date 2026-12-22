@@ -227,6 +227,13 @@ export function reconcileReportSpecBehavior(
     : REPORT_TIME_WINDOW.SINGLE_CYCLE;
 
   const normalizedFilters = {
+    ...(spec.filters.date !== undefined ? { date: spec.filters.date } : {}),
+    ...(spec.filters.dateFrom !== undefined
+      ? { dateFrom: spec.filters.dateFrom }
+      : {}),
+    ...(spec.filters.dateTo !== undefined
+      ? { dateTo: spec.filters.dateTo }
+      : {}),
     ...(spec.filters.categories && spec.filters.categories.length > 0
       ? { categories: uniqueStrings(spec.filters.categories) }
       : {}),

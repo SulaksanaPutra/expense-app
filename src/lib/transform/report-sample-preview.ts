@@ -205,6 +205,12 @@ export function generateSampleReportPreview(
       };
     },
   ).filter((item) => {
+    const filterDate = specFilters.date?.trim();
+    if (filterDate && item.expenseDate !== filterDate) return false;
+    const filterDateFrom = specFilters.dateFrom?.trim();
+    if (filterDateFrom && item.expenseDate < filterDateFrom) return false;
+    const filterDateTo = specFilters.dateTo?.trim();
+    if (filterDateTo && item.expenseDate > filterDateTo) return false;
     if (
       specFilters.categories?.length &&
       !specFilters.categories.includes(item.category)

@@ -84,7 +84,7 @@ const UNSUPPORTED_PATTERNS: ReadonlyArray<{
   },
   {
     pattern:
-      /\b(between\s+\d{4}-\d{2}-\d{2}\s+and\s+\d{4}-\d{2}-\d{2}|from\s+\d{4}-\d{2}-\d{2}\s+(?:to|through|until)\s+\d{4}-\d{2}-\d{2}|custom\s+date\s+range|start\s+date|end\s+date)\b/i,
+      /\b(between\s+\d{4}-\d{2}-\d{2}\s+and\s+\d{4}-\d{2}-\d{2}|from\s+\d{4}-\d{2}-\d{2}\s+(?:to|through|until)\s+\d{4}-\d{2}-\d{2}|custom\s+date\s+range)\b/i,
     message:
       "Custom start and end date ranges are not supported yet. Choose one of the built-in billing cycle windows: Single Cycle, Trailing 3 Cycles, Trailing 6 Cycles, or Year to Date.",
   },
@@ -98,6 +98,9 @@ const UNSUPPORTED_PATTERNS: ReadonlyArray<{
 
 const ANALYTICAL_INTENT_RE =
   /\b(why|explain\s+why|recommend|suggest|advice|forecast|predict|anomal(?:y|ies)|unusual|compare\s+trend(?:s)?|summarize\s+insights?|budget\s+plan)\b/i;
+
+const META_QUESTION_RE =
+  /(?:^\s*(?:hi|hello|hey|thanks?|thank\s+you|how\s+are\s+you|what\s+(?:columns?|filters?|fields?|options?|metrics?)|which\s+(?:columns?|filters?|fields?|options?|metrics?)|what\s+can\s+(?:you|i)|can\s+i\s+(?:add|filter|group|sort)|do\s+(?:we|you)\s+have)\b|\b(?:what\s+column(?:s)?\s+(?:we\s+have|are\s+available|can\s+i\s+add)|column(?:s)?\s+i\s+can\s+add|filter(?:s)?\s+i\s+can\s+add|what\s+filter(?:s)?\s+(?:we\s+have|are\s+available|can\s+i\s+add))\b)/i;
 
 const GENERIC_REPORT_CREATE_RE =
   /^\s*(?:please\s+)?(?:create|build|make|start|new|generate|show(?:\s+me)?|open)\s+(?:a\s+|an\s+|new\s+)?(?:expense\s+)?report(?:\s+template|\s+builder)?\s*[.!?]?\s*$/i;
@@ -204,7 +207,8 @@ const METRIC_MATCHERS: ReadonlyArray<{
   },
   {
     metric: REPORT_METRIC.AVG_AMOUNT,
-    pattern: /\b(average(?:s)?|avg|mean)\b/i,
+    pattern:
+      /\b(average(?:s)?|avg|mean\s+(?:amount|spend(?:ing)?|value|cost|expense(?:s)?))\b/i,
   },
   {
     metric: REPORT_METRIC.MAX_EXPENSE_DATE,
@@ -894,8 +898,16 @@ const ADD_FILTER_FIELD_CHIPS: string[] = [
 ];
 
 function resolveAddFilterFieldKey(message: string): string | null {
-  const trimmed = message.trim();
-  if (/^(?:add\s+)?(?:expense\s*)?date(?:\s+filter)?$/i.test(trimmed)) {
+  const trimmed = message
+    .trim()
+    .replace(/[.!?]+$/, "")
+    .replace(/^(?:add\s+)?filter\s+(?:for\s+|by\s+|on\s+)?/i, "")
+    .trim();
+  if (
+    /^(?:add\s+)?(?:expense\s*)?date(?:\s+(?:single|range))?(?:\s+filter)?$/i.test(
+      trimmed,
+    )
+  ) {
     return "expense_date";
   }
   if (/^(?:add\s+)?categor(?:y|ies)(?:\s+filter)?$/i.test(trimmed)) {
@@ -1752,7 +1764,7 @@ export function evaluateInternalReportTurn(
     );
   }
 
-  if (ANALYTICAL_INTENT_RE.test(message)) {
+  if (ANALYTICAL_INTENT_RE.test(message) || META_QUESTION_RE.test(message)) {
     return makeNeedsAiResult(input.currentSpec, availablePayers);
   }
 
