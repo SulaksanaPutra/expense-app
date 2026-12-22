@@ -91,17 +91,20 @@ export function SecuritySessionsCard({
         data?: { id?: string; friendly_name?: string; created_at?: string };
         error?: string;
         code?: string;
+        details?: { code?: string };
       }>(res);
 
       if (!res.ok) {
         const errInfo = {
           status: res.status,
-          code: payload.code,
+          code: payload.details?.code ?? payload.code,
           message: payload.error,
         };
         setSecurityError(
           isPasskeyDisabledError(errInfo)
-            ? payload.error || PASSKEY_DISABLED_MESSAGE
+            ? isPasskeyDisabledError(payload.error)
+              ? payload.error || PASSKEY_DISABLED_MESSAGE
+              : PASSKEY_DISABLED_MESSAGE
             : payload.error ||
                 "Unable to register passkey. Verify that passkeys are enabled for your account.",
         );
