@@ -14,13 +14,11 @@ import { getRouterHealthSnapshot } from "@/lib/api/gemini-model-router";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { parseInput } from "@/lib/validation";
-import { aiHelperService } from "@/services/ai-helper.service";
-import { billingCyclesService } from "@/services/billing-cycles.service";
+import { aiHelperGemini } from "@/lib/api/ai-helper-gemini";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
+import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
-  BILLING_CYCLE_STATUS,
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
   HELPER_CHAT_ROLE,
@@ -305,24 +303,14 @@ async function chat(
       async () => userId,
       (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
     );
-    const [group, cycles] = await Promise.all([
-      groupsService.getById(activeGroupId),
-      snapshot.cycleSlug !== null
-        ? billingCyclesService.listByGroup(activeGroupId)
-        : null,
-    ]);
+    const access = await transactionsService.verifyReceiptUploadAccess({
+      groupId: activeGroupId,
+      userId,
+    });
     verifiedRole = membership.role;
-    verifiedGroupStatus = group.status;
-    if (snapshot.cycleSlug !== null && cycles !== null) {
-      const cycleSlug = snapshot.cycleSlug;
-      const matchingCycle = cycles.find((cycle) =>
-        cycle.period_start.startsWith(cycleSlug),
-      );
-      verifiedIsCycleLocked =
-        matchingCycle?.status === BILLING_CYCLE_STATUS.CLOSED;
-    } else {
-      verifiedIsCycleLocked = false;
-    }
+    verifiedGroupStatus = access.groupStatus;
+    verifiedIsCycleLocked =
+      snapshot.cycleSlug !== null ? snapshot.isCycleLocked : false;
   }
 
   const serverVerifiedSnapshot = {
@@ -415,7 +403,7 @@ async function chat(
     );
   }
 
-  const output = await aiHelperService.generateReply(
+  const output = await aiHelperGemini.generateReply(
     {
       request: {
         ...request,
@@ -599,19 +587,10 @@ async function chat(
           (uid) => groupMembersService.getByGroupAndUser(proposedGroupId, uid),
         );
         const entry = HELPER_ACTION_REGISTRY[validatedProposal.actionType];
-        const targetCycleSlug =
-          typeof payloadObj?.cycleSlug === "string"
-            ? payloadObj.cycleSlug
-            : typeof payloadObj?.expenseDate === "string" &&
-                /^\d{4}-\d{2}-\d{2}$/.test(payloadObj.expenseDate)
-              ? payloadObj.expenseDate.slice(0, 7)
-              : snapshot.cycleSlug;
-        const [proposedGroup, proposedCycles] = await Promise.all([
-          groupsService.getById(proposedGroupId),
-          entry.blockedWhenLocked && targetCycleSlug !== null
-            ? billingCyclesService.listByGroup(proposedGroupId)
-            : null,
-        ]);
+        const proposedAccess = await transactionsService.verifyReceiptUploadAccess({
+          groupId: proposedGroupId,
+          userId,
+        });
         if (
           entry.requiresAdmin &&
           proposedMembership.role === MEMBER_ROLE.MEMBER
@@ -623,36 +602,27 @@ async function chat(
         }
         if (
           entry.blockedWhenArchived &&
-          proposedGroup.status === GROUP_STATUS.ARCHIVED
+          proposedAccess.groupStatus === GROUP_STATUS.ARCHIVED
         ) {
           return buildExplanationResponse(
             pageEntry,
             HELPER_MESSAGES.ARCHIVED_GROUP_DECLINE,
           );
         }
-        if (
-          entry.blockedWhenLocked &&
-          targetCycleSlug !== null &&
-          proposedCycles !== null
-        ) {
-          const matchingCycle = proposedCycles.find((cycle) =>
-            cycle.period_start.startsWith(targetCycleSlug),
+        if (entry.blockedWhenLocked && snapshot.isCycleLocked) {
+          const isExpenses = snapshot.pageId === HELPER_PAGE_ID.EXPENSES;
+          return buildExplanationResponse(
+            pageEntry,
+            isExpenses
+              ? HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE
+              : HELPER_MESSAGES.LOCKED_CYCLE_DECLINE,
+            isExpenses
+              ? [
+                  HELPER_MESSAGES.LOCKED_CHIP_ADJUST,
+                  HELPER_MESSAGES.LOCKED_CHIP_EXPLAIN,
+                ]
+              : pageEntry.quickChips,
           );
-          if (matchingCycle?.status === BILLING_CYCLE_STATUS.CLOSED) {
-            const isExpenses = snapshot.pageId === HELPER_PAGE_ID.EXPENSES;
-            return buildExplanationResponse(
-              pageEntry,
-              isExpenses
-                ? HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE
-                : HELPER_MESSAGES.LOCKED_CYCLE_DECLINE,
-              isExpenses
-                ? [
-                    HELPER_MESSAGES.LOCKED_CHIP_ADJUST,
-                    HELPER_MESSAGES.LOCKED_CHIP_EXPLAIN,
-                  ]
-                : pageEntry.quickChips,
-            );
-          }
         }
       }
       return {

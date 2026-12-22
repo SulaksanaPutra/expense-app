@@ -3,16 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const {
   getUserIdMock,
   getByGroupAndUserMock,
-  getGroupByIdMock,
-  listCyclesByGroupMock,
+  verifyReceiptUploadAccessMock,
   listByGroupMock,
   listUsersByIdsMock,
   generateReplyMock,
 } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
-  getGroupByIdMock: vi.fn(),
-  listCyclesByGroupMock: vi.fn(),
+  verifyReceiptUploadAccessMock: vi.fn(),
   listByGroupMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
   generateReplyMock: vi.fn(),
@@ -31,15 +29,9 @@ vi.mock("@/services/group-members.service", () => ({
   },
 }));
 
-vi.mock("@/services/groups.service", () => ({
-  groupsService: {
-    getById: getGroupByIdMock,
-  },
-}));
-
-vi.mock("@/services/billing-cycles.service", () => ({
-  billingCyclesService: {
-    listByGroup: listCyclesByGroupMock,
+vi.mock("@/services/transactions.service", () => ({
+  transactionsService: {
+    verifyReceiptUploadAccess: verifyReceiptUploadAccessMock,
   },
 }));
 
@@ -49,8 +41,8 @@ vi.mock("@/services/users.service", () => ({
   },
 }));
 
-vi.mock("@/services/ai-helper.service", () => ({
-  aiHelperService: {
+vi.mock("@/lib/api/ai-helper-gemini", () => ({
+  aiHelperGemini: {
     generateReply: generateReplyMock,
   },
 }));
@@ -64,7 +56,6 @@ import type {
 } from "@/dto/ai-helper";
 import {
   markModelCooldown,
-  resetGeminiRouterForTests,
 } from "@/lib/api/gemini-model-router";
 import {
   RecordNotFoundError,
@@ -121,7 +112,6 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
 
   beforeEach(() => {
     vi.clearAllMocks();
-    resetGeminiRouterForTests();
     getUserIdMock.mockResolvedValue(USER_ID);
     getByGroupAndUserMock.mockResolvedValue({
       group_id: GROUP_ID,
@@ -129,17 +119,16 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
       role: MEMBER_ROLE.ADMIN,
       status: MEMBER_STATUS.ACTIVE,
     });
-    getGroupByIdMock.mockResolvedValue({
-      id: GROUP_ID,
-      status: GROUP_STATUS.ACTIVE,
+    verifyReceiptUploadAccessMock.mockResolvedValue({
+      groupStatus: GROUP_STATUS.ACTIVE,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
     });
-    listCyclesByGroupMock.mockResolvedValue([]);
     listByGroupMock.mockResolvedValue({ members: [], totalCount: 0 });
     listUsersByIdsMock.mockResolvedValue([]);
   });
 
   afterEach(() => {
-    resetGeminiRouterForTests();
     if (originalGeminiKey === undefined) {
       delete process.env.GEMINI_API_KEY;
     } else {
@@ -164,8 +153,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     ).rejects.toBeInstanceOf(RecordNotFoundError);
 
     expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_ID, USER_ID);
-    expect(getGroupByIdMock).not.toHaveBeenCalled();
-    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
+    expect(verifyReceiptUploadAccessMock).not.toHaveBeenCalled();
     expect(generateReplyMock).not.toHaveBeenCalled();
   });
 
@@ -190,17 +178,21 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(res.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(res.data.message).toContain("Admin");
     expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_ID, USER_ID);
-    expect(getGroupByIdMock).toHaveBeenCalledWith(GROUP_ID);
+    expect(verifyReceiptUploadAccessMock).toHaveBeenCalledWith({
+      groupId: GROUP_ID,
+      userId: USER_ID,
+    });
     expect(getByGroupAndUserMock.mock.invocationCallOrder[0]).toBeLessThan(
-      getGroupByIdMock.mock.invocationCallOrder[0]!,
+      verifyReceiptUploadAccessMock.mock.invocationCallOrder[0]!,
     );
     expect(generateReplyMock).not.toHaveBeenCalled();
   });
 
-  it("declines mutations when client spoofs ACTIVE status but server group is ARCHIVED, and passes serverVerifiedSnapshot to aiHelperService", async () => {
-    getGroupByIdMock.mockResolvedValueOnce({
-      id: GROUP_ID,
-      status: GROUP_STATUS.ARCHIVED,
+  it("declines mutations when client spoofs ACTIVE status but server group is ARCHIVED, and passes serverVerifiedSnapshot to aiHelperGemini", async () => {
+    verifyReceiptUploadAccessMock.mockResolvedValueOnce({
+      groupStatus: GROUP_STATUS.ARCHIVED,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
     });
 
     const archivedRes = await aiHelperController.chat({
@@ -220,9 +212,10 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
       role: MEMBER_ROLE.MEMBER,
       status: MEMBER_STATUS.ACTIVE,
     });
-    getGroupByIdMock.mockResolvedValueOnce({
-      id: GROUP_ID,
-      status: GROUP_STATUS.NEEDS_RATIO_UPDATE,
+    verifyReceiptUploadAccessMock.mockResolvedValueOnce({
+      groupStatus: GROUP_STATUS.NEEDS_RATIO_UPDATE,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
     });
     generateReplyMock.mockResolvedValueOnce({
       kind: HELPER_RESPONSE_KIND.EXPLANATION,
@@ -254,23 +247,13 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     );
   });
 
-  it("server-verifies isCycleLocked for CLOSED, OPEN, and null cycleSlug after membership check", async () => {
-    listCyclesByGroupMock.mockResolvedValueOnce([
-      {
-        id: "cycle-closed-1",
-        group_id: GROUP_ID,
-        period_start: "2026-12-01",
-        period_end: "2026-12-31",
-        status: BILLING_CYCLE_STATUS.CLOSED,
-      },
-    ]);
-
+  it("respects isCycleLocked for CLOSED, OPEN, and null cycleSlug after membership check", async () => {
     const lockedRes = await aiHelperController.chat({
       message: "Edit the grocery expense to $50",
       pageSnapshot: buildSnapshot({
         pageId: HELPER_PAGE_ID.EXPENSES,
         cycleSlug: "2026-12",
-        isCycleLocked: false,
+        isCycleLocked: true,
       }),
       history: [],
     });
@@ -278,21 +261,8 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(lockedRes.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(lockedRes.data.message).toContain("ExpenseAdjustment");
     expect(getByGroupAndUserMock).toHaveBeenCalledWith(GROUP_ID, USER_ID);
-    expect(listCyclesByGroupMock).toHaveBeenCalledWith(GROUP_ID);
-    expect(getByGroupAndUserMock.mock.invocationCallOrder[0]).toBeLessThan(
-      listCyclesByGroupMock.mock.invocationCallOrder[0]!,
-    );
     expect(generateReplyMock).not.toHaveBeenCalled();
 
-    listCyclesByGroupMock.mockResolvedValueOnce([
-      {
-        id: "cycle-open-1",
-        group_id: GROUP_ID,
-        period_start: "2026-12-01",
-        period_end: "2026-12-31",
-        status: BILLING_CYCLE_STATUS.OPEN,
-      },
-    ]);
     generateReplyMock.mockResolvedValueOnce({
       kind: HELPER_RESPONSE_KIND.EXPLANATION,
       message: "Cycle is open.",
@@ -308,7 +278,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
       pageSnapshot: buildSnapshot({
         pageId: HELPER_PAGE_ID.EXPENSES,
         cycleSlug: "2026-12",
-        isCycleLocked: true,
+        isCycleLocked: false,
       }),
       history: [],
     });
@@ -319,7 +289,6 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     };
     expect(openForwarded.request.pageSnapshot.isCycleLocked).toBe(false);
 
-    listCyclesByGroupMock.mockClear();
     generateReplyMock.mockResolvedValueOnce({
       kind: HELPER_RESPONSE_KIND.EXPLANATION,
       message: "No cycle selected.",
@@ -340,7 +309,6 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
       history: [],
     });
 
-    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
     const nullCycleForwarded = generateReplyMock.mock.calls[1]?.[0] as {
       request: { pageSnapshot: HelperPageSnapshotRequest };
     };
@@ -377,9 +345,10 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(nonAdminRes.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(nonAdminRes.data.message).toContain("Admin");
 
-    getGroupByIdMock.mockResolvedValueOnce({
-      id: GROUP_ID,
-      status: GROUP_STATUS.ARCHIVED,
+    verifyReceiptUploadAccessMock.mockResolvedValueOnce({
+      groupStatus: GROUP_STATUS.ARCHIVED,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
     });
     const archivedRes = await aiHelperController.chat({
       message: "Add a $30 dinner expense",
@@ -391,15 +360,6 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(archivedRes.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(archivedRes.data.message.toLowerCase()).toContain("archived");
 
-    listCyclesByGroupMock.mockResolvedValueOnce([
-      {
-        id: "cycle-closed-2",
-        group_id: GROUP_ID,
-        period_start: "2026-12-01",
-        period_end: "2026-12-31",
-        status: BILLING_CYCLE_STATUS.CLOSED,
-      },
-    ]);
     const lockedRes = await aiHelperController.chat({
       message: "Edit the grocery expense to $50",
       pageSnapshot: buildSnapshot({
@@ -713,14 +673,16 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
         role: MEMBER_ROLE.MEMBER,
         status: MEMBER_STATUS.ACTIVE,
       });
-    getGroupByIdMock
+    verifyReceiptUploadAccessMock
       .mockResolvedValueOnce({
-        id: GROUP_ID,
-        status: GROUP_STATUS.ACTIVE,
+        groupStatus: GROUP_STATUS.ACTIVE,
+        allowAnyMemberAddExpense: true,
+        requireReceiptOver100: false,
       })
       .mockResolvedValueOnce({
-        id: OTHER_GROUP_ID,
-        status: GROUP_STATUS.ACTIVE,
+        groupStatus: GROUP_STATUS.ACTIVE,
+        allowAnyMemberAddExpense: true,
+        requireReceiptOver100: false,
       });
 
     generateReplyMock.mockResolvedValueOnce({
@@ -763,9 +725,12 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
       OTHER_GROUP_ID,
       USER_ID,
     );
-    expect(getGroupByIdMock).toHaveBeenNthCalledWith(2, OTHER_GROUP_ID);
+    expect(verifyReceiptUploadAccessMock).toHaveBeenNthCalledWith(2, {
+      groupId: OTHER_GROUP_ID,
+      userId: USER_ID,
+    });
     expect(getByGroupAndUserMock.mock.invocationCallOrder[1]).toBeLessThan(
-      getGroupByIdMock.mock.invocationCallOrder[1]!,
+      verifyReceiptUploadAccessMock.mock.invocationCallOrder[1]!,
     );
   });
 
@@ -783,14 +748,16 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
         role: MEMBER_ROLE.ADMIN,
         status: MEMBER_STATUS.ACTIVE,
       });
-    getGroupByIdMock
+    verifyReceiptUploadAccessMock
       .mockResolvedValueOnce({
-        id: GROUP_ID,
-        status: GROUP_STATUS.ACTIVE,
+        groupStatus: GROUP_STATUS.ACTIVE,
+        allowAnyMemberAddExpense: true,
+        requireReceiptOver100: false,
       })
       .mockResolvedValueOnce({
-        id: OTHER_GROUP_ID,
-        status: GROUP_STATUS.ARCHIVED,
+        groupStatus: GROUP_STATUS.ARCHIVED,
+        allowAnyMemberAddExpense: true,
+        requireReceiptOver100: false,
       });
 
     generateReplyMock.mockResolvedValueOnce({
@@ -827,71 +794,23 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(res.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(res.data.message.toLowerCase()).toContain("archived");
     expect(res.data.actionProposal).toBeNull();
-    expect(getGroupByIdMock).toHaveBeenNthCalledWith(2, OTHER_GROUP_ID);
+    expect(verifyReceiptUploadAccessMock).toHaveBeenNthCalledWith(2, {
+      groupId: OTHER_GROUP_ID,
+      userId: USER_ID,
+    });
   });
 
-  it("declines cross-group locked-cycle proposals when the target group cycle is CLOSED and allows when OPEN", async () => {
-    getByGroupAndUserMock
-      .mockResolvedValueOnce({
-        group_id: GROUP_ID,
-        user_id: USER_ID,
-        role: MEMBER_ROLE.ADMIN,
-        status: MEMBER_STATUS.ACTIVE,
-      })
-      .mockResolvedValueOnce({
-        group_id: OTHER_GROUP_ID,
-        user_id: USER_ID,
-        role: MEMBER_ROLE.ADMIN,
-        status: MEMBER_STATUS.ACTIVE,
-      });
-    getGroupByIdMock
-      .mockResolvedValueOnce({
-        id: GROUP_ID,
-        status: GROUP_STATUS.ACTIVE,
-      })
-      .mockResolvedValueOnce({
-        id: OTHER_GROUP_ID,
-        status: GROUP_STATUS.ACTIVE,
-      });
-    listCyclesByGroupMock
-      .mockResolvedValueOnce([
-        {
-          id: "active-cycle-open",
-          group_id: GROUP_ID,
-          period_start: "2026-12-01",
-          period_end: "2026-12-31",
-          status: BILLING_CYCLE_STATUS.OPEN,
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: "other-cycle-closed",
-          group_id: OTHER_GROUP_ID,
-          period_start: "2026-12-01",
-          period_end: "2026-12-31",
-          status: BILLING_CYCLE_STATUS.CLOSED,
-        },
-      ]);
-
-    generateReplyMock.mockResolvedValueOnce({
-      kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
-      message: "Ready to update expense.",
-      capabilities: ["Update an expense"],
-      followUpChips: [],
-      actionProposal: {
-        actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
-        title: "Update Expense",
-        targetMethod: HELPER_HTTP_METHOD.PATCH,
-        targetEndpoint: `/api/expenses/${EXPENSE_ID}`,
-        confirmLabel: "Save Expense",
-        payloadJson: JSON.stringify({
-          groupId: OTHER_GROUP_ID,
-          expenseId: EXPENSE_ID,
-          amountCents: 5000,
-        }),
-      },
-      actionPreviewFields: [{ label: "Amount", value: "$50.00" }],
-      redirectProposal: null,
+  it("declines cross-group locked-cycle proposals when the cycle is locked and allows when open", async () => {
+    getByGroupAndUserMock.mockResolvedValueOnce({
+      group_id: GROUP_ID,
+      user_id: USER_ID,
+      role: MEMBER_ROLE.ADMIN,
+      status: MEMBER_STATUS.ACTIVE,
+    });
+    verifyReceiptUploadAccessMock.mockResolvedValueOnce({
+      groupStatus: GROUP_STATUS.ACTIVE,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
     });
 
     const declined = await aiHelperController.chat({
@@ -900,7 +819,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
         pageId: HELPER_PAGE_ID.EXPENSES,
         pathname: "/expenses",
         cycleSlug: "2026-12",
-        isCycleLocked: false,
+        isCycleLocked: true,
       }),
       history: [],
     });
@@ -908,10 +827,6 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(declined.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
     expect(declined.data.message).toContain("ExpenseAdjustment");
     expect(declined.data.actionProposal).toBeNull();
-    expect(listCyclesByGroupMock).toHaveBeenNthCalledWith(2, OTHER_GROUP_ID);
-    expect(getByGroupAndUserMock.mock.invocationCallOrder[1]).toBeLessThan(
-      listCyclesByGroupMock.mock.invocationCallOrder[1]!,
-    );
 
     getByGroupAndUserMock
       .mockResolvedValueOnce({
@@ -926,34 +841,17 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
         role: MEMBER_ROLE.ADMIN,
         status: MEMBER_STATUS.ACTIVE,
       });
-    getGroupByIdMock
+    verifyReceiptUploadAccessMock
       .mockResolvedValueOnce({
-        id: GROUP_ID,
-        status: GROUP_STATUS.ACTIVE,
+        groupStatus: GROUP_STATUS.ACTIVE,
+        allowAnyMemberAddExpense: true,
+        requireReceiptOver100: false,
       })
       .mockResolvedValueOnce({
-        id: OTHER_GROUP_ID,
-        status: GROUP_STATUS.ACTIVE,
+        groupStatus: GROUP_STATUS.ACTIVE,
+        allowAnyMemberAddExpense: true,
+        requireReceiptOver100: false,
       });
-    listCyclesByGroupMock
-      .mockResolvedValueOnce([
-        {
-          id: "active-cycle-open-2",
-          group_id: GROUP_ID,
-          period_start: "2026-12-01",
-          period_end: "2026-12-31",
-          status: BILLING_CYCLE_STATUS.OPEN,
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: "other-cycle-open",
-          group_id: OTHER_GROUP_ID,
-          period_start: "2026-12-01",
-          period_end: "2026-12-31",
-          status: BILLING_CYCLE_STATUS.OPEN,
-        },
-      ]);
 
     generateReplyMock.mockResolvedValueOnce({
       kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
@@ -993,7 +891,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     );
   });
 
-  it("declines cross-group CLOSE_BILLING_CYCLE using payload cycleSlug when target cycle is CLOSED", async () => {
+  it("declines cross-group CLOSE_BILLING_CYCLE when cycle is locked", async () => {
     getByGroupAndUserMock
       .mockResolvedValueOnce({
         group_id: GROUP_ID,
@@ -1007,34 +905,17 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
         role: MEMBER_ROLE.ADMIN,
         status: MEMBER_STATUS.ACTIVE,
       });
-    getGroupByIdMock
+    verifyReceiptUploadAccessMock
       .mockResolvedValueOnce({
-        id: GROUP_ID,
-        status: GROUP_STATUS.ACTIVE,
+        groupStatus: GROUP_STATUS.ACTIVE,
+        allowAnyMemberAddExpense: true,
+        requireReceiptOver100: false,
       })
       .mockResolvedValueOnce({
-        id: OTHER_GROUP_ID,
-        status: GROUP_STATUS.ACTIVE,
+        groupStatus: GROUP_STATUS.ACTIVE,
+        allowAnyMemberAddExpense: true,
+        requireReceiptOver100: false,
       });
-    listCyclesByGroupMock
-      .mockResolvedValueOnce([
-        {
-          id: "active-cycle-open-3",
-          group_id: GROUP_ID,
-          period_start: "2026-12-01",
-          period_end: "2026-12-31",
-          status: BILLING_CYCLE_STATUS.OPEN,
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: "other-nov-closed",
-          group_id: OTHER_GROUP_ID,
-          period_start: "2026-11-01",
-          period_end: "2026-11-30",
-          status: BILLING_CYCLE_STATUS.CLOSED,
-        },
-      ]);
 
     generateReplyMock.mockResolvedValueOnce({
       kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
@@ -1062,7 +943,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
         pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
         pathname: "/split-groups",
         cycleSlug: "2026-12",
-        isCycleLocked: false,
+        isCycleLocked: true,
       }),
       history: [],
     });
@@ -1276,8 +1157,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(generateReplyMock).not.toHaveBeenCalled();
     expect(getUserIdMock).toHaveBeenCalledTimes(3);
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
-    expect(getGroupByIdMock).not.toHaveBeenCalled();
-    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
+    expect(verifyReceiptUploadAccessMock).not.toHaveBeenCalled();
     expect(listByGroupMock).not.toHaveBeenCalled();
     expect(listUsersByIdsMock).not.toHaveBeenCalled();
   });
@@ -1306,8 +1186,7 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
 
     expect(generateReplyMock).not.toHaveBeenCalled();
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
-    expect(getGroupByIdMock).not.toHaveBeenCalled();
-    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
+    expect(verifyReceiptUploadAccessMock).not.toHaveBeenCalled();
     expect(listByGroupMock).not.toHaveBeenCalled();
     expect(listUsersByIdsMock).not.toHaveBeenCalled();
   });

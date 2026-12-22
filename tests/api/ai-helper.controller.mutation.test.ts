@@ -28,16 +28,14 @@ import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 const {
   getUserIdMock,
   getByGroupAndUserMock,
-  getGroupByIdMock,
-  listCyclesByGroupMock,
+  verifyReceiptUploadAccessMock,
   listByGroupMock,
   listUsersByIdsMock,
   generateReplyMock,
 } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
-  getGroupByIdMock: vi.fn(),
-  listCyclesByGroupMock: vi.fn(),
+  verifyReceiptUploadAccessMock: vi.fn(),
   listByGroupMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
   generateReplyMock: vi.fn(),
@@ -54,15 +52,9 @@ vi.mock("@/services/group-members.service", () => ({
   },
 }));
 
-vi.mock("@/services/groups.service", () => ({
-  groupsService: {
-    getById: getGroupByIdMock,
-  },
-}));
-
-vi.mock("@/services/billing-cycles.service", () => ({
-  billingCyclesService: {
-    listByGroup: listCyclesByGroupMock,
+vi.mock("@/services/transactions.service", () => ({
+  transactionsService: {
+    verifyReceiptUploadAccess: verifyReceiptUploadAccessMock,
   },
 }));
 
@@ -70,8 +62,8 @@ vi.mock("@/services/users.service", () => ({
   usersService: { listByIds: listUsersByIdsMock },
 }));
 
-vi.mock("@/services/ai-helper.service", () => ({
-  aiHelperService: { generateReply: generateReplyMock },
+vi.mock("@/lib/api/ai-helper-gemini", () => ({
+  aiHelperGemini: { generateReply: generateReplyMock },
 }));
 
 import { aiHelperController } from "@/controllers/ai-helper.controller";
@@ -150,11 +142,11 @@ describe("aiHelperController mutation coverage", () => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(USER_ID);
     getByGroupAndUserMock.mockResolvedValue(makeMember(GROUP_ID, USER_ID));
-    getGroupByIdMock.mockResolvedValue({
-      id: GROUP_ID,
-      status: GROUP_STATUS.ACTIVE,
+    verifyReceiptUploadAccessMock.mockResolvedValue({
+      groupStatus: GROUP_STATUS.ACTIVE,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
     });
-    listCyclesByGroupMock.mockResolvedValue([]);
     listByGroupMock.mockResolvedValue({ members: [], totalCount: 0 });
     listUsersByIdsMock.mockResolvedValue([]);
     generateReplyMock.mockResolvedValue({
@@ -181,8 +173,7 @@ describe("aiHelperController mutation coverage", () => {
       history: [{ role: HELPER_CHAT_ROLE.USER, content: "Hi" }],
     });
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
-    expect(getGroupByIdMock).not.toHaveBeenCalled();
-    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
+    expect(verifyReceiptUploadAccessMock).not.toHaveBeenCalled();
     expect(generateReplyMock).toHaveBeenCalledWith(
       expect.objectContaining({
         request: expect.objectContaining({
@@ -450,15 +441,6 @@ describe("aiHelperController mutation coverage", () => {
     expect(generateReplyMock).toHaveBeenCalledTimes(4);
 
     // Locked cycle on EXPENSES page without adjustment intent IS declined with locked chips
-    listCyclesByGroupMock.mockResolvedValueOnce([
-      {
-        id: "cycle-closed-mutation-1",
-        group_id: GROUP_ID,
-        period_start: "2026-12-01",
-        period_end: "2026-12-31",
-        status: BILLING_CYCLE_STATUS.CLOSED,
-      },
-    ]);
     const lockedRes = await aiHelperController.chat({
       message: "Edit expense amount",
       pageSnapshot: makeSnapshot({

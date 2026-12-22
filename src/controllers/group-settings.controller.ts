@@ -10,7 +10,6 @@ import { AccessDeniedError, DomainConflictError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupSettingsService } from "@/services/group-settings.service";
-import { groupsService } from "@/services/groups.service";
 import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import {
@@ -67,8 +66,11 @@ async function update(rawInput: unknown): Promise<UpdateGroupSettingsResponse> {
     });
   }
 
-  const existing = await groupsService.getById(request.groupId);
-  if (existing.status === GROUP_STATUS.ARCHIVED) {
+  const access = await transactionsService.verifyReceiptUploadAccess({
+    groupId: request.groupId,
+    userId,
+  });
+  if (access.groupStatus === GROUP_STATUS.ARCHIVED) {
     throw new DomainConflictError({
       code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
     });

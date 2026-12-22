@@ -70,18 +70,6 @@ const RESOLVE_ENTITIES_TOOL: FunctionDeclaration = {
   },
 };
 
-function extractUpstreamStatus(err: unknown): number {
-  if (!err || typeof err !== "object") return 0;
-  const record = err as { status?: unknown; code?: unknown };
-  if (typeof record.status === "number" && Number.isFinite(record.status)) {
-    return record.status;
-  }
-  if (typeof record.code === "number" && Number.isFinite(record.code)) {
-    return record.code;
-  }
-  return 0;
-}
-
 async function generateReply(
   input: HelperGenerateReplyRequest,
   resolveEntities: (
@@ -259,7 +247,20 @@ async function generateReply(
               (err instanceof Error ? err.name : String(err)),
           });
         }
-        const status = extractUpstreamStatus(err);
+        const errRecord =
+          err && typeof err === "object"
+            ? (err as { status?: unknown; code?: unknown })
+            : null;
+        const status =
+          errRecord &&
+          typeof errRecord.status === "number" &&
+          Number.isFinite(errRecord.status)
+            ? errRecord.status
+            : errRecord &&
+                typeof errRecord.code === "number" &&
+                Number.isFinite(errRecord.code)
+              ? errRecord.code
+              : 0;
         lastStatus = status;
         lastErrorName = err instanceof Error ? err.name : String(err);
 
@@ -624,6 +625,6 @@ async function generateReply(
   return runRound(initialContents, 0);
 }
 
-export const aiHelperService = {
+export const aiHelperGemini = {
   generateReply,
 };

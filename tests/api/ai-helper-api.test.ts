@@ -4,16 +4,14 @@ const {
   getUserIdMock,
   resolveRateLimitActorKeyMock,
   getByGroupAndUserMock,
-  getGroupByIdMock,
-  listCyclesByGroupMock,
+  verifyReceiptUploadAccessMock,
   generateReplyMock,
   checkRateLimitMock,
 } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
   resolveRateLimitActorKeyMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
-  getGroupByIdMock: vi.fn(),
-  listCyclesByGroupMock: vi.fn(),
+  verifyReceiptUploadAccessMock: vi.fn(),
   generateReplyMock: vi.fn(),
   checkRateLimitMock: vi.fn(),
 }));
@@ -32,20 +30,14 @@ vi.mock("@/services/group-members.service", () => ({
   },
 }));
 
-vi.mock("@/services/groups.service", () => ({
-  groupsService: {
-    getById: getGroupByIdMock,
+vi.mock("@/services/transactions.service", () => ({
+  transactionsService: {
+    verifyReceiptUploadAccess: verifyReceiptUploadAccessMock,
   },
 }));
 
-vi.mock("@/services/billing-cycles.service", () => ({
-  billingCyclesService: {
-    listByGroup: listCyclesByGroupMock,
-  },
-}));
-
-vi.mock("@/services/ai-helper.service", () => ({
-  aiHelperService: {
+vi.mock("@/lib/api/ai-helper-gemini", () => ({
+  aiHelperGemini: {
     generateReply: generateReplyMock,
   },
 }));
@@ -61,7 +53,6 @@ import type {
 } from "@/dto/ai-helper";
 import {
   markModelCooldown,
-  resetGeminiRouterForTests,
 } from "@/lib/api/gemini-model-router";
 import { AiServiceUnavailableError, UnauthenticatedError } from "@/lib/errors";
 import {
@@ -115,11 +106,11 @@ describe("POST /api/ai-helper/chat — HTTP route, auth, validation & stacked ra
       role: MEMBER_ROLE.ADMIN,
       status: MEMBER_STATUS.ACTIVE,
     });
-    getGroupByIdMock.mockResolvedValue({
-      id: GROUP_ID,
-      status: GROUP_STATUS.ACTIVE,
+    verifyReceiptUploadAccessMock.mockResolvedValue({
+      groupStatus: GROUP_STATUS.ACTIVE,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
     });
-    listCyclesByGroupMock.mockResolvedValue([]);
     checkRateLimitMock.mockResolvedValue({
       allowed: true,
       retryAfterSeconds: 0,
@@ -247,7 +238,6 @@ describe("GET /api/ai-helper/status — readiness endpoint & rate-limit exemptio
 
   beforeEach(() => {
     vi.clearAllMocks();
-    resetGeminiRouterForTests();
     getUserIdMock.mockResolvedValue(USER_ID);
     checkRateLimitMock.mockResolvedValue({
       allowed: false,
@@ -256,7 +246,6 @@ describe("GET /api/ai-helper/status — readiness endpoint & rate-limit exemptio
   });
 
   afterEach(() => {
-    resetGeminiRouterForTests();
     if (originalGeminiKey === undefined) {
       delete process.env.GEMINI_API_KEY;
     } else {
@@ -311,8 +300,7 @@ describe("GET /api/ai-helper/status — readiness endpoint & rate-limit exemptio
     expect(generateReplyMock).not.toHaveBeenCalled();
     expect(getUserIdMock).toHaveBeenCalledTimes(2);
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
-    expect(getGroupByIdMock).not.toHaveBeenCalled();
-    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
+    expect(verifyReceiptUploadAccessMock).not.toHaveBeenCalled();
   });
 
   it("returns 200 with ALL_MODELS_COOLING_DOWN when every configured model is in cooldown", async () => {
@@ -337,7 +325,6 @@ describe("GET /api/ai-helper/status — readiness endpoint & rate-limit exemptio
     expect(checkRateLimitMock).not.toHaveBeenCalled();
     expect(generateReplyMock).not.toHaveBeenCalled();
     expect(getByGroupAndUserMock).not.toHaveBeenCalled();
-    expect(getGroupByIdMock).not.toHaveBeenCalled();
-    expect(listCyclesByGroupMock).not.toHaveBeenCalled();
+    expect(verifyReceiptUploadAccessMock).not.toHaveBeenCalled();
   });
 });
