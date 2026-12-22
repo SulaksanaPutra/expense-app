@@ -26,6 +26,7 @@ import {
 } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 import {
   probeReportLiveAi,
+  quickChatCooldownState,
   REPORT_RESPONSE_SOURCE,
   sendQuickReportChatMessage,
 } from "@/app/(app)/reports/utils/ai-report-client";
@@ -162,6 +163,7 @@ export function useQuickReportChat({
           anchorCycleSlug: cycleSlug || undefined,
           groups,
           handshakeEntries: handshakeEntriesRef.current,
+          cooldownState: quickChatCooldownState,
           timeoutMs: QUICK_REPORT_CHAT_TIMEOUT_MS,
           signal: controller.signal,
         });
@@ -172,6 +174,7 @@ export function useQuickReportChat({
         if (controller.signal.aborted) {
           if (didTimeout) {
             setTurns((prev) => prev.filter((item) => item.id !== userTurn.id));
+            setInputValue((prev) => (prev.trim().length === 0 ? trimmed : prev));
             setBanner({
               tone: "error",
               title: "Request timed out",
@@ -184,6 +187,7 @@ export function useQuickReportChat({
 
         if (!result.ok) {
           setTurns((prev) => prev.filter((item) => item.id !== userTurn.id));
+          setInputValue((prev) => (prev.trim().length === 0 ? trimmed : prev));
           setBanner({
             tone: result.tone,
             title: result.title,
@@ -237,6 +241,7 @@ export function useQuickReportChat({
           return;
         }
         setTurns((prev) => prev.filter((item) => item.id !== userTurn.id));
+        setInputValue((prev) => (prev.trim().length === 0 ? trimmed : prev));
         if (didTimeout || isAbortError(err)) {
           setBanner({
             tone: "error",
@@ -286,6 +291,7 @@ export function useQuickReportChat({
         groupId:
           groupId && groupId !== ALL_GROUPS_VALUE ? groupId : undefined,
         currentSpec: currentSpecRef.current,
+        cooldownState: quickChatCooldownState,
       });
 
       if (probe.ok) {

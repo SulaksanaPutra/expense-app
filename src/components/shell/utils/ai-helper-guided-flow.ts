@@ -9,6 +9,7 @@ import {
   isValidHelperIsoDate,
   makeHelperExplanation,
   matchHelperFlowOption,
+  parseHelperMinorUnits,
 } from "@/utils/ai-helper-shared";
 import type {
   EditFlowAction,
@@ -31,8 +32,6 @@ export type {
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const POSITIVE_AMOUNT_RE = /^\$?\s*(\d+)(?:\.(\d{1,2}))?$/;
-const SIGNED_AMOUNT_RE = /^([+-])?\s*\$?\s*(\d+)(?:\.(\d{1,2}))?$/;
 const ISO_CURRENCY_RE = /^[A-Za-z]{3}$/;
 const INTEGER_STRING_RE = /^[+-]?\d+$/;
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
@@ -135,16 +134,7 @@ function todayIso(): string {
 }
 
 function parseStrictMinorUnits(raw: string, currency: string | null, allowSigned: boolean): number | null {
-  const match = raw.trim().replace(/,/g, "").match(allowSigned ? SIGNED_AMOUNT_RE : POSITIVE_AMOUNT_RE);
-  if (!match) return null;
-  const sign = allowSigned && match[1] === "-" ? -1 : 1;
-  const whole = Number(allowSigned ? match[2] : match[1]);
-  const fracRaw = allowSigned ? match[3] : match[2];
-  const isZeroDec = currency ? ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) : false;
-  if (isZeroDec && fracRaw && Number(fracRaw) > 0) return null;
-  const absMinor = isZeroDec ? whole : whole * 100 + Number((fracRaw ?? "").padEnd(2, "0").slice(0, 2));
-  if (!Number.isSafeInteger(absMinor) || absMinor === 0) return null;
-  return sign * absMinor;
+  return parseHelperMinorUnits(raw, currency, { allowSigned });
 }
 
 function formatMinorUnitsAsInput(minor: number, currency: string | null): string {
@@ -833,7 +823,9 @@ export function hydrateFlowFromProposal(
       for (const field of candidates) {
         if (payload[field] !== undefined) {
           editValues.field = field;
-          editValues.value = String(payload[field]);
+          if (field !== "amountCents") {
+            editValues.value = String(payload[field]);
+          }
           break;
         }
       }

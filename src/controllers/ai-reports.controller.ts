@@ -1,13 +1,17 @@
 import { z } from "zod";
-import type {
-  AiBuilderChatRequest,
-  AiBuilderChatResponse,
-  AiLivePreviewRequest,
-  AiQuickChatRequest,
-  AiQuickChatResponse,
+import {
+  AiReportStatusResource,
+  type AiBuilderChatRequest,
+  type AiBuilderChatResponse,
+  type AiLivePreviewRequest,
+  type AiQuickChatRequest,
+  type AiQuickChatResponse,
+  type AiReportStatusResponse,
 } from "@/dto/ai-reports";
 import { ReportSpecResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
+import type { DispatchContext } from "@/lib/api/dispatch";
+import { getRouterHealthSnapshot } from "@/lib/api/gemini-model-router";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
@@ -19,14 +23,17 @@ import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
 import { aiReportsService } from "@/services/ai-reports.service";
 import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
   AI_REPORT_LIMITS,
+  AI_REPORT_STATUS_REASON,
   GROUP_MEMBER_ERROR_CODES,
   GROUP_STATUS,
+  MEMBER_STATUS,
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
   REPORT_FILTER_CONTROL,
@@ -47,58 +54,9 @@ import {
   type User,
 } from "@/types";
 
-function createClientGroupLookup(
-  clientGroups?: Array<{
-    id: string;
-    name: string;
-    status: GroupStatus;
-    baseCurrency?: string;
-  }>,
-):
-  | ((groupIds: string[]) => Promise<
-      Array<{
-        id: string;
-        name: string;
-        status: GroupStatus;
-        base_currency: string | null;
-      }>
-    >)
-  | undefined {
-  if (!clientGroups) return undefined;
-  const byId = new Map(
-    clientGroups.map((g) => [
-      g.id,
-      {
-        id: g.id,
-        name: g.name,
-        status: g.status,
-        base_currency: g.baseCurrency ?? null,
-      },
-    ]),
-  );
-  return async (groupIds: string[]) =>
-    groupIds
-      .map((id) => byId.get(id))
-      .filter(
-        (
-          item,
-        ): item is {
-          id: string;
-          name: string;
-          status: GroupStatus;
-          base_currency: string | null;
-        } => item !== undefined,
-      );
-}
-
 function createEntityResolver(
   userId: string,
-  clientGroups?: Array<{
-    id: string;
-    name: string;
-    status: GroupStatus;
-    baseCurrency?: string;
-  }>,
+  options?: { getMemberships?: () => Promise<GroupMember[]> },
 ): (input: {
   entityType: ReportEntityType;
   query: string;
@@ -110,10 +68,13 @@ function createEntityResolver(
   let usersPromise: Promise<Map<string, User>> | null = null;
 
   const getMemberships = (): Promise<GroupMember[]> => {
+    if (options?.getMemberships) return options.getMemberships();
     if (!membershipsPromise) {
       membershipsPromise = loadOptionalRecord(() =>
         groupMembersService.listByUser(userId),
-      ).then((rows) => rows ?? []);
+      ).then((rows) =>
+        (rows ?? []).filter((m) => m.status === MEMBER_STATUS.ACTIVE),
+      );
     }
     return membershipsPromise;
   };
@@ -122,11 +83,19 @@ function createEntityResolver(
     Map<string, { id: string; name: string; status: GroupStatus }>
   > => {
     if (!groupsPromise) {
-      groupsPromise = getMemberships().then((memberships) => {
-        const allowedGroupIds = new Set(memberships.map((m) => m.group_id));
-        return (clientGroups ?? [])
-          .filter((group) => allowedGroupIds.has(group.id))
-          .reduce((verified, group) => {
+      groupsPromise = getMemberships().then(async (memberships) => {
+        const allowedGroupIds = Array.from(
+          new Set(memberships.map((m) => m.group_id)),
+        );
+        if (allowedGroupIds.length === 0) {
+          return new Map<
+            string,
+            { id: string; name: string; status: GroupStatus }
+          >();
+        }
+        const groups = await groupsService.listByIds(allowedGroupIds);
+        return groups.reduce(
+          (verified, group) => {
             if (!verified.has(group.id)) {
               verified.set(group.id, {
                 id: group.id,
@@ -135,7 +104,9 @@ function createEntityResolver(
               });
             }
             return verified;
-          }, new Map<string, { id: string; name: string; status: GroupStatus }>());
+          },
+          new Map<string, { id: string; name: string; status: GroupStatus }>(),
+        );
       });
     }
     return groupsPromise;
@@ -147,9 +118,11 @@ function createEntityResolver(
         const accessibleGroupIds = memberships.map((m) => m.group_id);
         const coMembers =
           accessibleGroupIds.length > 0
-            ? ((await loadOptionalRecord(() =>
-                groupMembersService.listByGroups(accessibleGroupIds),
-              )) ?? [])
+            ? (
+                (await loadOptionalRecord(() =>
+                  groupMembersService.listByGroups(accessibleGroupIds),
+                )) ?? []
+              ).filter((m) => m.status === MEMBER_STATUS.ACTIVE)
             : [];
         return hydrateMapById(
           Array.from(new Set([userId, ...coMembers.map((m) => m.user_id)])),
@@ -184,6 +157,7 @@ function createEntityResolver(
 
 async function createChatTurn(
   rawInput: unknown,
+  context?: DispatchContext,
 ): Promise<AiBuilderChatResponse> {
   const userId = await authSession.getUserId();
   const request: AiBuilderChatRequest = parseInput(
@@ -226,7 +200,16 @@ async function createChatTurn(
             date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-            categories: z.array(z.string().min(1)).optional(),
+            categories: z
+              .array(
+                z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH),
+              )
+              .max(AI_REPORT_LIMITS.MAX_CATEGORIES)
+              .optional(),
             paidByIds: z.array(z.uuid()).optional(),
             splitMethods: z
               .array(
@@ -310,12 +293,46 @@ async function createChatTurn(
   );
   const anchorCycleSlug =
     request.anchorCycleSlug ?? getDefaultAnchorCycleSlug();
-  const resolveEntities = createEntityResolver(userId, request.groups);
+
+  let membershipsPromise: Promise<GroupMember[]> | null = null;
+  const getMemberships = (): Promise<GroupMember[]> => {
+    if (!membershipsPromise) {
+      membershipsPromise = loadOptionalRecord(() =>
+        groupMembersService.listByUser(userId),
+      ).then((rows) =>
+        (rows ?? []).filter((m) => m.status === MEMBER_STATUS.ACTIVE),
+      );
+    }
+    return membershipsPromise;
+  };
+
+  let allowedUserIds: Set<string> | undefined;
+  if ((request.currentSpec?.filters.paidByIds?.length ?? 0) > 0) {
+    const scopedGroupIds = targetGroupId
+      ? [targetGroupId]
+      : Array.from(new Set((await getMemberships()).map((m) => m.group_id)));
+    const coMembers =
+      scopedGroupIds.length > 0
+        ? (
+            (await loadOptionalRecord(() =>
+              groupMembersService.listByGroups(scopedGroupIds),
+            )) ?? []
+          ).filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+        : [];
+    allowedUserIds = new Set<string>([
+      userId,
+      ...coMembers.map((m) => m.user_id),
+    ]);
+  }
+
+  const resolveEntities = createEntityResolver(userId, { getMemberships });
   const interpretation = await aiReportsService.interpretBuilderPrompt({
     messages: recentMessages,
     currentSpec: request.currentSpec ?? null,
     anchorCycleSlug,
     resolveEntities,
+    ...(allowedUserIds ? { allowedUserIds } : {}),
+    ...(context?.signal ? { signal: context.signal } : {}),
   });
 
   if (
@@ -417,7 +434,16 @@ async function createLivePreview(
             date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-            categories: z.array(z.string().min(1)).optional(),
+            categories: z
+              .array(
+                z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH),
+              )
+              .max(AI_REPORT_LIMITS.MAX_CATEGORIES)
+              .optional(),
             paidByIds: z.array(z.uuid()).optional(),
             splitMethods: z
               .array(
@@ -483,9 +509,15 @@ async function createLivePreview(
     }),
     rawInput,
   );
+  let verifiedMembership: GroupMember | null = null;
   if (request.groupId) {
+    const targetGroupId = request.groupId;
     try {
-      await groupMembersService.getByGroupAndUser(request.groupId, userId);
+      verifiedMembership = await assertActiveGroupMember(
+        async () => userId,
+        (uid) => groupMembersService.getByGroupAndUser(targetGroupId, uid),
+        GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+      );
     } catch (err) {
       if (err instanceof RecordNotFoundError)
         throw new AccessDeniedError({
@@ -506,16 +538,22 @@ async function createLivePreview(
       exportAll: request.export === true,
     },
     {
-      getByGroupAndUser: groupMembersService.getByGroupAndUser,
+      getByGroupAndUser: (gid, uid) =>
+        verifiedMembership && gid === request.groupId && uid === userId
+          ? Promise.resolve(verifiedMembership)
+          : groupMembersService.getByGroupAndUser(gid, uid),
       listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: createClientGroupLookup(request.groups),
+      listGroupsByIds: groupsService.listByIds,
       listUsersByIds: usersService.listByIds,
       runExpenseReportQuery: transactionsService.runExpenseReportQuery,
     },
   );
 }
 
-async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
+async function quickChat(
+  rawInput: unknown,
+  context?: DispatchContext,
+): Promise<AiQuickChatResponse> {
   const userId = await authSession.getUserId();
   const request: AiQuickChatRequest = parseInput(
     z.object({
@@ -556,10 +594,12 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
     rawInput,
   );
   if (request.activeGroupId) {
+    const activeGroupId = request.activeGroupId;
     try {
-      await groupMembersService.getByGroupAndUser(
-        request.activeGroupId,
-        userId,
+      await assertActiveGroupMember(
+        async () => userId,
+        (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
+        GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
       );
     } catch (err) {
       if (err instanceof RecordNotFoundError)
@@ -579,7 +619,8 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
     messages: recentMessages,
     activeGroupId: request.activeGroupId ?? null,
     anchorCycleSlug,
-    resolveEntities: createEntityResolver(userId, request.groups),
+    resolveEntities: createEntityResolver(userId),
+    ...(context?.signal ? { signal: context.signal } : {}),
   });
 
   if (
@@ -592,7 +633,11 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
       undefined;
     if (effectiveGroupId && effectiveGroupId !== request.activeGroupId) {
       try {
-        await groupMembersService.getByGroupAndUser(effectiveGroupId, userId);
+        await assertActiveGroupMember(
+          async () => userId,
+          (uid) => groupMembersService.getByGroupAndUser(effectiveGroupId, uid),
+          GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+        );
       } catch (err) {
         if (err instanceof RecordNotFoundError)
           throw new AccessDeniedError({
@@ -616,7 +661,7 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
       {
         getByGroupAndUser: groupMembersService.getByGroupAndUser,
         listMembersByUser: groupMembersService.listByUser,
-        listGroupsByIds: createClientGroupLookup(request.groups),
+        listGroupsByIds: groupsService.listByIds,
         listUsersByIds: usersService.listByIds,
         runExpenseReportQuery: transactionsService.runExpenseReportQuery,
       },
@@ -676,8 +721,37 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
   };
 }
 
+async function status(): Promise<AiReportStatusResponse> {
+  await authSession.getUserId();
+  const hasKey = Boolean(process.env.GEMINI_API_KEY?.trim());
+  if (!hasKey) {
+    return {
+      data: AiReportStatusResource.from({
+        liveAvailable: false,
+        reason: AI_REPORT_STATUS_REASON.MISSING_API_KEY,
+      }),
+    };
+  }
+  const health = getRouterHealthSnapshot();
+  if (!health.isAnyModelAvailable) {
+    return {
+      data: AiReportStatusResource.from({
+        liveAvailable: false,
+        reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+      }),
+    };
+  }
+  return {
+    data: AiReportStatusResource.from({
+      liveAvailable: true,
+      reason: AI_REPORT_STATUS_REASON.OK,
+    }),
+  };
+}
+
 export const aiReportsController = {
   createChatTurn,
   createLivePreview,
   quickChat,
+  status,
 };

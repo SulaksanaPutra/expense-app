@@ -9,14 +9,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery as render } from "../helpers/query-wrapper";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
-import { resetReportLiveCooldown } from "@/app/(app)/reports/utils/ai-report-client";
+import {
+  buildContextHandshakeMessages,
+  builderCooldownState,
+  isReportLiveCooldownActive,
+  quickChatCooldownState,
+  REPORT_FALLBACK_REASON,
+  resetReportLiveCooldown,
+  toSpecRequestFromDataSpec,
+} from "@/app/(app)/reports/utils/ai-report-client";
 import type { AiBuilderChatResponse } from "@/dto/ai-reports";
 import type {
   ReportSpecRequest,
   ReportTemplateResource,
 } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
-import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
+import { AI_REPORT_STATUS_REASON } from "@/types/report-templates";
+import {
+  AI_REPORT_CLIENT_MESSAGES,
+  AI_REPORT_LIMITS,
+} from "@/utils/ai-report-ui-types";
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
@@ -655,6 +667,103 @@ describe("AiReportBuilderModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("warns via console.warn and still completes save when lastRunAt/lastRunRowCount PATCH returns non-ok", async () => {
+    const onClose = vi.fn();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.mocked(fetch);
+    const editTemplate: ReportTemplateResource = {
+      ...MOCK_TEMPLATE,
+      spec: { ...MOCK_TEMPLATE.spec, filterCategories: ["Groceries"] },
+    };
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: editTemplate }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "metadata write failed" }), {
+          status: 500,
+        }),
+      );
+
+    render(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={editTemplate}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("ai-builder-save-btn"));
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith(
+        "/reports/tpl-existing?group=grp-1&cycle=2026-08",
+      );
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[saveAndRunReportTemplate] Failed to update template run metadata",
+      expect.objectContaining({
+        templateId: "tpl-existing",
+        status: 500,
+      }),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
+  });
+
+  it("warns via console.warn and still completes save when post-save metadata PATCH throws", async () => {
+    const onClose = vi.fn();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.mocked(fetch);
+    const editTemplate: ReportTemplateResource = {
+      ...MOCK_TEMPLATE,
+      spec: { ...MOCK_TEMPLATE.spec, filterCategories: ["Groceries"] },
+    };
+    const networkErr = new Error("Network failure during PATCH");
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: editTemplate }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+          status: 200,
+        }),
+      )
+      .mockRejectedValueOnce(networkErr);
+
+    render(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={editTemplate}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("ai-builder-save-btn"));
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith(
+        "/reports/tpl-existing?group=grp-1&cycle=2026-08",
+      );
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[saveAndRunReportTemplate] Post-save run metadata update failed",
+      expect.objectContaining({
+        templateId: "tpl-existing",
+        error: networkErr,
+      }),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
+  });
+
   it("surfaces 409 quota AlertBanner on save without closing modal", async () => {
     const onClose = vi.fn();
     const fetchMock = vi.mocked(fetch);
@@ -776,12 +885,26 @@ describe("AiReportBuilderModal", () => {
         }),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: "Still down." }), {
-          status: 503,
-        }),
+        new Response(
+          JSON.stringify({
+            data: {
+              liveAvailable: false,
+              reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), { status: 200 }),
+        new Response(
+          JSON.stringify({
+            data: {
+              liveAvailable: true,
+              reason: AI_REPORT_STATUS_REASON.OK,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
       );
 
     render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
@@ -823,6 +946,12 @@ describe("AiReportBuilderModal", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("ai-report-builder-retry-live")).toBeNull();
     });
+
+    // Reconnect probes must call GET /api/ai/reports/status, never POST /api/ai/reports/builder
+    expect(fetchMock.mock.calls[2]?.[0]).toBe("/api/ai/reports/status");
+    expect(fetchMock.mock.calls[2]?.[1]?.method).toBe("GET");
+    expect(fetchMock.mock.calls[3]?.[0]).toBe("/api/ai/reports/status");
+    expect(fetchMock.mock.calls[3]?.[1]?.method).toBe("GET");
   });
 
   it("closes immediately when no AI messages exist, and guards unsaved AI drafts with Keep Editing vs Discard Draft", async () => {
@@ -897,6 +1026,413 @@ describe("AiReportBuilderModal", () => {
     expect(
       (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
     ).toBe("Food Spend by Member");
+  });
+
+  it("preserves Live Data mode and aborts stale live preview when Builder AI returns READY", async () => {
+    const state: {
+      executeCallCount: number;
+      staleSignal: AbortSignal | null;
+      resolveStalePreview: ((value: Response) => void) | null;
+      refreshedExecuteBody: {
+        spec?: { filters?: { search?: string } };
+      } | null;
+    } = {
+      executeCallCount: 0,
+      staleSignal: null,
+      resolveStalePreview: null,
+      refreshedExecuteBody: null,
+    };
+
+    const freshLiveResponse: ReportExecutionResponse = {
+      ...MOCK_LIVE_PREVIEW_RESPONSE,
+      data: {
+        ...MOCK_LIVE_PREVIEW_RESPONSE.data,
+        rows: [
+          {
+            rowKey: "row-fresh",
+            paidById: "usr-alice",
+            currency: "USD",
+            sumAmountCents: 99900,
+          },
+        ],
+      },
+      meta: {
+        ...MOCK_LIVE_PREVIEW_RESPONSE.meta,
+        isMock: false,
+        truncated: false,
+        totalCount: 1,
+        limit: 25,
+        lastSyncedAt: "2026-08-12T15:30:00Z",
+      },
+    };
+
+    const staleLiveResponse: ReportExecutionResponse = {
+      ...MOCK_LIVE_PREVIEW_RESPONSE,
+      data: {
+        ...MOCK_LIVE_PREVIEW_RESPONSE.data,
+        rows: [
+          {
+            rowKey: "row-stale",
+            paidById: "usr-alice",
+            currency: "USD",
+            sumAmountCents: 11111,
+          },
+        ],
+      },
+      meta: {
+        ...MOCK_LIVE_PREVIEW_RESPONSE.meta,
+        isMock: false,
+        truncated: false,
+        totalCount: 1,
+        limit: 25,
+        lastSyncedAt: "2026-08-12T15:30:00Z",
+      },
+    };
+
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/ai/reports/preview")) {
+        state.executeCallCount += 1;
+        if (state.executeCallCount === 1) {
+          return Promise.resolve(
+            new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+              status: 200,
+            }),
+          );
+        }
+        if (state.executeCallCount === 2) {
+          state.staleSignal = init?.signal ?? null;
+          return new Promise<Response>((resolve) => {
+            state.resolveStalePreview = resolve;
+          });
+        }
+        state.refreshedExecuteBody = JSON.parse(String(init?.body ?? "{}")) as {
+          spec?: { filters?: { search?: string } };
+        };
+        return Promise.resolve(
+          new Response(JSON.stringify(freshLiveResponse), { status: 200 }),
+        );
+      }
+      if (url.includes("/api/ai/reports/builder")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), { status: 200 }),
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch URL: ${url}`));
+    });
+
+    render(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={MOCK_TEMPLATE}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const liveSwitch = screen.getByTestId("ai-builder-test-live-btn");
+    fireEvent.click(liveSwitch);
+
+    await waitFor(() => {
+      expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
+      expect(state.executeCallCount).toBe(1);
+    });
+
+    // Trigger a slow in-flight live preview request via filter change
+    fireEvent.change(screen.getByTestId("report-filter-description"), {
+      target: { value: "coffee" },
+    });
+
+    await waitFor(() => {
+      expect(state.executeCallCount).toBe(2);
+      expect(state.staleSignal).not.toBeNull();
+      expect(state.staleSignal?.aborted).toBe(false);
+    });
+
+    // Send an interpretive prompt that returns READY while Live Data is active
+    fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
+      target: { value: "Explain why our spending shifted and build a view" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(state.staleSignal?.aborted).toBe(true);
+      expect(state.executeCallCount).toBe(3);
+      expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
+      expect(
+        screen.getByTestId("ai-builder-preview-pane").textContent,
+      ).toContain("$999.00");
+    });
+
+    expect(state.refreshedExecuteBody?.spec?.filters?.search).toBe("market");
+
+    // Even if the aborted stale preview resolves later, it must not overwrite the newer live result
+    state.resolveStalePreview?.(
+      new Response(JSON.stringify(staleLiveResponse), { status: 200 }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByTestId("ai-builder-preview-pane").textContent).toContain(
+      "$999.00",
+    );
+    expect(
+      screen.getByTestId("ai-builder-preview-pane").textContent,
+    ).not.toContain("$111.11");
+    expect(liveSwitch.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("isolates Builder cooldown from Quick Chat cooldown and detects offline state on localhost", async () => {
+    // Cooldown set on Quick Chat must not block Builder live requests
+    quickChatCooldownState.untilMs = Date.now() + 60_000;
+    quickChatCooldownState.reason = REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE;
+
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), { status: 200 }),
+    );
+
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
+      target: { value: "Explain why our spending shifted and build a view" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(
+        (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
+      ).toBe("Alice Food Breakdown");
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(isReportLiveCooldownActive(Date.now(), quickChatCooldownState)).toBe(
+      true,
+    );
+    expect(isReportLiveCooldownActive(Date.now(), builderCooldownState)).toBe(
+      false,
+    );
+
+    // Offline detection on localhost respects navigator.onLine === false
+    const onLineSpy = vi
+      .spyOn(window.navigator, "onLine", "get")
+      .mockReturnValue(false);
+    try {
+      fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
+        target: { value: "Explain why our costs changed again" },
+      });
+      fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE,
+          ),
+        ).toBeTruthy();
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(isReportLiveCooldownActive(Date.now(), builderCooldownState)).toBe(
+        true,
+      );
+    } finally {
+      onLineSpy.mockRestore();
+    }
+  });
+
+  it("restores user prompt input on non-abort error without overwriting newly typed text", async () => {
+    const fetchMock = vi.mocked(fetch);
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    const chatInput = screen.getByTestId(
+      "ai-builder-chat-input",
+    ) as HTMLTextAreaElement;
+
+    // 1. Restore typed prompt when request returns 429
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "Slow down please." }), {
+        status: 429,
+      }),
+    );
+    fireEvent.change(chatInput, {
+      target: { value: "Explain why our dining costs spiked" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-chat-error").textContent).toContain(
+        "AI rate limit reached",
+      );
+      expect(chatInput.value).toBe("Explain why our dining costs spiked");
+    });
+
+    // 2. Do not overwrite newly typed prompt when an in-flight request fails
+    const deferred: { resolve: ((res: Response) => void) | null } = {
+      resolve: null,
+    };
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        deferred.resolve = resolve;
+      }),
+    );
+    fireEvent.change(chatInput, {
+      target: { value: "First failing prompt" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(chatInput.value).toBe("");
+    });
+
+    fireEvent.change(chatInput, {
+      target: { value: "New draft prompt" },
+    });
+    deferred.resolve?.(
+      new Response(JSON.stringify({ error: "Bad request." }), {
+        status: 400,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-chat-error").textContent).toContain(
+        "Bad request.",
+      );
+    });
+    expect(chatInput.value).toBe("New draft prompt");
+  });
+});
+
+describe("buildContextHandshakeMessages clamping", () => {
+  it("clamps a 1995-char user prompt + handshake note to MAX_MESSAGE_LENGTH (2000)", () => {
+    const prompt = "a".repeat(1995);
+    const result = buildContextHandshakeMessages(
+      [{ role: "user", content: prompt }],
+      [
+        {
+          source: "USER_SELECTION",
+          summary: "Filtered by Groceries",
+          timestamp: "2026-12-21T00:00:00Z",
+        },
+      ],
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].content.length).toBe(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH);
+    expect(result[0].content.startsWith(`${prompt}\n\n[Co`)).toBe(true);
+  });
+
+  it("keeps base prompt unchanged (clamped to MAX_MESSAGE_LENGTH) when remaining budget is <= 0", () => {
+    const exact1998 = "b".repeat(1998);
+    const resultExact = buildContextHandshakeMessages(
+      [{ role: "user", content: exact1998 }],
+      [
+        {
+          source: "INTERNAL",
+          summary: "Selected report component",
+          timestamp: "2026-12-21T00:00:00Z",
+        },
+      ],
+    );
+    expect(resultExact[0].content).toBe(exact1998);
+    expect(resultExact[0].content.includes("[Context handshake]")).toBe(false);
+
+    const overLimit = "c".repeat(2050);
+    const resultOver = buildContextHandshakeMessages(
+      [{ role: "user", content: overLimit }],
+      [
+        {
+          source: "INTERNAL",
+          summary: "Selected report component",
+          timestamp: "2026-12-21T00:00:00Z",
+        },
+      ],
+    );
+    expect(resultOver[0].content.length).toBe(
+      AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH,
+    );
+    expect(resultOver[0].content).toBe("c".repeat(2000));
+  });
+
+  it("clamps a 1500-char prompt + 800-char handshake note to MAX_MESSAGE_LENGTH (2000)", () => {
+    const prompt = "p".repeat(1500);
+    const longSummary = "s".repeat(800);
+    const result = buildContextHandshakeMessages(
+      [{ role: "user", content: prompt }],
+      [
+        {
+          source: "USER_SELECTION",
+          summary: longSummary,
+          timestamp: "2026-12-21T00:00:00Z",
+        },
+      ],
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].content.length).toBe(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH);
+    expect(result[0].content.startsWith(`${prompt}\n\n[Context handshake]\n`)).toBe(
+      true,
+    );
+  });
+
+  it("clamps the push-only fallback to MAX_MESSAGE_LENGTH (2000) for empty history", () => {
+    const hugeSummary = "x".repeat(2500);
+    const result = buildContextHandshakeMessages([], [
+      {
+        source: "INSPECT_TARGET",
+        summary: hugeSummary,
+        timestamp: "2026-12-21T00:00:00Z",
+      },
+    ]);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].role).toBe("user");
+    expect(result[0].content.length).toBe(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH);
+    expect(result[0].content.startsWith("[Context handshake]\n")).toBe(true);
+  });
+});
+
+describe("toSpecRequestFromDataSpec filter control labels", () => {
+  it("maps filterControlTypes keys to human-readable FILTER_CONTROL_DEFAULT_LABELS and falls back to raw key", () => {
+    const fallback: ReportSpecRequest = {
+      schemaVersion: 1,
+      dataset: "EXPENSE_REPORTS",
+      timeWindow: "SINGLE_CYCLE",
+      groupBy: [],
+      metrics: ["SUM_AMOUNT"],
+      filters: {},
+      filterControls: [],
+      sort: { field: "expense_date", direction: "DESC" },
+    };
+
+    const spec = toSpecRequestFromDataSpec(
+      {
+        ...MOCK_TEMPLATE.spec,
+        filterControlTypes: {
+          expenseDate: "DATE_RANGE",
+          categories: "CATEGORY_MULTI_SELECT",
+          paidByIds: "MEMBER_SELECT",
+          splitMethods: "SPLIT_METHOD_SELECT",
+          isLocked: "BOOLEAN",
+          search: "SEARCH",
+          customKey: "SEARCH",
+        } as typeof MOCK_TEMPLATE.spec.filterControlTypes,
+        filterSearchFields: ["description"],
+      },
+      fallback,
+    );
+
+    const labelByKey = Object.fromEntries(
+      spec.filterControls.map((ctrl) => [ctrl.key, ctrl.label]),
+    );
+    expect(labelByKey).toEqual({
+      expenseDate: "Expense Date",
+      categories: "Categories",
+      paidByIds: "Paid By",
+      splitMethods: "Split Method",
+      isLocked: "Locked Only",
+      search: "Search",
+      customKey: "customKey",
+    });
+
+    const searchControl = spec.filterControls.find((c) => c.key === "search");
+    expect(searchControl?.searchFields).toEqual(["description"]);
   });
 });
 

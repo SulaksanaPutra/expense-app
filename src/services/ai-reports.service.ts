@@ -2,7 +2,12 @@ import { GoogleGenAI, Type, type Content, type FunctionDeclaration } from "@goog
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import type { ReportSpecRequest } from "@/dto/report-templates";
 import type { InterpretReportPromptRequest } from "@/dto/service-internals";
-import { isRetryableGeminiStatus, markModelCooldown, selectModelOrder } from "@/lib/api/gemini-model-router";
+import {
+  createAttemptSignal,
+  isRetryableGeminiStatus,
+  markModelCooldown,
+  selectModelOrder,
+} from "@/lib/api/gemini-model-router";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import { REPORT_DATASET_REGISTRY } from "@/lib/transform/report-dataset-registry";
 import {
@@ -91,19 +96,31 @@ async function interpretReportPrompt(
       entityType: ReportEntityType;
       query: string;
     }) => Promise<Array<{ id: string; name: string }>>;
+    allowedUserIds?: ReadonlySet<string>;
+    signal?: AbortSignal;
   },
 ): Promise<AiReportInterpretationOutput> {
   const startedAt = Date.now();
   let toolRounds = 0;
   let usage: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number } | undefined;
 
+  const throwIfClientAborted = (): void => {
+    if (input.signal?.aborted) {
+      throw new AiServiceUnavailableError({
+        reason: AI_SERVICE_ERROR_REASON.TIMEOUT,
+        cause: input.signal.reason,
+      });
+    }
+  };
+
   try {
     const apiKey = trimNonEmpty(process.env.GEMINI_API_KEY);
     if (!apiKey)
       throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.MISSING_API_KEY });
 
+    throwIfClientAborted();
+
     const deadlineMs = Date.now() + (input.timeoutMs ?? AI_GEMINI_CONFIG.DEFAULT_TIMEOUT_MS);
-    const controller = new AbortController();
     const client = new GoogleGenAI({ apiKey });
     const dataset = REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS];
     const instructionParts = [
@@ -137,39 +154,79 @@ async function interpretReportPrompt(
         parts: [{ text: msg.content }],
       }));
 
-    const verifiedUserIds = new Set<string>(input.currentSpec?.filters.paidByIds ?? []);
+    const verifiedUserIds = new Set<string>();
+    if (input.allowedUserIds && input.currentSpec?.filters.paidByIds) {
+      for (const id of input.currentSpec.filters.paidByIds) {
+        if (input.allowedUserIds.has(id)) {
+          verifiedUserIds.add(id);
+        }
+      }
+    }
     const verifiedGroupIds = new Set<string>(input.activeGroupId ? [input.activeGroupId] : []);
     const resolvedEntities: AiReportInterpretationOutput["resolvedEntities"] = [];
-    const unresolvedCandidates: AiReportInterpretationOutput["clarificationCandidates"] = [];
-    let hasUnresolvedEntity = false;
+    const unresolvedByKey = new Map<
+      string,
+      {
+        entityType: ReportEntityType;
+        candidates: AiReportInterpretationOutput["clarificationCandidates"];
+      }
+    >();
 
     for (let round = 0; round <= AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS; round++) {
+      throwIfClientAborted();
       const remainingForModel = Math.max(0, deadlineMs - Date.now());
       if (remainingForModel === 0) {
-        controller.abort();
         throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT });
       }
       const isFinalSynthesisTurn = round === AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS;
       const candidateModels = selectModelOrder();
       let response: Awaited<ReturnType<typeof client.models.generateContent>> | undefined;
       for (let i = 0; i < candidateModels.length; i++) {
+        throwIfClientAborted();
         const candidateModel = candidateModels[i];
         if (!candidateModel) continue;
         const remainingForAttempt = Math.max(0, deadlineMs - Date.now());
         if (remainingForAttempt === 0) {
-          controller.abort();
           throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT });
         }
+        const attemptsLeft = candidateModels.length - i;
+        const attemptTimeoutMs = Math.max(
+          1,
+          Math.min(remainingForAttempt, Math.ceil(remainingForAttempt / attemptsLeft)),
+        );
+        const hasNextModel = i < candidateModels.length - 1;
+        const attemptController = new AbortController();
+        const parentSignal = input.signal
+          ? AbortSignal.any([attemptController.signal, input.signal])
+          : attemptController.signal;
+        const attemptSignal = createAttemptSignal(attemptTimeoutMs, parentSignal);
         const thinkingConfig = candidateModel.startsWith(AI_GEMINI_CONFIG.THINKING_DISABLED_MODEL_PREFIX)
           ? { thinkingBudget: 0 }
           : undefined;
         let modelTimer: ReturnType<typeof setTimeout> | null = null;
+        let onParentAbort: (() => void) | null = null;
         try {
           const timeoutPromise = new Promise<never>((_, reject) => {
             modelTimer = setTimeout(() => {
-              controller.abort();
+              attemptController.abort();
               reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT }));
-            }, remainingForAttempt);
+            }, attemptTimeoutMs);
+            if (input.signal) {
+              onParentAbort = () => {
+                attemptController.abort();
+                reject(
+                  new AiServiceUnavailableError({
+                    reason: AI_SERVICE_ERROR_REASON.TIMEOUT,
+                    cause: input.signal?.reason,
+                  }),
+                );
+              };
+              if (input.signal.aborted) {
+                onParentAbort();
+              } else {
+                input.signal.addEventListener("abort", onParentAbort, { once: true });
+              }
+            }
           });
           response = await Promise.race([
             client.models.generateContent({
@@ -180,19 +237,41 @@ async function interpretReportPrompt(
                     systemInstruction,
                     responseMimeType: AI_GEMINI_CONFIG.RESPONSE_MIME_TYPE_JSON,
                     ...(thinkingConfig ? { thinkingConfig } : {}),
-                    abortSignal: controller.signal,
+                    abortSignal: attemptSignal,
                   }
                 : {
                     systemInstruction,
                     tools: [{ functionDeclarations: [RESOLVE_ENTITIES_TOOL] }],
                     ...(thinkingConfig ? { thinkingConfig } : {}),
-                    abortSignal: controller.signal,
+                    abortSignal: attemptSignal,
                   },
             }),
             timeoutPromise,
           ]);
           break;
         } catch (err) {
+          if (input.signal?.aborted) {
+            if (err instanceof AiServiceUnavailableError) throw err;
+            throw new AiServiceUnavailableError({
+              reason: AI_SERVICE_ERROR_REASON.TIMEOUT,
+              cause: err,
+            });
+          }
+          const isAttemptTimeout =
+            (err instanceof AiServiceUnavailableError &&
+              isPlainRecord(err.details) &&
+              err.details.reason === AI_SERVICE_ERROR_REASON.TIMEOUT) ||
+            (attemptSignal.aborted &&
+              err instanceof Error &&
+              (err.name === "TimeoutError" || err.name === "AbortError"));
+          if (isAttemptTimeout) {
+            markModelCooldown(candidateModel);
+            if (hasNextModel && deadlineMs - Date.now() > 0) {
+              continue;
+            }
+            if (err instanceof AiServiceUnavailableError) throw err;
+            throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT, cause: err });
+          }
           if (err instanceof AiServiceUnavailableError) throw err;
           const record = err && typeof err === "object"
             ? (err as { status?: unknown; code?: unknown; message?: unknown })
@@ -206,11 +285,22 @@ async function interpretReportPrompt(
                   record.message.includes(GEMINI_ROTATION_CONFIG.RESOURCE_EXHAUSTED_TOKEN))));
           if (isRetryable) {
             markModelCooldown(candidateModel);
-            if (i < candidateModels.length - 1) continue;
+            if (hasNextModel) {
+              const remainingAfterError = Math.max(0, deadlineMs - Date.now());
+              const backoffMs = Math.min(250 * 2 ** i, remainingAfterError);
+              if (backoffMs > 0) {
+                await new Promise((resolve) => setTimeout(resolve, backoffMs));
+              }
+              throwIfClientAborted();
+              continue;
+            }
           }
           throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.UPSTREAM_ERROR, cause: err });
         } finally {
           if (modelTimer !== null) clearTimeout(modelTimer);
+          if (input.signal && onParentAbort) {
+            input.signal.removeEventListener("abort", onParentAbort);
+          }
         }
       }
       if (!response)
@@ -220,6 +310,7 @@ async function interpretReportPrompt(
 
       const calls = response.functionCalls ?? [];
       if (calls.length > 0) {
+        throwIfClientAborted();
         if (round >= AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS)
           throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.MAX_TOOL_ROUNDS_EXCEEDED });
         const selectedCalls = calls.slice(0, MAX_TOOL_CALLS_PER_ROUND);
@@ -229,9 +320,9 @@ async function interpretReportPrompt(
         }
         const remainingForTool = Math.max(0, deadlineMs - Date.now());
         if (remainingForTool === 0) {
-          controller.abort();
           throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT });
         }
+        const toolController = new AbortController();
         toolRounds += 1;
         const modelContent = response.candidates?.[0]?.content;
         contents.push(
@@ -253,7 +344,7 @@ async function interpretReportPrompt(
             try {
               const toolTimeout = new Promise<never>((_, reject) => {
                 toolTimer = setTimeout(() => {
-                  controller.abort();
+                  toolController.abort();
                   reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT }));
                 }, remainingForTool);
               });
@@ -273,18 +364,27 @@ async function interpretReportPrompt(
 
         const responseParts = [];
         for (const { callName, entityType, query, matches } of resolvedCallResults) {
+          const resolutionKey = `${entityType}:${query.trim().toLowerCase()}`;
           if (matches.length === 1) {
             const match = matches[0];
             if (entityType === REPORT_ENTITY_TYPE.USER) verifiedUserIds.add(match.id);
             else verifiedGroupIds.add(match.id);
             if (!resolvedEntities.some((i) => i.id === match.id && i.entityType === entityType))
               resolvedEntities.push({ entityType, id: match.id, label: match.name });
-          } else {
-            hasUnresolvedEntity = true;
-            for (const c of matches) {
-              if (!unresolvedCandidates.some((i) => i.id === c.id && i.entityType === entityType))
-                unresolvedCandidates.push({ entityType, id: c.id, label: c.name });
+            unresolvedByKey.delete(resolutionKey);
+            for (const [key, entry] of unresolvedByKey.entries()) {
+              if (
+                entry.entityType === entityType &&
+                entry.candidates.some((c) => c.id === match.id)
+              ) {
+                unresolvedByKey.delete(key);
+              }
             }
+          } else {
+            unresolvedByKey.set(resolutionKey, {
+              entityType,
+              candidates: matches.map((c) => ({ entityType, id: c.id, label: c.name })),
+            });
           }
           responseParts.push({
             functionResponse: {
@@ -363,7 +463,7 @@ async function interpretReportPrompt(
         throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
 
       let finalStatus: AiChatStatus =
-        hasUnresolvedEntity && rawStatus === AI_CHAT_STATUS.READY ? AI_CHAT_STATUS.CLARIFY : rawStatus;
+        unresolvedByKey.size > 0 && rawStatus === AI_CHAT_STATUS.READY ? AI_CHAT_STATUS.CLARIFY : rawStatus;
       let spec: ReportSpecRequest | null = null;
 
       if (finalStatus === AI_CHAT_STATUS.READY) {
@@ -498,15 +598,31 @@ async function interpretReportPrompt(
         if (nextOverride.groupId || nextOverride.cycleSlug) scopeOverride = nextOverride;
       }
 
+      const clarificationCandidates: AiReportInterpretationOutput["clarificationCandidates"] = [];
+      if (finalStatus === AI_CHAT_STATUS.CLARIFY) {
+        for (const entry of unresolvedByKey.values()) {
+          for (const candidate of entry.candidates) {
+            if (!clarificationCandidates.some((i) => i.id === candidate.id && i.entityType === candidate.entityType)) {
+              clarificationCandidates.push(candidate);
+            }
+          }
+        }
+      }
+
+      const finalAssistantMessage =
+        rawStatus === AI_CHAT_STATUS.READY && finalStatus === AI_CHAT_STATUS.CLARIFY
+          ? AI_GEMINI_CONFIG.CLARIFY_DOWNGRADE_MESSAGE
+          : assistantMessage;
+
       const normalized: AiReportInterpretationOutput = {
         status: finalStatus,
-        assistantMessage,
+        assistantMessage: finalAssistantMessage,
         suggestedName: trimNonEmpty(parsed.suggestedName),
         suggestedDescription: trimNonEmpty(parsed.suggestedDescription),
         spec,
         scopeOverride,
         resolvedEntities,
-        clarificationCandidates: finalStatus === AI_CHAT_STATUS.CLARIFY ? unresolvedCandidates : [],
+        clarificationCandidates,
       };
       emitTelemetryEvent({
         event: AI_GEMINI_CONFIG.TELEMETRY_EVENT,
@@ -577,6 +693,8 @@ export const aiReportsService = {
   interpretBuilderPrompt(
     input: Omit<InterpretReportPromptRequest, "mode"> & {
       resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
+      allowedUserIds?: ReadonlySet<string>;
+      signal?: AbortSignal;
     },
   ): Promise<AiReportInterpretationOutput> {
     return interpretReportPrompt({ ...input, mode: AI_CHAT_MODE.BUILDER });
@@ -584,6 +702,8 @@ export const aiReportsService = {
   interpretQuickChatPrompt(
     input: Omit<InterpretReportPromptRequest, "mode"> & {
       resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
+      allowedUserIds?: ReadonlySet<string>;
+      signal?: AbortSignal;
     },
   ): Promise<AiReportInterpretationOutput> {
     return interpretReportPrompt({ ...input, mode: AI_CHAT_MODE.QUICK_CHAT });

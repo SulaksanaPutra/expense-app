@@ -10,6 +10,7 @@ const { ctrl } = vi.hoisted(() => ({
     authHandlePasskeyProxy: vi.fn(),
     healthGet: vi.fn(),
     healthGetReady: vi.fn(),
+    aiReportsStatus: vi.fn(),
     reportOutboxRunCron: vi.fn(),
   },
 }));
@@ -29,6 +30,9 @@ vi.mock("@/controllers/health.controller", () => ({
     get: ctrl.healthGet,
     getReady: ctrl.healthGetReady,
   },
+}));
+vi.mock("@/controllers/ai-reports.controller", () => ({
+  aiReportsController: { status: ctrl.aiReportsStatus },
 }));
 vi.mock("@/controllers/report-outbox.controller", () => ({
   reportOutboxController: { runCron: ctrl.reportOutboxRunCron },
@@ -76,6 +80,15 @@ describe("route-catchall-rate-limits-exemptions", () => {
     const readyFail = await app.request("/api/ready");
     expect(readyFail.status).toBe(503);
     expect(readyFail.headers.get("cache-control")).toBe("no-store");
+    expect(rlSpy).not.toHaveBeenCalled();
+
+    ctrl.aiReportsStatus.mockResolvedValue({
+      data: { liveAvailable: true, reason: "OK" },
+    });
+    const aiReportsStatusRes = await app.request("/api/ai/reports/status");
+    expect(aiReportsStatusRes.status).toBe(200);
+    expect(aiReportsStatusRes.headers.get("cache-control")).toBe("no-store");
+    expect(ctrl.aiReportsStatus).toHaveBeenCalledTimes(1);
     expect(rlSpy).not.toHaveBeenCalled();
 
     const cronRes = await app.request("/api/cron/reports", {

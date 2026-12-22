@@ -15,6 +15,7 @@ import { parseInput } from "@/lib/validation";
 import { reportTemplatesService } from "@/services/report-templates.service";
 import { authSession } from "@/lib/auth/session";
 import {
+  AI_REPORT_LIMITS,
   BOOLEAN_STRING,
   REPORT_DATASET,
   REPORT_FILTER_CONTROL,
@@ -181,8 +182,14 @@ async function create(
               dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
               dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
               categories: z
-                .array(z.string().trim().min(1).max(80))
-                .max(50)
+                .array(
+                  z
+                    .string()
+                    .trim()
+                    .min(1)
+                    .max(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH),
+                )
+                .max(AI_REPORT_LIMITS.MAX_CATEGORIES)
                 .optional(),
               paidByIds: z.array(z.uuid()).max(100).optional(),
               splitMethods: z
@@ -361,8 +368,14 @@ async function update(
                 dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
                 dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
                 categories: z
-                  .array(z.string().trim().min(1).max(80))
-                  .max(50)
+                  .array(
+                    z
+                      .string()
+                      .trim()
+                      .min(1)
+                      .max(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH),
+                  )
+                  .max(AI_REPORT_LIMITS.MAX_CATEGORIES)
                   .optional(),
                 paidByIds: z.array(z.uuid()).max(100).optional(),
                 splitMethods: z

@@ -43,7 +43,7 @@ export function createDefaultReportSpec(): ReportSpecRequest {
   };
 }
 
-const FILTER_CONTROL_DEFAULT_LABELS: Record<string, string> = {
+export const FILTER_CONTROL_DEFAULT_LABELS: Record<string, string> = {
   expenseDate: "Expense Date",
   categories: "Categories",
   paidByIds: "Paid By",
@@ -334,16 +334,29 @@ export async function saveAndRunReportTemplate(params: {
           : Array.isArray(execPayload.data?.rows)
             ? execPayload.data.rows.length
             : 0;
-      await fetchResponse(`/api/report-templates/${encodeURIComponent(saved.data.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lastRunAt: new Date().toISOString(),
-          lastRunRowCount: rowCount,
-        }),
-      });
+      const patchRes = await fetchResponse(
+        `/api/report-templates/${encodeURIComponent(saved.data.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lastRunAt: new Date().toISOString(),
+            lastRunRowCount: rowCount,
+          }),
+        },
+      );
+      if (!patchRes.ok) {
+        console.warn(
+          "[saveAndRunReportTemplate] Failed to update template run metadata",
+          { templateId: saved.data.id, status: patchRes.status },
+        );
+      }
     }
-  } catch {
+  } catch (err) {
+    console.warn(
+      "[saveAndRunReportTemplate] Post-save run metadata update failed",
+      { templateId: saved.data.id, error: err },
+    );
     return saved;
   }
   return saved;

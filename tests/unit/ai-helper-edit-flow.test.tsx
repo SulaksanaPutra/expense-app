@@ -243,6 +243,62 @@ describe("advanceEditFlow", () => {
     expect(cancelled.promptMeta).toBeNull();
     expect(cancelled.reply.message).toContain("Cancelled");
   });
+
+  it.each([
+    { currency: "USD", raw: "$1,234.56", expectedCents: 123456 },
+    { currency: "EUR", raw: "€42.50", expectedCents: 4250 },
+    { currency: "EUR", raw: "€42,50", expectedCents: 4250 },
+    { currency: "EUR", raw: "EUR 1.234,56", expectedCents: 123456 },
+    { currency: "GBP", raw: "£19.99", expectedCents: 1999 },
+    { currency: "SGD", raw: "S$88.40", expectedCents: 8840 },
+    { currency: "IDR", raw: "Rp 50.000", expectedCents: 50000 },
+    { currency: "IDR", raw: "Rp 50,000", expectedCents: 50000 },
+    { currency: "JPY", raw: "¥1,200", expectedCents: 1200 },
+    { currency: "KRW", raw: "₩25,000", expectedCents: 25000 },
+    { currency: "VND", raw: "₫150.000", expectedCents: 150000 },
+  ])(
+    "accepts multi-currency EDIT_EXPENSE amount '$raw' ($currency) -> $expectedCents",
+    ({ currency, raw, expectedCents }) => {
+      const snapshot = makeSnapshot({ currency });
+      const s0 = startEditFlow("EDIT_EXPENSE", snapshot);
+      const s1 = advanceEditFlow(s0.nextSession!, "sushi", snapshot);
+      const s2 = advanceEditFlow(s1.nextSession!, EXP_2, snapshot);
+      const s3 = advanceEditFlow(s2.nextSession!, "amountCents", snapshot);
+      const done = advanceEditFlow(s3.nextSession!, raw, snapshot);
+
+      expect(done.nextSession).toBeNull();
+      expect(done.promptMeta).toBeNull();
+      expect(done.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+      expect(JSON.parse(done.reply.actionProposal?.payloadJson ?? "{}")).toMatchObject({
+        groupId: GROUP_ID_1,
+        amountCents: expectedCents,
+      });
+    },
+  );
+
+  it.each([
+    { currency: "EUR", badAmount: "-€5.00" },
+    { currency: "EUR", badAmount: "+€5.00" },
+    { currency: "IDR", badAmount: "Rp 50.50" },
+    { currency: "IDR", badAmount: "0" },
+    { currency: "USD", badAmount: "12.345" },
+    { currency: "EUR", badAmount: "1.234.56" },
+  ])(
+    "re-asks on invalid multi-currency EDIT_EXPENSE amount '$badAmount' ($currency)",
+    ({ currency, badAmount }) => {
+      const snapshot = makeSnapshot({ currency });
+      const s0 = startEditFlow("EDIT_EXPENSE", snapshot);
+      const s1 = advanceEditFlow(s0.nextSession!, "sushi", snapshot);
+      const s2 = advanceEditFlow(s1.nextSession!, EXP_2, snapshot);
+      const s3 = advanceEditFlow(s2.nextSession!, "amountCents", snapshot);
+      const retry = advanceEditFlow(s3.nextSession!, badAmount, snapshot);
+
+      expect(retry.nextSession?.stepIndex).toBe(3);
+      expect(retry.promptMeta?.fieldLabel).toBe("New amount");
+      expect(retry.reply.message.toLowerCase()).toContain("positive amount");
+      expect(retry.reply.message).toContain(EXIT_PROMPT_FRAGMENT);
+    },
+  );
 });
 
 describe("hydrateEditFlow", () => {

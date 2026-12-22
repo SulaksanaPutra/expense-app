@@ -11,12 +11,15 @@ import {
   type AiReportInspectedTarget,
 } from "@/utils/ai-report-ui-types";
 import {
+  AI_REPORT_STATUS_REASON,
   REPORT_DATASET,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
   REPORT_TIME_WINDOW,
 } from "@/types/report-templates";
 import {
+  builderCooldownState,
+  quickChatCooldownState,
   REPORT_FALLBACK_REASON,
   REPORT_RESPONSE_SOURCE,
   buildContextHandshakeMessages,
@@ -421,10 +424,140 @@ describe("ai-report-client", () => {
     });
   });
 
+  describe("per-surface cooldown isolation and localhost offline detection", () => {
+    it("isolates default cooldown state between Builder and Quick Chat", async () => {
+      globalThis.fetch = vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: "Unavailable" }), {
+            status: 503,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ) as unknown as typeof fetch;
+
+      await sendReportBuilderMessage({
+        messages: [
+          {
+            role: "user",
+            content: "why did spending spike and suggest where to cut back",
+          },
+        ],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        isOnline: () => true,
+        now: () => 1_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(isReportLiveCooldownActive(30_000, builderCooldownState)).toBe(
+        true,
+      );
+      expect(isReportLiveCooldownActive(30_000, quickChatCooldownState)).toBe(
+        false,
+      );
+
+      // Resetting builderCooldownState only should leave quickChatCooldownState untouched
+      await sendQuickReportChatMessage({
+        messages: [
+          {
+            role: "user",
+            content: "why did spending spike and suggest where to cut back",
+          },
+        ],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        isOnline: () => true,
+        now: () => 2_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(isReportLiveCooldownActive(30_000, quickChatCooldownState)).toBe(
+        true,
+      );
+      resetReportLiveCooldown(builderCooldownState);
+      expect(isReportLiveCooldownActive(30_000, builderCooldownState)).toBe(
+        false,
+      );
+      expect(isReportLiveCooldownActive(30_000, quickChatCooldownState)).toBe(
+        true,
+      );
+
+      // Calling resetReportLiveCooldown() without arguments resets both surfaces
+      resetReportLiveCooldown();
+      expect(isReportLiveCooldownActive(30_000, quickChatCooldownState)).toBe(
+        false,
+      );
+    });
+
+    it("respects navigator.onLine === false even on localhost without dev bypass", async () => {
+      const fetchMock = vi.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      const originalWindow = globalThis.window;
+      const originalNavigator = globalThis.navigator;
+
+      Object.defineProperty(globalThis, "window", {
+        value: { location: { hostname: "localhost" } },
+        configurable: true,
+      });
+      Object.defineProperty(globalThis, "navigator", {
+        value: { onLine: false },
+        configurable: true,
+      });
+
+      try {
+        const res = await sendReportBuilderMessage({
+          messages: [
+            {
+              role: "user",
+              content: "why did spending spike and suggest where to cut back",
+            },
+          ],
+          currentSpec: makeBaseSpec(),
+          anchorCycleSlug: ANCHOR_CYCLE,
+          now: () => 1_000,
+          cooldownMs: 60_000,
+        });
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(res.ok).toBe(true);
+        if (res.ok) {
+          expect(res.fallbackReason).toBe(REPORT_FALLBACK_REASON.OFFLINE);
+          expect(res.rejectedOffline).toBe(true);
+        }
+        expect(isReportLiveCooldownActive(30_000, builderCooldownState)).toBe(
+          true,
+        );
+        expect(isReportLiveCooldownActive(30_000, quickChatCooldownState)).toBe(
+          false,
+        );
+      } finally {
+        Object.defineProperty(globalThis, "window", {
+          value: originalWindow,
+          configurable: true,
+        });
+        Object.defineProperty(globalThis, "navigator", {
+          value: originalNavigator,
+          configurable: true,
+        });
+      }
+    });
+  });
+
   describe("probeReportLiveAi", () => {
-    it("clears active cooldown on 200 success", async () => {
+    it("calls GET /api/ai/reports/status with AbortSignal and clears active cooldown when liveAvailable is true", async () => {
       const fetchMock = vi.fn<typeof fetch>(
-        async () => new Response(JSON.stringify({ data: {} }), { status: 200 }),
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                liveAvailable: true,
+                reason: AI_REPORT_STATUS_REASON.OK,
+              },
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          ),
       );
       globalThis.fetch = fetchMock;
       const cooldownState: AiReportCooldownState = {
@@ -433,7 +566,7 @@ describe("ai-report-client", () => {
       };
 
       const res = await probeReportLiveAi({
-        anchorCycleSlug: ANCHOR_CYCLE,
+        anchorCycleSlug: "",
         cooldownState,
         isOnline: () => true,
       });
@@ -441,6 +574,192 @@ describe("ai-report-client", () => {
       expect(res).toEqual({ ok: true });
       expect(isReportLiveCooldownActive(Date.now(), cooldownState)).toBe(false);
       expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] ?? [];
+      expect(url).toBe("/api/ai/reports/status");
+      expect(init?.method).toBe("GET");
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(init?.body).toBeUndefined();
+    });
+
+    it("records UPSTREAM_UNAVAILABLE cooldown when MISSING_API_KEY is returned", async () => {
+      const fetchMock = vi.fn<typeof fetch>(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                liveAvailable: false,
+                reason: AI_REPORT_STATUS_REASON.MISSING_API_KEY,
+              },
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          ),
+      );
+      globalThis.fetch = fetchMock;
+      const cooldownState: AiReportCooldownState = { untilMs: 0, reason: null };
+
+      const res = await probeReportLiveAi({
+        cooldownState,
+        isOnline: () => true,
+        now: () => 1_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(res).toEqual({
+        ok: false,
+        reason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      });
+      expect(isReportLiveCooldownActive(30_000, cooldownState)).toBe(true);
+      expect(cooldownState.reason).toBe(
+        REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      );
+    });
+
+    it("records UPSTREAM_UNAVAILABLE cooldown when ALL_MODELS_COOLING_DOWN is returned", async () => {
+      const fetchMock = vi.fn<typeof fetch>(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                liveAvailable: false,
+                reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+              },
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          ),
+      );
+      globalThis.fetch = fetchMock;
+      const cooldownState: AiReportCooldownState = { untilMs: 0, reason: null };
+
+      const res = await probeReportLiveAi({
+        cooldownState,
+        isOnline: () => true,
+        now: () => 2_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(res).toEqual({
+        ok: false,
+        reason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      });
+      expect(isReportLiveCooldownActive(30_000, cooldownState)).toBe(true);
+      expect(cooldownState.reason).toBe(
+        REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+      );
+    });
+
+    it("records UPSTREAM_UNAVAILABLE cooldown on non-OK HTTP responses or missing liveAvailable payload", async () => {
+      for (const responseFactory of [
+        () =>
+          new Response(JSON.stringify({ error: "Unavailable" }), {
+            status: 503,
+            headers: { "Content-Type": "application/json" },
+          }),
+        () =>
+          new Response(JSON.stringify({ error: "Unauthorized" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+          }),
+        () =>
+          new Response(JSON.stringify({ data: {} }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        () =>
+          new Response("not-json", {
+            status: 200,
+            headers: { "Content-Type": "text/plain" },
+          }),
+      ]) {
+        globalThis.fetch = vi.fn<typeof fetch>(async () => responseFactory());
+        const cooldownState: AiReportCooldownState = {
+          untilMs: 0,
+          reason: null,
+        };
+
+        const res = await probeReportLiveAi({
+          cooldownState,
+          isOnline: () => true,
+          now: () => 3_000,
+          cooldownMs: 60_000,
+        });
+
+        expect(res).toEqual({
+          ok: false,
+          reason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        });
+        expect(isReportLiveCooldownActive(30_000, cooldownState)).toBe(true);
+      }
+    });
+
+    it("returns OFFLINE without calling fetch when client is offline", async () => {
+      const fetchMock = vi.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      const cooldownState: AiReportCooldownState = { untilMs: 0, reason: null };
+
+      const res = await probeReportLiveAi({
+        cooldownState,
+        isOnline: () => false,
+        now: () => 4_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(res).toEqual({
+        ok: false,
+        reason: REPORT_FALLBACK_REASON.OFFLINE,
+      });
+      expect(isReportLiveCooldownActive(30_000, cooldownState)).toBe(true);
+      expect(cooldownState.reason).toBe(REPORT_FALLBACK_REASON.OFFLINE);
+    });
+
+    it("records TIMEOUT cooldown on AbortError", async () => {
+      globalThis.fetch = vi.fn<typeof fetch>(async () => {
+        const abortErr = new Error("Request aborted");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      });
+      const cooldownState: AiReportCooldownState = { untilMs: 0, reason: null };
+
+      const res = await probeReportLiveAi({
+        cooldownState,
+        isOnline: () => true,
+        now: () => 5_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(res).toEqual({
+        ok: false,
+        reason: REPORT_FALLBACK_REASON.TIMEOUT,
+      });
+      expect(isReportLiveCooldownActive(30_000, cooldownState)).toBe(true);
+      expect(cooldownState.reason).toBe(REPORT_FALLBACK_REASON.TIMEOUT);
+    });
+
+    it("records NETWORK_ERROR cooldown on network rejection", async () => {
+      globalThis.fetch = vi.fn<typeof fetch>(async () => {
+        throw new TypeError("Failed to fetch");
+      });
+      const cooldownState: AiReportCooldownState = { untilMs: 0, reason: null };
+
+      const res = await probeReportLiveAi({
+        cooldownState,
+        isOnline: () => true,
+        now: () => 6_000,
+        cooldownMs: 60_000,
+      });
+
+      expect(res).toEqual({
+        ok: false,
+        reason: REPORT_FALLBACK_REASON.NETWORK_ERROR,
+      });
+      expect(isReportLiveCooldownActive(30_000, cooldownState)).toBe(true);
+      expect(cooldownState.reason).toBe(REPORT_FALLBACK_REASON.NETWORK_ERROR);
     });
   });
 });

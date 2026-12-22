@@ -6,6 +6,7 @@ import {
   isValidHelperIsoDate,
   makeHelperExplanation,
   matchHelperFlowOption,
+  parseHelperMinorUnits,
 } from "@/utils/ai-helper-shared";
 import type {
   EditFlowAction,
@@ -26,7 +27,6 @@ export type {
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const POSITIVE_AMOUNT_RE = /^\$?\s*(\d+)(?:\.(\d{1,2}))?$/;
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
 
 const EXPENSE_FIELD_OPTIONS: readonly EditFlowOption[] = [
@@ -70,15 +70,7 @@ const FLOW_TITLE: Readonly<Record<EditFlowAction, string>> = {
 };
 
 function parsePositiveMinorUnits(raw: string, currency: string | null): number | null {
-  const match = raw.trim().replace(/,/g, "").match(POSITIVE_AMOUNT_RE);
-  if (!match) return null;
-  const whole = Number(match[1]);
-  const fracRaw = match[2];
-  const isZeroDec = currency ? ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) : false;
-  if (isZeroDec && fracRaw && Number(fracRaw) > 0) return null;
-  const minor = isZeroDec ? whole : whole * 100 + Number((fracRaw ?? "").padEnd(2, "0").slice(0, 2));
-  if (!Number.isSafeInteger(minor) || minor <= 0) return null;
-  return minor;
+  return parseHelperMinorUnits(raw, currency, { allowSigned: false });
 }
 
 function formatMinorUnitsForInput(rawCents: string, currency: string | null): string | undefined {

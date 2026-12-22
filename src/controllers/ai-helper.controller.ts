@@ -9,13 +9,18 @@ import {
   type HelperRedirectProposalResource,
   type HelperStatusResponse,
 } from "@/dto/ai-helper";
+import type { DispatchContext } from "@/lib/api/dispatch";
+import { getRouterHealthSnapshot } from "@/lib/api/gemini-model-router";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { parseInput } from "@/lib/validation";
 import { aiHelperService } from "@/services/ai-helper.service";
+import { billingCyclesService } from "@/services/billing-cycles.service";
 import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
 import { usersService } from "@/services/users.service";
 import {
+  BILLING_CYCLE_STATUS,
   GROUP_STATUS,
   HELPER_ACTION_TYPE,
   HELPER_CHAT_ROLE,
@@ -34,7 +39,10 @@ import {
   SETTLEMENT_HANDLE_PROVIDER,
   SETTLEMENT_STATUS,
 } from "@/types";
-import { isDangerZoneAction } from "@/utils/ai-helper-action-registry";
+import {
+  HELPER_ACTION_REGISTRY,
+  isDangerZoneAction,
+} from "@/utils/ai-helper-action-registry";
 import {
   HELPER_PAGE_REGISTRY,
   buildHelperRedirectProposal,
@@ -64,17 +72,35 @@ function buildExplanationResponse(
 async function status(): Promise<HelperStatusResponse> {
   await authSession.getUserId();
   const hasKey = Boolean(process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim());
+  if (!hasKey) {
+    return {
+      data: HelperStatusResource.from({
+        liveAvailable: false,
+        reason: HELPER_STATUS_REASON.MISSING_API_KEY,
+      }),
+    };
+  }
+  const health = getRouterHealthSnapshot();
+  if (!health.isAnyModelAvailable) {
+    return {
+      data: HelperStatusResource.from({
+        liveAvailable: false,
+        reason: HELPER_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+      }),
+    };
+  }
   return {
     data: HelperStatusResource.from({
-      liveAvailable: hasKey,
-      reason: hasKey
-        ? HELPER_STATUS_REASON.OK
-        : HELPER_STATUS_REASON.MISSING_API_KEY,
+      liveAvailable: true,
+      reason: HELPER_STATUS_REASON.OK,
     }),
   };
 }
 
-async function chat(rawInput: unknown): Promise<HelperChatResponse> {
+async function chat(
+  rawInput: unknown,
+  context?: DispatchContext,
+): Promise<HelperChatResponse> {
   const userId = await authSession.getUserId();
 
   const helperChatRequestSchema = z
@@ -266,17 +292,45 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
 
   const request = parseInput(helperChatRequestSchema, rawInput);
 
-  const activeGroupId = request.pageSnapshot.activeGroupId;
-  if (activeGroupId && activeGroupId !== ALL_GROUPS_VALUE) {
-    await assertActiveGroupMember(
-      async () => userId,
-      (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
-    );
-  }
-
   const pageEntry = HELPER_PAGE_REGISTRY[request.pageSnapshot.pageId];
   const message = request.message.trim();
   const snapshot = request.pageSnapshot;
+
+  const activeGroupId = snapshot.activeGroupId;
+  let verifiedRole = snapshot.currentUserRole;
+  let verifiedGroupStatus = snapshot.activeGroupStatus;
+  let verifiedIsCycleLocked = false;
+  if (activeGroupId && activeGroupId !== ALL_GROUPS_VALUE) {
+    const membership = await assertActiveGroupMember(
+      async () => userId,
+      (uid) => groupMembersService.getByGroupAndUser(activeGroupId, uid),
+    );
+    const [group, cycles] = await Promise.all([
+      groupsService.getById(activeGroupId),
+      snapshot.cycleSlug !== null
+        ? billingCyclesService.listByGroup(activeGroupId)
+        : null,
+    ]);
+    verifiedRole = membership.role;
+    verifiedGroupStatus = group.status;
+    if (snapshot.cycleSlug !== null && cycles !== null) {
+      const cycleSlug = snapshot.cycleSlug;
+      const matchingCycle = cycles.find((cycle) =>
+        cycle.period_start.startsWith(cycleSlug),
+      );
+      verifiedIsCycleLocked =
+        matchingCycle?.status === BILLING_CYCLE_STATUS.CLOSED;
+    } else {
+      verifiedIsCycleLocked = false;
+    }
+  }
+
+  const serverVerifiedSnapshot = {
+    ...snapshot,
+    currentUserRole: verifiedRole,
+    activeGroupStatus: verifiedGroupStatus,
+    isCycleLocked: verifiedIsCycleLocked,
+  };
 
   const dangerPattern = new RegExp(
     HELPER_INTENT_PATTERN_SOURCE.DANGER_ZONE,
@@ -318,10 +372,7 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
     HELPER_INTENT_PATTERN_SOURCE.ADMIN_ACTION,
     HELPER_REGEX_FLAGS.CASE_INSENSITIVE,
   );
-  if (
-    snapshot.currentUserRole === MEMBER_ROLE.MEMBER &&
-    adminPattern.test(message)
-  ) {
+  if (verifiedRole === MEMBER_ROLE.MEMBER && adminPattern.test(message)) {
     return buildExplanationResponse(
       pageEntry,
       HELPER_MESSAGES.ADMIN_ROLE_DECLINE,
@@ -333,7 +384,7 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
     HELPER_REGEX_FLAGS.CASE_INSENSITIVE,
   );
   if (
-    snapshot.activeGroupStatus === GROUP_STATUS.ARCHIVED &&
+    verifiedGroupStatus === GROUP_STATUS.ARCHIVED &&
     snapshot.pageId !== HELPER_PAGE_ID.SETTINGS &&
     mutationPattern.test(message)
   ) {
@@ -352,7 +403,7 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
     HELPER_REGEX_FLAGS.CASE_INSENSITIVE,
   );
   if (
-    snapshot.isCycleLocked &&
+    verifiedIsCycleLocked &&
     snapshot.pageId === HELPER_PAGE_ID.EXPENSES &&
     expenseEditPattern.test(message) &&
     !expenseAdjustmentPattern.test(message)
@@ -365,7 +416,13 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
   }
 
   const output = await aiHelperService.generateReply(
-    { request },
+    {
+      request: {
+        ...request,
+        pageSnapshot: serverVerifiedSnapshot,
+      },
+      ...(context?.signal ? { signal: context.signal } : {}),
+    },
     async (
       query: HelperEntityLookupRequest,
     ): Promise<HelperEntityLookupOutput> => {
@@ -526,24 +583,89 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
       cycleSlug: snapshot.cycleSlug,
     });
     if (guardCheck.ok) {
-      const proposedGroupId =
+      const validatedProposal: HelperActionProposalResource =
+        guardCheck.proposal;
+      const payloadObj =
         parsedPayload &&
         typeof parsedPayload === "object" &&
-        !Array.isArray(parsedPayload) &&
-        typeof (parsedPayload as { groupId?: unknown }).groupId === "string"
-          ? (parsedPayload as { groupId: string }).groupId
+        !Array.isArray(parsedPayload)
+          ? (parsedPayload as Record<string, unknown>)
           : null;
+      const proposedGroupId =
+        typeof payloadObj?.groupId === "string" ? payloadObj.groupId : null;
       if (proposedGroupId && proposedGroupId !== activeGroupId) {
-        await assertActiveGroupMember(
+        const proposedMembership = await assertActiveGroupMember(
           async () => userId,
           (uid) => groupMembersService.getByGroupAndUser(proposedGroupId, uid),
         );
+        const entry = HELPER_ACTION_REGISTRY[validatedProposal.actionType];
+        const targetCycleSlug =
+          typeof payloadObj?.cycleSlug === "string"
+            ? payloadObj.cycleSlug
+            : typeof payloadObj?.expenseDate === "string" &&
+                /^\d{4}-\d{2}-\d{2}$/.test(payloadObj.expenseDate)
+              ? payloadObj.expenseDate.slice(0, 7)
+              : snapshot.cycleSlug;
+        const [proposedGroup, proposedCycles] = await Promise.all([
+          groupsService.getById(proposedGroupId),
+          entry.blockedWhenLocked && targetCycleSlug !== null
+            ? billingCyclesService.listByGroup(proposedGroupId)
+            : null,
+        ]);
+        if (
+          entry.requiresAdmin &&
+          proposedMembership.role === MEMBER_ROLE.MEMBER
+        ) {
+          return buildExplanationResponse(
+            pageEntry,
+            HELPER_MESSAGES.ADMIN_ROLE_DECLINE,
+          );
+        }
+        if (
+          entry.blockedWhenArchived &&
+          proposedGroup.status === GROUP_STATUS.ARCHIVED
+        ) {
+          return buildExplanationResponse(
+            pageEntry,
+            HELPER_MESSAGES.ARCHIVED_GROUP_DECLINE,
+          );
+        }
+        if (
+          entry.blockedWhenLocked &&
+          targetCycleSlug !== null &&
+          proposedCycles !== null
+        ) {
+          const matchingCycle = proposedCycles.find((cycle) =>
+            cycle.period_start.startsWith(targetCycleSlug),
+          );
+          if (matchingCycle?.status === BILLING_CYCLE_STATUS.CLOSED) {
+            const isExpenses = snapshot.pageId === HELPER_PAGE_ID.EXPENSES;
+            return buildExplanationResponse(
+              pageEntry,
+              isExpenses
+                ? HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE
+                : HELPER_MESSAGES.LOCKED_CYCLE_DECLINE,
+              isExpenses
+                ? [
+                    HELPER_MESSAGES.LOCKED_CHIP_ADJUST,
+                    HELPER_MESSAGES.LOCKED_CHIP_EXPLAIN,
+                  ]
+                : pageEntry.quickChips,
+            );
+          }
+        }
       }
-      const validatedProposal: HelperActionProposalResource =
-        guardCheck.proposal;
       return {
         data: HelperChatResource.from({
           ...output,
+          actionProposal: {
+            actionType: validatedProposal.actionType,
+            title: validatedProposal.title,
+            targetMethod: validatedProposal.targetMethod,
+            targetEndpoint: validatedProposal.targetEndpoint,
+            confirmLabel: validatedProposal.confirmLabel,
+            payloadJson: validatedProposal.payloadJson,
+          },
           actionPreviewFields: validatedProposal.previewFields,
         }),
       };

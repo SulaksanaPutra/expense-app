@@ -1,4 +1,9 @@
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import {
+  HELPER_AMOUNT_GLOBAL_PATTERN,
+  HELPER_AMOUNT_PATTERN,
+  HELPER_CURRENCY_SYMBOL_SRC,
+} from "@/utils/ai-helper-shared";
 import { formatMinorUnits } from "@/utils/money";
 
 const MONTH_NAMES = [
@@ -7,9 +12,20 @@ const MONTH_NAMES = [
 ] as const;
 
 const DATE_PATTERN = /^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,\s*\d{4})?|\d{4}-\d{2}-\d{2})$/i;
-const AMOUNT_PATTERN = /[+-]?\$[\d,]+(?:\.\d{2})?/;
-const AMOUNT_GLOBAL_PATTERN = /[+-]?\$[\d,]+(?:\.\d{2})?/g;
-const TOTAL_AMOUNT_PATTERN = /total\s*:?\s*([+-]?\$[\d,]+(?:\.\d{2})?)/i;
+const AMOUNT_SOURCE = HELPER_AMOUNT_PATTERN.source;
+const AMOUNT_PATTERN = HELPER_AMOUNT_PATTERN;
+const AMOUNT_GLOBAL_PATTERN = HELPER_AMOUNT_GLOBAL_PATTERN;
+const TOTAL_AMOUNT_PATTERN = new RegExp(`total\\s*:?\\s*(${AMOUNT_SOURCE})`, "i");
+const CYCLE_SPEND_AMOUNT_PATTERN = new RegExp(`cycle\\s+spend\\s*:?\\s*(${AMOUNT_SOURCE})`, "i");
+const LOOKS_LIKE_AMOUNT_PATTERN = new RegExp(`^(?:total\\s*:?\\s*)?${AMOUNT_SOURCE}$`, "i");
+const KPI_VALUE_PATTERN = new RegExp(`${AMOUNT_SOURCE}|[+-]?\\d+(?:\\.\\d+)?%`, "i");
+const PAID_AMOUNT_PATTERN = new RegExp(`Paid:\\s*(${AMOUNT_SOURCE})`, "i");
+const SHARE_AMOUNT_PATTERN = new RegExp(`Share:\\s*(${AMOUNT_SOURCE})`, "i");
+const NET_POSITION_AMOUNT_PATTERN = new RegExp(`Net Position\\s*(${AMOUNT_SOURCE})`, "i");
+const ZERO_BALANCE_PATTERN = new RegExp(
+  `^[+-]?${HELPER_CURRENCY_SYMBOL_SRC}\\s?0+(?:[.,]0{1,2})?$`,
+  "i",
+);
 const STATUS_LOCKED_PATTERN = /\blocked\b/i;
 const STATUS_OPEN_PATTERN = /\bopen\b/i;
 const SETTLED_PATTERN = /\bsettled\b/i;
@@ -93,7 +109,7 @@ function looksLikeStatus(text: string): boolean {
 }
 
 function looksLikeAmount(text: string): boolean {
-  return /^(?:total\s*:?\s*)?[+-]?\$[\d,]+(?:\.\d{2})?$/i.test(text);
+  return LOOKS_LIKE_AMOUNT_PATTERN.test(text);
 }
 
 function looksLikePerson(text: string): boolean {
@@ -220,7 +236,9 @@ export function explainSplitGroupCard(el: HTMLElement, snapshot: HelperPageSnaps
   let netBalance = "";
   const isSettled = SETTLED_PATTERN.test(cardText);
 
-  const spendMatch = /cycle\s+spend\s*:?\s*([+-]?\$[\d,]+(?:\.\d{2})?)/i.exec(cardText);
+  const spendMatch =
+    CYCLE_SPEND_AMOUNT_PATTERN.exec(lines.join(" ")) ??
+    CYCLE_SPEND_AMOUNT_PATTERN.exec(cardText);
   if (spendMatch?.[1]) cycleSpend = spendMatch[1];
 
   for (const line of lines) {
@@ -275,7 +293,7 @@ export function explainSummaryKpiCard(
   let label = "";
   let value = "";
   for (const line of lines) {
-    const match = /[+-]?\$[\d,]+(?:\.\d{2})?|[+-]?\d+(?:\.\d+)?%/.exec(line);
+    const match = KPI_VALUE_PATTERN.exec(line);
     if (match && !value && line.length <= 24) { value = match[0]; continue; }
     if (!label && !AMOUNT_PATTERN.test(line) && line.length <= 48) label = line;
   }
@@ -289,7 +307,7 @@ export function explainSummaryKpiCard(
     const displayLabel = label || "Net Balance";
     if (!value) return `This card shows whether ${groupName} owes you money or you owe others for ${cycleLabel}.`;
     if (value.startsWith("-")) return `This card shows your ${displayLabel} is ${value} for ${cycleLabel}, meaning you owe that amount until a settlement is confirmed.`;
-    if (value === "$0.00" || value === "+$0.00") return `This card shows your ${displayLabel} is ${value} for ${cycleLabel}, meaning balances are settled right now.`;
+    if (ZERO_BALANCE_PATTERN.test(value)) return `This card shows your ${displayLabel} is ${value} for ${cycleLabel}, meaning balances are settled right now.`;
     return `This card shows your ${displayLabel} is ${value} for ${cycleLabel}, meaning the group owes you that amount until a settlement is confirmed.`;
   }
   if (normalizedLabel.includes("total spent") || normalizedLabel.includes("total spend")) {
@@ -358,9 +376,9 @@ export function explainMemberBalanceCard(el: HTMLElement): string {
     return "This card shows a group member's paid total, share of costs, net position, and settlement status.";
   }
   const role = /\bFormer Member\b/i.test(cardText) ? "Former Member" : /\bOwner\b/i.test(cardText) ? "Owner" : /\bMember\b/i.test(cardText) ? "Member" : "";
-  const paid = /Paid:\s*([+-]?\$[\d,]+(?:\.\d{2})?)/i.exec(cardText)?.[1] ?? "";
-  const share = /Share:\s*([+-]?\$[\d,]+(?:\.\d{2})?)/i.exec(cardText)?.[1] ?? "";
-  const net = /Net Position\s*([+-]?\$[\d,]+(?:\.\d{2})?)/i.exec(cardText)?.[1] ?? "";
+  const paid = PAID_AMOUNT_PATTERN.exec(cardText)?.[1] ?? "";
+  const share = SHARE_AMOUNT_PATTERN.exec(cardText)?.[1] ?? "";
+  const net = NET_POSITION_AMOUNT_PATTERN.exec(cardText)?.[1] ?? "";
   const status = /\b(Owed to you|Owed by group|Owes group|Settled|Former)\b/i.exec(cardText)?.[1] ?? "";
   if (!rawName) return "This card shows a group member's paid total, share of costs, net position, and settlement status.";
   const rolePart = role ? ` (${role})` : "";
@@ -371,8 +389,13 @@ export function explainMemberBalanceCard(el: HTMLElement): string {
 }
 
 export function explainSettlementTransferRow(el: HTMLElement): string {
-  const cardText = cleanText(el.textContent);
-  const amount = AMOUNT_PATTERN.exec(cardText)?.[0] ?? "";
+  const joinedText = Array.from(el.querySelectorAll("div, span, p, h1, h2, h3, h4, strong"))
+    .filter((n) => n.children.length === 0)
+    .map((n) => cleanText(n.textContent))
+    .filter(Boolean)
+    .join(" ");
+  const rawText = cleanText(el.textContent);
+  const amount = AMOUNT_PATTERN.exec(joinedText)?.[0] ?? AMOUNT_PATTERN.exec(rawText)?.[0] ?? "";
   const names = Array.from(el.querySelectorAll("span"))
     .map((s) => cleanText(s.textContent))
     .filter((t) => t && !AMOUNT_PATTERN.test(t) && !/^(Mark Settled|Pay|Remind|\d+h)$/i.test(t));

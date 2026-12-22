@@ -11,7 +11,15 @@ import {
 import type { AiQuickChatDataResource } from "@/dto/ai-reports";
 import * as exportUtils from "@/utils/export";
 import { QuickReportChatDrawer } from "@/app/(app)/reports/components/quick-report-chat-drawer";
-import { resetReportLiveCooldown } from "@/app/(app)/reports/utils/ai-report-client";
+import {
+  builderCooldownState,
+  isReportLiveCooldownActive,
+  quickChatCooldownState,
+  REPORT_FALLBACK_REASON,
+  resetReportLiveCooldown,
+  sendQuickReportChatMessage,
+} from "@/app/(app)/reports/utils/ai-report-client";
+import { AI_REPORT_STATUS_REASON } from "@/types/report-templates";
 import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -270,7 +278,14 @@ describe("QuickReportChatDrawer (#246)", () => {
       .mockResolvedValueOnce(
         jsonResponse({ error: "AI service unavailable." }, 503),
       )
-      .mockResolvedValueOnce(jsonResponse({ error: "Still down." }, 503));
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: {
+            liveAvailable: false,
+            reason: AI_REPORT_STATUS_REASON.ALL_MODELS_COOLING_DOWN,
+          },
+        }),
+      );
 
     render(
       <QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />,
@@ -300,6 +315,8 @@ describe("QuickReportChatDrawer (#246)", () => {
         screen.getByTestId("quick-report-chat-reconnect-feedback").textContent,
       ).toContain(AI_REPORT_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
     });
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/ai/reports/status");
+    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe("GET");
   });
 
   it("handles 409 quota on Save as Template, local UNSUPPORTED, 429, 503 fallback, and 10-turn history cap", async () => {
@@ -408,5 +425,194 @@ describe("QuickReportChatDrawer (#246)", () => {
     await waitFor(() => {
       expect(screen.getByText("Showing 3 of 42 rows")).toBeTruthy();
     });
+  });
+
+  it("surfaces explicit error banners without mock rows when deterministic live execution fails (500, invalid JSON, network, offline)", async () => {
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={vi.fn()}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+      />,
+    );
+
+    // 1. HTTP 500 error from /api/reports/execute
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: "Database execution failed." }, 500),
+    );
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Top food spend by member this month" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      const banner = screen.getByTestId("quick-chat-banner");
+      expect(banner.textContent).toContain("Unable to run Quick Report Chat");
+      expect(banner.textContent).toContain("Database execution failed.");
+    });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText(/Sample/i)).toBeNull();
+
+    // 2. Invalid/empty JSON payload (missing data) from /api/reports/execute
+    fetchMock.mockResolvedValueOnce(jsonResponse({}, 200));
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Top food spend by member this month" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      const banner = screen.getByTestId("quick-chat-banner");
+      expect(banner.textContent).toContain("Unable to run Quick Report Chat");
+      expect(banner.textContent).toContain("invalid response");
+    });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText(/Sample/i)).toBeNull();
+
+    // 3. Network failure on /api/reports/execute
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Top food spend by member this month" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      const banner = screen.getByTestId("quick-chat-banner");
+      expect(banner.textContent).toContain("Unable to run Quick Report Chat");
+      expect(banner.textContent).toContain("Something went wrong");
+    });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText(/Sample/i)).toBeNull();
+
+    // 4. Offline deterministic execution returns warning error (status: 0) with no mock rows
+    const offlineResult = await sendQuickReportChatMessage({
+      messages: [
+        { role: "user", content: "Top food spend by member this month" },
+      ],
+      activeGroupId: "grp-1",
+      anchorCycleSlug: "2026-04",
+      isOnline: () => false,
+    });
+    expect(offlineResult.ok).toBe(false);
+    if (!offlineResult.ok) {
+      expect(offlineResult.status).toBe(0);
+      expect(offlineResult.tone).toBe("warning");
+      expect(offlineResult.title).toContain("Unable to run Quick Report Chat");
+      expect(offlineResult.description).toContain("offline");
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("isolates Quick Chat cooldown from Builder cooldown and detects offline state on localhost", async () => {
+    // Cooldown set on Builder must not block Quick Chat live requests
+    builderCooldownState.untilMs = Date.now() + 60_000;
+    builderCooldownState.reason = REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE;
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: makeReadyData() }));
+
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={vi.fn()}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+      />,
+    );
+
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Explain why spending changed across groups" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Apartment 4B")).toBeTruthy();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(isReportLiveCooldownActive(Date.now(), builderCooldownState)).toBe(
+      true,
+    );
+    expect(isReportLiveCooldownActive(Date.now(), quickChatCooldownState)).toBe(
+      false,
+    );
+
+    // Offline detection on localhost respects navigator.onLine === false
+    const onLineSpy = vi
+      .spyOn(window.navigator, "onLine", "get")
+      .mockReturnValue(false);
+    try {
+      const offlineRes = await sendQuickReportChatMessage({
+        messages: [
+          {
+            role: "user",
+            content: "Explain why spending changed across groups",
+          },
+        ],
+        anchorCycleSlug: "2026-04",
+      });
+      expect(offlineRes.ok).toBe(true);
+      if (offlineRes.ok) {
+        expect(offlineRes.fallbackReason).toBe(REPORT_FALLBACK_REASON.OFFLINE);
+        expect(offlineRes.rejectedOffline).toBe(true);
+      }
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      onLineSpy.mockRestore();
+    }
+  });
+
+  it("restores user prompt input on non-abort error without overwriting newly typed text", async () => {
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={vi.fn()}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+      />,
+    );
+
+    const input = screen.getByTestId(
+      "quick-chat-composer-input",
+    ) as HTMLTextAreaElement;
+
+    // 1. Restore typed prompt when request returns 429
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: "Rate limit exceeded." }, 429),
+    );
+    fireEvent.change(input, {
+      target: { value: "Explain why our dining spend jumped" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("quick-chat-banner").textContent).toContain(
+        "AI rate limit reached",
+      );
+      expect(input.value).toBe("Explain why our dining spend jumped");
+    });
+
+    // 2. Do not overwrite newly typed prompt when an in-flight request fails
+    const deferred: { resolve: ((res: Response) => void) | null } = {
+      resolve: null,
+    };
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        deferred.resolve = resolve;
+      }),
+    );
+    fireEvent.change(input, {
+      target: { value: "First failing question" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      expect(input.value).toBe("");
+    });
+
+    fireEvent.change(input, {
+      target: { value: "New draft question" },
+    });
+    deferred.resolve?.(jsonResponse({ error: "Bad request." }, 400));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("quick-chat-banner").textContent).toContain(
+        "Bad request.",
+      );
+    });
+    expect(input.value).toBe("New draft question");
   });
 });

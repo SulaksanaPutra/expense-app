@@ -75,11 +75,14 @@ describe("route-catchall-body-and-cache", () => {
       },
     );
     expect(mergedRes.status).toBe(200);
-    expect(ctrl.expensesUpdate).toHaveBeenCalledWith({
-      expenseId: "param-id",
-      source: "query",
-      title: "Dinner",
-    });
+    expect(ctrl.expensesUpdate).toHaveBeenCalledWith(
+      {
+        expenseId: "param-id",
+        source: "query",
+        title: "Dinner",
+      },
+      { signal: expect.any(AbortSignal) },
+    );
 
     ctrl.expensesUpdate.mockClear();
     const nonJsonRes = await app.request("/api/expenses/e2", {
@@ -88,7 +91,10 @@ describe("route-catchall-body-and-cache", () => {
       body: "{not json",
     });
     expect(nonJsonRes.status).toBe(200);
-    expect(ctrl.expensesUpdate).toHaveBeenCalledWith({ expenseId: "e2" });
+    expect(ctrl.expensesUpdate).toHaveBeenCalledWith(
+      { expenseId: "e2" },
+      { signal: expect.any(AbortSignal) },
+    );
 
     ctrl.expensesUpdate.mockClear();
     const blankJsonRes = await app.request("/api/expenses/e3", {
@@ -97,7 +103,10 @@ describe("route-catchall-body-and-cache", () => {
       body: "   ",
     });
     expect(blankJsonRes.status).toBe(200);
-    expect(ctrl.expensesUpdate).toHaveBeenCalledWith({ expenseId: "e3" });
+    expect(ctrl.expensesUpdate).toHaveBeenCalledWith(
+      { expenseId: "e3" },
+      { signal: expect.any(AbortSignal) },
+    );
 
     ctrl.expensesUpdate.mockClear();
     const arrayJsonRes = await app.request("/api/expenses/e4", {
@@ -106,7 +115,10 @@ describe("route-catchall-body-and-cache", () => {
       body: JSON.stringify([1, 2, 3]),
     });
     expect(arrayJsonRes.status).toBe(200);
-    expect(ctrl.expensesUpdate).toHaveBeenCalledWith({ expenseId: "e4" });
+    expect(ctrl.expensesUpdate).toHaveBeenCalledWith(
+      { expenseId: "e4" },
+      { signal: expect.any(AbortSignal) },
+    );
 
     ctrl.expensesUpdate.mockClear();
     const stringJsonRes = await app.request("/api/expenses/e4b", {
@@ -115,7 +127,10 @@ describe("route-catchall-body-and-cache", () => {
       body: JSON.stringify("hello"),
     });
     expect(stringJsonRes.status).toBe(200);
-    expect(ctrl.expensesUpdate).toHaveBeenCalledWith({ expenseId: "e4b" });
+    expect(ctrl.expensesUpdate).toHaveBeenCalledWith(
+      { expenseId: "e4b" },
+      { signal: expect.any(AbortSignal) },
+    );
 
     const badJsonRes = await app.request("/api/expenses/e5", {
       method: "PATCH",
