@@ -1,5 +1,4 @@
-import { parseCurrencyInputToMinorUnits } from "@/utils/money";
-import { formatMinorUnitsPlain } from "./expense-modal-helpers";
+import { formatMinorUnitsDecimal, parseCurrencyInputToMinorUnits } from "@/utils/money";
 
 export function computeTaxTipExactAllocation(params: {
   selectedMemberIds: readonly string[];
@@ -111,7 +110,7 @@ export function computeTaxTipExactAllocation(params: {
 
   const nextExact: Record<string, string> = { ...exactInputs };
   for (const item of allocations) {
-    nextExact[item.id] = formatMinorUnitsPlain(
+    nextExact[item.id] = formatMinorUnitsDecimal(
       item.dish + item.floorExtra,
       baseCurrency,
     );
@@ -119,6 +118,6 @@ export function computeTaxTipExactAllocation(params: {
   return {
     ok: true,
     nextExact,
-    newTotalFormatted: formatMinorUnitsPlain(newTotalCents, baseCurrency),
+    newTotalFormatted: formatMinorUnitsDecimal(newTotalCents, baseCurrency),
   };
 }

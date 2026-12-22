@@ -32,7 +32,6 @@ export { useIsDesktop } from "@/components/shell/hooks/use-is-desktop";
 export {
   formatCycleRangePill,
   formatShortCycleLabel,
-  stepCycleSlugSafe,
 } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 
 export function useDashboardLedgerState(params: {

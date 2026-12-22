@@ -8,6 +8,7 @@ import {
   matchHelperFlowOption,
   parseHelperMinorUnits,
 } from "@/utils/ai-helper-shared";
+import { formatMinorUnitsDecimal } from "@/utils/money";
 import type {
   EditFlowAction,
   EditFlowOption,
@@ -27,7 +28,6 @@ export type {
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
 
 const EXPENSE_FIELD_OPTIONS: readonly EditFlowOption[] = [
   { label: "Merchant / Description", value: "description" },
@@ -78,8 +78,7 @@ function formatMinorUnitsForInput(rawCents: string, currency: string | null): st
   if (!/^\d+$/.test(trimmed)) return undefined;
   const cents = Number(trimmed);
   if (!Number.isSafeInteger(cents) || cents <= 0) return undefined;
-  const isZeroDec = currency ? ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) : false;
-  return isZeroDec ? String(cents) : (cents / 100).toFixed(2);
+  return formatMinorUnitsDecimal(cents, currency ?? "USD");
 }
 
 function scoreMatch(haystack: string, query: string): number {

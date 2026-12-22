@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
@@ -16,14 +15,12 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { DeleteAccountResponse } from "@/dto/account";
 import type { ListGroupBalancesResponse } from "@/dto/group-balances";
 import type { ListGroupsResponse } from "@/dto/groups";
-import {
-  extractApiErrorMessage,
-  fetchJsonOrEmptyList,
-  fetchResponse,
-  parseJsonSafe,
-} from "@/utils/http";
+import { fetchJsonOrEmptyList, fetchResponse} from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
-import { computeAccountBalances } from "@/app/(app)/settings/utils/constants";
+import {
+  computeAccountBalances,
+  parseJsonResponse,
+} from "@/app/(app)/settings/utils/constants";
 
 export interface AccountDangerZoneProps {
   balances: ReturnType<typeof computeAccountBalances>["balances"];
@@ -35,7 +32,6 @@ export function AccountDangerZone({
   balances,
   embedded = false,
 }: AccountDangerZoneProps) {
-  const router = useRouter();
   const [refreshedState, setRefreshedState] = React.useState<{
     source: AccountDangerZoneProps["balances"];
     balances: AccountDangerZoneProps["balances"];
@@ -55,7 +51,7 @@ export function AccountDangerZone({
     try {
       const [balancesRes, groupsRes] = await Promise.all([
         fetchJsonOrEmptyList<ListGroupBalancesResponse>("/api/group-balances"),
-        fetchJsonOrEmptyList<ListGroupsResponse>("/api/groups"),
+        fetchJsonOrEmptyList<ListGroupsResponse>("/api/groups?pageSize=100"),
       ]);
       const computed = computeAccountBalances(balancesRes.data, groupsRes.data);
       setRefreshedState({ source: balances, balances: computed.balances });
@@ -106,23 +102,21 @@ export function AccountDangerZone({
       const response = await fetchResponse("/api/account", {
         method: "DELETE",
       });
-      const payload = await parseJsonSafe<
+      const payload = await parseJsonResponse<
         Partial<DeleteAccountResponse> & { error?: string }
-      >(response, {});
+      >(response);
 
       if (!response.ok) {
         setError(
-          extractApiErrorMessage(
-            payload,
+          payload.error ||
             "Unable to delete your account while unsettled balances remain.",
-          ),
         );
         setIsDeleting(false);
         return;
       }
 
       setConfirmOpen(false);
-      router.push("/login");
+      window.location.assign("/login");
     } catch (err) {
       setError(
         err instanceof Error && err.message

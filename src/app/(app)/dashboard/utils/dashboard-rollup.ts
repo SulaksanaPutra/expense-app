@@ -15,7 +15,6 @@ export {
   getBillingCycleWindow,
   getUserShareCents,
   isBillingCycleClosedForWindow,
-  stepCycleSlugSafe,
 } from "@/app/(app)/dashboard/utils/dashboard-cycles";
 
 export function createEmptyKpiSummary(

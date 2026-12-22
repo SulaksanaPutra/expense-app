@@ -202,7 +202,7 @@ export function ProgressRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#f0f0f0"
+          stroke="var(--color-divider-soft)"
           strokeWidth={strokeWidth}
         />
         <circle

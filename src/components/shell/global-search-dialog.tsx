@@ -170,7 +170,10 @@ export function GlobalSearchDialog() {
   }, [groups, searchResultData, shellGroupById, trimmedSearchQuery]);
 
   const visibleSearchExpenses =
-    searchOpen && trimmedSearchQuery.length > 0 && searchResultData
+    searchOpen &&
+    trimmedSearchQuery.length > 0 &&
+    searchResultData &&
+    searchResultData.query === trimmedSearchQuery
       ? searchResultData.expenses
       : [];
   const visibleSearchError =

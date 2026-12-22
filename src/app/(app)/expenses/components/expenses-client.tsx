@@ -6,6 +6,7 @@ import { useIsDesktop } from "@/components/shell/hooks/use-is-desktop";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
+import { stepCycleSlug } from "@/utils/cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
@@ -25,7 +26,6 @@ import {
   parseOwnershipParam,
   parseSortParam,
   parseStatusParam,
-  stepCycleSlugSafe,
   useExpensesFilters,
   useExpensesLedgerState,
 } from "../hooks/use-expenses-ledger";
@@ -206,7 +206,7 @@ export function ExpensesClient({
   const cycleLabel = formatCycleLabel(cycle);
   const cycleShortLabel = formatCycleLabel(cycle, "short");
   const prevCycleShort = formatCycleLabel(
-    stepCycleSlugSafe(cycle, -1),
+    stepCycleSlug(cycle, -1),
     "short",
   ).split(" ")[0];
   const hasActiveFilters =

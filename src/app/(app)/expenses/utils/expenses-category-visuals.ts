@@ -1,4 +1,4 @@
-import { formatShortMonthDay, formatUtcDate } from "@/utils/date";
+import { formatShortMonthDay } from "@/utils/date";
 import type * as React from "react";
 import {
   Film,
@@ -11,7 +11,6 @@ import {
   Zap,
 } from "lucide-react";
 import type { SelectOptionProps } from "@/components/ui/select";
-import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
 
 export const QUICK_FILTER_CATEGORIES = [
   {
@@ -125,56 +124,10 @@ export function getCategoryDotColor(category: string): string {
   return "var(--color-outline)";
 }
 
-export function formatShortDate(isoDate: string): string {
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoDate;
-  }
-  return formatUtcDate(parsed, { month: "short", day: "2-digit", year: "numeric" }, isoDate);
-}
-
 export function formatMobileDate(isoDate: string): string {
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) {
     return isoDate;
   }
   return formatShortMonthDay(parsed, isoDate);
-}
-
-export function formatSplitLabel(
-  method: ExpenseResource["splitMethod"],
-  splitBreakdown: readonly ExpenseSplitItemResource[],
-  currentUserId: string,
-): string {
-  const count = splitBreakdown.length;
-  if (method === "EQUAL") {
-    if (count === 2) return "2-Way (50/50)";
-    if (count > 0) {
-      const pct = 100 / count;
-      const pctStr = Number.isInteger(pct) ? String(pct) : pct.toFixed(1);
-      return `${count}-Way Equal (${pctStr}%)`;
-    }
-    return "Equal Split";
-  }
-  if (method === "PERCENTAGE") {
-    const userItem = splitBreakdown.find((b) => b.userId === currentUserId);
-    if (userItem?.percentage !== undefined) {
-      return `${count}-Way Custom (${userItem.percentage}%)`;
-    }
-    return `${count}-Way Percentage`;
-  }
-  if (method === "SHARES") {
-    const totalShares = splitBreakdown.reduce(
-      (sum, item) => sum + (item.shares ?? 0),
-      0,
-    );
-    const userShares = splitBreakdown.find(
-      (b) => b.userId === currentUserId,
-    )?.shares;
-    if (totalShares > 0 && userShares !== undefined) {
-      return `${userShares}/${totalShares} Shares`;
-    }
-    return `${count}-Way Shares`;
-  }
-  return "Itemized Custom";
 }

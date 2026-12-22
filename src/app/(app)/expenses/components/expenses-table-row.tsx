@@ -18,10 +18,10 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import type { DropdownItemProps } from "@/components/ui/select";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
+import { formatShortDate } from "@/utils/date";
 import { formatMinorUnits } from "@/utils/money";
+import { formatSplitLabel } from "@/utils/split-format";
 import {
-  formatShortDate,
-  formatSplitLabel,
   getExpenseCategoryVisual,
 } from "@/app/(app)/expenses/utils/expenses-category-visuals";
 import {

@@ -1,3 +1,4 @@
+import { formatMinorUnitsDecimal } from "@/utils/money";
 import type { SelectOptionProps } from "@/components/ui/select";
 import type { ShellMembershipResource, ShellUserResource } from "@/dto/shell";
 import type { UserSettingResource } from "@/dto/user-settings";
@@ -8,7 +9,6 @@ import {
   buildInitialGroupState,
   CATEGORY_OPTIONS,
   EXPENSE_CATEGORIES,
-  formatMinorUnitsPlain,
   getTodayIsoDate,
 } from "./expense-modal-helpers";
 
@@ -85,7 +85,7 @@ export function buildExpenseInitialSeed(params: {
     }
     return {
       ...base,
-      amountInput: `-${formatMinorUnitsPlain(expense.amountCents, bc)}`,
+      amountInput: `-${formatMinorUnitsDecimal(expense.amountCents, bc)}`,
       description: `Adjustment: ${expense.description}`.slice(0, 200),
       expenseDate: getTodayIsoDate(),
       exactInputs: negatedExact,

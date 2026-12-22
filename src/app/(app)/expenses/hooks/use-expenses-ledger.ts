@@ -486,6 +486,5 @@ export {
   parseOwnershipParam,
   parseSortParam,
   parseStatusParam,
-  stepCycleSlugSafe,
 } from "@/app/(app)/expenses/utils/expenses-rollup";
 export { useExpensesFilters } from "./use-expenses-filters";

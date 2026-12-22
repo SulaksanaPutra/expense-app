@@ -371,6 +371,26 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
       ),
     ).toBeInTheDocument();
   });
+
+  it("omits '2FA Enforced' when googleConnected is true and twoFactorEnforced is false", () => {
+    render(
+      <SecuritySessionsCard
+        initialData={{
+          ...SECURITY_FIXTURE,
+          sso: {
+            googleConnected: true,
+            email: "sso@example.com",
+            providerLabel: "Google Workspace SSO",
+            statusLabel: "Connected",
+            twoFactorEnforced: false,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Connected as sso@example.com")).toBeInTheDocument();
+    expect(screen.queryByText(/2FA Enforced/i)).not.toBeInTheDocument();
+  });
 });
 
 describe("404 RECORD_NOT_FOUND empty-collection contract", () => {

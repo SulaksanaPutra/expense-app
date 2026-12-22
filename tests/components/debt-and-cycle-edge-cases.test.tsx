@@ -7,7 +7,6 @@ import {
   getNextSettlementDate,
   getUserShareCents,
   isBillingCycleClosedForWindow,
-  stepCycleSlugSafe,
 } from "@/app/(app)/dashboard/utils/dashboard-cycles";
 import {
   computeDashboardKpiSummary,
@@ -34,6 +33,7 @@ import {
   getCurrentCycleSlug,
   isValidCycleSlug,
   parseCycleParam,
+  stepCycleSlug,
   stepCycleSlug,
 } from "@/utils/cycles";
 import { formatCycleLabel } from "@/utils/url-state";
@@ -861,8 +861,8 @@ describe("billing cycle anchor day and UTC boundary edge cases", () => {
       expect(stepCycleSlug("2024-02", 12)).toBe("2025-02");
       expect(stepCycleSlug("2026-01", -13)).toBe("2024-12");
 
-      expect(stepCycleSlugSafe("2025-12", 1)).toBe("2026-01");
-      expect(stepCycleSlugSafe("2026-01", -1)).toBe("2025-12");
+      expect(stepCycleSlug("2025-12", 1)).toBe("2026-01");
+      expect(stepCycleSlug("2026-01", -1)).toBe("2025-12");
     });
 
     it("computes December date ranges and next settlement dates across the year rollover", () => {

@@ -4,7 +4,7 @@ import type { ShellMembershipResource, ShellUserResource } from "@/dto/shell";
 import type { UserSettingResource } from "@/dto/user-settings";
 import type { GroupResource } from "@/dto/groups";
 import type { ExpenseResource } from "@/dto/expenses";
-import { getCurrencyMinorDigits } from "@/utils/money";
+import { formatMinorUnitsDecimal } from "@/utils/money";
 
 export const EXPENSE_CATEGORIES = [
   "Groceries",
@@ -94,15 +94,6 @@ export function isValidIsoDateInput(value: string): boolean {
     dt.getUTCMonth() === m - 1 &&
     dt.getUTCDate() === d
   );
-}
-
-export function formatMinorUnitsPlain(
-  minorUnits: number,
-  currency: string,
-): string {
-  const digits = getCurrencyMinorDigits(currency);
-  const divisor = 10 ** digits;
-  return (minorUnits / divisor).toFixed(digits);
 }
 
 export function formatFileSize(bytes: number): string {
@@ -277,7 +268,7 @@ export function buildInitialEditState(
   const baseDefaults = buildInitialGroupState(group, members, currentUser);
   const activeMemberSet = new Set(members.map((m) => m.id));
   const baseCurrency = group?.baseCurrency ?? expense.currency;
-  const amountInput = formatMinorUnitsPlain(expense.amountCents, baseCurrency);
+  const amountInput = formatMinorUnitsDecimal(expense.amountCents, baseCurrency);
 
   const breakdownByUserId = new Map(
     expense.splitBreakdown.map((item) => [item.userId, item]),
@@ -306,7 +297,7 @@ export function buildInitialEditState(
               100
             : (equalMap.get(m.id) ?? 0);
       percentageInputs[m.id] = String(derivedPct);
-      exactInputs[m.id] = formatMinorUnitsPlain(entry.shareCents, baseCurrency);
+      exactInputs[m.id] = formatMinorUnitsDecimal(entry.shareCents, baseCurrency);
       shareInputs[m.id] = String(
         entry.shares !== undefined ? entry.shares : (m.shareUnits ?? 1),
       );

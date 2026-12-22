@@ -14,6 +14,7 @@ import {
   convertMinorUnitsToCurrency,
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
+  formatMinorUnitsDecimal,
 } from "@/utils/money";
 import { computeSplitPreview } from "@/utils/split-preview";
 import {
@@ -24,7 +25,6 @@ import {
   buildInitialEditState,
   buildInitialGroupState,
   computeEqualSharePercentages,
-  formatMinorUnitsPlain,
   generateIdempotencyKey,
   isValidIsoDateInput,
   RECEIPT_POLICY_THRESHOLD_CENTS,
@@ -463,7 +463,7 @@ export function useExpenseModalState({
             return [
               m.id,
               cents !== undefined
-                ? formatMinorUnitsPlain(cents, baseCurrency)
+                ? formatMinorUnitsDecimal(cents, baseCurrency)
                 : "",
             ];
           }),
