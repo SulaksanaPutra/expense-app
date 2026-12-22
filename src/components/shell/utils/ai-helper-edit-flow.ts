@@ -185,25 +185,31 @@ export function detectEditFlowIntent(
 ): EditFlowAction | null {
   const norm = message.trim().toLowerCase();
   if (!norm) return null;
+  const politePrefix =
+    "(?:(?:please|can\\s+you|could\\s+you|would\\s+you|help\\s+me|i\\s+want\\s+to|i\\s+need\\s+to)\\s+(?:help\\s+me\\s+)?)?";
+  const editVerb = "(?:edit|update|modify|change|fix)";
   if (
     pageId === "expenses" &&
-    /^(edit|update|modify|change)\s+(?:an?\s+|existing\s+)?expense$/.test(norm)
+    (new RegExp(
+      `^${politePrefix}${editVerb}\\s+(?:(?:an?|the|my|existing|this|that)\\s+)?(?:[\\w-]+\\s+){0,4}(?:expense|amount|category|description|merchant|name|date|ride|dinner|lunch|coffee|breakfast|bill)\\b`,
+    ).test(norm) ||
+      /\bwrong\s+(?:amount|category|description|name|date)\b/i.test(norm))
   ) {
     return "EDIT_EXPENSE";
   }
   if (
     pageId === "split-groups" &&
-    /^(edit|update|modify|change)\s+(?:a\s+|existing\s+)?(?:split\s+)?group$/.test(
-      norm,
-    )
+    new RegExp(
+      `^${politePrefix}(?:${editVerb}|rename)\\s+(?:(?:an?|the|my|existing|archived)\\s+)?(?:[\\w-]+\\s+){0,3}(?:split\\s+)?group\\b`,
+    ).test(norm)
   ) {
     return "EDIT_GROUP";
   }
   if (
     pageId === "settings" &&
-    /^(edit|update|modify|change)\s+(?:a\s+|existing\s+)?(?:settlement\s+|payout\s+)?handle$/.test(
-      norm,
-    )
+    new RegExp(
+      `^${politePrefix}${editVerb}\\s+(?:(?:an?|the|my|existing)\\s+)?(?:settlement\\s+|payout\\s+)?handle\\b`,
+    ).test(norm)
   ) {
     return "EDIT_SETTLEMENT_HANDLE";
   }
@@ -404,6 +410,15 @@ export function startEditFlow(
   }
 
   if (action === "EDIT_GROUP") {
+    if (snapshot.currentUserRole === "MEMBER") {
+      return {
+        reply: makeHelperExplanation(
+          "Only a group Admin can edit or rename split group settings.",
+        ),
+        nextSession: null,
+        promptMeta: null,
+      };
+    }
     if (!snapshot.groups || snapshot.groups.length === 0) {
       return {
         reply: makeHelperExplanation(
@@ -659,7 +674,11 @@ export function advanceEditFlow(
   snapshot: HelperPageSnapshotRequest,
 ): EditFlowStepResult {
   const trimmed = input.trim();
-  if (/^(cancel|stop|exit)$/i.test(trimmed)) {
+  if (
+    /^(cancel(?:\s+edit)?|stop|exit|never\s*mind|forget\s+it|abort)$/i.test(
+      trimmed,
+    )
+  ) {
     return {
       reply: makeHelperExplanation(
         "Cancelled. What would you like to do next?",
@@ -706,7 +725,16 @@ export function advanceEditFlow(
         "select",
         { options, placeholder: "Select an expense" },
       );
-      const picked = matchHelperFlowOption(trimmed, options);
+      const trimmedPrefix = trimmed.split(" (")[0]?.trim().toLowerCase() ?? "";
+      const picked =
+        matchHelperFlowOption(trimmed, options) ??
+        (trimmedPrefix.length >= 2
+          ? (options.find(
+              (opt) =>
+                (opt.label.split(" (")[0]?.trim().toLowerCase() ?? "") ===
+                trimmedPrefix,
+            ) ?? null)
+          : null);
       if (!picked) {
         return invalidEditStepReply(
           session,

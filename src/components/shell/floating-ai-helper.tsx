@@ -441,8 +441,15 @@ export function FloatingAiHelper() {
           );
         }
 
+        const isRetweakCancel =
+          Boolean(activeProposalEntry) &&
+          result.responseSource === HELPER_RESPONSE_SOURCE.INTERNAL &&
+          result.data.kind === "EXPLANATION" &&
+          result.data.message === "Cancelled. What would you like to do next?";
+
         const supersededProposalId =
-          activeProposalEntry && result.data.kind === "ACTION_PROPOSAL"
+          activeProposalEntry &&
+          (result.data.kind === "ACTION_PROPOSAL" || isRetweakCancel)
             ? activeProposalEntry.id
             : null;
 
@@ -512,7 +519,6 @@ export function FloatingAiHelper() {
     if (!effectiveSnapshot || isReconnecting) return;
     setIsReconnecting(true);
     setReconnectFeedback(null);
-    resetHelperLiveCooldown();
     try {
       const probe = await probeLiveAi(effectiveSnapshot);
       if (probe.ok) {

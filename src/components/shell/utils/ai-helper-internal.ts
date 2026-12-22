@@ -9,6 +9,7 @@ import { buildHelperRedirectProposal } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 import {
   formatHelperMinorUnits,
+  isValidHelperIsoDate,
   makeHelperExplanation,
 } from "@/utils/ai-helper-shared";
 import {
@@ -26,6 +27,7 @@ import {
 import {
   advanceGuidedFlow,
   detectGuidedFlowIntent,
+  hydrateGuidedFlow,
   startGuidedFlow,
   type GuidedFlowSession,
   type GuidedFlowStepResult,
@@ -133,26 +135,56 @@ const EXPENSE_ADJUSTMENT_RE = new RegExp(
 );
 const UUID_RE =
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
+const ISO_DATE_INLINE_RE = /\b(\d{4}-\d{2}-\d{2})\b/;
 const OUT_OF_SCOPE_RE =
   /\b(trends?|forecast(?:s|ing)?|predict(?:ion|ions)?|project(?:ion|ions)?|compar(?:e|ison|ing)|year[\s-]over[\s-]year|month[\s-]over[\s-]month|percentage\s+change|tax(?:es)?|invest(?:ment|ing|ments)?|stock(?:s)?|crypto|weather)\b/i;
 const CREATE_EXPENSE_RE =
-  /\b(add|create|log|record|new)\s+(?:an?\s+|shared\s+)?expense\b/i;
+  /\b(add|create|log|record|new)\s+(?:an?\s+)?(?:new\s+)?(?:shared\s+)?expense\b/i;
+const SHORTHAND_PREFIX =
+  "(?:please\\s+|can\\s+you\\s+|could\\s+you\\s+)?(?:log|spend|spent|paid|bought|record|add\\s+exp)";
+const AMOUNT_TOKEN =
+  "((?:[$€£¥]|USD|EUR|GBP|CAD|AUD|SGD|IDR|JPY)?\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?)";
+const SHORTHAND_LOG_EXPENSE_RE = new RegExp(
+  `^${SHORTHAND_PREFIX}\\s+(?:an?\\s+)?(.+?)\\s+(?:for\\s+|on\\s+)?${AMOUNT_TOKEN}$`,
+  "i",
+);
+const SHORTHAND_INVERTED_LOG_EXPENSE_RE = new RegExp(
+  `^${SHORTHAND_PREFIX}\\s+(?:an?\\s+)?${AMOUNT_TOKEN}\\s+(?:for\\s+|on\\s+)?(?!at\\b)(.+?)$`,
+  "i",
+);
 const CREATE_GROUP_RE =
-  /\b(create|new|start|make)\s+(?:an?\s+|split\s+)?group\b/i;
+  /\b(create|new|start|make)\s+(?:an?\s+)?(?:new\s+)?(?:split\s+)?group\b/i;
 const ADD_HANDLE_RE =
   /\b(add|create|new|save|register)\s+(?:(?:an?|my|payout|settlement|payment|venmo|zelle|cash\s*app|paypal|wise|revolut|bank(?:\s+transfer)?|custom)\s+){0,3}handle\b/i;
 const UPDATE_SETTINGS_RE =
-  /\b(update|change|set|enable|disable|turn\s+on|turn\s+off)\s+(?:my\s+)?(?:user\s+)?(?:settings?|notification|auto[\s-]?include|default\s+split|reminder|digest|sms)\b/i;
+  /\b(update|change|set|switch|enable|disable|turn\s+on|turn\s+off)\s+(?:my\s+)?(?:user\s+)?(?:auto\s+)?(?:settlement\s+)?(?:settings?|notifications?|auto[\s-]?include|default\s+split|reminders?|digest|sms|monthly\s+summary)\b/i;
 const CONFIRM_SETTLEMENT_RE =
-  /\bconfirm\s+(?:the\s+|a\s+|pending\s+)?settlement\b/i;
+  /\bconfirm\s+(?:(?:the|a|my|this)\s+)?(?:pending\s+)?settlement\b/i;
 const SETTLEMENT_INTENT_RE =
-  /\b(record\s+(?:a\s+)?settlement|confirm\s+(?:a\s+)?settlement|send\s+(?:a\s+)?(?:payment\s+)?reminder)\b/i;
+  /\b(record\s+(?:a\s+)?settlement|confirm\s+(?:(?:the|a|my|this)\s+)?(?:pending\s+)?settlement|send\s+(?:a\s+)?(?:payment\s+)?reminder|go\s+(?:back\s+)?to\s+dashboard|open\s+(?:my\s+)?dashboard)\b/i;
 const EXPENSE_INTENT_RE =
-  /\b(add|create|log|edit|update)\s+(?:an?\s+|shared\s+)?expense|expense\s+adjustment\b/i;
+  /\b(add|create|log|record|edit|update)\s+(?:an?\s+)?(?:new\s+)?(?:shared\s+)?expense|expense\s+adjustment\b/i;
 const GROUP_INTENT_RE =
-  /\b(create\s+(?:a\s+|new\s+)?(?:split\s+)?group|invite\s+(?:a\s+)?member|close\s+(?:the\s+|this\s+)?(?:billing\s+)?cycle|group\s+settings?)\b/i;
+  /\b(create\s+(?:an?\s+)?(?:new\s+)?(?:split\s+)?group|invite\s+(?:a\s+)?member|close\s+(?:the\s+|this\s+)?(?:billing\s+)?cycle|group\s+settings?|open\s+(?:my\s+)?split\s+groups?)\b/i;
 const SETTINGS_INTENT_RE =
-  /\b(settlement\s+handle|payout\s+handle|notification\s+settings?|user\s+settings?|default\s+split\s+method)\b/i;
+  /\b(settlement\s+handle|payout\s+handle|payout\s+details?|notification\s+settings?|user\s+settings?|default\s+split\s+method)\b/i;
+const EXTRA_REPORT_RE = /\b(charts?|how\s+much\s+did\s+we\s+spend)\b/i;
+const CREATE_ADJUSTMENT_RE =
+  /\b(add|create|log|record|new|make)\s+(?:an?\s+|the\s+|expense\s+){0,2}(?:adjustment|offset)\b/i;
+const NATURAL_EXPENSE_RE =
+  /\b(?:just\s+grabbed|put\s+down|covered(?:\s+our)?|paid\s+for|bought)\s+(.+)$/i;
+const NATURAL_LOG_INTENT_RE =
+  /\b(?:need\s+to\s+log|want\s+to\s+log|log\s+what\s+i\s+spent)\b/i;
+const NATURAL_GROUP_INTENT_RE =
+  /\b(?:split\s+a\s+new\s+group|start\s+a\s+group)\b/i;
+const NATURAL_CONFIRM_RE =
+  /\b(?:paid\s+me\s+back|mark\s+it\s+confirmed)\b/i;
+const LOCKED_BILL_TWEAK_RE =
+  /\b(?:tweak|change|edit|adjust)\s+(?:[^.]+\s+)?locked\s+bill\b/i;
+const GREETING_RE =
+  /^(?:(?:hi|hello|hey)(?:\s+(?:there|helper|team)[.?!]*|[?!]+)|(?:good\s+(?:morning|afternoon|evening)|greetings)(?:\s+(?:there|helper|team))?[.?!]*)$/i;
+const CAPABILITIES_RE =
+  /\b(what\s+can\s+you\s+do|what\s+are\s+your\s+capabilities|help\s+me\s+get\s+started|explain\s+what\s+this\s+page\s+does|thanks(?:\s+for\s+the\s+help)?|thank\s+you)\b/i;
 
 const CATEGORY_KEYWORDS = [
   {
@@ -168,7 +200,7 @@ const CATEGORY_KEYWORDS = [
   {
     category: EXPENSE_CATEGORY.DINING_SOCIAL,
     pattern:
-      /\b(dinner|lunch|breakfast|brunch|coffee|restaurant|bar|drinks|pizza|sushi|cafe|meal|food)\b/i,
+      /\b(dining|social|dinner|lunch|breakfast|brunch|coffee|restaurant|bar|drinks|pizza|sushi|cafe|meal|food)\b/i,
   },
   {
     category: EXPENSE_CATEGORY.TRAVEL_FUEL,
@@ -270,6 +302,9 @@ function parseMinorUnits(
   rawText: string,
   currency: string | null,
 ): { amountCents: number; displayAmount: string } | null {
+  const negativeAmountRe =
+    /(?:^|[\s(])(?:-\s*(?:[$€£¥]|USD|EUR|GBP|CAD|AUD|SGD|IDR|JPY)?|(?:[$€£¥]|USD|EUR|GBP|CAD|AUD|SGD|IDR|JPY)\s*-)\s*\d/i;
+  if (negativeAmountRe.test(rawText)) return null;
   const match = rawText.match(
     /(?:[$€£¥]|USD|EUR|GBP|CAD|AUD|SGD|IDR|JPY)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\b/i,
   );
@@ -294,9 +329,49 @@ function parseMinorUnits(
 const extractQuotedText = (message: string): string | null =>
   message.match(/["“]([^"”]{1,120})["”]/)?.[1]?.trim() || null;
 
+function extractValidIsoDate(message: string): string | null {
+  const candidate = message.match(ISO_DATE_INLINE_RE)?.[1];
+  return candidate && isValidHelperIsoDate(candidate) ? candidate : null;
+}
+
+function extractPartialExpenseSlots(
+  message: string,
+  snapshot: HelperPageSnapshotRequest,
+): Record<string, string> {
+  const slots: Record<string, string> = {};
+  const quoted = extractQuotedText(message);
+  if (quoted) slots.description = quoted;
+
+  const expenseDate = extractValidIsoDate(message);
+  if (expenseDate) slots.expenseDate = expenseDate;
+
+  const textForAmount = expenseDate
+    ? message.replace(expenseDate, " ")
+    : message;
+  const parsedAmount = parseMinorUnits(textForAmount, snapshot.currency);
+  if (parsedAmount) slots.amountCents = String(parsedAmount.amountCents);
+
+  const matchedCategory = CATEGORY_KEYWORDS.find((item) =>
+    item.pattern.test(message),
+  )?.category;
+  if (matchedCategory) slots.category = matchedCategory;
+
+  return slots;
+}
+
 function answerDomainQuestion(message: string): HelperChatResource | null {
+  if (GREETING_RE.test(message)) {
+    return makeHelperExplanation(
+      "Hi! I am LedgerSplit Helper. I can explain how this page works, answer questions about splits, settlements, and billing cycles, or help you add and edit expenses, groups, and payout handles.",
+    );
+  }
+  if (CAPABILITIES_RE.test(message)) {
+    return makeHelperExplanation(
+      "You can ask me to explain split modes, billing cycles, or settlements, or start guided actions to add/edit expenses, manage split groups, update settings, and navigate to Reports.",
+    );
+  }
   if (
-    /\b(split\s+modes?|split\s+methods?|equal\s+vs|custom\s+split|ratio|percentage\s+split|shares\s+split)\b/i.test(
+    /\b(split\s+modes?|split\s+methods?|equal\s+vs|custom\s+split|unequal(?:ly)?|ratio|percentage\s+split|shares\s+split)\b/i.test(
       message,
     )
   ) {
@@ -305,7 +380,7 @@ function answerDomainQuestion(message: string): HelperChatResource | null {
     );
   }
   if (
-    /\b(locked\s+cycles?|billing\s+cycle\s+lock|adjustment|offset)\b/i.test(
+    /\b(locked\s+cycles?|lock(?:ing)?\s+(?:a\s+)?cycle|after\s+locking|billing\s+cycle\s+lock|adjustment|offset)\b/i.test(
       message,
     )
   ) {
@@ -314,7 +389,7 @@ function answerDomainQuestion(message: string): HelperChatResource | null {
     );
   }
   if (
-    /\b(debt\s+simplif\w*|minimum\s+transfers?|fewer\s+transfers|who\s+owes\s+whom)\b/i.test(
+    /\b(debt\s+simplif\w*|minimum\s+transfers?|fewer\s+transfers|who\s+owes\s+whom|settle\s+up)\b/i.test(
       message,
     )
   ) {
@@ -323,12 +398,21 @@ function answerDomainQuestion(message: string): HelperChatResource | null {
     );
   }
   if (
-    /\b(confirm(?:ing)?\s+settlement|pending\s+confirmation|settlement\s+status)\b/i.test(
+    /\b(confirm(?:ing)?\s+settlement|pending\s+confirmation|settlement\s+status|settlements?\s+work|how\s+do(?:es)?\s+(?:a\s+)?settlement)\b/i.test(
       message,
     )
   ) {
     return makeHelperExplanation(
       "Recorded settlements start as pending so the recipient can confirm they received the payment. Pending items do not affect settled balances yet.",
+    );
+  }
+  if (
+    /\bhow\s+do\s+i\s+add\s+(?:a\s+|my\s+)?(?:venmo|zelle|cash\s*app|paypal|wise|revolut|payout|settlement)\s+handle\b/i.test(
+      message,
+    )
+  ) {
+    return makeHelperExplanation(
+      "You can save a payout handle on the Settings page by saying, for example, \"add venmo handle @yourname\".",
     );
   }
   if (
@@ -339,7 +423,7 @@ function answerDomainQuestion(message: string): HelperChatResource | null {
     );
   }
   if (
-    /\b(offline|internal\s+helper|no\s+internet|without\s+ai|capabilities)\b/i.test(
+    /\b(offline|internal\s+helper|(?:no|without)\s+internet|without\s+ai|capabilities)\b/i.test(
       message,
     )
   ) {
@@ -407,7 +491,11 @@ function tryOneShotExpense(
     snapshot.isCycleLocked
   )
     return null;
-  const parsedAmount = parseMinorUnits(message, snapshot.currency);
+  const expenseDate = extractValidIsoDate(message);
+  const textForAmount = expenseDate
+    ? message.replace(expenseDate, " ")
+    : message;
+  const parsedAmount = parseMinorUnits(textForAmount, snapshot.currency);
   const quoted = extractQuotedText(message);
   if (!parsedAmount || !quoted) return null;
   const category =
@@ -421,6 +509,7 @@ function tryOneShotExpense(
       description: quoted,
       category,
       amountCents: parsedAmount.amountCents,
+      ...(expenseDate ? { expenseDate } : {}),
     },
     previewFields: [
       {
@@ -430,6 +519,80 @@ function tryOneShotExpense(
       { label: "Description", value: quoted },
       { label: "Category", value: category },
       { label: "Amount", value: parsedAmount.displayAmount },
+      ...(expenseDate ? [{ label: "Date", value: expenseDate }] : []),
+    ],
+    activeGroupId: snapshot.activeGroupId,
+    cycleSlug: snapshot.cycleSlug,
+  });
+  return validation.ok
+    ? makeProposalResponse(
+        "Review this expense proposal and confirm to save it.",
+        validation.proposal,
+      )
+    : null;
+}
+
+function tryShorthandLogExpense(
+  message: string,
+  snapshot: HelperPageSnapshotRequest,
+): HelperChatResource | null {
+  if (
+    !snapshot.activeGroupId ||
+    !UUID_RE.test(snapshot.activeGroupId) ||
+    snapshot.isCycleLocked
+  ) {
+    return null;
+  }
+  const standardMatch = message.match(SHORTHAND_LOG_EXPENSE_RE);
+  const invertedMatch = standardMatch
+    ? null
+    : message.match(SHORTHAND_INVERTED_LOG_EXPENSE_RE);
+  if (!standardMatch && !invertedMatch) return null;
+  const rawDescription = (
+    standardMatch ? standardMatch[1] : (invertedMatch?.[2] ?? "")
+  )
+    ?.trim();
+  const rawAmount = (
+    standardMatch ? standardMatch[2] : (invertedMatch?.[1] ?? "")
+  )
+    ?.trim();
+  if (!rawDescription || !rawAmount || /-\s*$/.test(rawDescription)) {
+    return null;
+  }
+  if (/^(?:an?\s+|the\s+|shared\s+)?expense$/i.test(rawDescription)) {
+    return null;
+  }
+  const expenseDate = extractValidIsoDate(rawDescription);
+  const description = (
+    expenseDate ? rawDescription.replace(expenseDate, " ") : rawDescription
+  )
+    .replace(/^["“]|["”]$/g, "")
+    .trim();
+  if (description.length < 2 || description.length > 120) return null;
+  const parsedAmount = parseMinorUnits(rawAmount, snapshot.currency);
+  if (!parsedAmount) return null;
+  const category =
+    CATEGORY_KEYWORDS.find((item) => item.pattern.test(description))
+      ?.category ?? EXPENSE_CATEGORY.GENERAL;
+  const validation = validateHelperActionProposal({
+    currentPageId: snapshot.pageId,
+    actionType: ACTION_TYPE.CREATE_EXPENSE,
+    rawPayload: {
+      groupId: snapshot.activeGroupId,
+      description,
+      category,
+      amountCents: parsedAmount.amountCents,
+      ...(expenseDate ? { expenseDate } : {}),
+    },
+    previewFields: [
+      {
+        label: "Group",
+        value: snapshot.activeGroupName ?? snapshot.activeGroupId,
+      },
+      { label: "Description", value: description },
+      { label: "Category", value: category },
+      { label: "Amount", value: parsedAmount.displayAmount },
+      ...(expenseDate ? [{ label: "Date", value: expenseDate }] : []),
     ],
     activeGroupId: snapshot.activeGroupId,
     cycleSlug: snapshot.cycleSlug,
@@ -653,6 +816,63 @@ function tryOneShotConfirmSettlement(
     : null;
 }
 
+function tryNaturalExpense(
+  message: string,
+  snapshot: HelperPageSnapshotRequest,
+): HelperChatResource | null {
+  if (
+    !snapshot.activeGroupId ||
+    !UUID_RE.test(snapshot.activeGroupId) ||
+    snapshot.isCycleLocked
+  ) {
+    return null;
+  }
+  const match = message.match(NATURAL_EXPENSE_RE);
+  const clause = match?.[1]?.trim();
+  if (!clause) return null;
+  const parsedAmount = parseMinorUnits(clause, snapshot.currency);
+  if (!parsedAmount) return null;
+  const category =
+    CATEGORY_KEYWORDS.find((item) => item.pattern.test(clause))?.category ??
+    EXPENSE_CATEGORY.GENERAL;
+  const description = clause
+    .replace(
+      /(?:[$€£¥]|USD|EUR|GBP|CAD|AUD|SGD|IDR|JPY)?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s*(?:bucks|dollars)?/gi,
+      " ",
+    )
+    .replace(/\b(?:for|on|last\s+night)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (description.length < 2 || description.length > 120) return null;
+  const validation = validateHelperActionProposal({
+    currentPageId: snapshot.pageId,
+    actionType: ACTION_TYPE.CREATE_EXPENSE,
+    rawPayload: {
+      groupId: snapshot.activeGroupId,
+      description,
+      category,
+      amountCents: parsedAmount.amountCents,
+    },
+    previewFields: [
+      {
+        label: "Group",
+        value: snapshot.activeGroupName ?? snapshot.activeGroupId,
+      },
+      { label: "Description", value: description },
+      { label: "Category", value: category },
+      { label: "Amount", value: parsedAmount.displayAmount },
+    ],
+    activeGroupId: snapshot.activeGroupId,
+    cycleSlug: snapshot.cycleSlug,
+  });
+  return validation.ok
+    ? makeProposalResponse(
+        "Review this expense proposal and confirm to save it.",
+        validation.proposal,
+      )
+    : null;
+}
+
 export function generateInternalHelperTurn(
   request: HelperChatRequest,
   activeSession: GuidedFlowSession | null = null,
@@ -671,6 +891,13 @@ export function generateInternalHelperTurn(
         ),
       );
     }
+    if (/^(?:cancel|stop|exit|never\s*mind|forget\s+it|abort)$/i.test(message)) {
+      return wrapHandledResult({
+        reply: makeHelperExplanation("Cancelled. What would you like to do next?"),
+        nextSession: null,
+        promptMeta: null,
+      });
+    }
     return wrapHandledResult(
       advanceGuidedFlow(activeSession, message, snapshot),
     );
@@ -678,7 +905,12 @@ export function generateInternalHelperTurn(
   if (DANGER_ZONE_RE.test(message) || isDangerZoneAction(message)) {
     return wrapHandled(makeHelperExplanation(MESSAGES.DANGER_ZONE_DECLINE));
   }
-  if (REPORT_RE.test(message)) {
+  const isSettingsToggle =
+    pageId === PAGE_ID.SETTINGS && UPDATE_SETTINGS_RE.test(message);
+  if (
+    !isSettingsToggle &&
+    (REPORT_RE.test(message) || EXTRA_REPORT_RE.test(message))
+  ) {
     return wrapHandled(
       makeRedirect(
         MESSAGES.REPORTS_REDIRECT_MESSAGE,
@@ -706,8 +938,8 @@ export function generateInternalHelperTurn(
   if (
     snapshot.isCycleLocked &&
     pageId === PAGE_ID.EXPENSES &&
-    EXPENSE_EDIT_RE.test(message) &&
-    !EXPENSE_ADJUSTMENT_RE.test(message)
+    ((EXPENSE_EDIT_RE.test(message) && !EXPENSE_ADJUSTMENT_RE.test(message)) ||
+      LOCKED_BILL_TWEAK_RE.test(message))
   ) {
     return wrapHandled(makeHelperExplanation(MESSAGES.LOCKED_EXPENSE_DECLINE));
   }
@@ -715,13 +947,38 @@ export function generateInternalHelperTurn(
   const editAction = detectEditFlowIntent(message, pageId);
   if (editAction) return wrapHandledResult(startEditFlow(editAction, snapshot));
 
-  if (pageId === PAGE_ID.EXPENSES && CREATE_EXPENSE_RE.test(message)) {
-    const oneShot = tryOneShotExpense(message, snapshot);
-    return oneShot
-      ? wrapHandled(oneShot)
-      : wrapHandledResult(startGuidedFlow("CREATE_EXPENSE", snapshot));
+  if (pageId === PAGE_ID.EXPENSES && CREATE_ADJUSTMENT_RE.test(message)) {
+    return wrapHandledResult(
+      startGuidedFlow("CREATE_EXPENSE_ADJUSTMENT", snapshot),
+    );
   }
-  if (pageId === PAGE_ID.SPLIT_GROUPS && CREATE_GROUP_RE.test(message)) {
+  if (
+    pageId === PAGE_ID.EXPENSES &&
+    CREATE_EXPENSE_RE.test(message) &&
+    !EXPENSE_ADJUSTMENT_RE.test(message)
+  ) {
+    const oneShot = tryOneShotExpense(message, snapshot);
+    if (oneShot) return wrapHandled(oneShot);
+    const partialSlots = extractPartialExpenseSlots(message, snapshot);
+    return wrapHandledResult(
+      Object.keys(partialSlots).length > 0
+        ? hydrateGuidedFlow("CREATE_EXPENSE", partialSlots, snapshot)
+        : startGuidedFlow("CREATE_EXPENSE", snapshot),
+    );
+  }
+  if (pageId === PAGE_ID.EXPENSES) {
+    const shorthand = tryShorthandLogExpense(message, snapshot);
+    if (shorthand) return wrapHandled(shorthand);
+    const natural = tryNaturalExpense(message, snapshot);
+    if (natural) return wrapHandled(natural);
+    if (NATURAL_LOG_INTENT_RE.test(message)) {
+      return wrapHandledResult(startGuidedFlow("CREATE_EXPENSE", snapshot));
+    }
+  }
+  if (
+    pageId === PAGE_ID.SPLIT_GROUPS &&
+    (CREATE_GROUP_RE.test(message) || NATURAL_GROUP_INTENT_RE.test(message))
+  ) {
     const oneShot = tryOneShotGroup(message, snapshot);
     return oneShot
       ? wrapHandled(oneShot)
@@ -733,13 +990,16 @@ export function generateInternalHelperTurn(
       ? wrapHandled(oneShot)
       : wrapHandledResult(startGuidedFlow("ADD_SETTLEMENT_HANDLE", snapshot));
   }
-  if (pageId === PAGE_ID.SETTINGS && UPDATE_SETTINGS_RE.test(message)) {
+  if (isSettingsToggle) {
     const oneShot = tryOneShotSettings(message, snapshot);
     return oneShot
       ? wrapHandled(oneShot)
       : wrapHandledResult(startGuidedFlow("UPDATE_USER_SETTINGS", snapshot));
   }
-  if (pageId === PAGE_ID.DASHBOARD && CONFIRM_SETTLEMENT_RE.test(message)) {
+  if (
+    pageId === PAGE_ID.DASHBOARD &&
+    (CONFIRM_SETTLEMENT_RE.test(message) || NATURAL_CONFIRM_RE.test(message))
+  ) {
     const oneShot = tryOneShotConfirmSettlement(message, snapshot);
     return oneShot
       ? wrapHandled(oneShot)
@@ -750,11 +1010,11 @@ export function generateInternalHelperTurn(
   if (guidedAction)
     return wrapHandledResult(startGuidedFlow(guidedAction, snapshot));
 
-  const domainReply = answerDomainQuestion(message);
-  if (domainReply) return wrapHandled(domainReply);
-
   const redirectReply = resolveCrossPageRedirect(message, snapshot);
   if (redirectReply) return wrapHandled(redirectReply);
+
+  const domainReply = answerDomainQuestion(message);
+  if (domainReply) return wrapHandled(domainReply);
 
   if (OUT_OF_SCOPE_RE.test(message)) {
     return {
