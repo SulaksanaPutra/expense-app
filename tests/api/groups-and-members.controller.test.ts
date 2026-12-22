@@ -298,7 +298,6 @@ describe("groupSettingsController", () => {
 
     const calls = mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
-      { data: MOCK_GROUP, error: null },
       { data: { ...MOCK_SETTING, auto_settle_on_reset: false }, error: null },
     ]);
     const res = await groupSettingsController.update({
@@ -323,7 +322,7 @@ describe("groupSettingsController", () => {
   it("rejects archived group updates with DomainConflictError", async () => {
     const calls = mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
-      { data: { ...MOCK_GROUP, status: GROUP_STATUS.ARCHIVED }, error: null },
+      { data: null, error: { code: "P0001", message: "GROUP_ARCHIVED" } },
     ]);
     await expect(
       groupSettingsController.update({
@@ -331,7 +330,7 @@ describe("groupSettingsController", () => {
         autoSettleOnReset: false,
       }),
     ).rejects.toBeInstanceOf(DomainConflictError);
-    expect(hasCall(calls, "rpc", "update_group_settings_atomic")).toBe(false);
+    expect(hasCall(calls, "rpc", "update_group_settings_atomic")).toBe(true);
   });
 });
 

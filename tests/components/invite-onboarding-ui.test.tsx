@@ -382,6 +382,18 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input) => {
         const url = String(input);
+        if (url === "/api/group-members/shares") {
+          return new Response(
+            JSON.stringify({
+              data: [
+                { userId: "usr-1", sharePercentage: 50, shareUnits: 50 },
+                { userId: "usr-2", sharePercentage: 30, shareUnits: 30 },
+                { userId: "usr-3", sharePercentage: 20, shareUnits: 20 },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
         if (url === "/api/groups/grp-apt-4b") {
           return new Response(
             JSON.stringify({
@@ -438,16 +450,25 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
     expect(saveButton).not.toBeDisabled();
     await user.click(saveButton);
 
-    expect(fetchSpy).toHaveBeenCalledWith("/api/groups/grp-apt-4b", {
-      method: "PATCH",
+    expect(fetchSpy).toHaveBeenCalledWith("/api/group-members/shares", {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        groupId: "grp-apt-4b",
         splitMode: "PERCENTAGE",
         memberShares: [
           { userId: "usr-1", sharePercentage: 50 },
           { userId: "usr-2", sharePercentage: 30 },
           { userId: "usr-3", sharePercentage: 20 },
         ],
+      }),
+    });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/groups/grp-apt-4b", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        splitMode: "PERCENTAGE",
+        status: "ACTIVE",
       }),
     });
 

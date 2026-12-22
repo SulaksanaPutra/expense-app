@@ -208,7 +208,6 @@ describe("groupSettingsController mutation coverage", () => {
   it("passes defaultSettlementHandleId when provided and null when omitted on update", async () => {
     const callsWithHandle = mockClientWith([
       { data: ADMIN_MEMBER, error: null },
-      { data: { id: GROUP_ID, status: GROUP_STATUS.ACTIVE }, error: null },
       { data: SAMPLE_SETTING, error: null },
     ]);
     await groupSettingsController.update({
@@ -234,7 +233,6 @@ describe("groupSettingsController mutation coverage", () => {
 
     const callsWithoutHandle = mockClientWith([
       { data: ADMIN_MEMBER, error: null },
-      { data: { id: GROUP_ID, status: GROUP_STATUS.ACTIVE }, error: null },
       { data: SAMPLE_SETTING, error: null },
     ]);
     await groupSettingsController.update({
