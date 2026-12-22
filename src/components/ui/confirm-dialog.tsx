@@ -80,6 +80,7 @@ export function ConfirmDialog({
       open={open}
       onClose={onClose}
       title={title}
+      aria-label={title}
       ariaDescribedBy={description ? descId : undefined}
       size="sm"
       closeOnBackdropClick={!loading}

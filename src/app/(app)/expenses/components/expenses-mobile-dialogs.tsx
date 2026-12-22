@@ -163,6 +163,7 @@ export function ExpensesMobileDialogs({
         open={actionExpense !== null}
         onClose={onCloseActionDialog}
         title={retainedActionExpense?.description ?? "Expense Actions"}
+        aria-label={retainedActionExpense?.description ?? "Expense Actions"}
         description={
           retainedActionExpense
             ? `${retainedActionGroupName ?? "Group"} · ${formatMobileDate(retainedActionExpense.expenseDate)} · ${formatMinorUnits(retainedActionExpense.amountCents, retainedActionExpense.currency)}`

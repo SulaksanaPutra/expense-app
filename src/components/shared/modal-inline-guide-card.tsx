@@ -62,7 +62,6 @@ export function ModalInlineGuideCard({
         id={`modal-guide-backdrop-${scope}`}
         data-testid={`modal-guide-backdrop-${scope}`}
         aria-label="Dismiss quick guide"
-        aria-hidden="true"
         onClick={(e) => {
           e.stopPropagation();
           onDismiss();

@@ -93,6 +93,7 @@ export function DashboardExpenseDetailModal({
         open={inspectExpense !== null}
         onClose={onCloseInspect}
         title={retainedInspectExpense?.description ?? "Expense Details"}
+        aria-label={retainedInspectExpense?.description ?? "Expense Details"}
         description={
           retainedInspectExpense
             ? `${inspectGroup?.name ?? "Group"} · ${formatShortDate(retainedInspectExpense.expenseDate)}`

@@ -215,6 +215,9 @@ function SettlementHandleModalContent({
       title={
         mode === "edit" ? "Edit Settlement Handle" : "Add Settlement Handle"
       }
+      aria-label={
+        mode === "edit" ? "Edit Settlement Handle" : "Add Settlement Handle"
+      }
       description="Add or update a payout handle shown on Settle Up links."
       size="sm"
       closeOnBackdropClick={!isBusy}

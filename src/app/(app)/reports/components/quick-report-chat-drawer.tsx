@@ -81,6 +81,7 @@ export function QuickReportChatDrawer({
       id="quick-report-chat-drawer"
       data-testid="quick-report-chat-drawer"
       title="Quick Report Chat"
+      aria-label={`${"Quick Report Chat"}`}
       description="Ask a question about your expenses"
       className="chat-drawer-width"
       headerIcon={

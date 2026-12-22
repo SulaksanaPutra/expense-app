@@ -147,6 +147,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
       open={open}
       onClose={onClose}
       title={`Audit Log · ${group.name}`}
+      aria-label={`Audit Log · ${group.name}`}
       description="Chronological record of group expenses, split edits, and settlements."
       size="lg"
       footer={

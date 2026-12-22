@@ -43,7 +43,7 @@ export function ReportsGalleryModals({
         open={Boolean(renameTarget)}
         onClose={onCloseRename}
         title="Rename report template"
-        aria-label="Rename report template"
+        aria-label={`${"Rename report template"}`}
         size="sm"
         closeOnBackdropClick={!isRenaming}
         closeOnEscape={!isRenaming}

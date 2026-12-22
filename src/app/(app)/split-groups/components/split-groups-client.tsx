@@ -522,7 +522,7 @@ export function SplitGroupsClient({
           if (!flushingBeforeNav) setPendingNavAction(null);
         }}
         title="Unsaved rule changes"
-        aria-label="Unsaved rule changes"
+        aria-label={`${"Unsaved rule changes"}`}
         size="sm"
         closeOnBackdropClick={!flushingBeforeNav}
         closeOnEscape={!flushingBeforeNav}

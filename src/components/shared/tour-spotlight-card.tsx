@@ -172,7 +172,6 @@ export function TourSpotlightCard({
             aria-label="Close product tour"
             onClick={onClose}
             className="fixed inset-0"
-            aria-hidden="true"
           />
           <div
             data-testid="tour-spotlight-cutout"

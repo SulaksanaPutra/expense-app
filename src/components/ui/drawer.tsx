@@ -244,9 +244,9 @@ export function Drawer({
         ref={backdropRef}
         id={id ? `${id}-backdrop` : `${titleId}-backdrop`}
         data-testid={dataTestId ? `${dataTestId}-backdrop` : "drawer-backdrop"}
+        aria-label="Close drawer"
         onPointerDown={handleBackdropPointerDown}
         onClick={handleBackdropClick}
-        aria-hidden="true"
         className={cn(
           isClosing ? "motion-backdrop-out" : "motion-backdrop-in",
           "motion-reduce:transition-none motion-reduce:animate-none fixed inset-0 bg-on-surface/45 backdrop-blur-xs",
