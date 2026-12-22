@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ export function AccountDangerZone({
   balances,
   embedded = false,
 }: AccountDangerZoneProps) {
+  const router = useRouter();
   const [refreshedState, setRefreshedState] = React.useState<{
     source: AccountDangerZoneProps["balances"];
     balances: AccountDangerZoneProps["balances"];
@@ -120,7 +122,7 @@ export function AccountDangerZone({
       }
 
       setConfirmOpen(false);
-      window.location.href = "/login";
+      router.replace("/login");
     } catch (err) {
       setError(
         err instanceof Error && err.message
