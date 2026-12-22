@@ -1,13 +1,9 @@
 {
-  "issue": "FE-W34-04",
-  "commit_message": "test(e2e,unit): harden error guard, use canonical empty DTOs, and eliminate component test fetch noise",
+  "issue": "FE-W34-05",
+  "commit_message": "test(e2e): add UI E2E coverage for auth, join, expense/group/settlement modals, and global search",
   "files": [
-    "tests/e2e/helpers/error-guard.ts",
-    "tests/e2e/empty-states.spec.ts",
-    "tests/components/app-shell.test.tsx",
-    "tests/components/dashboard-overview.test.tsx",
-    "tests/e2e/ai-reports.spec.ts",
-    "tests/e2e/floating-ai-helper.spec.ts",
-    "tests/e2e/mobile-views.spec.ts"
+    "tests/e2e/auth-and-join.spec.ts",
+    "tests/e2e/core-crud-flows.spec.ts",
+    "tests/e2e/cross-spec-regression.spec.ts"
   ]
 }
