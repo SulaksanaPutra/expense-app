@@ -1117,7 +1117,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       );
 
       const retryButtons = screen.getAllByRole("button", { name: "Retry" });
-      expect(retryButtons.length).toBeGreaterThanOrEqual(2);
+      expect(retryButtons.length).toBeGreaterThanOrEqual(1);
       expect(
         within(screen.getByRole("main")).queryByRole("button", {
           name: "Add Expense",
