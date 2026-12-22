@@ -298,6 +298,7 @@ describe("groupSettingsController", () => {
 
     const calls = mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
+      { data: MOCK_GROUP, error: null },
       { data: { ...MOCK_SETTING, auto_settle_on_reset: false }, error: null },
     ]);
     const res = await groupSettingsController.update({
@@ -317,6 +318,20 @@ describe("groupSettingsController", () => {
         autoSettleOnReset: false,
       }),
     ).rejects.toBeInstanceOf(AccessDeniedError);
+  });
+
+  it("rejects archived group updates with DomainConflictError", async () => {
+    const calls = mockClientWith([
+      { data: MOCK_ADMIN_MEMBER, error: null },
+      { data: { ...MOCK_GROUP, status: GROUP_STATUS.ARCHIVED }, error: null },
+    ]);
+    await expect(
+      groupSettingsController.update({
+        groupId: GROUP_ID,
+        autoSettleOnReset: false,
+      }),
+    ).rejects.toBeInstanceOf(DomainConflictError);
+    expect(hasCall(calls, "rpc", "update_group_settings_atomic")).toBe(false);
   });
 });
 
