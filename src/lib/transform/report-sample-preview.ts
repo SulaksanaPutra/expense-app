@@ -206,6 +206,21 @@ export function generateSampleReportPreview(
     },
   ).filter((item) => {
     if (
+      specFilters.date?.trim() &&
+      item.expenseDate !== specFilters.date.trim()
+    )
+      return false;
+    if (
+      specFilters.dateFrom?.trim() &&
+      item.expenseDate < specFilters.dateFrom.trim()
+    )
+      return false;
+    if (
+      specFilters.dateTo?.trim() &&
+      item.expenseDate > specFilters.dateTo.trim()
+    )
+      return false;
+    if (
       specFilters.categories?.length &&
       !specFilters.categories.includes(item.category)
     )

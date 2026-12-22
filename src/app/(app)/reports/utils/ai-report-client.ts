@@ -519,10 +519,17 @@ export async function sendReportBuilderMessage(
         previewEntities: emptyPreview.entities,
       };
 
+      const activeFallbackReason = isReportLiveCooldownActive(
+        nowMs,
+        cooldownState,
+      )
+        ? cooldownState.reason
+        : null;
+
       return {
         ok: true,
         responseSource: REPORT_RESPONSE_SOURCE.INTERNAL,
-        fallbackReason: null,
+        fallbackReason: activeFallbackReason,
         data,
         optionCatalog: internalTurn.optionCatalog,
         changeSummary: internalTurn.changeSummary,
