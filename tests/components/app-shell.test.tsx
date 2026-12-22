@@ -1,12 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import {
-  cleanup,
-  fireEvent,
-  screen,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery as render } from "../helpers/query-wrapper";
@@ -149,9 +144,71 @@ function renderShell(
   );
 }
 
+function createJsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function mockDefaultShellFetch() {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+    const parsed = new URL(url, "http://localhost");
+    if (parsed.pathname === "/api/notifications") {
+      return createJsonResponse({
+        data: [],
+        meta: { totalCount: 0, limit: 30, unreadCount: 0 },
+      });
+    }
+    if (parsed.pathname === "/api/settlements") {
+      return createJsonResponse({
+        data: [],
+        meta: {
+          pagination: {
+            page: 1,
+            pageSize: 1,
+            totalItems: 0,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+          totalCount: 0,
+        },
+      });
+    }
+    if (parsed.pathname === "/api/expenses") {
+      return createJsonResponse({
+        data: [],
+        meta: {
+          pagination: {
+            page: 1,
+            pageSize: 1,
+            totalItems: 0,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+          totalCount: 0,
+        },
+      });
+    }
+    if (parsed.pathname === "/api/auth/sign-out") {
+      return createJsonResponse({ ok: true, redirectUrl: "/login" });
+    }
+    return createJsonResponse({ data: [] });
+  });
+}
+
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 beforeEach(() => {
@@ -160,6 +217,7 @@ beforeEach(() => {
   replaceMock.mockReset();
   pushMock.mockReset();
   window.localStorage.clear();
+  mockDefaultShellFetch();
 });
 
 describe("URL State Helpers", () => {
@@ -643,12 +701,36 @@ describe("AppShell v2", () => {
 
   it("supports Notifications popover All | Unread filtering and Mark all read", async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ data: { updated: 1 } }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const parsed = new URL(url, "http://localhost");
+        if (
+          parsed.pathname.startsWith("/api/notifications") &&
+          (init?.method === "PATCH" || init?.method === "POST")
+        ) {
+          return createJsonResponse({ data: { updated: 1 } });
+        }
+        if (parsed.pathname === "/api/notifications") {
+          return createJsonResponse({
+            data: [],
+            meta: { totalCount: 0, limit: 30, unreadCount: 0 },
+          });
+        }
+        if (parsed.pathname === "/api/settlements") {
+          return createJsonResponse({
+            data: [],
+            meta: { totalCount: 0 },
+          });
+        }
+        return createJsonResponse({ data: [] });
+      });
     try {
       renderShell();
 
@@ -711,12 +793,27 @@ describe("AppShell v2", () => {
       initialCycle: "2026-11",
     });
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ ok: true, redirectUrl: "/login" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const parsed = new URL(url, "http://localhost");
+        if (parsed.pathname === "/api/auth/sign-out") {
+          return createJsonResponse({ ok: true, redirectUrl: "/login" });
+        }
+        if (parsed.pathname === "/api/notifications") {
+          return createJsonResponse({
+            data: [],
+            meta: { totalCount: 0, limit: 30, unreadCount: 0 },
+          });
+        }
+        return createJsonResponse({ data: [] });
+      });
 
     const profileTrigger = screen.getByRole("button", {
       name: "User profile menu",

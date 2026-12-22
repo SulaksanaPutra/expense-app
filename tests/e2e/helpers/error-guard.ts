@@ -10,6 +10,7 @@ export interface ErrorGuardOptions {
   allowedStatuses?: number[];
   allowedUrlPatterns?: RegExp[];
   allowedConsolePatterns?: RegExp[];
+  allow404Urls?: RegExp[];
 }
 
 export interface ErrorGuard {
@@ -19,6 +20,7 @@ export interface ErrorGuard {
   allowStatus: (status: number) => void;
   allowUrl: (pattern: RegExp) => void;
   allowConsole: (pattern: RegExp) => void;
+  allow404Url: (pattern: RegExp) => void;
   assertNoErrors: () => void;
   clear: () => void;
   detach: () => void;
@@ -51,6 +53,7 @@ export function attachErrorGuard(
   const allowedConsolePatterns: RegExp[] = [
     ...(options.allowedConsolePatterns ?? []),
   ];
+  const allow404Urls: RegExp[] = [...(options.allow404Urls ?? [])];
 
   const onPageError = (err: Error) => {
     pageErrors.push(err.stack || err.message || String(err));
@@ -66,7 +69,7 @@ export function attachErrorGuard(
     );
     if (statusMatch) {
       const code = Number(statusMatch[1]);
-      if (code === 404 && locUrl.includes("/api/")) {
+      if (code === 404 && allow404Urls.some((re) => re.test(locUrl))) {
         return;
       }
       if (allowedStatuses.has(code)) {
@@ -138,6 +141,9 @@ export function attachErrorGuard(
     },
     allowConsole: (pattern: RegExp) => {
       allowedConsolePatterns.push(pattern);
+    },
+    allow404Url: (pattern: RegExp) => {
+      allow404Urls.push(pattern);
     },
     assertNoErrors,
     clear,

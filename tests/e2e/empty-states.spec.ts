@@ -42,38 +42,58 @@ test.describe("Issue #261 — Fresh User Empty-States E2E (Desktop & Mobile)", (
     );
     await suppressOnboarding(page, userId);
     try {
-      // Mock 404 RECORD_NOT_FOUND empty responses so empty-state UI can be verified
-      // against any seeded account without touching the database.
-      const empty404 = {
-        status: 404,
+      // Mock canonical 200 empty responses matching backend controller DTOs so
+      // empty-state UI can be verified against any seeded account without touching the DB.
+      const json200 = (payload: unknown) => ({
+        status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          error: { code: "RECORD_NOT_FOUND", message: "Not found" },
-        }),
+        body: JSON.stringify(payload),
+      });
+      const emptyPaginationMeta = {
+        page: 1,
+        pageSize: 20,
+        totalItems: 0,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
       };
+      const emptyGroups = json200({ data: [], meta: { totalCount: 0 } });
+      const emptyExpenses = json200({
+        data: [],
+        meta: { pagination: emptyPaginationMeta, totalCount: 0 },
+      });
+      const emptyNotifications = json200({
+        data: [],
+        meta: { totalCount: 0, limit: 30, unreadCount: 0 },
+      });
+      const emptyReportTemplates = json200({
+        data: [],
+        meta: { pagination: emptyPaginationMeta, totalCount: 0 },
+      });
+      const emptyHandles = json200({ data: [], meta: { totalCount: 0 } });
       await page.route("**/api/groups**", (route) =>
         route.request().method() === "GET"
-          ? route.fulfill(empty404)
+          ? route.fulfill(emptyGroups)
           : route.continue(),
       );
       await page.route("**/api/expenses**", (route) =>
         route.request().method() === "GET"
-          ? route.fulfill(empty404)
+          ? route.fulfill(emptyExpenses)
           : route.continue(),
       );
       await page.route("**/api/notifications**", (route) =>
         route.request().method() === "GET"
-          ? route.fulfill(empty404)
+          ? route.fulfill(emptyNotifications)
           : route.continue(),
       );
       await page.route("**/api/report-templates**", (route) =>
         route.request().method() === "GET"
-          ? route.fulfill(empty404)
+          ? route.fulfill(emptyReportTemplates)
           : route.continue(),
       );
       await page.route("**/api/settings/handles**", (route) =>
         route.request().method() === "GET"
-          ? route.fulfill(empty404)
+          ? route.fulfill(emptyHandles)
           : route.continue(),
       );
 

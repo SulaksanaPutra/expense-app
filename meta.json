@@ -1,14 +1,13 @@
 {
-  "issue": "FE-W34-03",
-  "commit_message": "fix(frontend): scope dashboard optimistic ledger, map auth callback errors, harden split rules auto-save and report hydration",
+  "issue": "FE-W34-04",
+  "commit_message": "test(e2e,unit): harden error guard, use canonical empty DTOs, and eliminate component test fetch noise",
   "files": [
-    "src/app/(app)/dashboard/hooks/use-dashboard-ledger.ts",
-    "src/app/auth/callback/route.ts",
-    "src/app/(app)/split-groups/hooks/use-groups-rules-form.ts",
-    "src/app/(app)/reports/hooks/use-report-viewer-state.ts",
-    "tests/api/auth-routes.test.ts",
-    "tests/components/rollup-and-ledger-scope-fixes.test.tsx",
-    "tests/components/groups-rules-form.test.tsx",
-    "tests/components/report-viewer-ssr-hydration.test.tsx"
+    "tests/e2e/helpers/error-guard.ts",
+    "tests/e2e/empty-states.spec.ts",
+    "tests/components/app-shell.test.tsx",
+    "tests/components/dashboard-overview.test.tsx",
+    "tests/e2e/ai-reports.spec.ts",
+    "tests/e2e/floating-ai-helper.spec.ts",
+    "tests/e2e/mobile-views.spec.ts"
   ]
 }

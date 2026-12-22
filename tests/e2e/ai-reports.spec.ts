@@ -357,6 +357,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     errorGuard,
   }, testInfo) => {
     errorGuard.allowUrl(/\/api\/ai\/reports\/quick-chat/);
+    errorGuard.allow404Url(/\/api\/notifications(?:\?|$)/);
     errorGuard.allowStatus(503);
     errorGuard.allowStatus(429);
     const isMobile = testInfo.project.name.includes("mobile");
@@ -491,7 +492,10 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
 
   test("builds template in AiReportBuilderModal, verifies live /reports/[id] Viewer, and deletes via ConfirmDialog", async ({
     page,
+    errorGuard,
   }, testInfo) => {
+    errorGuard.allow404Url(/\/api\/notifications(?:\?|$)/);
+    errorGuard.allow404Url(/\/api\/settlements\?/);
     const isMobile = testInfo.project.name.includes("mobile");
     const cycleSlug = getCurrentCycleSlug();
     const templateTitle = `E2E Builder Report ${RUN_ID}-${isMobile ? "m" : "d"}`;
