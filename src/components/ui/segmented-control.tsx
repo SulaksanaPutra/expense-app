@@ -47,7 +47,6 @@ export function SegmentedControl<T extends string = string>({
   const generatedPrefix = React.useId();
   const prefix = idPrefix ?? generatedPrefix;
   const itemRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
-  const containerRef = React.useRef<HTMLDivElement | null>(null);
   const [pillStyle, setPillStyle] = React.useState<{
     left: number;
     width: number;
@@ -57,50 +56,54 @@ export function SegmentedControl<T extends string = string>({
   const activeIndex = options.findIndex((o) => o.value === value);
   const optionsKey = options.map((o) => `${o.value}:${o.label}`).join("|");
 
-  React.useLayoutEffect(() => {
-    const activeEl = activeIndex >= 0 ? itemRefs.current[activeIndex] : null;
-    const measure = () => {
-      if (!activeEl || activeEl.offsetWidth === 0) {
-        setPillStyle(null);
-        return;
+  const containerRef = React.useCallback(
+    (container: HTMLDivElement | null) => {
+      void optionsKey;
+      const activeEl = activeIndex >= 0 ? itemRefs.current[activeIndex] : null;
+      const measure = () => {
+        if (!activeEl || activeEl.offsetWidth === 0) {
+          setPillStyle(null);
+          return;
+        }
+        setPillStyle({
+          left: Math.round(activeEl.offsetLeft),
+          width: Math.round(activeEl.offsetWidth),
+        });
+      };
+
+      measure();
+      const rafId = requestAnimationFrame(measure);
+      let cancelled = false;
+      if (typeof document !== "undefined" && document.fonts?.ready) {
+        void document.fonts.ready.then(() => {
+          if (!cancelled) measure();
+        });
       }
-      setPillStyle({
-        left: Math.round(activeEl.offsetLeft),
-        width: Math.round(activeEl.offsetWidth),
-      });
-    };
 
-    measure();
-    const rafId = requestAnimationFrame(measure);
-    let cancelled = false;
-    if (typeof document !== "undefined" && document.fonts?.ready) {
-      void document.fonts.ready.then(() => {
-        if (!cancelled) measure();
-      });
-    }
-
-    if (!activeEl) {
+      if (!activeEl) {
+        return () => {
+          cancelled = true;
+          cancelAnimationFrame(rafId);
+        };
+      }
+      let observer: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(measure);
+        observer.observe(activeEl);
+        if (container) {
+          observer.observe(container);
+        }
+      }
+      window.addEventListener("resize", measure);
       return () => {
         cancelled = true;
         cancelAnimationFrame(rafId);
+        observer?.disconnect();
+        window.removeEventListener("resize", measure);
       };
-    }
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(measure);
-      observer.observe(activeEl);
-      if (containerRef.current) {
-        observer.observe(containerRef.current);
-      }
-    }
-    window.addEventListener("resize", measure);
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(rafId);
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [activeIndex, optionsKey]);
+    },
+    [activeIndex, optionsKey],
+  );
 
   const selectAndFocus = (index: number) => {
     const option = options[index];

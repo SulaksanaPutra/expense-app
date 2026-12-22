@@ -118,7 +118,6 @@ export function SidebarContent({
   const splitPillText = `${splitCount} ${splitCount === 1 ? "split" : "splits"}`;
   const idPrefix = isMobile ? "mobile-sidebar" : "sidebar";
   const navRef = React.useRef<HTMLElement>(null);
-  const activeLinkRef = React.useRef<HTMLAnchorElement>(null);
   const [indicator, setIndicator] = React.useState<{
     top: number;
     left: number;
@@ -126,46 +125,51 @@ export function SidebarContent({
     height: number;
   } | null>(null);
 
-  React.useLayoutEffect(() => {
-    const link = activeLinkRef.current;
-    const measure = () => {
-      if (!link || link.offsetHeight === 0 || link.offsetWidth === 0) {
-        setIndicator((prev) => (prev === null ? prev : null));
-        return;
-      }
-      setIndicator((prev) => {
-        const next = {
-          top: link.offsetTop,
-          left: link.offsetLeft,
-          width: link.offsetWidth,
-          height: link.offsetHeight,
-        };
-        if (
-          prev &&
-          prev.top === next.top &&
-          prev.left === next.left &&
-          prev.width === next.width &&
-          prev.height === next.height
-        ) {
-          return prev;
+  const activeLinkRef = React.useCallback(
+    (link: HTMLAnchorElement | null) => {
+      void isMobile;
+      void pathname;
+      void collapsed;
+      const measure = () => {
+        if (!link || link.offsetHeight === 0 || link.offsetWidth === 0) {
+          setIndicator((prev) => (prev === null ? prev : null));
+          return;
         }
-        return next;
-      });
-    };
+        setIndicator((prev) => {
+          const next = {
+            top: link.offsetTop,
+            left: link.offsetLeft,
+            width: link.offsetWidth,
+            height: link.offsetHeight,
+          };
+          if (
+            prev &&
+            prev.top === next.top &&
+            prev.left === next.left &&
+            prev.width === next.width &&
+            prev.height === next.height
+          ) {
+            return prev;
+          }
+          return next;
+        });
+      };
 
-    const rafId = window.requestAnimationFrame(measure);
-    if (typeof ResizeObserver === "undefined" || !link) {
-      return () => window.cancelAnimationFrame(rafId);
-    }
+      const rafId = window.requestAnimationFrame(measure);
+      if (typeof ResizeObserver === "undefined" || !link) {
+        return () => window.cancelAnimationFrame(rafId);
+      }
 
-    const observer = new ResizeObserver(measure);
-    observer.observe(link);
-    if (navRef.current) observer.observe(navRef.current);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      observer.disconnect();
-    };
-  }, [isMobile, pathname, collapsed]);
+      const observer = new ResizeObserver(measure);
+      observer.observe(link);
+      if (navRef.current) observer.observe(navRef.current);
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        observer.disconnect();
+      };
+    },
+    [isMobile, pathname, collapsed],
+  );
 
   return (
     <div className="flex h-full flex-col justify-between gap-6 p-4">

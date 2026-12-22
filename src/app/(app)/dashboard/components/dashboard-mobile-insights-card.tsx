@@ -100,19 +100,20 @@ export function DashboardMobileInsightsCard({
   const [activeTab, setActiveTab] = React.useState<"peers" | "categories">(
     "peers",
   );
-  const cardRef = React.useRef<HTMLDivElement | null>(null);
-
-  React.useLayoutEffect(() => {
-    const categoriesTab = cardRef.current?.querySelector<HTMLElement>(
-      "#mobile-insights-tab-categories",
-    );
-    if (!categoriesTab) return;
-    if (!isDesktop) {
-      categoriesTab.setAttribute("data-tour", "category-breakdown");
-    } else {
-      categoriesTab.removeAttribute("data-tour");
-    }
-  }, [isDesktop]);
+  const cardRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      const categoriesTab = node?.querySelector<HTMLElement>(
+        "#mobile-insights-tab-categories",
+      );
+      if (!categoriesTab) return;
+      if (!isDesktop) {
+        categoriesTab.setAttribute("data-tour", "category-breakdown");
+      } else {
+        categoriesTab.removeAttribute("data-tour");
+      }
+    },
+    [isDesktop],
+  );
 
   const {
     sendingReminderKeys,

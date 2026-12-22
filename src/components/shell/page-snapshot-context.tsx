@@ -86,39 +86,22 @@ export function usePublishPageSnapshot(
   const lastPageIdRef = React.useRef<
     HelperPageSnapshotRequest["pageId"] | undefined
   >(undefined);
-  const clearSnapshotRef = React.useRef(clearSnapshot);
 
-  React.useEffect(() => {
-    clearSnapshotRef.current = clearSnapshot;
-  }, [clearSnapshot]);
-
-  React.useEffect(() => {
-    if (serialized === null) {
-      if (lastSerializedRef.current !== null) {
-        const previousPageId = lastPageIdRef.current;
-        lastSerializedRef.current = null;
-        lastPageIdRef.current = undefined;
+  if (serialized === null) {
+    if (lastSerializedRef.current !== null) {
+      const previousPageId = lastPageIdRef.current;
+      lastSerializedRef.current = null;
+      lastPageIdRef.current = undefined;
+      queueMicrotask(() => {
         clearSnapshot(previousPageId);
-      }
-      return;
+      });
     }
-    if (lastSerializedRef.current === serialized) {
-      return;
-    }
+  } else if (lastSerializedRef.current !== serialized) {
     const parsed = JSON.parse(serialized) as HelperPageSnapshotRequest;
     lastSerializedRef.current = serialized;
     lastPageIdRef.current = parsed.pageId;
-    publishSnapshot(parsed);
-  }, [clearSnapshot, publishSnapshot, serialized]);
-
-  React.useEffect(() => {
-    return () => {
-      const previousPageId = lastPageIdRef.current;
-      if (previousPageId !== undefined) {
-        clearSnapshotRef.current(previousPageId);
-      }
-      lastSerializedRef.current = null;
-      lastPageIdRef.current = undefined;
-    };
-  }, []);
+    queueMicrotask(() => {
+      publishSnapshot(parsed);
+    });
+  }
 }
