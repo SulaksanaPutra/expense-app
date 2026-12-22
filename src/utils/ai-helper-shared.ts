@@ -4,6 +4,10 @@ import type { GuidedFlowOption } from "./ai-helper-ui-types";
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ZERO_DECIMAL_CURRENCIES = Object.freeze(["JPY", "KRW", "VND", "IDR"]);
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export function formatHelperMinorUnits(
   amountCents: number,
   currency: string | null,
@@ -42,7 +46,18 @@ export function matchHelperFlowOption(
     const idx = Number(normalized) - 1;
     if (idx >= 0 && idx < options.length) return options[idx] ?? null;
   }
-  return null;
+  const tokenRe = new RegExp(`\\b${escapeRegExp(normalized)}\\b`, "i");
+  const partialMatches = options.filter((opt) => {
+    const valueLower = opt.value.toLowerCase();
+    const labelLower = opt.label.toLowerCase();
+    return (
+      tokenRe.test(opt.label) ||
+      tokenRe.test(opt.value) ||
+      (normalized.length >= 3 &&
+        (labelLower.includes(normalized) || valueLower.includes(normalized)))
+    );
+  });
+  return partialMatches.length === 1 ? (partialMatches[0] ?? null) : null;
 }
 
 export function makeHelperExplanation(

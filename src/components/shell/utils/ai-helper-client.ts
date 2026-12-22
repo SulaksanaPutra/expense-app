@@ -271,6 +271,16 @@ export async function sendHelperChatMessage(
       };
     }
 
+    if (response.status === 403 && errorCode === "GROUP_MEMBER_REQUIRED") {
+      return {
+        ok: false,
+        tone: "error",
+        title: "Group selection unavailable",
+        description:
+          "Your current group selection is no longer active. Please switch to another group or All Groups and try again.",
+      };
+    }
+
     if (response.status === 401 || response.status === 403) {
       return {
         ok: false,

@@ -7,7 +7,11 @@ import type {
 import { isDangerZoneAction } from "@/utils/ai-helper-action-registry";
 import { buildHelperRedirectProposal } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
-import { formatHelperMinorUnits, makeHelperExplanation } from "@/utils/ai-helper-shared";
+import {
+  formatHelperMinorUnits,
+  isValidHelperIsoDate,
+  makeHelperExplanation,
+} from "@/utils/ai-helper-shared";
 import {
   HELPER_INTERNAL_TURN_STATUS,
   HELPER_UI_INTENT_PATTERN_SOURCE,
@@ -23,6 +27,7 @@ import {
 import {
   advanceGuidedFlow,
   detectGuidedFlowIntent,
+  hydrateGuidedFlow,
   startGuidedFlow,
   type GuidedFlowSession,
   type GuidedFlowStepResult,
@@ -84,7 +89,7 @@ const SETTINGS_INTENT_RE = /\b(settlement\s+handle|payout\s+handle|notification\
 const CATEGORY_KEYWORDS = [
   { category: EXPENSE_CATEGORY.GROCERIES, pattern: /\b(grocer(?:y|ies)|supermarket|market|produce|costco|walmart|trader\s+joe)\b/i },
   { category: EXPENSE_CATEGORY.HOUSING_UTILITIES, pattern: /\b(rent|electric(?:ity)?|water|gas|internet|wifi|utility|utilities|hoa|lease|power)\b/i },
-  { category: EXPENSE_CATEGORY.DINING_SOCIAL, pattern: /\b(dinner|lunch|breakfast|brunch|coffee|restaurant|bar|drinks|pizza|sushi|cafe|meal|food)\b/i },
+  { category: EXPENSE_CATEGORY.DINING_SOCIAL, pattern: /\b(dining|social|dinner|lunch|breakfast|brunch|coffee|restaurant|bar|drinks|pizza|sushi|cafe|meal|food)\b/i },
   { category: EXPENSE_CATEGORY.TRAVEL_FUEL, pattern: /\b(flight|hotel|uber|lyft|taxi|train|bus|fuel|petrol|toll|parking|airbnb|trip|travel)\b/i },
   { category: EXPENSE_CATEGORY.ENTERTAINMENT, pattern: /\b(movie|cinema|concert|ticket|streaming|netflix|spotify|game|show|museum)\b/i },
   { category: EXPENSE_CATEGORY.SUPPLIES_MISC, pattern: /\b(supplies|detergent|soap|paper\s+towels|toilet\s+paper|hardware|cleaning|misc)\b/i },
@@ -162,6 +167,27 @@ function parseMinorUnits(rawText: string, currency: string | null): { amountCent
 }
 
 const extractQuotedText = (message: string): string | null => message.match(/["“]([^"”]{1,120})["”]/)?.[1]?.trim() || null;
+
+function extractPartialExpenseSlots(
+  message: string,
+  snapshot: HelperPageSnapshotRequest,
+): Record<string, string> {
+  const slots: Record<string, string> = {};
+  const category = CATEGORY_KEYWORDS.find((item) => item.pattern.test(message))?.category;
+  if (category) {
+    slots.category = category;
+  }
+  const dateMatch = message.match(/\b(\d{4}-\d{2}-\d{2})\b/)?.[1];
+  if (dateMatch && isValidHelperIsoDate(dateMatch)) {
+    slots.expenseDate = dateMatch;
+  }
+  const messageWithoutDate = dateMatch ? message.replace(dateMatch, " ") : message;
+  const parsedAmount = parseMinorUnits(messageWithoutDate, snapshot.currency);
+  if (parsedAmount) {
+    slots.amountCents = String(parsedAmount.amountCents);
+  }
+  return slots;
+}
 
 function answerDomainQuestion(message: string): HelperChatResource | null {
   if (/\b(split\s+modes?|split\s+methods?|equal\s+vs|custom\s+split|ratio|percentage\s+split|shares\s+split)\b/i.test(message)) {
@@ -369,7 +395,13 @@ export function generateInternalHelperTurn(
 
   if (pageId === PAGE_ID.EXPENSES && CREATE_EXPENSE_RE.test(message)) {
     const oneShot = tryOneShotExpense(message, snapshot);
-    return oneShot ? wrapHandled(oneShot) : wrapHandledResult(startGuidedFlow("CREATE_EXPENSE", snapshot));
+    if (oneShot) return wrapHandled(oneShot);
+    const partialSlots = extractPartialExpenseSlots(message, snapshot);
+    return wrapHandledResult(
+      Object.keys(partialSlots).length > 0
+        ? hydrateGuidedFlow("CREATE_EXPENSE", partialSlots, snapshot)
+        : startGuidedFlow("CREATE_EXPENSE", snapshot),
+    );
   }
   if (pageId === PAGE_ID.SPLIT_GROUPS && CREATE_GROUP_RE.test(message)) {
     const oneShot = tryOneShotGroup(message, snapshot);

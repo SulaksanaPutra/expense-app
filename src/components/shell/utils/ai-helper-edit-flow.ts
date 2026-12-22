@@ -29,6 +29,19 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const POSITIVE_AMOUNT_RE = /^\$?\s*(\d+)(?:\.(\d{1,2}))?$/;
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "VND", "IDR"]);
 
+const POLITE_PREFIX =
+  "(?:(?:can|could|would|will)\\s+you\\s+|please\\s+|i\\s+(?:want|need)\\s+to\\s+|help\\s+me\\s+)?";
+const POLITE_SUFFIX = "(?:\\s+for\\s+me|\\s+please)?[.?!]*";
+const EDIT_EXPENSE_INTENT_RE = new RegExp(
+  `^${POLITE_PREFIX}(?:edit|update|modify|change)\\s+(?:an?\\s+|the\\s+|this\\s+|my\\s+|existing\\s+)?expense${POLITE_SUFFIX}$`,
+);
+const EDIT_GROUP_INTENT_RE = new RegExp(
+  `^${POLITE_PREFIX}(?:edit|update|modify|change)\\s+(?:an?\\s+|the\\s+|this\\s+|my\\s+|existing\\s+)?(?:split\\s+)?group${POLITE_SUFFIX}$`,
+);
+const EDIT_HANDLE_INTENT_RE = new RegExp(
+  `^${POLITE_PREFIX}(?:edit|update|modify|change)\\s+(?:an?\\s+|the\\s+|this\\s+|my\\s+|existing\\s+)?(?:settlement\\s+|payout\\s+)?handle${POLITE_SUFFIX}$`,
+);
+
 const EXPENSE_FIELD_OPTIONS: readonly EditFlowOption[] = [
   { label: "Merchant / Description", value: "description" },
   { label: "Amount", value: "amountCents" },
@@ -169,13 +182,13 @@ export function searchTopHandles(
 export function detectEditFlowIntent(message: string, pageId: string): EditFlowAction | null {
   const norm = message.trim().toLowerCase();
   if (!norm) return null;
-  if (pageId === "expenses" && /^(edit|update|modify|change)\s+(?:an?\s+|existing\s+)?expense$/.test(norm)) {
+  if (pageId === "expenses" && EDIT_EXPENSE_INTENT_RE.test(norm)) {
     return "EDIT_EXPENSE";
   }
-  if (pageId === "split-groups" && /^(edit|update|modify|change)\s+(?:a\s+|existing\s+)?(?:split\s+)?group$/.test(norm)) {
+  if (pageId === "split-groups" && EDIT_GROUP_INTENT_RE.test(norm)) {
     return "EDIT_GROUP";
   }
-  if (pageId === "settings" && /^(edit|update|modify|change)\s+(?:a\s+|existing\s+)?(?:settlement\s+|payout\s+)?handle$/.test(norm)) {
+  if (pageId === "settings" && EDIT_HANDLE_INTENT_RE.test(norm)) {
     return "EDIT_SETTLEMENT_HANDLE";
   }
   return null;
