@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RecordNotFoundError } from "@/lib/errors";
 import {
   GROUP_CATEGORY,
   GROUP_STATUS,
@@ -118,13 +117,14 @@ describe("groupsService.list with optional q search filtering", () => {
     expect(result.totalCount).toBe(1);
   });
 
-  it("throws RecordNotFoundError when q contains only PostgREST metacharacters", async () => {
+  it("returns empty list when q contains only PostgREST metacharacters", async () => {
     const { client, calls } = createMockSupabase([]);
     mockGetClient.mockResolvedValue(client);
 
-    await expect(groupsService.list({ q: '%_\\,()"' })).rejects.toBeInstanceOf(
-      RecordNotFoundError,
-    );
+    await expect(groupsService.list({ q: '%_\\,()"' })).resolves.toEqual({
+      groups: [],
+      totalCount: 0,
+    });
     expect(calls.or).toEqual([]);
     expect(calls.range).toEqual([]);
   });

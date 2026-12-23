@@ -87,17 +87,26 @@ const RATE_LIMIT_EXEMPT_PATHS = new Set<string>([
   "/api/ai/reports/status",
 ]);
 
+const READ_ONLY_METHODS = new Set<string>(["GET", "HEAD", "OPTIONS"]);
+
 function rateLimit(
   bucket: string,
   limit: number,
   windowSeconds: number,
+  options?: { readOnlyLimit?: number; skipReadOnly?: boolean },
 ): (c: Context, next: () => Promise<void>) => Promise<void> {
   return async (c: Context, next: () => Promise<void>): Promise<void> => {
     const path = c.req.path;
+    const method = c.req.method.toUpperCase();
+    const isReadOnly = READ_ONLY_METHODS.has(method);
     if (
       bucket === "api" &&
       (RATE_LIMIT_EXEMPT_PATHS.has(path) || path.startsWith("/api/cron/"))
     ) {
+      await next();
+      return;
+    }
+    if (options?.skipReadOnly && isReadOnly) {
       await next();
       return;
     }
@@ -116,13 +125,15 @@ function rateLimit(
     const resolvedKey =
       actorKey !== "anonymous" ? actorKey : `ip:${fallbackIp}`;
 
-    const method = c.req.method.toUpperCase();
-    const isReadOnlyGlobalBucket =
-      bucket === "api" &&
-      (method === "GET" || method === "HEAD" || method === "OPTIONS");
+    const isReadOnlyGlobalBucket = bucket === "api" && isReadOnly;
+    const effectiveBucket = isReadOnlyGlobalBucket ? "api-read" : bucket;
+    const effectiveLimit =
+      isReadOnly && options?.readOnlyLimit !== undefined
+        ? options.readOnlyLimit
+        : limit;
     const result = await checkRateLimit({
-      key: `${bucket}:${resolvedKey}`,
-      limit,
+      key: `${effectiveBucket}:${resolvedKey}`,
+      limit: effectiveLimit,
       windowSeconds,
       backend: isReadOnlyGlobalBucket ? "memory" : "supabase",
     });
@@ -138,14 +149,17 @@ function rateLimit(
   };
 }
 
-app.use("*", rateLimit("api", 120, 60));
+app.use("*", rateLimit("api", 120, 60, { readOnlyLimit: 600 }));
 app.use("/auth/*", rateLimit("auth", 20, 60));
 app.use("/fx", rateLimit("fx", 60, 60));
 app.use("/reminders", rateLimit("reminders", 30, 60));
 app.use("/reminders/*", rateLimit("reminders", 30, 60));
 app.use("/receipts", rateLimit("receipts", 30, 60));
 app.use("/account", rateLimit("account", 10, 60));
-app.use("/group-invites", rateLimit("invites", 30, 60));
+app.use(
+  "/group-invites",
+  rateLimit("invites", 30, 60, { skipReadOnly: true }),
+);
 app.use("/group-invites/*", rateLimit("invites", 30, 60));
 app.use("/ai/reports/builder", rateLimit("ai-reports-daily", 100, 86400));
 app.use("/ai/reports/builder", rateLimit("ai-reports-hourly", 20, 3600));
@@ -394,6 +408,7 @@ app.patch(
   "/groups/:groupId/settings",
   dispatch(groupSettingsController.update),
 );
+app.get("/groups/:groupId/members", dispatch(groupMembersController.list));
 app.get("/groups/:groupId/balances", dispatch(groupBalancesController.list));
 app.get("/groups/:groupId/debts", dispatch(groupDebtsController.list));
 app.get(

@@ -39,11 +39,18 @@ async function list(
     query = query.gte(REMINDERS_COLUMN.SENT_AT, request.sentAfterIso);
   }
 
-  const { data, count } = await query.range(from, to);
-  return {
-    logs: data,
-    totalCount: count ?? data.length,
-  };
+  try {
+    const { data, count } = await query.range(from, to);
+    return {
+      logs: data,
+      totalCount: count ?? data.length,
+    };
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return { logs: [], totalCount: 0 };
+    }
+    throw err;
+  }
 }
 
 async function getById(reminderId: string): Promise<ReminderLog> {

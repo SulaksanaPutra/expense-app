@@ -1,6 +1,7 @@
 import type { PaginationRequest } from "@/dto/common";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { authSession } from "@/lib/auth/session";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import {
   GROUP_STATUS,
   MEMBER_ROLE,
@@ -18,16 +19,19 @@ async function listByGroup(
   const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(request);
 
-  const { data, count } = await supabase
-    .from("group_members")
-    .select("*", { count: "exact" })
-    .eq("group_id", groupId)
-    .order("joined_at", { ascending: true })
-    .range(from, to);
+  const result = await loadOptionalRecord(() =>
+    supabase
+      .from("group_members")
+      .select("*", { count: "exact" })
+      .eq("group_id", groupId)
+      .order("joined_at", { ascending: true })
+      .range(from, to),
+  );
+  const members = result?.data ?? [];
 
   return {
-    members: data,
-    totalCount: count ?? data.length,
+    members,
+    totalCount: result?.count ?? members.length,
   };
 }
 

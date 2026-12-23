@@ -1,4 +1,5 @@
 import { authSession } from "@/lib/auth/session";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import { resolveLedgerSplit } from "@/lib/security/ledger-guards";
 import { EXPENSE_ADJUSTMENT_TABLE, type ExpenseAdjustment } from "@/types";
 
@@ -16,7 +17,10 @@ async function list(
     query = query.eq("expense_id", filters.expenseId);
   }
 
-  return query.order("adjusted_at", { ascending: false });
+  const rows = await loadOptionalRecord(() =>
+    query.order("adjusted_at", { ascending: false }),
+  );
+  return rows ?? [];
 }
 
 async function getById(adjustmentId: string): Promise<ExpenseAdjustment> {

@@ -2,7 +2,7 @@ import type { PaginationRequest } from "@/dto/common";
 import type { ListGroupsOutput, ListGroupsRequest } from "@/dto/groups";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { authSession } from "@/lib/auth/session";
-import { RecordNotFoundError } from "@/lib/errors";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import {
   COMMON_CHAR,
   COMMON_POSTGREST_FILTER,
@@ -32,7 +32,7 @@ async function list(
   if (rawSearch) {
     const cleaned = rawSearch.replace(/[%_\\,()"]/g, COMMON_CHAR.SPACE).trim();
     if (!cleaned) {
-      throw new RecordNotFoundError();
+      return { groups: [], totalCount: 0 };
     }
     const pattern =
       COMMON_POSTGREST_FILTER.ILIKE_PREFIX +
@@ -45,10 +45,11 @@ async function list(
     );
   }
 
-  const { data, count } = await query.range(from, to);
+  const result = await loadOptionalRecord(() => query.range(from, to));
+  const groups = result?.data ?? [];
   return {
-    groups: data,
-    totalCount: count ?? data.length,
+    groups,
+    totalCount: result?.count ?? groups.length,
   };
 }
 

@@ -9,13 +9,36 @@ import type { ExpenseResource } from "@/dto/expenses";
 import type { NotificationResource } from "@/dto/notifications";
 import type { SettlementResource } from "@/dto/settlements";
 import { groupKeys, invalidateGroupDomain } from "@/utils/query-keys";
-import { fetchJsonOrEmptyList } from "@/utils/http";
+import { fetchJsonOrEmptyList, HttpRequestError } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 const getNoopSnapshot = () => 0;
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
+}
+
+function getRateLimitBackoffMs(
+  err: HttpRequestError,
+  nextStreak: number,
+): number {
+  const details = err.details;
+  const retryAfterSeconds =
+    details &&
+    typeof details === "object" &&
+    "retryAfterSeconds" in details &&
+    typeof (details as { retryAfterSeconds?: unknown }).retryAfterSeconds ===
+      "number"
+      ? (details as { retryAfterSeconds: number }).retryAfterSeconds
+      : null;
+  const exponentialSeconds = Math.min(60, 2 ** Math.min(nextStreak, 5));
+  const effectiveSeconds =
+    retryAfterSeconds !== null &&
+    Number.isFinite(retryAfterSeconds) &&
+    retryAfterSeconds > 0
+      ? Math.max(retryAfterSeconds, exponentialSeconds)
+      : exponentialSeconds;
+  return Math.min(120, Math.ceil(effectiveSeconds)) * 1000;
 }
 
 function maxIsoTimestamp(
@@ -67,6 +90,8 @@ export function useShellRealtime({
   const prevActiveGroupIdRef = React.useRef(activeGroupId);
   const lastSyncCursorRef = React.useRef<string | null>(null);
   const lastLedgerUpdatedAtRef = React.useRef<string | null>(null);
+  const rateLimitUntilMsRef = React.useRef(0);
+  const rateLimitStreakRef = React.useRef(0);
   const onRefreshRef = React.useRef(onRefresh);
   const onNotificationsSyncedRef = React.useRef(onNotificationsSynced);
 
@@ -136,6 +161,7 @@ export function useShellRealtime({
 
     const syncNotificationsFromApi = async () => {
       if (!active || typeof fetch !== "function") return;
+      if (Date.now() < rateLimitUntilMsRef.current) return;
       notifAbortController?.abort();
       notifAbortController = new AbortController();
       try {
@@ -145,6 +171,8 @@ export function useShellRealtime({
           cache: "no-store",
           signal: notifAbortController.signal,
         });
+        rateLimitStreakRef.current = 0;
+        rateLimitUntilMsRef.current = 0;
         if (!active || !Array.isArray(payload.data)) return;
         const mapped = payload.data
           .map(normalizeRealtimeNotificationPayload)
@@ -169,9 +197,20 @@ export function useShellRealtime({
           );
         onNotificationsSyncedRef.current(mapped);
       } catch (err) {
-        if (!isAbortError(err)) {
-          console.error("[shell-realtime] Notification sync failed:", err);
+        if (isAbortError(err)) return;
+        if (err instanceof HttpRequestError && err.status === 429) {
+          rateLimitStreakRef.current += 1;
+          const backoffMs = getRateLimitBackoffMs(
+            err,
+            rateLimitStreakRef.current,
+          );
+          rateLimitUntilMsRef.current = Date.now() + backoffMs;
+          console.warn(
+            `[shell-realtime] Notification sync rate-limited; backing off ${Math.ceil(backoffMs / 1000)}s.`,
+          );
+          return;
         }
+        console.error("[shell-realtime] Notification sync failed:", err);
       }
     };
 
@@ -196,6 +235,7 @@ export function useShellRealtime({
 
     const syncLiveEvents = async (options?: { forceCatchup?: boolean }) => {
       if (!active || typeof fetch !== "function") return;
+      if (Date.now() < rateLimitUntilMsRef.current) return;
       eventsAbortController?.abort();
       eventsAbortController = new AbortController();
       try {
@@ -252,6 +292,8 @@ export function useShellRealtime({
             expensesPromise,
             settlementsPromise,
           ]);
+        rateLimitStreakRef.current = 0;
+        rateLimitUntilMsRef.current = 0;
         if (!active) return;
 
         const rawNotifications = Array.isArray(notificationsRes.data)
@@ -350,9 +392,20 @@ export function useShellRealtime({
           dispatchLedgerChange(scopedGroupId);
         }
       } catch (err) {
-        if (!isAbortError(err)) {
-          console.error("[shell-realtime] Live event sync failed:", err);
+        if (isAbortError(err)) return;
+        if (err instanceof HttpRequestError && err.status === 429) {
+          rateLimitStreakRef.current += 1;
+          const backoffMs = getRateLimitBackoffMs(
+            err,
+            rateLimitStreakRef.current,
+          );
+          rateLimitUntilMsRef.current = Date.now() + backoffMs;
+          console.warn(
+            `[shell-realtime] Live event sync rate-limited; backing off ${Math.ceil(backoffMs / 1000)}s.`,
+          );
+          return;
         }
+        console.error("[shell-realtime] Live event sync failed:", err);
       }
     };
 

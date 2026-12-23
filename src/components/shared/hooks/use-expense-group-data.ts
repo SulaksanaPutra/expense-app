@@ -135,6 +135,8 @@ export function useExpenseGroupData(
     [hasProvidedMembers, membersQuery.data, selectedGroup?.members],
   );
 
+  const isLoadingMembers = shouldFetchMembers && membersQuery.isPending;
+
   return {
     members,
     allowAnyMemberAddExpense:
@@ -145,6 +147,7 @@ export function useExpenseGroupData(
       selectedGroup?.requireReceiptOver100 ??
       settingsQuery.data?.requireReceiptOver100 ??
       false,
+    isLoadingMembers,
     isLoading:
       (shouldFetchMembers && membersQuery.isLoading) ||
       (shouldFetchSettings && settingsQuery.isLoading),

@@ -169,14 +169,17 @@ beforeEach(() => {
 });
 
 describe("settlementsController", () => {
-  it("propagates RecordNotFoundError when thrown on list", async () => {
+  it("returns empty list on RecordNotFoundError when thrown on list", async () => {
     mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
       { data: null, error: { code: "PGRST116", message: "No rows" } },
     ]);
     await expect(
       settlementsController.list({ groupId: GROUP_ID, page: 1, pageSize: 10 }),
-    ).rejects.toBeInstanceOf(RecordNotFoundError);
+    ).resolves.toMatchObject({
+      data: [],
+      meta: { groupId: GROUP_ID, totalCount: 0 },
+    });
   });
 
   it("re-throws unexpected DatabaseOperationError on list", async () => {

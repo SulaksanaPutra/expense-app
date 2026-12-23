@@ -4,7 +4,6 @@ import {
   AccessDeniedError,
   DatabaseOperationError,
   DomainConflictError,
-  RecordNotFoundError,
 } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
@@ -238,7 +237,7 @@ beforeEach(() => {
 });
 
 describe("groupsController", () => {
-  it("propagates RecordNotFoundError on list and propagates unexpected errors", async () => {
+  it("returns empty list on RecordNotFoundError and propagates unexpected errors", async () => {
     mockClientWith([
       { data: [MOCK_ADMIN_MEMBER], error: null },
       { data: null, error: { code: "PGRST116", message: "No rows" } },
@@ -246,9 +245,10 @@ describe("groupsController", () => {
       { data: null, error: { code: "42P01", message: "relation missing" } },
     ]);
 
-    await expect(groupsController.list({})).rejects.toBeInstanceOf(
-      RecordNotFoundError,
-    );
+    await expect(groupsController.list({})).resolves.toEqual({
+      data: [],
+      meta: { totalCount: 0 },
+    });
     await expect(groupsController.list({})).rejects.toBeInstanceOf(
       DatabaseOperationError,
     );
@@ -335,7 +335,7 @@ describe("groupSettingsController", () => {
 });
 
 describe("groupMembersController", () => {
-  it("enforces active membership, propagates RecordNotFoundError, and batch-hydrates UserResource on list", async () => {
+  it("enforces active membership, returns empty list on RecordNotFoundError, and batch-hydrates UserResource on list", async () => {
     mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
     await expect(
       groupMembersController.list({ groupId: GROUP_ID }),
@@ -347,7 +347,10 @@ describe("groupMembersController", () => {
     ]);
     await expect(
       groupMembersController.list({ groupId: GROUP_ID }),
-    ).rejects.toBeInstanceOf(RecordNotFoundError);
+    ).resolves.toEqual({
+      data: [],
+      meta: { groupId: GROUP_ID, totalCount: 0 },
+    });
 
     const calls = mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },

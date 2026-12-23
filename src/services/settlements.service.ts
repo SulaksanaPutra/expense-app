@@ -4,6 +4,7 @@ import type {
 } from "@/dto/settlements";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { authSession } from "@/lib/auth/session";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import type { Settlement } from "@/types";
 import { isValidCycleSlug } from "@/utils/cycles";
 
@@ -37,10 +38,11 @@ async function list(
     query = query.gte("settled_at", startIso).lt("settled_at", endIso);
   }
 
-  const { data, count } = await query.range(from, to);
+  const result = await loadOptionalRecord(() => query.range(from, to));
+  const settlements = result?.data ?? [];
   return {
-    settlements: data,
-    totalCount: count ?? data.length,
+    settlements,
+    totalCount: result?.count ?? settlements.length,
   };
 }
 

@@ -1,4 +1,5 @@
 import { authSession } from "@/lib/auth/session";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import type { GroupCycleSummary } from "@/types";
 
 async function list(
@@ -15,7 +16,11 @@ async function list(
     query = query.eq("cycle_slug", filters.cycleSlug);
   }
 
-  return query.order("cycle_slug", { ascending: false });
+  return (
+    (await loadOptionalRecord(() =>
+      query.order("cycle_slug", { ascending: false }),
+    )) ?? []
+  );
 }
 
 async function listByGroups(
@@ -33,7 +38,11 @@ async function listByGroups(
     query = query.eq("cycle_slug", filters.cycleSlug);
   }
 
-  return query.order("cycle_slug", { ascending: false });
+  return (
+    (await loadOptionalRecord(() =>
+      query.order("cycle_slug", { ascending: false }),
+    )) ?? []
+  );
 }
 
 export const groupCycleSummariesService = {

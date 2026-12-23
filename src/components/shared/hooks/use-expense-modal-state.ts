@@ -174,6 +174,9 @@ export function useExpenseModalState({
 
   const [selectedGroupId, setSelectedGroupId] =
     React.useState<string>(initialGroupId);
+  if (!selectedGroupId && initialGroupId) {
+    setSelectedGroupId(initialGroupId);
+  }
   const selectedGroup = React.useMemo(
     () => nonArchivedGroups.find((g) => g.id === selectedGroupId) ?? null,
     [nonArchivedGroups, selectedGroupId],
@@ -181,6 +184,7 @@ export function useExpenseModalState({
 
   const groupData = useExpenseGroupData(open, selectedGroup);
   const groupMembers = groupData.members;
+  const isLoadingMembers = groupData.isLoadingMembers;
   const isFormerMemberInSelectedGroup =
     selectedGroup?.currentUserStatus === "FORMER_MEMBER";
   const isExpenseCreationBlockedByPolicy =
@@ -395,6 +399,7 @@ export function useExpenseModalState({
 
   const isFormValid =
     !isReadOnly &&
+    !isLoadingMembers &&
     !isFormerMemberInSelectedGroup &&
     !(isReceiptRequired && !receipt.hasReceipt) &&
     selectedGroup !== null &&
@@ -534,7 +539,7 @@ export function useExpenseModalState({
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isSubmitting || submittingRef.current) return;
+    if (isSubmitting || submittingRef.current || isLoadingMembers) return;
     setServerError(null);
     receipt.setReceiptError(null);
     setTouched({
@@ -643,6 +648,7 @@ export function useExpenseModalState({
     selectedGroupId,
     selectedGroup,
     groupMembers,
+    isLoadingMembers,
     amountInput,
     setAmountInput,
     description,

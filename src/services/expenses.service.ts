@@ -1,6 +1,7 @@
 import type { ListExpensesOutput, ListExpensesRequest } from "@/dto/expenses";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { authSession } from "@/lib/auth/session";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import {
   resolveLedgerSplit,
   toSplitBreakdownItems,
@@ -62,8 +63,9 @@ async function list(
     query = query.order("expense_date", { ascending: false });
   }
 
-  const { data, count } = await query.range(from, to);
-  return { expenses: data, totalCount: count ?? data.length };
+  const result = await loadOptionalRecord(() => query.range(from, to));
+  const expenses = result?.data ?? [];
+  return { expenses, totalCount: result?.count ?? expenses.length };
 }
 
 async function getById(expenseId: string, groupId?: string): Promise<Expense> {

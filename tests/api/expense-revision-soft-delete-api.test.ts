@@ -756,10 +756,8 @@ describe("Expense Revision, Locking & Soft Delete APIs", () => {
     const searchRes = await app.request(
       `http://localhost:3000/api/expenses?groupId=${GRP_APT4B}&searchQuery=Trader`,
     );
-    expect(searchRes.status).toBe(404);
-    expect(((await searchRes.json()) as { code: string }).code).toBe(
-      "RECORD_NOT_FOUND",
-    );
+    expect(searchRes.status).toBe(200);
+    expect(((await searchRes.json()) as { data: unknown[] }).data).toEqual([]);
 
     expect(computeActiveUserNetCents(activeDb.expenses, U_ELENA)).toBe(6000);
 

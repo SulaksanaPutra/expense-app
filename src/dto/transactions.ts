@@ -17,7 +17,7 @@ export interface CreateExpenseAtomicRequest {
   p_category: string;
   p_expense_date: string;
   p_amount_cents: number;
-  p_currency: string;
+  p_currency?: string | null;
   p_split_method: string;
   p_split_breakdown:
     Record<string, unknown> | unknown[] | string | number | boolean | null;

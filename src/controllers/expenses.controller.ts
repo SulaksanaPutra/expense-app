@@ -28,7 +28,6 @@ import { groupMembersService } from "@/services/group-members.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
-  COMMON_DEFAULT,
   EXPENSE_OWNERSHIP_FILTER,
   EXPENSE_SORT_BY,
   EXPENSE_STATUS_FILTER,
@@ -215,7 +214,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
     p_expense_date:
       request.expenseDate?.trim() || new Date().toISOString().slice(0, 10),
     p_amount_cents: Math.trunc(request.amountCents),
-    p_currency: request.currency ?? COMMON_DEFAULT.CURRENCY,
+    p_currency: request.currency ?? null,
     p_split_method: splitMethod,
     p_split_breakdown: breakdown as unknown as
       Record<string, unknown> | unknown[] | string | number | boolean | null,

@@ -51,6 +51,7 @@ export interface ExpenseSplitAllocationCardProps {
     sharePercentage?: number;
     shareUnits?: number;
   }>;
+  isLoadingMembers?: boolean;
   selectedMemberIds: readonly string[];
   includedSet: ReadonlySet<string>;
   currentUserId?: string;
@@ -99,6 +100,7 @@ export interface ExpenseSplitAllocationCardProps {
 export function ExpenseSplitAllocationCard({
   selectedGroup,
   groupMembers,
+  isLoadingMembers = false,
   selectedMemberIds,
   includedSet,
   currentUserId,
@@ -137,8 +139,12 @@ export function ExpenseSplitAllocationCard({
     effectiveBaseAmountCents !== null
       ? effectiveBaseAmountCents - splitEvaluation.assignedCents
       : 0;
+  const isMembersLoading = Boolean(
+    selectedGroup && groupMembers.length === 0 && isLoadingMembers,
+  );
   const isZeroMembers = selectedMemberIds.length === 0;
-  const isSplitError = isZeroMembers || (isAmountValid && !splitEvaluation.ok);
+  const isSplitError =
+    !isMembersLoading && (isZeroMembers || (isAmountValid && !splitEvaluation.ok));
 
   return (
     <div data-modal-tour="allocation">
@@ -151,14 +157,18 @@ export function ExpenseSplitAllocationCard({
           {groupMembers.length === 0 ? (
             <EmptyState
               title={
-                selectedGroup
-                  ? "No active members"
-                  : "Select a split group"
+                isMembersLoading
+                  ? "Loading group members..."
+                  : selectedGroup
+                    ? "No active members"
+                    : "Select a split group"
               }
               description={
-                selectedGroup
-                  ? "No active members in this group."
-                  : "Choose a split group above to configure member shares."
+                isMembersLoading
+                  ? "Fetching active members for this split group."
+                  : selectedGroup
+                    ? "No active members in this group."
+                    : "Choose a split group above to configure member shares."
               }
               className="py-2"
             />
@@ -382,14 +392,16 @@ export function ExpenseSplitAllocationCard({
                   />
                 )}
                 <span>
-                  {isZeroMembers
-                    ? (splitEvaluation.errorMessage ??
-                      "Select at least one member to split this expense.")
-                    : !isAmountValid
-                      ? "Enter an amount above to calculate splits"
-                      : splitEvaluation.ok
-                        ? "Fully Balanced"
-                        : splitEvaluation.errorMessage}
+                  {isMembersLoading
+                    ? "Loading active members..."
+                    : isZeroMembers
+                      ? (splitEvaluation.errorMessage ??
+                        "Select at least one member to split this expense.")
+                      : !isAmountValid
+                        ? "Enter an amount above to calculate splits"
+                        : splitEvaluation.ok
+                          ? "Fully Balanced"
+                          : splitEvaluation.errorMessage}
                 </span>
               </span>
               {isAmountValid && !isZeroMembers && (

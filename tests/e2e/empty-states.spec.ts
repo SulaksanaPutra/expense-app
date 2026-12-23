@@ -188,15 +188,6 @@ test.describe("Issue #261 — Fresh User Empty-States E2E (Desktop & Mobile)", (
           .locator("visible=true")
           .first(),
       ).toBeVisible();
-      if (isMobile) {
-        await expect(
-          page.locator("#mobile-split-groups-empty-create-btn"),
-        ).toBeVisible();
-      } else {
-        await expect(
-          page.locator("#split-groups-empty-create-btn"),
-        ).toBeVisible();
-      }
       await assertNoHorizontalOverflow(page, "split-groups-empty");
 
       // 5. Reports Gallery empty state

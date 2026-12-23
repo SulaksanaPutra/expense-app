@@ -58,6 +58,9 @@ const ICON_CIRCLE_SIZE_CLASSES: Record<
   lg: "h-11 w-11",
 };
 
+const DISPLAY_OVERRIDE_RE =
+  /(?:^|\s)(?:hidden|block|flex|grid|inline-block|inline-flex|inline)(?=\s|$)/;
+
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   function Button(
     {
@@ -76,6 +79,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref,
   ) {
     const isDisabled = disabled || loading;
+    const hasDisplayOverride =
+      typeof className === "string" && DISPLAY_OVERRIDE_RE.test(className);
 
     return (
       <button
@@ -84,7 +89,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={isDisabled}
         aria-busy={loading ? "true" : undefined}
         className={cn(
-          "inline-flex items-center justify-center font-medium leading-none motion-transition-interactive select-none whitespace-nowrap",
+          !hasDisplayOverride && "inline-flex",
+          "items-center justify-center font-medium leading-none motion-transition-interactive select-none whitespace-nowrap",
           "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
           "motion-press",
           !isDisabled && "cursor-pointer",

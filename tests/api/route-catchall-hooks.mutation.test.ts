@@ -58,7 +58,7 @@ describe("route-catchall-hooks", () => {
       const res = await app.request("/api/fx?from=USD&to=EUR");
       expect(res.status).toBe(200);
       expect(rlSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ key: "api:ip:anonymous" }),
+        expect.objectContaining({ key: "api-read:ip:anonymous" }),
       );
     } finally {
       sessionRecord.resolveRateLimitActorKey = origResolveActor;

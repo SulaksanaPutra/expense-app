@@ -100,7 +100,7 @@ describe("route-catchall-rate-limits-core", () => {
     await app.request("/api/settings/sessions");
     expect(actorSpy).not.toHaveBeenCalled();
     expect(rlSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ key: "api:ip:anonymous" }),
+      expect.objectContaining({ key: "api-read:ip:anonymous" }),
     );
 
     actorSpy.mockClear();

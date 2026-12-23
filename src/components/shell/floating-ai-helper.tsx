@@ -13,10 +13,7 @@ import type {
   ChatEntry,
   UserChatEntry,
 } from "@/utils/ai-helper-ui-types";
-import {
-  executeHelperActionProposal,
-  type ActionPreviewStatus,
-} from "./action-preview-card";
+import { executeHelperActionProposal } from "./action-preview-card";
 import { useActiveGroup } from "./active-group-context";
 import type { ChatControllerMode } from "./ai-helper-chat-controller";
 import { AiHelperInspectOverlay } from "./ai-helper-inspect-overlay";
@@ -33,8 +30,13 @@ import {
 } from "./utils/ai-helper-client";
 import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
 import {
+  buildAssistantChatEntry,
+  buildInspectChatEntries,
+  patchProposalChatEntries,
+  resolveGeminiGuidedHandoff,
+} from "./utils/ai-helper-entry-builders";
+import {
   hydrateFlowFromProposal,
-  hydrateGuidedFlow,
   type GuidedFlowPromptMeta,
   type GuidedFlowSession,
 } from "./utils/ai-helper-guided-flow";
@@ -48,8 +50,6 @@ import {
   buildHistoryTurns,
   buildInspectedElementContext,
   buildShellGroupSummaries,
-  isGuidedFlowAction,
-  parseGuidedFormValuesJson,
   truncateHandoffText,
 } from "./utils/ai-helper-handoff";
 import {
@@ -96,6 +96,11 @@ export function FloatingAiHelper() {
 
   const requestSequenceRef = React.useRef(0);
   const activeAbortRef = React.useRef<AbortController | null>(null);
+  const pendingRequestRef = React.useRef<{
+    userEntryId: string;
+    draftText: string;
+    reqSeq: number;
+  } | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   if (trackedContextKey !== contextKey) {
@@ -140,6 +145,7 @@ export function FloatingAiHelper() {
       if (!node) return;
       activeAbortRef.current?.abort();
       activeAbortRef.current = null;
+      pendingRequestRef.current = null;
       requestSequenceRef.current += 1;
     },
     [contextKey],
@@ -204,6 +210,7 @@ export function FloatingAiHelper() {
   const handleClose = React.useCallback(() => {
     activeAbortRef.current?.abort();
     activeAbortRef.current = null;
+    pendingRequestRef.current = null;
     requestSequenceRef.current += 1;
     setIsOpen(false);
     setIsInspecting(false);
@@ -217,6 +224,25 @@ export function FloatingAiHelper() {
     setLastDeterministicSummary(null);
     setReconnectFeedback(null);
     setFallbackReason(null);
+  }, []);
+
+  const handleCancelRequest = React.useCallback(() => {
+    const pending = pendingRequestRef.current;
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
+    pendingRequestRef.current = null;
+    requestSequenceRef.current += 1;
+    setIsSending(false);
+    setErrorBanner(null);
+    if (pending) {
+      setMessages((prev) =>
+        prev.filter((entry) => entry.id !== pending.userEntryId),
+      );
+      setDraft((prev) =>
+        prev.trim().length === 0 ? pending.draftText : prev,
+      );
+    }
+    queueMicrotask(() => inputRef.current?.focus());
   }, []);
 
   const handleEditInForm = React.useCallback(() => {
@@ -245,24 +271,12 @@ export function FloatingAiHelper() {
       ) || null,
     );
     setMessages((prev) => [
-      ...prev.map((entry) =>
-        entry.id === entryId && entry.role === "assistant"
-          ? {
-              ...entry,
-              proposalStatus: "CANCELLED" as const,
-              proposalError: null,
-            }
-          : entry,
+      ...patchProposalChatEntries(prev, entryId, "CANCELLED"),
+      buildAssistantChatEntry(
+        reqSeq,
+        hydrated.reply,
+        HELPER_RESPONSE_SOURCE.INTERNAL,
       ),
-      {
-        id: `assistant-${reqSeq}`,
-        role: "assistant",
-        responseSource: HELPER_RESPONSE_SOURCE.INTERNAL,
-        resource: hydrated.reply,
-        proposalStatus:
-          hydrated.reply.kind === "ACTION_PROPOSAL" ? "READY" : undefined,
-        proposalError: null,
-      },
     ]);
   }, [activeProposalEntry, effectiveSnapshot]);
 
@@ -289,32 +303,15 @@ export function FloatingAiHelper() {
       setLastInspectedElement(buildInspectedElementContext(info, explanation));
       setMessages((prev) => [
         ...prev,
-        {
-          id: userEntryId,
-          role: "user",
-          content: `Explain ${explanation.title}`,
-          previewLabel: explanation.title,
-          previewSnippet: info.textSnippet,
+        ...buildInspectChatEntries({
+          reqSeq,
+          userEntryId,
+          info,
+          explanation,
           previewImageDataUrl: resolvedPreview ?? null,
-          snapshot: {
-            guidedSession: priorSession,
-            guidedPromptMeta: priorMeta,
-          },
-        },
-        {
-          id: `assistant-${reqSeq}`,
-          role: "assistant",
-          responseSource: HELPER_RESPONSE_SOURCE.INTERNAL,
-          resource: {
-            kind: "EXPLANATION",
-            message: explanation.body,
-            capabilities: [],
-            followUpChips: [],
-            actionProposal: null,
-            actionPreviewFields: [],
-            redirectProposal: null,
-          },
-        },
+          priorSession,
+          priorMeta,
+        }),
       ]);
 
       if (
@@ -358,6 +355,12 @@ export function FloatingAiHelper() {
       const abortController = new AbortController();
       activeAbortRef.current = abortController;
       const reqSeq = ++requestSequenceRef.current;
+      const userEntryId = `user-${reqSeq}`;
+      pendingRequestRef.current = {
+        userEntryId,
+        draftText: trimmed,
+        reqSeq,
+      };
       const history = buildHistoryTurns(messages);
       const activeProposalContext =
         buildActiveProposalContext(activeProposalEntry);
@@ -371,7 +374,7 @@ export function FloatingAiHelper() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `user-${reqSeq}`,
+          id: userEntryId,
           role: "user",
           content: trimmed,
           snapshot: userSnapshot,
@@ -393,7 +396,12 @@ export function FloatingAiHelper() {
           signal: abortController.signal,
           ...(activeProposalContext ? { preferLiveForRetweak: true } : {}),
         });
-        if (reqSeq !== requestSequenceRef.current) return;
+        if (
+          abortController.signal.aborted ||
+          reqSeq !== requestSequenceRef.current
+        ) {
+          return;
+        }
         if (!result.ok) {
           setErrorBanner({
             tone: result.tone,
@@ -406,31 +414,12 @@ export function FloatingAiHelper() {
         setReconnectFeedback(null);
 
         if (result.responseSource === HELPER_RESPONSE_SOURCE.GEMINI) {
-          const handoff = result.data.guidedFormHandoff;
-          const parsedValues =
-            handoff && isGuidedFlowAction(handoff.action)
-              ? parseGuidedFormValuesJson(handoff.valuesJson)
-              : null;
-          if (handoff && isGuidedFlowAction(handoff.action) && parsedValues) {
-            const hydrated = hydrateGuidedFlow(
-              handoff.action,
-              parsedValues,
-              effectiveSnapshot,
-            );
-            setGuidedSession(
-              hydrated.nextSession && hydrated.promptMeta
-                ? hydrated.nextSession
-                : null,
-            );
-            setGuidedPromptMeta(
-              hydrated.nextSession && hydrated.promptMeta
-                ? hydrated.promptMeta
-                : null,
-            );
-          } else {
-            setGuidedSession(null);
-            setGuidedPromptMeta(null);
-          }
+          const { nextSession, nextPromptMeta } = resolveGeminiGuidedHandoff(
+            result,
+            effectiveSnapshot,
+          );
+          setGuidedSession(nextSession);
+          setGuidedPromptMeta(nextPromptMeta);
         } else {
           setGuidedSession(result.nextGuidedSession);
           setGuidedPromptMeta(result.guidedPromptMeta);
@@ -456,29 +445,16 @@ export function FloatingAiHelper() {
 
         setMessages((prev) => [
           ...(supersededProposalId
-            ? prev.map((entry) =>
-                entry.id === supersededProposalId && entry.role === "assistant"
-                  ? {
-                      ...entry,
-                      proposalStatus: "CANCELLED" as const,
-                      proposalError: null,
-                    }
-                  : entry,
-              )
+            ? patchProposalChatEntries(prev, supersededProposalId, "CANCELLED")
             : prev),
-          {
-            id: `assistant-${reqSeq}`,
-            role: "assistant",
-            resource: result.data,
-            responseSource: result.responseSource,
-            proposalStatus:
-              result.data.kind === "ACTION_PROPOSAL" ? "READY" : undefined,
-            proposalError: null,
-          },
+          buildAssistantChatEntry(reqSeq, result.data, result.responseSource),
         ]);
       } finally {
         if (activeAbortRef.current === abortController) {
           activeAbortRef.current = null;
+        }
+        if (pendingRequestRef.current?.reqSeq === reqSeq) {
+          pendingRequestRef.current = null;
         }
         if (reqSeq === requestSequenceRef.current) setIsSending(false);
       }
@@ -504,6 +480,7 @@ export function FloatingAiHelper() {
       const target = messages[idx] as UserChatEntry;
       activeAbortRef.current?.abort();
       activeAbortRef.current = null;
+      pendingRequestRef.current = null;
       requestSequenceRef.current += 1;
       setIsSending(false);
       setErrorBanner(null);
@@ -546,37 +523,26 @@ export function FloatingAiHelper() {
       ...activeProposalEntry.resource.actionProposal,
       previewFields: activeProposalEntry.resource.actionPreviewFields,
     };
-    const patchProposal = (
-      proposalStatus: ActionPreviewStatus,
-      proposalError: string | null,
-    ) =>
-      setMessages((prev) =>
-        prev.map((entry) =>
-          entry.id === entryId && entry.role === "assistant"
-            ? { ...entry, proposalStatus, proposalError }
-            : entry,
-        ),
-      );
-    patchProposal("EXECUTING", null);
+    setMessages((prev) =>
+      patchProposalChatEntries(prev, entryId, "EXECUTING", null),
+    );
     const outcome = await executeHelperActionProposal(proposal);
     if (outcome.ok) {
-      patchProposal("COMPLETED", null);
+      setMessages((prev) =>
+        patchProposalChatEntries(prev, entryId, "COMPLETED", null),
+      );
       router.refresh();
     } else {
-      patchProposal("FAILED", outcome.error);
+      setMessages((prev) =>
+        patchProposalChatEntries(prev, entryId, "FAILED", outcome.error),
+      );
     }
   }, [activeProposalEntry, router]);
 
   const handleCancelAction = React.useCallback(() => {
     if (!activeProposalEntry) return;
     const entryId = activeProposalEntry.id;
-    setMessages((prev) =>
-      prev.map((entry) =>
-        entry.id === entryId && entry.role === "assistant"
-          ? { ...entry, proposalStatus: "CANCELLED", proposalError: null }
-          : entry,
-      ),
-    );
+    setMessages((prev) => patchProposalChatEntries(prev, entryId, "CANCELLED"));
   }, [activeProposalEntry]);
 
   if (!pageConfig) return null;
@@ -606,6 +572,7 @@ export function FloatingAiHelper() {
           onDraftChange={setDraft}
           onSendMessage={(value) => void sendMessage(value)}
           isSending={isSending}
+          onCancelRequest={handleCancelRequest}
           inputRef={inputRef}
           guidedPromptMeta={guidedPromptMeta}
           onCancelGuidedFlow={handleCancelFlow}

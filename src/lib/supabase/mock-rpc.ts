@@ -98,6 +98,30 @@ export async function handleMockRpc(
     }
 
     case "create_expense_atomic": {
+      const group = db.tables.groups.find((g) => g.id === args.p_group_id);
+      const groupBaseCurrency =
+        typeof group?.base_currency === "string" &&
+        group.base_currency.trim().length > 0
+          ? group.base_currency.trim().toUpperCase()
+          : null;
+      const requestedCurrency =
+        typeof args.p_currency === "string" && args.p_currency.trim().length > 0
+          ? args.p_currency.trim().toUpperCase()
+          : null;
+      if (
+        requestedCurrency &&
+        groupBaseCurrency &&
+        requestedCurrency !== groupBaseCurrency
+      ) {
+        return {
+          data: null,
+          error: {
+            message: `Expense currency ${requestedCurrency} does not match group base currency ${groupBaseCurrency}`,
+            code: "P0001",
+          },
+        };
+      }
+      const resolvedCurrency = requestedCurrency ?? groupBaseCurrency ?? "USD";
       const expenseDate = String(args.p_expense_date ?? nowIso.slice(0, 10));
       const expense: Record<string, unknown> = {
         id: randomUUID(),
@@ -107,7 +131,7 @@ export async function handleMockRpc(
         description: args.p_description ?? "Expense",
         category: args.p_category ?? "General",
         amount_cents: Number(args.p_amount_cents ?? 0),
-        currency: args.p_currency ?? "USD",
+        currency: resolvedCurrency,
         expense_date: expenseDate,
         split_method: args.p_split_method ?? "EQUAL",
         split_breakdown: args.p_split_breakdown ?? [],
@@ -148,14 +172,64 @@ export async function handleMockRpc(
           error: { message: "Expense not found", code: "P0002" },
         };
       const existing = db.tables.expenses[idx];
+      const nextReceiptUrl = args.p_clear_receipt_url
+        ? null
+        : args.p_receipt_url !== undefined && args.p_receipt_url !== null
+          ? args.p_receipt_url
+          : (existing.receipt_url ?? null);
       const updated: Record<string, unknown> = {
         ...existing,
+        paid_by: args.p_paid_by ?? existing.paid_by,
         description: args.p_description ?? existing.description,
         category: args.p_category ?? existing.category,
+        expense_date: args.p_expense_date ?? existing.expense_date,
         amount_cents: args.p_amount_cents ?? existing.amount_cents,
+        currency: args.p_currency ?? existing.currency,
+        split_method: args.p_split_method ?? existing.split_method,
+        split_breakdown: args.p_split_breakdown ?? existing.split_breakdown,
+        receipt_url: nextReceiptUrl,
         updated_at: nowIso,
       };
       db.tables.expenses[idx] = updated;
+
+      if (!Array.isArray(db.tables.expense_revisions)) {
+        db.tables.expense_revisions = [];
+      }
+      for (const rev of db.tables.expense_revisions) {
+        if (rev.expense_id === id && rev.is_latest === true) {
+          rev.is_latest = false;
+        }
+      }
+      db.tables.expense_revisions.push({
+        id: randomUUID(),
+        expense_id: id,
+        updated_by: String(args.p_actor_id ?? DEMO_USER_ID),
+        old_snapshot: {
+          paid_by: existing.paid_by,
+          description: existing.description,
+          category: existing.category,
+          expense_date: existing.expense_date,
+          amount_cents: existing.amount_cents,
+          currency: existing.currency,
+          split_method: existing.split_method,
+          split_breakdown: existing.split_breakdown,
+          receipt_url: existing.receipt_url ?? null,
+        },
+        new_snapshot: {
+          paid_by: updated.paid_by,
+          description: updated.description,
+          category: updated.category,
+          expense_date: updated.expense_date,
+          amount_cents: updated.amount_cents,
+          currency: updated.currency,
+          split_method: updated.split_method,
+          split_breakdown: updated.split_breakdown,
+          receipt_url: updated.receipt_url ?? null,
+        },
+        is_latest: true,
+        created_at: nowIso,
+      });
+
       const updatedDate = String(updated.expense_date ?? nowIso.slice(0, 10));
       enqueueMockReportOutboxEvent(
         db,
