@@ -7,6 +7,7 @@ import {
   resolveRedirectParam,
   sanitizeRedirectPath,
 } from "@/lib/auth/redirects";
+import { getSupabaseServiceRoleKey } from "./admin";
 import { createInMemorySupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
 
 export const VERIFIED_USER_HEADER = "x-internal-verified-user-id";
@@ -18,7 +19,7 @@ const SECRET_SYMBOL = Symbol.for("ledgersplit.internalAuthHeaderSecret");
 function getInternalAuthHeaderSecret(): string {
   const configured =
     process.env.INTERNAL_AUTH_HEADER_SECRET?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    getSupabaseServiceRoleKey();
   if (configured) {
     return configured;
   }

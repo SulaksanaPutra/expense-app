@@ -1,5 +1,6 @@
 import type { PaginationRequest } from "@/dto/common";
 import { getPaginationRange } from "@/lib/api/pagination";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import {
   createSignedInviteToken,
   verifySignedInviteToken,
@@ -18,16 +19,19 @@ async function listByGroup(
   const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(request);
 
-  const { data, count } = await supabase
-    .from("group_invites")
-    .select("*", { count: "exact" })
-    .eq("group_id", groupId)
-    .order("created_at", { ascending: false })
-    .range(from, to);
+  const result = await loadOptionalRecord(() =>
+    supabase
+      .from("group_invites")
+      .select("*", { count: "exact" })
+      .eq("group_id", groupId)
+      .order("created_at", { ascending: false })
+      .range(from, to),
+  );
+  const invites = result?.data ?? [];
 
   return {
-    invites: data,
-    totalCount: count ?? data.length,
+    invites,
+    totalCount: result?.count ?? invites.length,
   };
 }
 

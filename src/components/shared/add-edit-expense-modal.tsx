@@ -147,7 +147,9 @@ function AddEditExpenseModalInner({
 
   const distributionSummary =
     state.selectedMemberIds.length === 0
-      ? "No members selected"
+      ? state.isLoadingMembers
+        ? "Loading members..."
+        : "No members selected"
       : state.splitMethod === "EQUAL"
         ? `${state.selectedMemberIds.length}-Way Equal (${(100 / state.selectedMemberIds.length).toFixed(1)}%)`
         : state.splitMethod === "PERCENTAGE"
@@ -219,7 +221,8 @@ function AddEditExpenseModalInner({
             isDisabled={
               state.isSubmitting ||
               state.isReadOnly ||
-              state.isFormerMemberInSelectedGroup
+              state.isFormerMemberInSelectedGroup ||
+              state.isLoadingMembers
             }
             saveLabel={saveLabel}
             onClose={() => {
@@ -342,6 +345,7 @@ function AddEditExpenseModalInner({
           <ExpenseSplitAllocationCard
             selectedGroup={state.selectedGroup}
             groupMembers={state.groupMembers}
+            isLoadingMembers={state.isLoadingMembers}
             selectedMemberIds={state.selectedMemberIds}
             includedSet={state.includedSet}
             currentUserId={currentUser?.id}

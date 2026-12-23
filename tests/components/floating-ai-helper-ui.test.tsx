@@ -239,6 +239,86 @@ describe("FloatingAiHelper", () => {
     ).toHaveTextContent("Create a split group");
   });
 
+  it("exposes accessible log semantics, auto-scrolls on new messages/loading, and stops in-flight requests cleanly", async () => {
+    const user = userEvent.setup();
+    const scrollIntoViewMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    let capturedSignal: AbortSignal | undefined;
+    let rejectPending: ((reason?: unknown) => void) | null = null;
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/ai-helper/chat")) {
+        capturedSignal = init?.signal ?? undefined;
+        return new Promise<Response>((_resolve, reject) => {
+          rejectPending = reject;
+          capturedSignal?.addEventListener("abort", () => {
+            reject(
+              Object.assign(new Error("The operation was aborted."), {
+                name: "AbortError",
+              }),
+            );
+          });
+        });
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ data: { liveAvailable: false } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }) as unknown as typeof fetch;
+
+    renderHelper();
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+
+    const thread = screen.getByTestId("floating-ai-helper-thread");
+    expect(thread).toHaveAttribute("role", "log");
+    expect(thread).toHaveAttribute("aria-live", "polite");
+    expect(thread).toHaveClass("overscroll-contain");
+    expect(
+      screen.getByTestId("floating-ai-helper-scroll-anchor"),
+    ).toBeInTheDocument();
+
+    await user.type(
+      screen.getByTestId("floating-ai-helper-input"),
+      "Why did my balance spike this month?",
+    );
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+
+    const stopBtn = await screen.findByTestId("floating-ai-helper-stop");
+    expect(stopBtn).toHaveAttribute("aria-label", "Stop request");
+    expect(
+      screen.getByTestId("floating-ai-helper-loading-status"),
+    ).toBeInTheDocument();
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "end",
+    });
+
+    await user.click(stopBtn);
+
+    expect(capturedSignal?.aborted).toBe(true);
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("floating-ai-helper-loading-status"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("floating-ai-helper-stop"),
+      ).not.toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("floating-ai-helper-error-banner"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Why did my balance spike this month?"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("floating-ai-helper-input")).toHaveValue(
+      "Why did my balance spike this month?",
+    );
+    expect(rejectPending).not.toBeNull();
+  });
+
   it("keeps quick chips visible in CHAT state, renders LedgerSplit Helper-only header with soft-gray bubble, and supports Revert", async () => {
     const user = userEvent.setup();
     installChatFetchMock([

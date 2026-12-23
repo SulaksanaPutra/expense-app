@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Send } from "lucide-react";
+import { Send, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,7 @@ export interface AiHelperChatControllerProps {
   onDraftChange: (value: string) => void;
   onSendMessage: (value: string) => void;
   isSending: boolean;
+  onCancelRequest?: () => void;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   guidedPromptMeta: GuidedFlowPromptMeta | null;
   onCancelGuidedFlow: () => void;
@@ -40,6 +41,7 @@ export function AiHelperChatController({
   onDraftChange,
   onSendMessage,
   isSending,
+  onCancelRequest,
   inputRef,
   guidedPromptMeta,
   onCancelGuidedFlow,
@@ -88,6 +90,7 @@ export function AiHelperChatController({
       guidedPromptMeta.inputKind === "switch"
         ? true
         : formValue.trim().length > 0;
+    const canAbortInFlight = isSending && Boolean(onCancelRequest);
 
     return (
       <form
@@ -212,11 +215,11 @@ export function AiHelperChatController({
           <Button
             id="floating-ai-helper-cancel-flow"
             data-testid="floating-ai-helper-cancel-flow"
-            aria-label="Cancel guided flow"
+            aria-label={canAbortInFlight ? "Stop request" : "Cancel guided flow"}
             variant="secondary"
             size="sm"
-            disabled={isSending}
-            onClick={onCancelGuidedFlow}
+            disabled={isSending && !onCancelRequest}
+            onClick={canAbortInFlight ? onCancelRequest : onCancelGuidedFlow}
           >
             Cancel
           </Button>
@@ -339,21 +342,39 @@ export function AiHelperChatController({
           disabled={isChatBusy}
           containerClassName="min-w-0 flex-1"
         />
-        <Button
-          id="floating-ai-helper-send"
-          data-testid="floating-ai-helper-send"
-          type="submit"
-          variant="primary-icon-circle"
-          size="lg"
-          aria-label="Send message"
-          loading={isSending}
-          disabled={isChatBusy || !draft.trim()}
-          className="shrink-0"
-        >
-          {!isSending ? (
-            <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
-          ) : null}
-        </Button>
+        {isSending && onCancelRequest ? (
+          <Button
+            id="floating-ai-helper-stop"
+            data-testid="floating-ai-helper-stop"
+            type="button"
+            variant="primary-icon-circle"
+            size="lg"
+            aria-label="Stop request"
+            onClick={onCancelRequest}
+            className="shrink-0"
+          >
+            <Square
+              className="h-3.5 w-3.5 shrink-0 fill-current"
+              aria-hidden="true"
+            />
+          </Button>
+        ) : (
+          <Button
+            id="floating-ai-helper-send"
+            data-testid="floating-ai-helper-send"
+            type="submit"
+            variant="primary-icon-circle"
+            size="lg"
+            aria-label="Send message"
+            loading={isSending}
+            disabled={isChatBusy || !draft.trim()}
+            className="shrink-0"
+          >
+            {!isSending ? (
+              <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : null}
+          </Button>
+        )}
       </form>
     </div>
   );

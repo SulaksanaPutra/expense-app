@@ -55,7 +55,7 @@ describe("route-catchall-raw-ip-headers", () => {
       }),
     );
     expect(rlSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ key: "api:ip:198.51.100.99" }),
+      expect.objectContaining({ key: "api-read:ip:198.51.100.99" }),
     );
   });
 });

@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  DatabaseOperationError,
-  DomainConflictError,
-  RecordNotFoundError,
-} from "@/lib/errors";
+import { DatabaseOperationError, DomainConflictError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { NOTIFICATION_TYPE, type Notification } from "@/types";
 
@@ -260,15 +256,16 @@ describe("notificationsController", () => {
     expect(markRes.data.updatedCount).toBe(1);
   });
 
-  it("propagates RecordNotFoundError on list and re-throws unexpected errors", async () => {
+  it("returns empty list on RecordNotFoundError and re-throws unexpected errors", async () => {
     const { client: emptyClient } = createMockClient([
       { data: [], error: null, count: 0 },
     ]);
     getClientMock.mockResolvedValue(emptyClient);
 
-    await expect(notificationsController.list({})).rejects.toThrow(
-      RecordNotFoundError,
-    );
+    await expect(notificationsController.list({})).resolves.toMatchObject({
+      data: [],
+      meta: { unreadCount: 0, totalCount: 0 },
+    });
 
     const { client: brokenClient } = createMockClient([
       { data: null, error: { code: "XX000", message: "db down" } },

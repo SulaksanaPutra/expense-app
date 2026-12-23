@@ -1,7 +1,7 @@
 import { RecordNotFoundError } from "@/lib/errors";
 
 export async function loadOptionalRecord<T>(
-  loader: () => Promise<T>,
+  loader: () => PromiseLike<T>,
 ): Promise<T | null> {
   try {
     return await loader();

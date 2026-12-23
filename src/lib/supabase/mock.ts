@@ -3,6 +3,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { handleMockRpc } from "./mock-rpc";
 import { DEMO_USER_ID, getMockDb, type MockDbState } from "./mock-state";
+import { createInMemoryStorage } from "./mock-storage";
 
 const MOCK_AUTH_COOKIE = "ledgersplit-mock-auth";
 
@@ -481,6 +482,7 @@ export function createInMemorySupabaseClient(
     from(table: string): MockQueryBuilder {
       return new MockQueryBuilder(db, table);
     },
+    storage: createInMemoryStorage(),
     rpc(
       fnName: string,
       args?: Record<string, unknown>,

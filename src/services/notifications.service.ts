@@ -7,6 +7,7 @@ import type {
 } from "@/dto/notifications";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { authSession } from "@/lib/auth/session";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import {
   COMMON_DB_COUNT,
   NOTIFICATIONS_COLUMN,
@@ -39,14 +40,14 @@ async function list(
     query = query.eq(NOTIFICATIONS_COLUMN.IS_READ, false);
   }
 
-  const { data, count } = await query.range(from, to);
-  const notifications = data as Notification[];
+  const result = await loadOptionalRecord(() => query.range(from, to));
+  const notifications = (result?.data ?? []) as Notification[];
   const unreadCount = notifications.filter((item) => !item.is_read).length;
 
   return {
     notifications,
     unreadCount,
-    totalCount: count ?? notifications.length,
+    totalCount: result?.count ?? notifications.length,
   };
 }
 

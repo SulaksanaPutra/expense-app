@@ -22,7 +22,9 @@
     "/api/account": {
       "delete": {
         "operationId": "delete_account",
-        "tags": ["account"],
+        "tags": [
+          "account"
+        ],
         "summary": "DELETE /api/account",
         "responses": {
           "200": {
@@ -31,7 +33,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -65,7 +69,9 @@
     "/api/ai-helper/chat": {
       "post": {
         "operationId": "post_ai_helper_chat",
-        "tags": ["ai-helper"],
+        "tags": [
+          "ai-helper"
+        ],
         "summary": "POST /api/ai-helper/chat",
         "requestBody": {
           "required": false,
@@ -84,7 +90,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -118,7 +126,9 @@
     "/api/ai-helper/status": {
       "get": {
         "operationId": "get_ai_helper_status",
-        "tags": ["ai-helper"],
+        "tags": [
+          "ai-helper"
+        ],
         "summary": "GET /api/ai-helper/status",
         "responses": {
           "200": {
@@ -127,7 +137,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -161,7 +173,9 @@
     "/api/ai/reports/status": {
       "get": {
         "operationId": "get_ai_reports_status",
-        "tags": ["ai"],
+        "tags": [
+          "ai"
+        ],
         "summary": "GET /api/ai/reports/status",
         "responses": {
           "200": {
@@ -170,7 +184,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -204,7 +220,9 @@
     "/api/ai/reports/builder": {
       "post": {
         "operationId": "post_ai_reports_builder",
-        "tags": ["ai"],
+        "tags": [
+          "ai"
+        ],
         "summary": "POST /api/ai/reports/builder",
         "requestBody": {
           "required": false,
@@ -223,7 +241,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -257,7 +277,9 @@
     "/api/ai/reports/preview": {
       "post": {
         "operationId": "post_ai_reports_preview",
-        "tags": ["ai"],
+        "tags": [
+          "ai"
+        ],
         "summary": "POST /api/ai/reports/preview",
         "requestBody": {
           "required": false,
@@ -276,7 +298,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -310,7 +334,9 @@
     "/api/ai/reports/quick-chat": {
       "post": {
         "operationId": "post_ai_reports_quick_chat",
-        "tags": ["ai"],
+        "tags": [
+          "ai"
+        ],
         "summary": "POST /api/ai/reports/quick-chat",
         "requestBody": {
           "required": false,
@@ -329,7 +355,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -363,7 +391,9 @@
     "/api/audit-logs": {
       "get": {
         "operationId": "get_audit_logs",
-        "tags": ["audit-logs"],
+        "tags": [
+          "audit-logs"
+        ],
         "summary": "GET /api/audit-logs",
         "responses": {
           "200": {
@@ -372,7 +402,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -409,7 +441,9 @@
     "/api/auth/callback": {
       "get": {
         "operationId": "get_auth_callback",
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "GET /api/auth/callback",
         "security": [],
         "responses": {
@@ -444,7 +478,9 @@
     "/api/auth/magic-link": {
       "post": {
         "operationId": "post_auth_magic_link",
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "POST /api/auth/magic-link",
         "security": [],
         "requestBody": {
@@ -464,7 +500,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -498,7 +536,9 @@
     "/api/auth/oauth/google": {
       "post": {
         "operationId": "post_auth_oauth_google",
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "POST /api/auth/oauth/google",
         "security": [],
         "requestBody": {
@@ -518,7 +558,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -552,7 +594,9 @@
     "/api/auth/passkey": {
       "get": {
         "operationId": "get_auth_passkey",
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "GET /api/auth/passkey",
         "security": [],
         "responses": {
@@ -569,7 +613,9 @@
       },
       "post": {
         "operationId": "post_auth_passkey",
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "POST /api/auth/passkey",
         "security": [],
         "requestBody": {
@@ -611,7 +657,9 @@
       ],
       "post": {
         "operationId": "post_auth_passkey_action",
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "POST /api/auth/passkey/{action}",
         "security": [],
         "requestBody": {
@@ -649,7 +697,9 @@
     "/api/auth/sign-out": {
       "post": {
         "operationId": "post_auth_sign_out",
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "POST /api/auth/sign-out",
         "security": [],
         "requestBody": {
@@ -694,7 +744,9 @@
     "/api/billing-cycles": {
       "get": {
         "operationId": "get_billing_cycles",
-        "tags": ["billing-cycles"],
+        "tags": [
+          "billing-cycles"
+        ],
         "summary": "GET /api/billing-cycles",
         "responses": {
           "200": {
@@ -703,7 +755,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -740,7 +794,9 @@
     "/api/billing-cycles/close": {
       "post": {
         "operationId": "post_billing_cycles_close",
-        "tags": ["billing-cycles"],
+        "tags": [
+          "billing-cycles"
+        ],
         "summary": "POST /api/billing-cycles/close",
         "requestBody": {
           "required": false,
@@ -759,7 +815,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -793,7 +851,9 @@
     "/api/cron/reports": {
       "post": {
         "operationId": "post_cron_reports",
-        "tags": ["cron"],
+        "tags": [
+          "cron"
+        ],
         "summary": "POST /api/cron/reports",
         "requestBody": {
           "required": false,
@@ -812,7 +872,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -846,7 +908,9 @@
     "/api/dev/demo-login": {
       "get": {
         "operationId": "get_dev_demo_login",
-        "tags": ["dev"],
+        "tags": [
+          "dev"
+        ],
         "summary": "GET /api/dev/demo-login",
         "security": [],
         "responses": {
@@ -881,7 +945,9 @@
     "/api/expenses": {
       "get": {
         "operationId": "get_expenses",
-        "tags": ["expenses"],
+        "tags": [
+          "expenses"
+        ],
         "summary": "GET /api/expenses",
         "responses": {
           "200": {
@@ -890,7 +956,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -925,7 +993,9 @@
       },
       "post": {
         "operationId": "post_expenses",
-        "tags": ["expenses"],
+        "tags": [
+          "expenses"
+        ],
         "summary": "POST /api/expenses",
         "requestBody": {
           "required": false,
@@ -944,7 +1014,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -978,7 +1050,9 @@
     "/api/expenses/report": {
       "get": {
         "operationId": "get_expenses_report",
-        "tags": ["expenses"],
+        "tags": [
+          "expenses"
+        ],
         "summary": "GET /api/expenses/report",
         "responses": {
           "200": {
@@ -987,7 +1061,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -1034,7 +1110,9 @@
       ],
       "patch": {
         "operationId": "patch_expenses_expenseId",
-        "tags": ["expenses"],
+        "tags": [
+          "expenses"
+        ],
         "summary": "PATCH /api/expenses/{expenseId}",
         "requestBody": {
           "required": true,
@@ -1053,7 +1131,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1085,7 +1165,9 @@
       },
       "delete": {
         "operationId": "delete_expenses_expenseId",
-        "tags": ["expenses"],
+        "tags": [
+          "expenses"
+        ],
         "summary": "DELETE /api/expenses/{expenseId}",
         "responses": {
           "200": {
@@ -1094,7 +1176,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1138,7 +1222,9 @@
       ],
       "get": {
         "operationId": "get_expenses_expenseId_adjustments",
-        "tags": ["expenses"],
+        "tags": [
+          "expenses"
+        ],
         "summary": "GET /api/expenses/{expenseId}/adjustments",
         "responses": {
           "200": {
@@ -1147,7 +1233,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -1182,7 +1270,9 @@
       },
       "post": {
         "operationId": "post_expenses_expenseId_adjustments",
-        "tags": ["expenses"],
+        "tags": [
+          "expenses"
+        ],
         "summary": "POST /api/expenses/{expenseId}/adjustments",
         "requestBody": {
           "required": false,
@@ -1201,7 +1291,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1245,7 +1337,9 @@
       ],
       "get": {
         "operationId": "get_expenses_expenseId_revisions",
-        "tags": ["expenses"],
+        "tags": [
+          "expenses"
+        ],
         "summary": "GET /api/expenses/{expenseId}/revisions",
         "responses": {
           "200": {
@@ -1254,7 +1348,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -1291,7 +1387,9 @@
     "/api/fx": {
       "get": {
         "operationId": "get_fx",
-        "tags": ["fx"],
+        "tags": [
+          "fx"
+        ],
         "summary": "GET /api/fx",
         "responses": {
           "200": {
@@ -1300,7 +1398,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1334,7 +1434,9 @@
     "/api/group-balances": {
       "get": {
         "operationId": "get_group_balances",
-        "tags": ["group-balances"],
+        "tags": [
+          "group-balances"
+        ],
         "summary": "GET /api/group-balances",
         "responses": {
           "200": {
@@ -1343,7 +1445,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -1380,7 +1484,9 @@
     "/api/group-balances/active": {
       "get": {
         "operationId": "get_group_balances_active",
-        "tags": ["group-balances"],
+        "tags": [
+          "group-balances"
+        ],
         "summary": "GET /api/group-balances/active",
         "responses": {
           "200": {
@@ -1389,7 +1495,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -1426,7 +1534,9 @@
     "/api/group-cycle-summaries": {
       "get": {
         "operationId": "get_group_cycle_summaries",
-        "tags": ["group-cycle-summaries"],
+        "tags": [
+          "group-cycle-summaries"
+        ],
         "summary": "GET /api/group-cycle-summaries",
         "responses": {
           "200": {
@@ -1435,7 +1545,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -1472,7 +1584,9 @@
     "/api/group-debts": {
       "get": {
         "operationId": "get_group_debts",
-        "tags": ["group-debts"],
+        "tags": [
+          "group-debts"
+        ],
         "summary": "GET /api/group-debts",
         "responses": {
           "200": {
@@ -1481,7 +1595,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -1518,7 +1634,9 @@
     "/api/group-invites": {
       "get": {
         "operationId": "get_group_invites",
-        "tags": ["group-invites"],
+        "tags": [
+          "group-invites"
+        ],
         "summary": "GET /api/group-invites",
         "responses": {
           "200": {
@@ -1527,7 +1645,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -1562,7 +1682,9 @@
       },
       "post": {
         "operationId": "post_group_invites",
-        "tags": ["group-invites"],
+        "tags": [
+          "group-invites"
+        ],
         "summary": "POST /api/group-invites",
         "requestBody": {
           "required": false,
@@ -1581,7 +1703,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1615,7 +1739,9 @@
     "/api/group-invites/accept": {
       "post": {
         "operationId": "post_group_invites_accept",
-        "tags": ["group-invites"],
+        "tags": [
+          "group-invites"
+        ],
         "summary": "POST /api/group-invites/accept",
         "requestBody": {
           "required": false,
@@ -1634,7 +1760,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1668,7 +1796,9 @@
     "/api/group-invites/preview": {
       "get": {
         "operationId": "get_group_invites_preview",
-        "tags": ["group-invites"],
+        "tags": [
+          "group-invites"
+        ],
         "summary": "GET /api/group-invites/preview",
         "security": [],
         "responses": {
@@ -1678,7 +1808,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1722,7 +1854,9 @@
       ],
       "delete": {
         "operationId": "delete_group_invites_inviteId",
-        "tags": ["group-invites"],
+        "tags": [
+          "group-invites"
+        ],
         "summary": "DELETE /api/group-invites/{inviteId}",
         "responses": {
           "200": {
@@ -1731,7 +1865,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1765,7 +1901,9 @@
     "/api/group-members": {
       "get": {
         "operationId": "get_group_members",
-        "tags": ["group-members"],
+        "tags": [
+          "group-members"
+        ],
         "summary": "GET /api/group-members",
         "responses": {
           "200": {
@@ -1774,7 +1912,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -1809,7 +1949,9 @@
       },
       "post": {
         "operationId": "post_group_members",
-        "tags": ["group-members"],
+        "tags": [
+          "group-members"
+        ],
         "summary": "POST /api/group-members",
         "requestBody": {
           "required": false,
@@ -1828,7 +1970,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1872,7 +2016,9 @@
       ],
       "patch": {
         "operationId": "patch_group_members_userId",
-        "tags": ["group-members"],
+        "tags": [
+          "group-members"
+        ],
         "summary": "PATCH /api/group-members/{userId}",
         "requestBody": {
           "required": true,
@@ -1891,7 +2037,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1923,7 +2071,9 @@
       },
       "delete": {
         "operationId": "delete_group_members_userId",
-        "tags": ["group-members"],
+        "tags": [
+          "group-members"
+        ],
         "summary": "DELETE /api/group-members/{userId}",
         "responses": {
           "200": {
@@ -1932,7 +2082,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -1966,7 +2118,9 @@
     "/api/groups": {
       "get": {
         "operationId": "get_groups",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "GET /api/groups",
         "responses": {
           "200": {
@@ -1975,7 +2129,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -2010,7 +2166,9 @@
       },
       "post": {
         "operationId": "post_groups",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "POST /api/groups",
         "requestBody": {
           "required": false,
@@ -2029,7 +2187,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2073,7 +2233,9 @@
       ],
       "get": {
         "operationId": "get_groups_groupId",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "GET /api/groups/{groupId}",
         "responses": {
           "200": {
@@ -2082,7 +2244,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2114,7 +2278,9 @@
       },
       "patch": {
         "operationId": "patch_groups_groupId",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "PATCH /api/groups/{groupId}",
         "requestBody": {
           "required": true,
@@ -2133,7 +2299,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2165,7 +2333,9 @@
       },
       "delete": {
         "operationId": "delete_groups_groupId",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "DELETE /api/groups/{groupId}",
         "responses": {
           "200": {
@@ -2174,7 +2344,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2218,7 +2390,9 @@
       ],
       "post": {
         "operationId": "post_groups_groupId_archive",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "POST /api/groups/{groupId}/archive",
         "requestBody": {
           "required": false,
@@ -2237,7 +2411,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2281,7 +2457,9 @@
       ],
       "get": {
         "operationId": "get_groups_groupId_balances",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "GET /api/groups/{groupId}/balances",
         "responses": {
           "200": {
@@ -2290,7 +2468,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -2337,7 +2517,9 @@
       ],
       "get": {
         "operationId": "get_groups_groupId_cycle_summaries",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "GET /api/groups/{groupId}/cycle-summaries",
         "responses": {
           "200": {
@@ -2346,7 +2528,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -2393,7 +2577,9 @@
       ],
       "get": {
         "operationId": "get_groups_groupId_debts",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "GET /api/groups/{groupId}/debts",
         "responses": {
           "200": {
@@ -2402,7 +2588,69 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/groups/{groupId}/members": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "get_groups_groupId_members",
+        "tags": [
+          "groups"
+        ],
+        "summary": "GET /api/groups/{groupId}/members",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -2449,7 +2697,9 @@
       ],
       "post": {
         "operationId": "post_groups_groupId_restore",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "POST /api/groups/{groupId}/restore",
         "requestBody": {
           "required": false,
@@ -2468,7 +2718,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2502,7 +2754,9 @@
     "/api/group-members/shares": {
       "put": {
         "operationId": "put_group_members_shares",
-        "tags": ["group-members"],
+        "tags": [
+          "group-members"
+        ],
         "summary": "PUT /api/group-members/shares",
         "requestBody": {
           "required": false,
@@ -2522,20 +2776,39 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
-                    "data": { "type": "array", "items": { "type": "object" } },
-                    "meta": { "type": "object" }
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
                   }
                 }
               }
             }
           },
-          "400": { "description": "Bad Request" },
-          "401": { "description": "Unauthorized" },
-          "403": { "description": "Forbidden" },
-          "404": { "description": "Not Found" },
-          "500": { "description": "Internal Server Error" }
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
         }
       }
     },
@@ -2552,7 +2825,9 @@
       ],
       "get": {
         "operationId": "get_groups_groupId_settings",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "GET /api/groups/{groupId}/settings",
         "responses": {
           "200": {
@@ -2561,7 +2836,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2593,7 +2870,9 @@
       },
       "patch": {
         "operationId": "patch_groups_groupId_settings",
-        "tags": ["groups"],
+        "tags": [
+          "groups"
+        ],
         "summary": "PATCH /api/groups/{groupId}/settings",
         "requestBody": {
           "required": true,
@@ -2612,7 +2891,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2646,7 +2927,9 @@
     "/api/health": {
       "get": {
         "operationId": "get_health",
-        "tags": ["health"],
+        "tags": [
+          "health"
+        ],
         "summary": "GET /api/health",
         "security": [],
         "responses": {
@@ -2669,7 +2952,9 @@
     "/api/notifications": {
       "get": {
         "operationId": "get_notifications",
-        "tags": ["notifications"],
+        "tags": [
+          "notifications"
+        ],
         "summary": "GET /api/notifications",
         "responses": {
           "200": {
@@ -2678,7 +2963,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -2713,7 +3000,9 @@
       },
       "patch": {
         "operationId": "patch_notifications",
-        "tags": ["notifications"],
+        "tags": [
+          "notifications"
+        ],
         "summary": "PATCH /api/notifications",
         "requestBody": {
           "required": true,
@@ -2732,7 +3021,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2766,7 +3057,9 @@
     "/api/ready": {
       "get": {
         "operationId": "get_ready",
-        "tags": ["ready"],
+        "tags": [
+          "ready"
+        ],
         "summary": "GET /api/ready",
         "security": [],
         "responses": {
@@ -2792,7 +3085,9 @@
     "/api/receipts": {
       "get": {
         "operationId": "get_receipts",
-        "tags": ["receipts"],
+        "tags": [
+          "receipts"
+        ],
         "summary": "GET /api/receipts",
         "responses": {
           "200": {
@@ -2801,7 +3096,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2833,7 +3130,9 @@
       },
       "post": {
         "operationId": "post_receipts",
-        "tags": ["receipts"],
+        "tags": [
+          "receipts"
+        ],
         "summary": "POST /api/receipts",
         "requestBody": {
           "required": false,
@@ -2852,7 +3151,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2886,7 +3187,9 @@
     "/api/reminders": {
       "get": {
         "operationId": "get_reminders",
-        "tags": ["reminders"],
+        "tags": [
+          "reminders"
+        ],
         "summary": "GET /api/reminders",
         "responses": {
           "200": {
@@ -2895,7 +3198,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -2930,7 +3235,9 @@
       },
       "post": {
         "operationId": "post_reminders",
-        "tags": ["reminders"],
+        "tags": [
+          "reminders"
+        ],
         "summary": "POST /api/reminders",
         "requestBody": {
           "required": false,
@@ -2949,7 +3256,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -2983,7 +3292,9 @@
     "/api/reminders/batch": {
       "post": {
         "operationId": "post_reminders_batch",
-        "tags": ["reminders"],
+        "tags": [
+          "reminders"
+        ],
         "summary": "POST /api/reminders/batch",
         "requestBody": {
           "required": false,
@@ -3002,7 +3313,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3046,7 +3359,9 @@
       ],
       "patch": {
         "operationId": "patch_reminders_reminderId",
-        "tags": ["reminders"],
+        "tags": [
+          "reminders"
+        ],
         "summary": "PATCH /api/reminders/{reminderId}",
         "requestBody": {
           "required": true,
@@ -3065,7 +3380,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3097,7 +3414,9 @@
       },
       "delete": {
         "operationId": "delete_reminders_reminderId",
-        "tags": ["reminders"],
+        "tags": [
+          "reminders"
+        ],
         "summary": "DELETE /api/reminders/{reminderId}",
         "responses": {
           "200": {
@@ -3106,7 +3425,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3140,7 +3461,9 @@
     "/api/report-templates": {
       "get": {
         "operationId": "get_report_templates",
-        "tags": ["report-templates"],
+        "tags": [
+          "report-templates"
+        ],
         "summary": "GET /api/report-templates",
         "responses": {
           "200": {
@@ -3149,7 +3472,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -3184,7 +3509,9 @@
       },
       "post": {
         "operationId": "post_report_templates",
-        "tags": ["report-templates"],
+        "tags": [
+          "report-templates"
+        ],
         "summary": "POST /api/report-templates",
         "requestBody": {
           "required": false,
@@ -3203,7 +3530,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3247,7 +3576,9 @@
       ],
       "get": {
         "operationId": "get_report_templates_templateId",
-        "tags": ["report-templates"],
+        "tags": [
+          "report-templates"
+        ],
         "summary": "GET /api/report-templates/{templateId}",
         "responses": {
           "200": {
@@ -3256,7 +3587,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3288,7 +3621,9 @@
       },
       "patch": {
         "operationId": "patch_report_templates_templateId",
-        "tags": ["report-templates"],
+        "tags": [
+          "report-templates"
+        ],
         "summary": "PATCH /api/report-templates/{templateId}",
         "requestBody": {
           "required": true,
@@ -3307,7 +3642,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3339,7 +3676,9 @@
       },
       "delete": {
         "operationId": "delete_report_templates_templateId",
-        "tags": ["report-templates"],
+        "tags": [
+          "report-templates"
+        ],
         "summary": "DELETE /api/report-templates/{templateId}",
         "responses": {
           "200": {
@@ -3348,7 +3687,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3392,7 +3733,9 @@
       ],
       "post": {
         "operationId": "post_report_templates_templateId_duplicate",
-        "tags": ["report-templates"],
+        "tags": [
+          "report-templates"
+        ],
         "summary": "POST /api/report-templates/{templateId}/duplicate",
         "requestBody": {
           "required": false,
@@ -3411,7 +3754,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3445,7 +3790,9 @@
     "/api/reports/execute": {
       "post": {
         "operationId": "post_reports_execute",
-        "tags": ["reports"],
+        "tags": [
+          "reports"
+        ],
         "summary": "POST /api/reports/execute",
         "requestBody": {
           "required": false,
@@ -3464,7 +3811,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3498,7 +3847,9 @@
     "/api/reports/preview": {
       "post": {
         "operationId": "post_reports_preview",
-        "tags": ["reports"],
+        "tags": [
+          "reports"
+        ],
         "summary": "POST /api/reports/preview",
         "requestBody": {
           "required": false,
@@ -3517,7 +3868,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3551,7 +3904,9 @@
     "/api/settings/handles": {
       "get": {
         "operationId": "get_settings_handles",
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "GET /api/settings/handles",
         "responses": {
           "200": {
@@ -3560,7 +3915,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -3595,7 +3952,9 @@
       },
       "post": {
         "operationId": "post_settings_handles",
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "POST /api/settings/handles",
         "requestBody": {
           "required": false,
@@ -3614,7 +3973,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3658,7 +4019,9 @@
       ],
       "patch": {
         "operationId": "patch_settings_handles_handleId",
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "PATCH /api/settings/handles/{handleId}",
         "requestBody": {
           "required": true,
@@ -3677,7 +4040,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3709,7 +4074,9 @@
       },
       "delete": {
         "operationId": "delete_settings_handles_handleId",
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "DELETE /api/settings/handles/{handleId}",
         "responses": {
           "200": {
@@ -3718,7 +4085,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3762,7 +4131,9 @@
       ],
       "post": {
         "operationId": "post_settings_handles_handleId_default",
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "POST /api/settings/handles/{handleId}/default",
         "requestBody": {
           "required": false,
@@ -3781,7 +4152,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3815,7 +4188,9 @@
     "/api/settings/sessions": {
       "get": {
         "operationId": "get_settings_sessions",
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "GET /api/settings/sessions",
         "responses": {
           "200": {
@@ -3824,7 +4199,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3858,7 +4235,9 @@
     "/api/settings/sessions/revoke": {
       "post": {
         "operationId": "post_settings_sessions_revoke",
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "POST /api/settings/sessions/revoke",
         "requestBody": {
           "required": false,
@@ -3877,7 +4256,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3911,7 +4292,9 @@
     "/api/settings/sessions/revoke-others": {
       "post": {
         "operationId": "post_settings_sessions_revoke_others",
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "POST /api/settings/sessions/revoke-others",
         "requestBody": {
           "required": false,
@@ -3930,7 +4313,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -3964,7 +4349,9 @@
     "/api/settings/user": {
       "get": {
         "operationId": "get_settings_user",
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "GET /api/settings/user",
         "responses": {
           "200": {
@@ -3973,7 +4360,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -4005,7 +4394,9 @@
       },
       "patch": {
         "operationId": "patch_settings_user",
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "PATCH /api/settings/user",
         "requestBody": {
           "required": true,
@@ -4024,7 +4415,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -4058,7 +4451,9 @@
     "/api/settlements": {
       "get": {
         "operationId": "get_settlements",
-        "tags": ["settlements"],
+        "tags": [
+          "settlements"
+        ],
         "summary": "GET /api/settlements",
         "responses": {
           "200": {
@@ -4067,7 +4462,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -4102,7 +4499,9 @@
       },
       "post": {
         "operationId": "post_settlements",
-        "tags": ["settlements"],
+        "tags": [
+          "settlements"
+        ],
         "summary": "POST /api/settlements",
         "requestBody": {
           "required": false,
@@ -4121,7 +4520,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -4165,7 +4566,9 @@
       ],
       "delete": {
         "operationId": "delete_settlements_settlementId",
-        "tags": ["settlements"],
+        "tags": [
+          "settlements"
+        ],
         "summary": "DELETE /api/settlements/{settlementId}",
         "responses": {
           "200": {
@@ -4174,7 +4577,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -4218,7 +4623,9 @@
       ],
       "post": {
         "operationId": "post_settlements_settlementId_confirm",
-        "tags": ["settlements"],
+        "tags": [
+          "settlements"
+        ],
         "summary": "POST /api/settlements/{settlementId}/confirm",
         "requestBody": {
           "required": false,
@@ -4237,7 +4644,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -4271,7 +4680,9 @@
     "/api/shell": {
       "get": {
         "operationId": "get_shell",
-        "tags": ["shell"],
+        "tags": [
+          "shell"
+        ],
         "summary": "GET /api/shell",
         "security": [],
         "responses": {
@@ -4281,7 +4692,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "object"

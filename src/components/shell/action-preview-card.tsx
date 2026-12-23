@@ -118,6 +118,9 @@ export function ActionPreviewCard({
 
   const badgeMeta = STATUS_BADGE[status] ?? null;
   const confirmButtonLabel = proposal.confirmLabel.trim() || "Confirm & Run";
+  const previewFields = Array.isArray(proposal.previewFields)
+    ? proposal.previewFields
+    : [];
 
   return (
     <section
@@ -142,12 +145,12 @@ export function ActionPreviewCard({
         ) : null}
       </div>
 
-      {proposal.previewFields.length > 0 ? (
+      {previewFields.length > 0 ? (
         <dl
           data-testid={`${resolvedTestId}-fields`}
           className="divide-y divide-divider-soft border-t border-divider-soft pt-1"
         >
-          {proposal.previewFields.map((field) => (
+          {previewFields.map((field) => (
             <div
               key={`${field.label}-${field.value}`}
               className="flex items-baseline justify-between gap-3 py-1.5 text-xs"

@@ -30,6 +30,7 @@ export interface FloatingAiHelperPanelProps {
   onDraftChange: (value: string) => void;
   onSendMessage: (value: string) => void;
   isSending: boolean;
+  onCancelRequest?: () => void;
   inputRef: React.RefObject<HTMLInputElement | null>;
   guidedPromptMeta: GuidedFlowPromptMeta | null;
   onCancelGuidedFlow: () => void;
@@ -60,6 +61,7 @@ export function FloatingAiHelperPanel({
   onDraftChange,
   onSendMessage,
   isSending,
+  onCancelRequest,
   inputRef,
   guidedPromptMeta,
   onCancelGuidedFlow,
@@ -79,6 +81,10 @@ export function FloatingAiHelperPanel({
   errorBanner,
   onDismissErrorBanner,
 }: FloatingAiHelperPanelProps) {
+  const lastScrolledCountRef = React.useRef<number>(messages.length);
+  const lastScrolledLoadingRef = React.useRef<boolean>(isSending);
+  const lastScrolledErrorRef = React.useRef<boolean>(Boolean(errorBanner));
+
   return (
     <FloatingPanel
       open={isOpen}
@@ -99,6 +105,7 @@ export function FloatingAiHelperPanel({
           onDraftChange={onDraftChange}
           onSendMessage={onSendMessage}
           isSending={isSending}
+          onCancelRequest={onCancelRequest}
           inputRef={inputRef}
           guidedPromptMeta={guidedPromptMeta}
           onCancelGuidedFlow={onCancelGuidedFlow}
@@ -115,8 +122,12 @@ export function FloatingAiHelperPanel({
       className="pointer-events-auto flex max-h-full min-h-0 w-full flex-col overflow-hidden"
     >
       <div
+        id="floating-ai-helper-thread"
         data-testid="floating-ai-helper-thread"
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
+        role="log"
+        aria-live="polite"
+        aria-label="LedgerSplit Helper messages"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
       >
         <div className="flex flex-col items-start gap-1.5">
           <span className="text-xs font-semibold text-on-surface-variant">
@@ -252,7 +263,11 @@ export function FloatingAiHelperPanel({
                     id={`floating-ai-helper-action-${entry.id}`}
                     proposal={{
                       ...entry.resource.actionProposal,
-                      previewFields: entry.resource.actionPreviewFields,
+                      previewFields: Array.isArray(
+                        entry.resource.actionPreviewFields,
+                      )
+                        ? entry.resource.actionPreviewFields
+                        : [],
                     }}
                     hideActions
                     status={entry.proposalStatus ?? "READY"}
@@ -328,6 +343,26 @@ export function FloatingAiHelperPanel({
             onDismiss={onDismissErrorBanner}
           />
         ) : null}
+        <div
+          aria-hidden="true"
+          data-testid="floating-ai-helper-scroll-anchor"
+          ref={(el) => {
+            if (!el) return;
+            const hasError = Boolean(errorBanner);
+            const changed =
+              lastScrolledCountRef.current !== messages.length ||
+              lastScrolledLoadingRef.current !== isSending ||
+              lastScrolledErrorRef.current !== hasError;
+            if (changed) {
+              lastScrolledCountRef.current = messages.length;
+              lastScrolledLoadingRef.current = isSending;
+              lastScrolledErrorRef.current = hasError;
+              if (typeof el.scrollIntoView === "function") {
+                el.scrollIntoView({ behavior: "smooth", block: "end" });
+              }
+            }
+          }}
+        />
       </div>
     </FloatingPanel>
   );

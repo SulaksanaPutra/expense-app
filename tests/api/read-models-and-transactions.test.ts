@@ -300,7 +300,7 @@ describe("write-time read-model controllers", () => {
       ).rejects.toThrow(ValidationError);
     });
 
-    it("propagates RecordNotFoundError and propagates other errors", async () => {
+    it("returns empty list on RecordNotFoundError and propagates other errors", async () => {
       const { client } = createWrappedMockClient([
         { data: ACTIVE_MEMBER, error: null },
         { data: [], error: null },
@@ -311,7 +311,10 @@ describe("write-time read-model controllers", () => {
 
       await expect(
         groupCycleSummariesController.list({ groupId: GROUP_ID }),
-      ).rejects.toThrow(RecordNotFoundError);
+      ).resolves.toEqual({
+        data: [],
+        meta: { groupId: GROUP_ID, totalCount: 0 },
+      });
 
       await expect(
         groupCycleSummariesController.list({ groupId: GROUP_ID }),

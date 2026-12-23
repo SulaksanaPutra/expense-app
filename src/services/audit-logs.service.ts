@@ -5,6 +5,7 @@ import type {
 import type { PaginationRequest } from "@/dto/common";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { authSession } from "@/lib/auth/session";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import {
   AUDIT_LOG_FILTERS,
   GROUP_AUDIT_EVENT_TYPE,
@@ -63,11 +64,12 @@ async function list(
     query = query.ilike("summary", `%${normalizedSearch}%`);
   }
 
-  const { data, count } = await query.range(from, to);
+  const result = await loadOptionalRecord(() => query.range(from, to));
+  const entries = result?.data ?? [];
   return {
     groupId: request.groupId,
-    entries: data,
-    totalCount: count ?? data.length,
+    entries,
+    totalCount: result?.count ?? entries.length,
   };
 }
 

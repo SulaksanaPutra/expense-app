@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DatabaseOperationError, RecordNotFoundError } from "@/lib/errors";
+import { DatabaseOperationError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_CATEGORY,
@@ -760,7 +760,7 @@ describe("groupSettingsService mutation coverage", () => {
 });
 
 describe("groupsService mutation coverage", () => {
-  it("list supports status filter, sanitized search query, punctuation-only RecordNotFoundError, and count fallback", async () => {
+  it("list supports status filter, sanitized search query, punctuation-only empty list, and count fallback", async () => {
     const callsFiltered = mockUserClient([
       { data: [SAMPLE_GROUP], error: null, count: null },
     ]);
@@ -786,7 +786,7 @@ describe("groupsService mutation coverage", () => {
     mockUserClient([]);
     await expect(
       groupsService.list({ q: '  %_\\,()"  ' }),
-    ).rejects.toBeInstanceOf(RecordNotFoundError);
+    ).resolves.toEqual({ groups: [], totalCount: 0 });
 
     const callsDefault = mockUserClient([
       { data: [SAMPLE_GROUP], error: null, count: 5 },

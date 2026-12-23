@@ -8,12 +8,11 @@ import {
   ChevronRight,
   Clock,
   Pencil,
-  Plus,
   SlidersHorizontal,
-  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Dropdown } from "@/components/ui/select";
 import type { DropdownItemProps } from "@/components/ui/select";
 import { cn } from "@/utils/cn";
@@ -85,7 +84,6 @@ export function MobileGroupList({
   selectedGroupId,
   isDetailDismissed,
   loadError,
-  onCreateGroup,
   onSelectGroup,
   onEditGroup,
   onOpenSplitRules,
@@ -94,32 +92,11 @@ export function MobileGroupList({
 }: MobileGroupListProps) {
   if (!loadError && activeGroups.length === 0) {
     return (
-      <Card
-        variant="section"
-        padding="md"
-        className="flex flex-col items-center justify-center gap-3 py-10 text-center"
-      >
-        <div className="flex h-11 w-11 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container-low text-primary">
-          <Users className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <div className="space-y-1">
-          <h2 className="text-headline-sm font-semibold text-on-surface">
-            No active split groups yet
-          </h2>
-          <p className="text-xs leading-relaxed text-outline">
-            Create a group to track shared expenses and member balances.
-          </p>
-        </div>
-        <Button
-          id="mobile-split-groups-empty-create-btn"
-          type="button"
-          variant="primary"
-          size="sm"
-          leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={onCreateGroup}
-        >
-          New Group
-        </Button>
+      <Card variant="section" padding="md" className="py-10">
+        <EmptyState
+          title="No active split groups yet"
+          description="Create a group to track shared expenses and member balances."
+        />
       </Card>
     );
   }

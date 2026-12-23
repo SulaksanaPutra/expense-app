@@ -76,6 +76,47 @@ export function QuickReportChatDrawer({
     onSavedTemplate,
   });
 
+  const hasBanner = Boolean(chat.banner);
+  const hasOfflineNotice = Boolean(chat.fallbackReason);
+  const lastScrolledOpenRef = React.useRef<boolean>(open);
+  const lastScrolledTurnCountRef = React.useRef<number>(chat.turns.length);
+  const lastScrolledSubmittingRef = React.useRef<boolean>(chat.isSubmitting);
+  const lastScrolledBannerRef = React.useRef<boolean>(hasBanner);
+  const lastScrolledOfflineRef = React.useRef<boolean>(hasOfflineNotice);
+
+  const scrollAnchorRef = React.useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!el) return;
+      const changed =
+        lastScrolledOpenRef.current !== open ||
+        lastScrolledTurnCountRef.current !== chat.turns.length ||
+        lastScrolledSubmittingRef.current !== chat.isSubmitting ||
+        lastScrolledBannerRef.current !== hasBanner ||
+        lastScrolledOfflineRef.current !== hasOfflineNotice;
+      if (!changed) return;
+
+      lastScrolledOpenRef.current = open;
+      lastScrolledTurnCountRef.current = chat.turns.length;
+      lastScrolledSubmittingRef.current = chat.isSubmitting;
+      lastScrolledBannerRef.current = hasBanner;
+      lastScrolledOfflineRef.current = hasOfflineNotice;
+
+      if (open && (chat.turns.length > 0 || hasBanner || hasOfflineNotice)) {
+        const scrollContainer =
+          el.closest<HTMLElement>(".dialog-body-scroll") ??
+          el.parentElement?.parentElement ??
+          null;
+        if (scrollContainer) {
+          scrollContainer.scrollTop = scrollContainer.scrollHeight;
+        }
+        if (typeof el.scrollIntoView === "function") {
+          el.scrollIntoView({ behavior: "auto", block: "end" });
+        }
+      }
+    },
+    [open, chat.turns.length, chat.isSubmitting, hasBanner, hasOfflineNotice],
+  );
+
   const handleOpenInBuilder = React.useCallback(
     (spec: ReportSpecResource, suggestedTitle?: string) => {
       onClose();
@@ -308,6 +349,11 @@ export function QuickReportChatDrawer({
             ),
           )
         )}
+        <div
+          aria-hidden="true"
+          data-testid="quick-chat-scroll-anchor"
+          ref={scrollAnchorRef}
+        />
       </div>
     </Drawer>
   );

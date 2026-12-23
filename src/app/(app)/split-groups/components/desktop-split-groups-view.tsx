@@ -4,10 +4,11 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { Plus, RefreshCw, Users } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import type { ReminderCooldownResource } from "@/dto/reminders";
@@ -376,33 +377,11 @@ export function DesktopSplitGroupsView({
       {viewTab === "active" && !isLoading && (
         <>
           {!loadError && activeGroups.length === 0 && (
-            <Card
-              variant="section"
-              padding="lg"
-              className="flex flex-col items-center justify-center gap-4 py-14 text-center"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container-low text-primary">
-                <Users className="h-6 w-6" aria-hidden="true" />
-              </div>
-              <div className="max-w-md space-y-1">
-                <h2 className="font-display text-lg font-semibold text-on-surface">
-                  No active split groups yet
-                </h2>
-                <p className="text-sm leading-relaxed text-outline">
-                  Create your first group to track shared expenses, assign split
-                  ratios, and keep balances isolated per household or trip.
-                </p>
-              </div>
-              <Button
-                id="split-groups-empty-create-btn"
-                type="button"
-                variant="primary"
-                size="md"
-                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                onClick={onCreateGroup}
-              >
-                Create Group
-              </Button>
+            <Card variant="section" padding="lg" className="py-10">
+              <EmptyState
+                title="No active split groups yet"
+                description="Create your first group to track shared expenses, assign split ratios, and keep balances isolated per household or trip."
+              />
             </Card>
           )}
 

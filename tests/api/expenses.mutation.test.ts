@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessDeniedError, ValidationError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
-  COMMON_DEFAULT,
   EXPENSE_OWNERSHIP_FILTER,
   EXPENSE_SORT_BY,
   EXPENSE_STATUS_FILTER,
@@ -192,7 +191,6 @@ describe("expensesController mutation coverage", () => {
       ValidationError,
     );
 
-    // Specific groupId, category, and searchQuery with leading/trailing spaces
     const groupCalls = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: [SAMPLE_EXPENSE], error: null, count: 1 },
@@ -237,7 +235,6 @@ describe("expensesController mutation coverage", () => {
       ),
     ).toBe(true);
 
-    // ALL_GROUPS_VALUE passes activeGroupIds into expensesService.list before pagination
     const allCalls = mockClientWith([
       {
         data: [
@@ -276,7 +273,6 @@ describe("expensesController mutation coverage", () => {
     expect(allRes.meta?.totalCount).toBe(1);
     expect(allRes.meta?.cycleSlug).toBeUndefined();
 
-    // No ACTIVE memberships short-circuits without querying expenses
     const emptyCalls = mockClientWith([
       {
         data: [
@@ -298,7 +294,6 @@ describe("expensesController mutation coverage", () => {
       emptyCalls.some((c) => c.method === "from" && c.args[0] === "expenses"),
     ).toBe(false);
 
-    // Omitted groupId (default rawInput = {})
     mockClientWith([
       { data: [MEMBER_1], error: null },
       { data: [SAMPLE_EXPENSE], error: null, count: 1 },
@@ -405,7 +400,6 @@ describe("expensesController mutation coverage", () => {
       }),
     ).rejects.toBeInstanceOf(ValidationError);
 
-    // Defaults (no currency, no expenseDate, no receiptUrl)
     const callsDefault = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: [MEMBER_1, MEMBER_2], error: null, count: 2 },
@@ -429,13 +423,12 @@ describe("expensesController mutation coverage", () => {
       p_description: "Groceries",
       p_category: "Food",
       p_amount_cents: 4000,
-      p_currency: COMMON_DEFAULT.CURRENCY,
+      p_currency: null,
       p_split_method: SPLIT_METHOD.EQUAL,
       p_receipt_url: null,
     });
     expect(String(rpcDefault.p_expense_date)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-    // Explicit values with padded currency, padded expenseDate, positive percentage & shares
     const callsExplicit = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: [MEMBER_1, MEMBER_2], error: null, count: 2 },
@@ -502,7 +495,6 @@ describe("expensesController mutation coverage", () => {
       }),
     ).rejects.toBeInstanceOf(ValidationError);
 
-    // 1. Metadata-only edit (needsSplitResolution = false) + padded offset datetime + clear receiptUrl (null)
     const callsMeta = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: SAMPLE_EXPENSE, error: null },
@@ -538,7 +530,6 @@ describe("expensesController mutation coverage", () => {
       p_clear_receipt_url: true,
     });
 
-    // 2. Amount change on EQUAL expense -> recomputes equal split over ACTIVE members + hydrates payer
     const callsEqual = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: SAMPLE_EXPENSE, error: null },
@@ -572,7 +563,6 @@ describe("expensesController mutation coverage", () => {
     expect(rpcEqual.p_receipt_url).toBe("https://example.com/new.png");
     expect(rpcEqual.p_clear_receipt_url).toBe(false);
 
-    // 3. splitBreakdown ONLY (without amountCents/splitMethod/paidBy) + positive shares + omitted receiptUrl -> p_receipt_url === null
     const exactExpense: Expense = {
       ...SAMPLE_EXPENSE,
       split_method: SPLIT_METHOD.EXACT,
@@ -608,7 +598,6 @@ describe("expensesController mutation coverage", () => {
     ]);
     expect(rpcBreakdownOnly.p_receipt_url).toBeNull();
 
-    // 4. splitMethod ONLY (changing EXACT -> EQUAL) triggers split resolution
     const callsMethodOnly = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: exactExpense, error: null },
@@ -631,7 +620,6 @@ describe("expensesController mutation coverage", () => {
     expect(rpcMethodOnly.p_split_breakdown).toHaveLength(2);
     expect(rpcMethodOnly.p_split_breakdown[0]?.share_cents).toBe(2000);
 
-    // 5. Empty splitBreakdown: [] on EQUAL expense falls back to active-member equal split instead of empty array
     const callsEmptyBreakdown = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: SAMPLE_EXPENSE, error: null },
@@ -651,7 +639,6 @@ describe("expensesController mutation coverage", () => {
     };
     expect(rpcEmptyBreakdown.p_split_breakdown).toHaveLength(2);
 
-    // 6. paidBy change on non-EQUAL expense uses existing.split_breakdown
     const callsPaidBy = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: exactExpense, error: null },
