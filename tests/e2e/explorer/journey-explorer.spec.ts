@@ -22,6 +22,7 @@ import type {
 
 const EXPLORER_SEED = Number.parseInt(process.env.EXPLORER_SEED ?? "42", 10);
 const EXPLORER_LIMIT = Number.parseInt(process.env.EXPLORER_LIMIT ?? "4", 10);
+const USE_LIVE_AI = process.env.EXPLORER_LIVE_AI === "true";
 const RUN_ID = `${Date.now()}`;
 const E2E_PREFIX = `[E2E-explorer-${RUN_ID}]`;
 
@@ -47,6 +48,63 @@ function buildRouteUrl(
   }
   const qs = params.toString();
   return qs ? `${hypothesis.entryState.pageId}?${qs}` : hypothesis.entryState.pageId;
+}
+
+function buildDemoHelperChatResponse(
+  hypothesis: JourneyHypothesis,
+  groupIds: { usdGroupId: string; eurGroupId: string },
+) {
+  const useEur =
+    hypothesis.entryState.scope === "non-usd-group" ||
+    hypothesis.perturbation === "switch-group-mid-flow";
+  const targetGroupId = useEur ? groupIds.eurGroupId : groupIds.usdGroupId;
+  const currency = useEur ? "EUR" : "USD";
+  const merchant = hypothesis.expectedSlots.merchant ?? "Demo Merchant";
+  const category = hypothesis.expectedSlots.category ?? "Groceries";
+  const parsedAmount = Number.parseFloat(
+    (hypothesis.expectedSlots.amount ?? "25").replace(/[^0-9.]/g, ""),
+  );
+  const amountCents = Math.round(
+    (Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 25) * 100,
+  );
+  const expenseDate = hypothesis.expectedSlots.date ?? "2026-11-12";
+  const amountDisplay = `${(amountCents / 100).toFixed(2)} ${currency}`;
+
+  const payload = {
+    groupId: targetGroupId,
+    description: merchant,
+    category,
+    expenseDate,
+    amountCents,
+    currency,
+    splitMethod: "EQUAL",
+  };
+  const previewFields = [
+    { label: "Merchant", value: merchant },
+    { label: "Category", value: category },
+    { label: "Amount", value: amountDisplay },
+    { label: "Date", value: expenseDate },
+  ];
+
+  return {
+    data: {
+      kind: "ACTION_PROPOSAL",
+      message: `Prepared ${category} expense for ${merchant} (${amountDisplay}). Confirm below to save.`,
+      capabilities: [],
+      followUpChips: [],
+      actionProposal: {
+        actionType: "CREATE_EXPENSE",
+        title: `Create expense: ${merchant}`,
+        targetMethod: "POST",
+        targetEndpoint: "/api/expenses",
+        confirmLabel: "Create expense",
+        payloadJson: JSON.stringify(payload),
+        previewFields,
+      },
+      actionPreviewFields: previewFields,
+      redirectProposal: null,
+    },
+  };
 }
 
 function attachNetworkRecorder(page: Page, trace: NetworkEvent[]): () => void {
@@ -106,9 +164,13 @@ async function applyPerturbation(
         { waitUntil: "networkidle" },
       );
       await page.getByTestId("floating-ai-helper-launcher").click();
+      await expect(page.getByTestId("floating-ai-helper-panel")).toBeVisible();
+      await page.getByTestId("floating-ai-helper-input").fill(activeUtterance);
+      await page.getByTestId("floating-ai-helper-send").click();
       steps.push({
         action: "switch-group-mid-flow",
         url: page.url(),
+        input: activeUtterance,
         timestampMs: Date.now(),
       });
     }
@@ -116,13 +178,18 @@ async function applyPerturbation(
     const launcher = page.getByTestId("floating-ai-helper-launcher");
     await launcher.click();
     await launcher.click();
+    await expect(page.getByTestId("floating-ai-helper-panel")).toBeVisible();
     steps.push({ action: "close-reopen-panel", timestampMs: Date.now() });
   } else if (hypothesis.perturbation === "reload-mid-flow") {
     await page.reload({ waitUntil: "networkidle" });
     await page.getByTestId("floating-ai-helper-launcher").click();
+    await expect(page.getByTestId("floating-ai-helper-panel")).toBeVisible();
+    await page.getByTestId("floating-ai-helper-input").fill(activeUtterance);
+    await page.getByTestId("floating-ai-helper-send").click();
     steps.push({
       action: "reload-mid-flow",
       url: page.url(),
+      input: activeUtterance,
       timestampMs: Date.now(),
     });
   } else if (hypothesis.perturbation === "abort-in-flight") {
@@ -143,6 +210,7 @@ test.describe("Playwright Journey Explorer — Seeded Oracle Verification", () =
   let userId = "";
   let usdGroupId = "";
   let eurGroupId = "";
+  let archivedGroupId = "";
 
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext();
@@ -160,6 +228,13 @@ test.describe("Playwright Journey Explorer — Seeded Oracle Verification", () =
       operationalBudgetCents: 200000,
     });
     eurGroupId = eurGroup.id;
+    const archivedGroup = await createGroupViaApi(page, {
+      name: `${E2E_PREFIX} Archived Group`,
+      baseCurrency: "USD",
+      operationalBudgetCents: 150000,
+    });
+    archivedGroupId = archivedGroup.id;
+    await deleteGroupViaApi(page, archivedGroupId);
     await context.close();
   });
 
@@ -192,14 +267,15 @@ test.describe("Playwright Journey Explorer — Seeded Oracle Verification", () =
         "usd-group": usdGroupId,
         "non-usd-group": eurGroupId,
         "locked-cycle": usdGroupId,
-        "archived-group": usdGroupId,
+        "archived-group": archivedGroupId,
       };
 
       const entryUrl = buildRouteUrl(hypothesis, groupIdByScope);
-      if (hypothesis.perturbation === "abort-in-flight") {
-        let abortedOnce = false;
+
+      let abortedOnce = false;
+      if (!USE_LIVE_AI || hypothesis.perturbation === "abort-in-flight") {
         await page.route("**/api/ai-helper/chat", async (route) => {
-          if (!abortedOnce) {
+          if (hypothesis.perturbation === "abort-in-flight" && !abortedOnce) {
             abortedOnce = true;
             networkTrace.push({
               url: route.request().url(),
@@ -209,6 +285,19 @@ test.describe("Playwright Journey Explorer — Seeded Oracle Verification", () =
               timestampMs: Date.now(),
             });
             await route.abort("aborted");
+            return;
+          }
+          if (!USE_LIVE_AI) {
+            await route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify(
+                buildDemoHelperChatResponse(hypothesis, {
+                  usdGroupId,
+                  eurGroupId,
+                }),
+              ),
+            });
             return;
           }
           await route.continue();
@@ -240,10 +329,20 @@ test.describe("Playwright Journey Explorer — Seeded Oracle Verification", () =
         await page.waitForTimeout(800);
         await applyPerturbation(page, hypothesis, steps, eurGroupId);
 
+        const confirmationCtrl = page.getByTestId(
+          "ai-helper-controller-confirmation",
+        );
+        if (!hypothesis.expectsGuardOutcome) {
+          await confirmationCtrl
+            .waitFor({ state: "visible", timeout: 5000 })
+            .catch(() => {});
+        } else {
+          await page.waitForTimeout(600);
+        }
+
         const panel = page.getByTestId("floating-ai-helper-panel");
         const panelText = (await panel.textContent().catch(() => "")) ?? "";
-        const hasActionProposal = await page
-          .getByTestId("ai-helper-controller-confirmation")
+        const hasActionProposal = await confirmationCtrl
           .isVisible()
           .catch(() => false);
         const hasRedirectProposal = await page
@@ -254,6 +353,28 @@ test.describe("Playwright Journey Explorer — Seeded Oracle Verification", () =
           .getByTestId("ai-helper-controller-guided")
           .isVisible()
           .catch(() => false);
+
+        if (hasActionProposal && !hypothesis.expectsGuardOutcome) {
+          const confirmBtn = page.getByTestId(
+            "floating-ai-helper-confirm-action",
+          );
+          if (await confirmBtn.isVisible().catch(() => false)) {
+            const mutationWait = page
+              .waitForResponse(
+                (res) =>
+                  ["POST", "PUT", "PATCH", "DELETE"].includes(
+                    res.request().method().toUpperCase(),
+                  ) &&
+                  (res.url().includes("/api/expenses") ||
+                    res.url().includes("/api/groups")),
+                { timeout: 10_000 },
+              )
+              .catch(() => null);
+            await confirmBtn.click();
+            await mutationWait;
+            steps.push({ action: "confirm-action", timestampMs: Date.now() });
+          }
+        }
 
         const mutationResponses = networkTrace.filter(
           (evt) =>

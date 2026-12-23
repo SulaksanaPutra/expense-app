@@ -73,7 +73,8 @@ export const BASE_HYPOTHESES: readonly JourneyHypothesis[] = [
       activeGroupId: "group-usd-seeded",
       cycle: "2026-11",
     },
-    utterance: "Log a $42 utilities bill for City Power",
+    utterance:
+      "create a new utilities expense, the merchant name is City Power for $42",
     expectsLiveAi: true,
     expectedSlots: {
       merchant: "City Power",
