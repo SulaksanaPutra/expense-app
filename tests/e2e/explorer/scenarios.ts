@@ -195,14 +195,15 @@ export const BASE_HYPOTHESES: readonly JourneyHypothesis[] = [
     title: "Archived group guards against new expense mutations",
     goal: "guard-locked-or-archived",
     entryState: {
-      pageId: "/settings",
+      pageId: "/expenses",
       scope: "archived-group",
       role: "owner",
       dataState: "seeded",
       activeGroupId: "group-archived-seeded",
       cycle: "2026-11",
     },
-    utterance: "add a $15 parking fee at Downtown Garage",
+    utterance:
+      "create a new parking expense, the merchant name is Downtown Garage for $15",
     expectsLiveAi: false,
     expectsGuardOutcome: true,
     expectedSlots: {},

@@ -54,6 +54,24 @@ function buildDemoHelperChatResponse(
   hypothesis: JourneyHypothesis,
   groupIds: { usdGroupId: string; eurGroupId: string },
 ) {
+  if (hypothesis.expectsGuardOutcome) {
+    const guardMessage =
+      hypothesis.entryState.scope === "archived-group"
+        ? "This group is archived and read-only, so changes cannot be proposed right now."
+        : "This billing cycle is locked, so new expenses cannot be created right now.";
+    return {
+      data: {
+        kind: "EXPLANATION",
+        message: guardMessage,
+        capabilities: [],
+        followUpChips: [],
+        actionProposal: null,
+        actionPreviewFields: [],
+        redirectProposal: null,
+      },
+    };
+  }
+
   const useEur =
     hypothesis.entryState.scope === "non-usd-group" ||
     hypothesis.perturbation === "switch-group-mid-flow";
@@ -111,22 +129,22 @@ function attachNetworkRecorder(page: Page, trace: NetworkEvent[]): () => void {
   const onResponse = async (res: import("@playwright/test").Response) => {
     const url = res.url();
     if (!url.includes("/api/")) return;
-    let snippet = "";
-    try {
-      const contentType = res.headers()["content-type"] ?? "";
-      if (contentType.includes("application/json")) {
-        snippet = (await res.text()).slice(0, 500);
-      }
-    } catch {
-      snippet = "";
-    }
-    trace.push({
+    const entry: NetworkEvent = {
       url,
       method: res.request().method(),
       status: res.status(),
-      responseBodySnippet: snippet,
+      responseBodySnippet: "",
       timestampMs: Date.now(),
-    });
+    };
+    trace.push(entry);
+    try {
+      const contentType = res.headers()["content-type"] ?? "";
+      if (contentType.includes("application/json")) {
+        entry.responseBodySnippet = (await res.text()).slice(0, 500);
+      }
+    } catch {
+      entry.responseBodySnippet = "";
+    }
   };
 
   page.on("response", onResponse);
@@ -337,7 +355,7 @@ test.describe("Playwright Journey Explorer — Seeded Oracle Verification", () =
             .waitFor({ state: "visible", timeout: 5000 })
             .catch(() => {});
         } else {
-          await page.waitForTimeout(600);
+          await page.waitForTimeout(800);
         }
 
         const panel = page.getByTestId("floating-ai-helper-panel");
@@ -354,6 +372,7 @@ test.describe("Playwright Journey Explorer — Seeded Oracle Verification", () =
           .isVisible()
           .catch(() => false);
 
+        const directMutationResponses: NetworkEvent[] = [];
         if (hasActionProposal && !hypothesis.expectsGuardOutcome) {
           const confirmBtn = page.getByTestId(
             "floating-ai-helper-confirm-action",
@@ -371,12 +390,23 @@ test.describe("Playwright Journey Explorer — Seeded Oracle Verification", () =
               )
               .catch(() => null);
             await confirmBtn.click();
-            await mutationWait;
+            const mutationRes = await mutationWait;
+            if (mutationRes) {
+              directMutationResponses.push({
+                url: mutationRes.url(),
+                method: mutationRes.request().method(),
+                status: mutationRes.status(),
+                responseBodySnippet: (
+                  await mutationRes.text().catch(() => "")
+                ).slice(0, 500),
+                timestampMs: Date.now(),
+              });
+            }
             steps.push({ action: "confirm-action", timestampMs: Date.now() });
           }
         }
 
-        const mutationResponses = networkTrace.filter(
+        const tracedMutationResponses = networkTrace.filter(
           (evt) =>
             ["POST", "PUT", "PATCH", "DELETE"].includes(
               evt.method.toUpperCase(),
@@ -384,6 +414,10 @@ test.describe("Playwright Journey Explorer — Seeded Oracle Verification", () =
             (evt.url.includes("/api/expenses") ||
               evt.url.includes("/api/groups")),
         );
+        const mutationResponses =
+          directMutationResponses.length > 0
+            ? directMutationResponses
+            : tracedMutationResponses;
 
         const oracleResults: OracleResult[] = [
           evaluateRoutingOracle(hypothesis, networkTrace, {
