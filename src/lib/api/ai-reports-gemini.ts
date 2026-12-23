@@ -463,7 +463,7 @@ export async function interpretReportPrompt(
             if (!key || !control || !label || seenControlKeys.has(key)) continue;
             seenControlKeys.add(key);
             const searchFields = control === REPORT_FILTER_CONTROL.SEARCH ? (filterStringArray(rawCtrl.searchFields, VALID_SEARCHABLE_FIELDS) as ReportSearchableField[]) : undefined;
-            filterControls.push({ key, label: label.slice(0, 80), control, ...(searchFields && searchFields.length > 0 ? { searchFields } : {}) });
+            filterControls[filterControls.length] = { key, label: label.slice(0, 80), control, ...(searchFields && searchFields.length > 0 ? { searchFields } : {}) };
             if (filterControls.length >= MAX_FILTER_CONTROLS) break;
           }
           const latestUserText = input.messages.filter((m) => m.role === AI_GEMINI_ROLE.USER).at(-1)?.content ?? "";
@@ -475,7 +475,7 @@ export async function interpretReportPrompt(
                 const inferredControl = entry.key === "expenseDate" && /\b(?:single\s+date|exact\s+date)\b/i.test(addFilterContext)
                   ? REPORT_FILTER_CONTROL.DATE
                   : DEFAULT_CONTROL_BY_KEY[entry.key];
-                filterControls.push({ key: entry.key, label: filterLabelsByKey.get(entry.key) ?? entry.key, control: inferredControl });
+                filterControls[filterControls.length] = { key: entry.key, label: filterLabelsByKey.get(entry.key) ?? entry.key, control: inferredControl };
               }
             }
           }
