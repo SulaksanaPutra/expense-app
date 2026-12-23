@@ -49,7 +49,7 @@ describe("Journey Explorer — PRNG & Hypothesis Generation", () => {
     const scopes = new Set(BASE_HYPOTHESES.map((h) => h.entryState.scope));
 
     expect(pages).toEqual(
-      new Set(["/expenses", "/dashboard", "/split-groups", "/settings"]),
+      new Set(["/expenses", "/dashboard", "/split-groups"]),
     );
     expect(perturbations).toEqual(
       new Set([
