@@ -40,3 +40,7 @@ export function createWrappedAdminClient(): ReturnType<
 > {
   return wrapSupabaseClient(createAdminClient());
 }
+
+export function getSupabaseServiceRoleKey(): string | undefined {
+  return process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || undefined;
+}
