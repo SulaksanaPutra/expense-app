@@ -265,9 +265,12 @@ export function FloatingAiHelperPanel({
                   data-testid="floating-ai-helper-redirect-card"
                   className="w-full max-w-xs space-y-2 rounded-panel border border-hairline bg-canvas p-3"
                 >
-                  <p className="text-xs text-on-surface-variant">
-                    {entry.resource.redirectProposal.reason}
-                  </p>
+                  {entry.resource.redirectProposal.reason !==
+                  entry.resource.message ? (
+                    <p className="text-xs text-on-surface-variant">
+                      {entry.resource.redirectProposal.reason}
+                    </p>
+                  ) : null}
                   <Link
                     id={`floating-ai-helper-redirect-${entry.id}`}
                     data-testid="floating-ai-helper-redirect-link"

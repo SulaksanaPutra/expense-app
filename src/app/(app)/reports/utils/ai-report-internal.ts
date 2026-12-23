@@ -61,9 +61,9 @@ const UNSUPPORTED_PATTERNS: ReadonlyArray<{
 }> = [
   {
     pattern:
-      /\b(net\s+balance(?:s)?|who\s+owes(?:\s+whom)?|owes\s+me|i\s+owe|debt\s+simplif\w*|balance\s+owed)\b/i,
+      /\b(net\s+balance(?:s)?|unsettled\s+balance(?:s)?|unsettled|who\s+owes(?:\s+whom)?|owes\s+me|i\s+owe|debt\s+simplif\w*|balance\s+owed)\b/i,
     message:
-      "Net balances and who-owes-whom calculations are not supported in expense reports yet. Reports cover base expenses, categories, payers, groups, cycles, split methods, and lock status.",
+      "Net balances, unsettled balances, and who-owes-whom calculations are not supported in expense reports yet. Reports cover base expenses, categories, payers, groups, cycles, split methods, and lock status.",
   },
   {
     pattern:
@@ -85,9 +85,55 @@ const UNSUPPORTED_PATTERNS: ReadonlyArray<{
   },
   {
     pattern:
-      /\b((?:min|max|minimum|maximum)\s+amount|amount\s+range|over\s+[$€£¥]?\d+|under\s+[$€£¥]?\d+|more\s+than\s+[$€£¥]?\d+|less\s+than\s+[$€£¥]?\d+|between\s+[$€£¥]?\d+\s+and\s+[$€£¥]?\d+)\b/i,
+      /\b((?:min|max|minimum|maximum)\s+amount|amount\s+range|(?:over|under|more\s+than|less\s+than|above|below|at\s+least|at\s+most|greater\s+than|fewer\s+than)\s+[$€£¥]?\d+|between\s+[$€£¥]?\d+\s+and\s+[$€£¥]?\d+)\b/i,
     message:
       "Min/max amount range filters are not supported in v1 expense reports. You can sort expenses by amount (highest or lowest) and filter by category, payer, split method, lock status, or search term.",
+  },
+  {
+    pattern:
+      /\b(?:add|include|show|enable)\s+(?:a\s+|an\s+|the\s+)?group\s+filter\b|\bfilter\s+(?:by|on)\s+group\b/i,
+    message:
+      "Group filtering is switched using the header group selector rather than a report filter bar control in v1.",
+  },
+  {
+    pattern:
+      /\b(?:this|last|past|previous)\s+week(?:'s)?\b|\bweekly\s+(?:report|summary|breakdown|expenses?)\b/i,
+    message:
+      "Weekly time windows are not supported in v1 expense reports. Reports use billing-cycle windows: Single Cycle, Trailing 3 Cycles, Trailing 6 Cycles, or Year to Date.",
+  },
+  {
+    pattern:
+      /\b(?:(?:pie|bar|line|donut|area|scatter)\s+(?:chart|graph|plot)s?(?!\s+icon\b)|kpi\s+cards?|hide\s+(?:the\s+)?table)\b/i,
+    message:
+      "Charts, KPI cards, and hiding the data table are not supported in v1 expense reports. Reports display structured tables with grouping, metrics, sorting, and CSV export.",
+  },
+  {
+    pattern: /\bbudget\s+status\b/i,
+    message:
+      "Budget tracking and budget status are not supported in v1 expense reports. You can report on actual base shared expenses by category, payer, cycle, split method, or lock status.",
+  },
+  {
+    pattern: /^\s*undo(?:\s+(?:that|last(?:\s+change)?))?\s*[.!?]*\s*$/i,
+    message:
+      "Undo is not supported in v1 report chat. You can reset the report or ask to change a specific filter, column, grouping, or sort option.",
+  },
+  {
+    pattern:
+      /\b(?:add|log|record|post|enter|submit|edit|update|modify|delete|remove)\s+(?:(?:a|an|the|my|all|last|latest|new|[$€£¥]\d+(?:\.\d+)?)\s+)*(?:[a-z]+\s+){0,2}expenses?(?!\s+(?:date|report|filter|column|table|summary))\b/i,
+    message:
+      "Expense reports are read-only in v1, so you cannot add, edit, or delete expenses here. Use the Expenses page to manage individual entries.",
+  },
+  {
+    pattern:
+      /\b(?:create|add|delete|remove|rename|edit|update|join|leave)\s+(?:(?:a|an|the|my|new)\s+)*group\b(?!\s*(?:by|column|filter))/i,
+    message:
+      "Managing groups is not supported from expense reports. Reports are read-only—use the Groups page to create or update groups.",
+  },
+  {
+    pattern:
+      /\b(?:send\s+(?:an?\s+)?(?:email|message|sms|text|notification|reminder)|email\s+(?:to\s+)?\w+|export\s+(?:to|as)\s+pdf|download\s+(?:as\s+)?pdf|pdf\s+export)\b/i,
+    message:
+      "Sending emails/messages and PDF exports are not supported in v1 expense reports. You can filter your report and use CSV export from the report view.",
   },
 ];
 
@@ -116,7 +162,7 @@ const CATEGORY_MATCHERS: ReadonlyArray<{
   {
     category: EXPENSE_CATEGORY.DINING_SOCIAL,
     pattern:
-      /\b(dining|social|food|restaurant(?:s)?|dinner|lunch|breakfast|brunch|coffee|cafe|meal(?:s)?|drinks?|bar)\b/i,
+      /\b(dining|social|food|restaurant(?:s)?|dinner|lunch|breakfast|brunch|coffee|cafe|meal(?:s)?|drinks?|bar(?!\s+(?:chart|graph|plot)s?))\b/i,
   },
   {
     category: EXPENSE_CATEGORY.TRAVEL_FUEL,
@@ -193,7 +239,7 @@ const METRIC_MATCHERS: ReadonlyArray<{
 }> = [
   {
     metric: REPORT_METRIC.SUM_AMOUNT,
-    pattern: /\b(total(?:s)?|sum(?:med)?|total\s+spend(?:ing)?)\b/i,
+    pattern: /\b(total(?:s)?|sum(?:med)?|total\s+spend(?:ing)?|how\s+much)\b/i,
   },
   {
     metric: REPORT_METRIC.COUNT,
@@ -288,12 +334,20 @@ function extractTimeWindow(message: string): ReportTimeWindow | null {
   if (
     /\b(?:last|past|trailing)\s+(?:6|six)\s*(?:months?|cycles?|m|mos?)\b/i.test(
       message,
-    )
+    ) ||
+    /\b(?:monthly\s+trend|over\s+time)\b/i.test(message)
   ) {
     return REPORT_TIME_WINDOW.TRAILING_6_CYCLES;
   }
   if (/\b(?:ytd|year[\s-]+to[\s-]+date|this\s+year)\b/i.test(message)) {
     return REPORT_TIME_WINDOW.YEAR_TO_DATE;
+  }
+  if (
+    /\b(?:compare\b|vs\.?\b|versus\b|(?:last|previous)\s+month)\b/i.test(
+      message,
+    )
+  ) {
+    return REPORT_TIME_WINDOW.TRAILING_3_CYCLES;
   }
   if (
     /\b(?:this\s+month|current\s+(?:month|cycle)|single\s+cycle|1\s+cycle)\b/i.test(
@@ -620,6 +674,12 @@ function extractSort(
     return { direction };
   }
   if (field && !direction) {
+    if (
+      field === REPORT_SORT_FIELD.SUM_AMOUNT ||
+      field === REPORT_SORT_FIELD.AMOUNT_CENTS
+    ) {
+      return { field, direction: REPORT_SORT_DIRECTION.DESC };
+    }
     return { field };
   }
   return { field, direction };
@@ -1065,46 +1125,59 @@ const ADD_FILTER_FIELD_CHIPS: string[] = [
 ];
 
 function resolveAddFilterFieldKey(message: string): string | null {
-  const trimmed = message.trim();
+  const trimmed = message
+    .trim()
+    .replace(/,\s*(?:please|pls|thanks?|thank\s+you|\.{3}|…)?\s*$/i, "")
+    .replace(/(?:\s+(?:please|pls|thanks?|thank\s+you))+[.!?…,]*$/i, "")
+    .replace(/[.!?…,]+$/g, "")
+    .trim();
+  const prefix =
+    "(?:(?:add|include|show|enable|let\\s+me)\\s+(?:a\\s+|an\\s+|the\\s+)?)?(?:filter(?:\\s+(?:for|by|on))?\\s+)?";
   if (
-    /^(?:add\s+(?:a\s+)?filter(?:\s+(?:for|by|on))?\s+)?(?:expense\s*)?date(?:\s+(?:range|filter))?(?:\s+filter)?$/i.test(
-      trimmed,
-    )
+    new RegExp(
+      `^${prefix}(?:expense\\s*)?date(?:\\s+(?:range|filter|picker|selector|input))?(?:\\s+filter)?$`,
+      "i",
+    ).test(trimmed)
   ) {
     return "expense_date";
   }
   if (
-    /^(?:add\s+(?:a\s+)?filter(?:\s+(?:for|by|on))?\s+)?categor(?:y|ies)(?:\s+filter)?$/i.test(
-      trimmed,
-    )
+    new RegExp(
+      `^${prefix}categor(?:y|ies)(?:\\s+(?:filter|picker|selector))?$`,
+      "i",
+    ).test(trimmed)
   ) {
     return "category";
   }
   if (
-    /^(?:add\s+(?:a\s+)?filter(?:\s+(?:for|by|on))?\s+)?(?:paid\s*by|payer)(?:\s+filter)?$/i.test(
-      trimmed,
-    )
+    new RegExp(
+      `^${prefix}(?:paid\\s*by|payer|member|person)(?:\\s+(?:filter|picker|selector))?$`,
+      "i",
+    ).test(trimmed)
   ) {
     return "paid_by";
   }
   if (
-    /^(?:add\s+(?:a\s+)?filter(?:\s+(?:for|by|on))?\s+)?split(?:\s*method)?(?:\s+filter)?$/i.test(
-      trimmed,
-    )
+    new RegExp(
+      `^${prefix}split(?:\\s*method)?(?:\\s+(?:filter|picker|selector))?$`,
+      "i",
+    ).test(trimmed)
   ) {
     return "split_method";
   }
   if (
-    /^(?:add\s+(?:a\s+)?filter(?:\s+(?:for|by|on))?\s+)?lock(?:\s*status|\s*only)?(?:\s+filter)?$/i.test(
-      trimmed,
-    )
+    new RegExp(
+      `^${prefix}lock(?:\\s*status|\\s*only)?(?:\\s+(?:filter|toggle))?$`,
+      "i",
+    ).test(trimmed)
   ) {
     return "is_locked";
   }
   if (
-    /^(?:add\s+(?:a\s+)?filter(?:\s+(?:for|by|on))?\s+)?(?:search|description)(?:\s+filter)?$/i.test(
-      trimmed,
-    )
+    new RegExp(
+      `^${prefix}(?:search(?:\\s+(?:box|bar|input|field))?(?:\\s+(?:for|by|on)\\s+descriptions?)?|descriptions?)(?:\\s+filter)?$`,
+      "i",
+    ).test(trimmed)
   ) {
     return "description";
   }
@@ -1734,10 +1807,83 @@ function evaluateComponentScopedTurn(
 }
 
 export function evaluateInternalReportTurn(
-  input: InternalReportTurnInput,
+  input: InternalReportTurnInput & { mode?: "BUILDER" | "QUICK_CHAT" },
 ): InternalReportTurnResult {
   const message = input.message.trim();
   const availablePayers = input.availablePayers ?? [];
+  const isQuickChat = input.mode === "QUICK_CHAT";
+
+  if (
+    /^(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|greetings)[?!.]*$/i.test(
+      message,
+    )
+  ) {
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      assistantMessage: isQuickChat
+        ? "Hi! Ask me a spending question—for example, your total spend this month, top spending category, or biggest expense."
+        : "Hi! I can help build or adjust this report—try asking to add a column, add an Expense Date or Category filter, group by category, or change the cycle window.",
+      suggestedName: null,
+      suggestedDescription: null,
+      spec: null,
+      clarificationCandidates: [],
+      quickChips: isQuickChat
+        ? ["Total spend this month", "Top category", "Biggest expense"]
+        : ["Add filter", "Add column", "Group by category", "Trailing 3 cycles"],
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+      changeSummary: null,
+    };
+  }
+
+  if (
+    /^(?:thanks|thank\s+you|thx|ty)(?:\s+(?:so\s+much|a\s+lot))?[?!.]*$/i.test(
+      message,
+    )
+  ) {
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      assistantMessage: isQuickChat
+        ? "You're welcome! Ask another spending question anytime."
+        : "You're welcome! Let me know if you'd like to adjust any columns, filters, grouping, or the cycle window.",
+      suggestedName: null,
+      suggestedDescription: null,
+      spec: null,
+      clarificationCandidates: [],
+      quickChips: isQuickChat
+        ? ["Total spend this month", "Top category"]
+        : ["Add filter", "Add column", "Group by category"],
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+      changeSummary: null,
+    };
+  }
+
+  if (
+    /^(?:what\s+can\s+you\s+build|what\s+can\s+i\s+ask|commands?|examples?)[?!.]*$/i.test(
+      message,
+    )
+  ) {
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      assistantMessage: isQuickChat
+        ? "I can answer spending questions on your base shared expenses—try asking for total spend, spend by category or payer, or your biggest expense."
+        : "I can build and adjust expense reports—try adding a column, adding a filter (Expense Date, Categories, Paid By, Split Method, Lock Status, or Search), grouping by category or payer, or changing the cycle window.",
+      suggestedName: null,
+      suggestedDescription: null,
+      spec: null,
+      clarificationCandidates: [],
+      quickChips: isQuickChat
+        ? ["Total spend this month", "Top category", "Biggest expense"]
+        : ["Add filter", "Add column", "Group by category", "Trailing 3 cycles"],
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+      changeSummary: null,
+    };
+  }
 
   if (!message) {
     return {
@@ -1970,7 +2116,7 @@ export function evaluateInternalReportTurn(
   }
 
   if (
-    /^\s*(?:reset(?:\s+(?:the\s+|this\s+)?report)?|start\s+over|clear\s+everything)\s*$/i.test(
+    /^\s*(?:reset(?:\s+(?:the\s+|this\s+)?(?:report|template|filters?|all|everything))?|start\s+over|clear\s+everything)\s*$/i.test(
       message,
     )
   ) {
@@ -2087,6 +2233,91 @@ export function evaluateInternalReportTurn(
         });
       }
     }
+    if (/\b(?:add|include|show|enable)\b/i.test(message) && /\bfilters?\b/i.test(message)) {
+      const multiControls: Array<{
+        control: ReportSpecRequest["filterControls"][number];
+        label: string;
+      }> = [];
+      if (/\b(?:expense\s*)?date\b/i.test(message)) {
+        const isSingle = /\bsingle\s*date\b/i.test(message);
+        multiControls.push({
+          control: {
+            key: "expenseDate",
+            label: "Expense Date",
+            control: isSingle
+              ? REPORT_FILTER_CONTROL.DATE
+              : REPORT_FILTER_CONTROL.DATE_RANGE,
+          },
+          label: isSingle ? "Expense Date (Single Date)" : "Expense Date (Date Range)",
+        });
+      }
+      if (/\bcategor(?:y|ies)\b/i.test(message)) {
+        multiControls.push({
+          control: {
+            key: "categories",
+            label: "Categories",
+            control: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+          },
+          label: "Categories",
+        });
+      }
+      if (/\b(?:paid\s*by|payer|member|person)\b/i.test(message)) {
+        multiControls.push({
+          control: {
+            key: "paidByIds",
+            label: "Paid By",
+            control: REPORT_FILTER_CONTROL.MEMBER_SELECT,
+          },
+          label: "Paid By",
+        });
+      }
+      if (/\bsplit(?:\s*method)?\b/i.test(message)) {
+        multiControls.push({
+          control: {
+            key: "splitMethods",
+            label: "Split Method",
+            control: REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+          },
+          label: "Split Method",
+        });
+      }
+      if (/\block(?:ed)?(?:\s*status|\s*only)?\b/i.test(message)) {
+        multiControls.push({
+          control: {
+            key: "isLocked",
+            label: "Locked Only",
+            control: REPORT_FILTER_CONTROL.BOOLEAN,
+          },
+          label: "Lock Status",
+        });
+      }
+      if (/\b(?:search|descriptions?)\b/i.test(message)) {
+        multiControls.push({
+          control: {
+            key: "search",
+            label: "Search",
+            control: REPORT_FILTER_CONTROL.SEARCH,
+            searchFields: [REPORT_SEARCHABLE_FIELD.DESCRIPTION],
+          },
+          label: "Search",
+        });
+      }
+      if (multiControls.length >= 2) {
+        const nextSpec = cloneSpec(input.currentSpec);
+        const labels: string[] = [];
+        for (const item of multiControls) {
+          upsertFilterControl(nextSpec, item.control);
+          labels.push(item.label);
+        }
+        return makeHandledResult({
+          spec: nextSpec,
+          anchorCycleSlug: input.anchorCycleSlug,
+          availablePayers,
+          changes: [`Added filters: ${labels.join(", ")}`],
+          assistantMessage: `Added ${labels.join(" and ")} filters to the report filter bar.`,
+        });
+      }
+    }
   }
 
   const activeFilterKeys = new Set<ReportFilterKey>(
@@ -2152,9 +2383,73 @@ export function evaluateInternalReportTurn(
     return makeNeedsAiResult(input.currentSpec, availablePayers);
   }
 
-  const nextSpec = cloneSpec(input.currentSpec);
+  const isQuickChatFollowUp =
+    /^\s*(?:now|also|instead|and\b|then\b|but\b|filter\s+that|sort\s+(?:it|that|them|those)|group\s+(?:it|that|them|those)|narrow|refine|same\s+but|only\s+(?:for|show|the)|actually|what\s+about|how\s+about|keep\b|switch\s+(?:it|that|to))\b/i.test(
+      message,
+    );
+  const nextSpec: ReportSpecRequest =
+    isQuickChat && !isQuickChatFollowUp
+      ? {
+          schemaVersion: 1,
+          dataset: input.currentSpec.dataset,
+          timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+          groupBy: [],
+          metrics: [],
+          filters: {},
+          filterControls: [],
+          sort: {
+            field: REPORT_SORT_FIELD.EXPENSE_DATE,
+            direction: REPORT_SORT_DIRECTION.DESC,
+          },
+        }
+      : cloneSpec(input.currentSpec);
   const changes: string[] = [];
   let matchedAny = false;
+
+  if (/^\s*show\s+(?:me\s+)?everything\s*[.!?]*\s*$/i.test(message)) {
+    nextSpec.filters = {};
+    nextSpec.filterControls = [];
+    nextSpec.groupBy = [];
+    nextSpec.metrics = [];
+    nextSpec.sort = {
+      field: REPORT_SORT_FIELD.EXPENSE_DATE,
+      direction: REPORT_SORT_DIRECTION.DESC,
+    };
+    return makeHandledResult({
+      spec: nextSpec,
+      anchorCycleSlug: input.anchorCycleSlug,
+      availablePayers,
+      changes: ["Cleared filters and switched to itemized expenses"],
+      assistantMessage:
+        "Cleared filters and showing all itemized expenses for the selected cycle window.",
+    });
+  }
+
+  if (/^\s*summary(?:\s+please)?\s*[.!?]*\s*$/i.test(message)) {
+    nextSpec.groupBy = [REPORT_GROUP_BY.CATEGORY];
+    nextSpec.metrics = [REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT];
+    nextSpec.sort = {
+      field: REPORT_SORT_FIELD.SUM_AMOUNT,
+      direction: REPORT_SORT_DIRECTION.DESC,
+    };
+    return makeHandledResult({
+      spec: nextSpec,
+      anchorCycleSlug: input.anchorCycleSlug,
+      availablePayers,
+      changes: ["Grouped by Category with totals and count"],
+      assistantMessage: "Here is a spending summary grouped by category.",
+    });
+  }
+
+  if (/\b(?:show\s+)?recent\s+expenses\b/i.test(message)) {
+    nextSpec.groupBy = [];
+    nextSpec.sort = {
+      field: REPORT_SORT_FIELD.EXPENSE_DATE,
+      direction: REPORT_SORT_DIRECTION.DESC,
+    };
+    changes.push("Switched to itemized expenses sorted by most recent date");
+    matchedAny = true;
+  }
 
   const timeWindow = extractTimeWindow(message);
   if (timeWindow) {
@@ -2208,6 +2503,38 @@ export function evaluateInternalReportTurn(
             .join(", ")}`,
     );
     matchedAny = true;
+  } else if (
+    /\b(?:monthly\s+trend|over\s+time)\b/i.test(message) ||
+    /\b(?:compare\b.*\b(?:month|cycle)|this\s+month\s+(?:vs\.?|versus|and)\s+last\s+month|last\s+month\s+(?:vs\.?|versus|and)\s+this\s+month)\b/i.test(
+      message,
+    )
+  ) {
+    nextSpec.groupBy = [REPORT_GROUP_BY.CYCLE_SLUG];
+    changes.push(
+      `Grouped by ${REPORT_GROUP_BY_LABELS[REPORT_GROUP_BY.CYCLE_SLUG] ?? REPORT_GROUP_BY.CYCLE_SLUG}`,
+    );
+    matchedAny = true;
+  } else {
+    const topDimMatch = message.match(
+      /\b(?:top|highest|biggest|largest)\s+(?:spending\s+)?(categor(?:y|ies)|payer(?:s)?|member(?:s)?|person)\b/i,
+    );
+    if (topDimMatch?.[1]) {
+      const dim = topDimMatch[1].toLowerCase().startsWith("categor")
+        ? REPORT_GROUP_BY.CATEGORY
+        : REPORT_GROUP_BY.PAID_BY;
+      nextSpec.groupBy = [dim];
+      if (!nextSpec.metrics.includes(REPORT_METRIC.SUM_AMOUNT)) {
+        nextSpec.metrics = [REPORT_METRIC.SUM_AMOUNT, ...nextSpec.metrics];
+      }
+      nextSpec.sort = {
+        field: REPORT_SORT_FIELD.SUM_AMOUNT,
+        direction: REPORT_SORT_DIRECTION.DESC,
+      };
+      changes.push(
+        `Grouped by ${REPORT_GROUP_BY_LABELS[dim] ?? dim}, sorted by highest total`,
+      );
+      matchedAny = true;
+    }
   }
 
   const metrics = extractMetrics(message);

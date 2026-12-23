@@ -433,7 +433,7 @@ describe("strict validation, re-ask loops, cancellation, and missing prerequisit
   it("aborts cleanly when prerequisites are missing", () => {
     const noGroup = startGuidedFlow(
       "CREATE_EXPENSE",
-      makeSnapshot({ activeGroupId: null, activeGroupName: null }),
+      makeSnapshot({ activeGroupId: null, activeGroupName: null, groups: [] }),
     );
     expect(noGroup.nextSession).toBeNull();
     expect(noGroup.promptMeta).toBeNull();

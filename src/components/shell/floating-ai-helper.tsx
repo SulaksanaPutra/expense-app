@@ -216,6 +216,7 @@ export function FloatingAiHelper() {
     setLastInspectedElement(null);
     setLastDeterministicSummary(null);
     setReconnectFeedback(null);
+    setFallbackReason(null);
   }, []);
 
   const handleEditInForm = React.useCallback(() => {

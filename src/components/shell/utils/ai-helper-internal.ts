@@ -91,9 +91,9 @@ const MESSAGES = {
   DANGER_ZONE_DECLINE:
     "Deleting accounts, groups, or expenses and removing members cannot be run here. Use the dedicated controls in the app instead.",
   REPORTS_REDIRECT_REASON:
-    "Analytics, spending breakdowns, and exportable reports are on the Reports page.",
+    "Charts, category totals, and CSV or printable exports.",
   REPORTS_REDIRECT_MESSAGE:
-    "You can view spending breakdowns and export printable or CSV reports on the Reports page.",
+    "Analytics, spending breakdowns, and exportable reports are on the Reports page.",
   ADMIN_ROLE_DECLINE:
     "That action requires a group Admin. Please ask an Admin to make this change.",
   ARCHIVED_GROUP_DECLINE:
@@ -114,7 +114,7 @@ const REPORT_RE = new RegExp(
   HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE,
 );
 const DANGER_ZONE_RE = new RegExp(
-  HELPER_UI_INTENT_PATTERN_SOURCE.DANGER_ZONE,
+  `${HELPER_UI_INTENT_PATTERN_SOURCE.DANGER_ZONE}|\\b(?:delete|remove)\\s+(?:all\\s+|every\\s+|my\\s+|the\\s+|this\\s+)?(?:groups?|expenses?|accounts?)\\b|\\bremove\\s+(?:(?:\\w+(?:'s)?\\s+){0,3})(?:lunch|dinner|breakfast|brunch|coffee|meal|bill|grocer(?:y|ies)|ride|uber|rent|utilities?|receipt|entry|item)\\b`,
   HELPER_UI_REGEX_FLAGS.CASE_INSENSITIVE,
 );
 const ADMIN_ACTION_RE = new RegExp(
@@ -139,13 +139,13 @@ const ISO_DATE_INLINE_RE = /\b(\d{4}-\d{2}-\d{2})\b/;
 const OUT_OF_SCOPE_RE =
   /\b(trends?|forecast(?:s|ing)?|predict(?:ion|ions)?|project(?:ion|ions)?|compar(?:e|ison|ing)|year[\s-]over[\s-]year|month[\s-]over[\s-]month|percentage\s+change|tax(?:es)?|invest(?:ment|ing|ments)?|stock(?:s)?|crypto|weather)\b/i;
 const CREATE_EXPENSE_RE =
-  /\b(add|create|log|record|new)\s+(?:an?\s+)?(?:new\s+)?(?:shared\s+)?expense\b/i;
+  /\b(add|create|log|record|new|generate|make)\s+(?:me\s+)?(?:an?\s+)?(?:new\s+)?(?:shared\s+)?expense\b/i;
 const SHORTHAND_PREFIX =
-  "(?:please\\s+|can\\s+you\\s+|could\\s+you\\s+)?(?:log|spend|spent|paid|bought|record|add\\s+exp)";
+  "(?:please\\s+|can\\s+you\\s+|could\\s+you\\s+)?(?:log|add|enter|spend|spent|paid|bought|record|add\\s+exp)";
 const AMOUNT_TOKEN =
   "((?:[$€£¥]|USD|EUR|GBP|CAD|AUD|SGD|IDR|JPY)?\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?)";
 const SHORTHAND_LOG_EXPENSE_RE = new RegExp(
-  `^${SHORTHAND_PREFIX}\\s+(?:an?\\s+)?(.+?)\\s+(?:for\\s+|on\\s+)?${AMOUNT_TOKEN}$`,
+  `^${SHORTHAND_PREFIX}\\s+(?:an?\\s+)?(.+?)\\s+(?:for\\s+|on\\s+)?${AMOUNT_TOKEN}(?:\\s*(?:dollars|bucks|usd))?$`,
   "i",
 );
 const SHORTHAND_INVERTED_LOG_EXPENSE_RE = new RegExp(
@@ -160,15 +160,30 @@ const UPDATE_SETTINGS_RE =
   /\b(update|change|set|switch|enable|disable|turn\s+on|turn\s+off)\s+(?:my\s+)?(?:user\s+)?(?:auto\s+)?(?:settlement\s+)?(?:settings?|notifications?|auto[\s-]?include|default\s+split|reminders?|digest|sms|monthly\s+summary)\b/i;
 const CONFIRM_SETTLEMENT_RE =
   /\bconfirm\s+(?:(?:the|a|my|this)\s+)?(?:pending\s+)?settlement\b/i;
+const RECORD_SETTLEMENT_RE =
+  /\b(?:(?:record|new|log|add)\s+(?:a\s+)?settlement|pay\s+back|mark\s+(?:debt\s+)?as\s+paid|settlement\s+history)\b/i;
 const SETTLEMENT_INTENT_RE =
-  /\b(record\s+(?:a\s+)?settlement|confirm\s+(?:(?:the|a|my|this)\s+)?(?:pending\s+)?settlement|send\s+(?:a\s+)?(?:payment\s+)?reminder|go\s+(?:back\s+)?to\s+dashboard|open\s+(?:my\s+)?dashboard)\b/i;
+  /\b(record\s+(?:a\s+)?settlement|new\s+settlement|confirm\s+(?:(?:the|a|my|this)\s+)?(?:pending\s+)?settlement|pay\s+back|mark\s+(?:debt\s+)?as\s+paid|settlement\s+history|send\s+(?:a\s+)?(?:payment\s+)?reminder|go\s+(?:back\s+)?to\s+dashboard|open\s+(?:my\s+)?dashboard)\b/i;
+const ALREADY_DASHBOARD_RE =
+  /\b(?:go\s+(?:back\s+)?to\s+(?:the\s+)?dashboard|open\s+(?:my\s+)?dashboard)\b/i;
+const ACTIVE_GROUP_QUERY_RE =
+  /\b(?:which|what)\s+group\s+am\s+i\s+(?:in|viewing)\b/i;
+const BALANCE_QUERY_RE =
+  /^(?:(?:please\s+)?(?:show|check|view|what(?:'s|\s+is)|summary\s+of)\s+(?:my\s+|the\s+|group\s+)?balances?|my\s+balances?|how\s+much\s+do\s+i\s+owe|who\s+owes\s+me(?:\s+money)?)[?.!]*$/i;
+const EXPENSE_SEARCH_REDIRECT_RE =
+  /\b(?:(?:find|search|show|filter|list)\s+(?:[\w$]+\s+){0,4}(?:expenses?|transactions?)|recent\s+transactions?)\b/i;
 const EXPENSE_INTENT_RE =
-  /\b(add|create|log|record|edit|update)\s+(?:an?\s+)?(?:new\s+)?(?:shared\s+)?expense|expense\s+adjustment\b/i;
+  /\b(?:(?:add|create|log|record|edit|update|new|generate|make|enter)\s+(?:me\s+)?(?:an?\s+)?(?:new\s+)?(?:shared\s+)?expense|new\s+expense|edit\s+(?:[^\s]+\s+){0,4}expense|expense\s+adjustment|(?:open|go\s+to)\s+(?:my\s+|the\s+)?expenses|(?:log|add|enter|spend|spent|paid|bought|record|split)\s+(?:[$€£¥]|USD|EUR|GBP|CAD|AUD|SGD|IDR|JPY)?\s*\d+(?:[.,]\d{1,2})?\s+(?:for|on)\s+\w+|(?:log|record|add|enter|spend|spent|paid|bought)\s+\w+(?:\s+\w+){0,3}\s+(?:[$€£¥]|USD|EUR|GBP|CAD|AUD|SGD|IDR|JPY)?\s*\d+(?:[.,]\d{1,2})?(?:\s*(?:dollars|bucks|usd))?)\b/i;
 const GROUP_INTENT_RE =
-  /\b(create\s+(?:an?\s+)?(?:new\s+)?(?:split\s+)?group|invite\s+(?:a\s+)?member|close\s+(?:the\s+|this\s+)?(?:billing\s+)?cycle|group\s+settings?|open\s+(?:my\s+)?split\s+groups?)\b/i;
+  /\b(create\s+(?:an?\s+)?(?:new\s+)?(?:split\s+)?group|new\s+(?:split\s+)?group|(?:show|list|view)\s+(?:(?:my|all)\s+)?(?:split\s+)?groups?|add\s+(?:a\s+)?member|invite\s+(?:(?:a\s+)?member|someone)|close\s+(?:the\s+|this\s+)?(?:billing\s+)?cycle|group\s+settings?|open\s+(?:my\s+)?split\s+groups?|open\s+(?:the\s+)?split\s+rules?)\b/i;
 const SETTINGS_INTENT_RE =
-  /\b(settlement\s+handle|payout\s+handle|payout\s+details?|notification\s+settings?|user\s+settings?|default\s+split\s+method)\b/i;
-const EXTRA_REPORT_RE = /\b(charts?|how\s+much\s+did\s+we\s+spend)\b/i;
+  /\b(settlement\s+handle|payout\s+handle|payout\s+details?|notification\s+settings?|user\s+settings?|default\s+split\s+method|(?:open|go\s+to)\s+(?:my\s+|the\s+)?settings)\b/i;
+const SHOW_NOTIFICATIONS_RE = /\bshow\s+(?:my\s+)?notifications?\b/i;
+const SWITCH_GROUP_RE = /\b(?:switch|change)\s+(?:my\s+|the\s+)?group\b/i;
+const UNDO_ACTION_RE =
+  /\bundo(?:\s+(?:the\s+|my\s+)?last\s+(?:action|expense|change))?\b/i;
+const EXTRA_REPORT_RE =
+  /\b(charts?|how\s+much\s+did\s+we\s+spend|total\s+spend(?:ing)?\s+this\s+month|who\s+paid\s+the\s+most)\b/i;
 const CREATE_ADJUSTMENT_RE =
   /\b(add|create|log|record|new|make)\s+(?:an?\s+|the\s+|expense\s+){0,2}(?:adjustment|offset)\b/i;
 const NATURAL_EXPENSE_RE =
@@ -182,9 +197,12 @@ const NATURAL_CONFIRM_RE =
 const LOCKED_BILL_TWEAK_RE =
   /\b(?:tweak|change|edit|adjust)\s+(?:[^.]+\s+)?locked\s+bill\b/i;
 const GREETING_RE =
-  /^(?:(?:hi|hello|hey)(?:\s+(?:there|helper|team)[.?!]*|[?!]+)|(?:good\s+(?:morning|afternoon|evening)|greetings)(?:\s+(?:there|helper|team))?[.?!]*)$/i;
+  /^(?:(?:hi|hello|hey|yo|halo)(?:\s+(?:there|helper|team))?[.?!]*|(?:good\s+(?:morning|afternoon|evening)|greetings)(?:\s+(?:there|helper|team))?[.?!]*)$/i;
+const THANKS_RE = /^(?:thanks?|thank\s+you|thx|ty|makasih)(?:\s+(?:a\s+lot|so\s+much|for\s+(?:the\s+|your\s+)?help(?:ing)?))?[!.]*$/i;
+const STANDALONE_CANCEL_RE =
+  /^(?:(?:actually|ok|okay|oh)[,\s]+)?(?:cancel|stop|never\s*mind|nevermind|exit|quit|back)[!.]*$/i;
 const CAPABILITIES_RE =
-  /\b(what\s+can\s+you\s+do|what\s+are\s+your\s+capabilities|help\s+me\s+get\s+started|explain\s+what\s+this\s+page\s+does|thanks(?:\s+for\s+the\s+help)?|thank\s+you)\b/i;
+  /\b(what\s+can\s+you\s+do|what\s+are\s+your\s+capabilities|help\s+me\s+get\s+started|explain\s+what\s+this\s+page\s+does|how\s+does\s+this\s+work|who\s+are\s+you|show\s+commands|start\s+over)\b|^(?:help|menu)[!?.]*$/i;
 
 const CATEGORY_KEYWORDS = [
   {
@@ -365,13 +383,18 @@ function answerDomainQuestion(message: string): HelperChatResource | null {
       "Hi! I am LedgerSplit Helper. I can explain how this page works, answer questions about splits, settlements, and billing cycles, or help you add and edit expenses, groups, and payout handles.",
     );
   }
+  if (THANKS_RE.test(message)) {
+    return makeHelperExplanation(
+      "You're welcome! Let me know if you need anything else.",
+    );
+  }
   if (CAPABILITIES_RE.test(message)) {
     return makeHelperExplanation(
       "You can ask me to explain split modes, billing cycles, or settlements, or start guided actions to add/edit expenses, manage split groups, update settings, and navigate to Reports.",
     );
   }
   if (
-    /\b(split\s+modes?|split\s+methods?|equal\s+vs|custom\s+split|unequal(?:ly)?|ratio|percentage\s+split|shares\s+split)\b/i.test(
+    /\b(split\s+modes?|split\s+methods?|equal\s+vs|custom\s+split|(?:unequal|uneven)(?:ly)?|ratio|percentage\s+split|shares\s+split)\b/i.test(
       message,
     )
   ) {
@@ -389,7 +412,7 @@ function answerDomainQuestion(message: string): HelperChatResource | null {
     );
   }
   if (
-    /\b(debt\s+simplif\w*|minimum\s+transfers?|fewer\s+transfers|who\s+owes\s+whom|settle\s+up)\b/i.test(
+    /\b(debt\s+simplif\w*|minimum\s+transfers?|fewer\s+transfers|settle\s+up)\b|\bwho\s+owes\s+who(?:m)?\??/i.test(
       message,
     )
   ) {
@@ -413,6 +436,21 @@ function answerDomainQuestion(message: string): HelperChatResource | null {
   ) {
     return makeHelperExplanation(
       "You can save a payout handle on the Settings page by saying, for example, \"add venmo handle @yourname\".",
+    );
+  }
+  if (SHOW_NOTIFICATIONS_RE.test(message)) {
+    return makeHelperExplanation(
+      "Open the Notifications bell in the topbar to view recent notifications. Notification preferences live in Settings.",
+    );
+  }
+  if (SWITCH_GROUP_RE.test(message)) {
+    return makeHelperExplanation(
+      "Use the group switcher in the sidebar or topbar to move between your split groups.",
+    );
+  }
+  if (UNDO_ACTION_RE.test(message)) {
+    return makeHelperExplanation(
+      "Automated undo is not available here. You can edit or add an adjustment to expenses directly on the Expenses page.",
     );
   }
   if (
@@ -452,27 +490,35 @@ function resolveCrossPageRedirect(
           reason:
             "Recording and confirming settlements is available on the Dashboard page.",
         }
-      : EXPENSE_INTENT_RE.test(message) && snapshot.pageId !== PAGE_ID.EXPENSES
+      : EXPENSE_SEARCH_REDIRECT_RE.test(message) &&
+          snapshot.pageId !== PAGE_ID.EXPENSES
         ? {
             pageId: PAGE_ID.EXPENSES,
             reason:
-              "Adding, editing, and adjusting expenses is available on the Expenses page.",
+              "Searching, filtering, and viewing expense history is available on the Expenses page.",
           }
-        : GROUP_INTENT_RE.test(message) &&
-            snapshot.pageId !== PAGE_ID.SPLIT_GROUPS
+        : EXPENSE_INTENT_RE.test(message) &&
+            snapshot.pageId !== PAGE_ID.EXPENSES
           ? {
-              pageId: PAGE_ID.SPLIT_GROUPS,
+              pageId: PAGE_ID.EXPENSES,
               reason:
-                "Creating and managing groups is available on the Split Groups page.",
+                "Adding, editing, and adjusting expenses is available on the Expenses page.",
             }
-          : SETTINGS_INTENT_RE.test(message) &&
-              snapshot.pageId !== PAGE_ID.SETTINGS
+          : GROUP_INTENT_RE.test(message) &&
+              snapshot.pageId !== PAGE_ID.SPLIT_GROUPS
             ? {
-                pageId: PAGE_ID.SETTINGS,
+                pageId: PAGE_ID.SPLIT_GROUPS,
                 reason:
-                  "Managing payout handles and notifications is available on the Settings page.",
+                  "Creating and managing groups is available on the Split Groups page.",
               }
-            : null;
+            : SETTINGS_INTENT_RE.test(message) &&
+                snapshot.pageId !== PAGE_ID.SETTINGS
+              ? {
+                  pageId: PAGE_ID.SETTINGS,
+                  reason:
+                    "Managing payout handles and notifications is available on the Settings page.",
+                }
+              : null;
   return target
     ? makeRedirect(
         target.reason,
@@ -902,6 +948,64 @@ export function generateInternalHelperTurn(
       advanceGuidedFlow(activeSession, message, snapshot),
     );
   }
+  if (STANDALONE_CANCEL_RE.test(message)) {
+    return wrapHandled(
+      makeHelperExplanation(
+        "There is no active action to cancel. How else can I help?",
+      ),
+    );
+  }
+  if (ACTIVE_GROUP_QUERY_RE.test(message)) {
+    return wrapHandled(
+      makeHelperExplanation(
+        snapshot.activeGroupName
+          ? `You are currently in the "${snapshot.activeGroupName}" group.`
+          : "You are currently viewing All Groups.",
+      ),
+    );
+  }
+  if (BALANCE_QUERY_RE.test(message)) {
+    if (snapshot.visibleKpis.length > 0) {
+      const summary = snapshot.visibleKpis
+        .map((kpi) => `${kpi.label}: ${kpi.value}`)
+        .join(", ");
+      return wrapHandled(
+        makeHelperExplanation(
+          `Here are the balances currently visible on this page: ${summary}.`,
+        ),
+      );
+    }
+    if (pageId !== PAGE_ID.DASHBOARD) {
+      const reason =
+        "Check your net balance, what you owe, and who owes you on the Dashboard page.";
+      return wrapHandled(
+        makeRedirect(
+          reason,
+          buildHelperRedirectProposal(PAGE_ID.DASHBOARD, reason, {
+            activeGroupId: snapshot.activeGroupId,
+            cycleSlug: snapshot.cycleSlug,
+          }),
+        ),
+      );
+    }
+    return wrapHandled(
+      makeHelperExplanation(
+        "No balance KPIs are visible right now. Check the Balances section on the Dashboard page.",
+      ),
+    );
+  }
+  if (pageId === PAGE_ID.EXPENSES && EXPENSE_SEARCH_REDIRECT_RE.test(message)) {
+    return wrapHandled(
+      makeHelperExplanation(
+        "Use the search and filter controls on this Expenses page to find or list specific transactions.",
+      ),
+    );
+  }
+  if (pageId === PAGE_ID.DASHBOARD && ALREADY_DASHBOARD_RE.test(message)) {
+    return wrapHandled(
+      makeHelperExplanation("You are already on the Dashboard page."),
+    );
+  }
   if (DANGER_ZONE_RE.test(message) || isDangerZoneAction(message)) {
     return wrapHandled(makeHelperExplanation(MESSAGES.DANGER_ZONE_DECLINE));
   }
@@ -1004,6 +1108,15 @@ export function generateInternalHelperTurn(
     return oneShot
       ? wrapHandled(oneShot)
       : wrapHandledResult(startGuidedFlow("CONFIRM_SETTLEMENT", snapshot));
+  }
+  if (pageId === PAGE_ID.DASHBOARD && RECORD_SETTLEMENT_RE.test(message)) {
+    return wrapHandled(
+      makeHelperExplanation(
+        snapshot.activeGroupId
+          ? `Use the Record Settlement button on this Dashboard page to log a payment for ${snapshot.activeGroupName ?? "this group"}. Once recorded, I can help confirm pending settlements.`
+          : "Select a group first, then use the Record Settlement button on the Dashboard to log a payment.",
+      ),
+    );
   }
 
   const guidedAction = detectGuidedFlowIntent(message, pageId);

@@ -295,8 +295,22 @@ export async function sendHelperChatMessage(
       (Partial<HelperChatResponse> & Partial<ApiErrorResponse>) | null
     >(response, null, "ai-helper-chat");
 
+    const rawDetails =
+      rawPayload &&
+      typeof rawPayload === "object" &&
+      "details" in rawPayload &&
+      rawPayload.details &&
+      typeof rawPayload.details === "object"
+        ? (rawPayload.details as Record<string, unknown>)
+        : null;
+    const detailsCode =
+      typeof rawDetails?.code === "string" ? rawDetails.code : undefined;
     const errorCode =
-      typeof rawPayload?.code === "string" ? rawPayload.code : undefined;
+      detailsCode === "GROUP_MEMBER_REQUIRED"
+        ? detailsCode
+        : typeof rawPayload?.code === "string"
+          ? rawPayload.code
+          : undefined;
     const errorMessage =
       typeof rawPayload?.error === "string" ? rawPayload.error : undefined;
 

@@ -223,6 +223,22 @@ function stepPrompt(
   });
 
   if (action === "CREATE_EXPENSE") {
+    if (stepIndex === -1) {
+      const groupOptions = (snapshot.groups ?? [])
+        .filter((g) => g.status !== "ARCHIVED")
+        .map((g) => ({ label: g.name, value: g.id }));
+      return make(
+        5,
+        "Split group",
+        "select",
+        "Which split group should this expense belong to?",
+        {
+          options: groupOptions,
+          placeholder: "Select a split group",
+          ...(values?.groupId ? { defaultValue: values.groupId } : {}),
+        },
+      );
+    }
     if (stepIndex === 0) {
       return make(
         4,
@@ -567,6 +583,12 @@ function checkPreconditions(
     needsGroup &&
     (!snapshot.activeGroupId || !UUID_RE.test(snapshot.activeGroupId))
   ) {
+    const selectableGroups = (snapshot.groups ?? []).filter(
+      (g) => g.status !== "ARCHIVED",
+    );
+    if (action === "CREATE_EXPENSE" && selectableGroups.length > 0) {
+      return null;
+    }
     return abortReply(
       "Select a specific split group first so I know which group this action belongs to.",
     );
@@ -642,13 +664,17 @@ export function startGuidedFlow(
 ): GuidedFlowStepResult {
   const preconditionError = checkPreconditions(action, snapshot);
   if (preconditionError) return preconditionError;
+  const needsGroupStep =
+    action === "CREATE_EXPENSE" &&
+    (!snapshot.activeGroupId || !UUID_RE.test(snapshot.activeGroupId));
+  const initialStepIndex = needsGroupStep ? -1 : 0;
   const nextSession: GuidedFlowSession = {
     action,
     pageId: snapshot.pageId,
-    stepIndex: 0,
+    stepIndex: initialStepIndex,
     values: {},
   };
-  const { meta, message } = stepPrompt(action, 0, snapshot);
+  const { meta, message } = stepPrompt(action, initialStepIndex, snapshot);
   return {
     reply: makeHelperExplanation(message),
     nextSession,
@@ -1252,6 +1278,23 @@ export function advanceGuidedFlow(
     return abortReply("Cancelled. What would you like to do next?");
 
   if (session.action === "CREATE_EXPENSE") {
+    if (session.stepIndex === -1) {
+      const groupOptions = (snapshot.groups ?? [])
+        .filter((g) => g.status !== "ARCHIVED")
+        .map((g) => ({ label: g.name, value: g.id }));
+      const matched = matchHelperFlowOption(trimmed, groupOptions, true);
+      return !matched
+        ? invalidStepReply(
+            session,
+            snapshot,
+            "Choose one of the listed split groups",
+          )
+        : nextStep(
+            session,
+            { groupId: matched.value, groupName: matched.label },
+            snapshot,
+          );
+    }
     if (session.stepIndex === 0)
       return trimmed.length < 2 || trimmed.length > 120
         ? invalidStepReply(
@@ -1299,13 +1342,25 @@ export function advanceGuidedFlow(
     const amountCents = Number(session.values.amountCents);
     const description = session.values.description ?? "";
     const category = session.values.category ?? "General";
-    const groupId = snapshot.activeGroupId ?? "";
+    const groupId = session.values.groupId ?? snapshot.activeGroupId ?? "";
+    const effectiveSnapshot =
+      session.values.groupId && !snapshot.activeGroupId
+        ? {
+            ...snapshot,
+            activeGroupId: session.values.groupId,
+            activeGroupName: session.values.groupName ?? snapshot.activeGroupName,
+          }
+        : snapshot;
     return finalizeProposal(
       session,
-      snapshot,
+      effectiveSnapshot,
       { groupId, description, category, amountCents, expenseDate: chosenDate },
       [
-        { label: "Group", value: snapshot.activeGroupName ?? groupId },
+        {
+          label: "Group",
+          value:
+            session.values.groupName ?? snapshot.activeGroupName ?? groupId,
+        },
         { label: "Description", value: description },
         { label: "Category", value: session.values.categoryLabel ?? category },
         {

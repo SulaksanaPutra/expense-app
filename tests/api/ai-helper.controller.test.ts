@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const {
   getUserIdMock,
   getByGroupAndUserMock,
+  listByUserMock,
   verifyReceiptUploadAccessMock,
   listByGroupMock,
   listUsersByIdsMock,
@@ -10,6 +11,7 @@ const {
 } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
+  listByUserMock: vi.fn(),
   verifyReceiptUploadAccessMock: vi.fn(),
   listByGroupMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
@@ -25,6 +27,7 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@/services/group-members.service", () => ({
   groupMembersService: {
     getByGroupAndUser: getByGroupAndUserMock,
+    listByUser: listByUserMock,
     listByGroup: listByGroupMock,
   },
 }));
@@ -112,6 +115,14 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
   beforeEach(() => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(USER_ID);
+    listByUserMock.mockResolvedValue([
+      {
+        group_id: GROUP_ID,
+        user_id: USER_ID,
+        role: MEMBER_ROLE.ADMIN,
+        status: MEMBER_STATUS.ACTIVE,
+      },
+    ]);
     getByGroupAndUserMock.mockResolvedValue({
       group_id: GROUP_ID,
       user_id: USER_ID,

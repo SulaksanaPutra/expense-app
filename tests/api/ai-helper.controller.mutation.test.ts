@@ -27,6 +27,7 @@ import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 const {
   getUserIdMock,
   getByGroupAndUserMock,
+  listByUserMock,
   verifyReceiptUploadAccessMock,
   listByGroupMock,
   listUsersByIdsMock,
@@ -34,6 +35,7 @@ const {
 } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
   getByGroupAndUserMock: vi.fn(),
+  listByUserMock: vi.fn(),
   verifyReceiptUploadAccessMock: vi.fn(),
   listByGroupMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
@@ -47,6 +49,7 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@/services/group-members.service", () => ({
   groupMembersService: {
     getByGroupAndUser: getByGroupAndUserMock,
+    listByUser: listByUserMock,
     listByGroup: listByGroupMock,
   },
 }));
@@ -140,6 +143,7 @@ describe("aiHelperController mutation coverage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(USER_ID);
+    listByUserMock.mockResolvedValue([makeMember(GROUP_ID, USER_ID)]);
     getByGroupAndUserMock.mockResolvedValue(makeMember(GROUP_ID, USER_ID));
     verifyReceiptUploadAccessMock.mockResolvedValue({
       groupStatus: GROUP_STATUS.ACTIVE,

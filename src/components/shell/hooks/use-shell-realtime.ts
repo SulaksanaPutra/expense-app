@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "../utils/notifications";
 import { normalizeRealtimeNotificationPayload } from "../utils/shell-storage";
@@ -60,6 +61,7 @@ export function useShellRealtime({
   ) => void;
 }): void {
   const queryClient = useQueryClient();
+  const routerPathname = usePathname();
   const needsCatchupRef = React.useRef(false);
   const pendingRefreshRef = React.useRef(false);
   const prevActiveGroupIdRef = React.useRef(activeGroupId);
@@ -206,6 +208,11 @@ export function useShellRealtime({
           cache: "no-store",
           signal: eventsAbortController.signal,
         };
+        const currentPathname =
+          routerPathname ||
+          (typeof window !== "undefined" ? window.location.pathname : "");
+        const shouldPollLedger =
+          currentPathname === "/dashboard" || currentPathname === "/expenses";
         const expensesParams = new URLSearchParams({
           page: "1",
           pageSize: "1",
@@ -213,20 +220,28 @@ export function useShellRealtime({
         if (scopedGroupId) {
           expensesParams.set("groupId", scopedGroupId);
         }
+        const expensesPromise: Promise<{
+          data: Array<Pick<ExpenseResource, "createdAt">>;
+        }> = shouldPollLedger
+          ? fetchJsonOrEmptyList<{
+              data: Array<Pick<ExpenseResource, "createdAt">>;
+            }>(`/api/expenses?${expensesParams.toString()}`, requestInit)
+          : Promise.resolve({ data: [] });
         const settlementsPromise: Promise<{
           data: Array<Pick<SettlementResource, "settledAt">>;
-        }> = scopedGroupId
-          ? fetchJsonOrEmptyList<{
-              data: Array<Pick<SettlementResource, "settledAt">>;
-            }>(
-              `/api/settlements?${new URLSearchParams({
-                groupId: scopedGroupId,
-                page: "1",
-                pageSize: "1",
-              }).toString()}`,
-              requestInit,
-            )
-          : Promise.resolve({ data: [] });
+        }> =
+          shouldPollLedger && scopedGroupId
+            ? fetchJsonOrEmptyList<{
+                data: Array<Pick<SettlementResource, "settledAt">>;
+              }>(
+                `/api/settlements?${new URLSearchParams({
+                  groupId: scopedGroupId,
+                  page: "1",
+                  pageSize: "1",
+                }).toString()}`,
+                requestInit,
+              )
+            : Promise.resolve({ data: [] });
 
         const [notificationsRes, expensesRes, settlementsRes] =
           await Promise.all([
@@ -234,9 +249,7 @@ export function useShellRealtime({
               "/api/notifications",
               requestInit,
             ),
-            fetchJsonOrEmptyList<{
-              data: Array<Pick<ExpenseResource, "createdAt">>;
-            }>(`/api/expenses?${expensesParams.toString()}`, requestInit),
+            expensesPromise,
             settlementsPromise,
           ]);
         if (!active) return;
@@ -350,7 +363,6 @@ export function useShellRealtime({
         onRefreshRef.current();
       }
       void syncLiveEvents();
-      void syncNotificationsFromApi();
     };
 
     const handleVisibilityChange = () => {
@@ -389,7 +401,7 @@ export function useShellRealtime({
         return;
       }
       void syncLiveEvents();
-    }, 15000);
+    }, 60000);
 
     return () => {
       active = false;
@@ -411,7 +423,7 @@ export function useShellRealtime({
         );
       }
     };
-  }, [activeGroupId, isOnline, queryClient, userId]);
+  }, [activeGroupId, isOnline, queryClient, routerPathname, userId]);
 
   React.useSyncExternalStore(
     subscribeRealtime,

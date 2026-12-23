@@ -41,6 +41,29 @@ const FILTER_KEY_ALIASES: Readonly<Record<string, ReportFilterKey>> = {
   splitmethod: "splitMethods", split_method: "splitMethods", splitmethods: "splitMethods",
   is_locked: "isLocked", islocked: "isLocked", search: "search", description: "search",
 };
+const FILTER_CONTROL_ALIASES: Readonly<Record<string, ReportFilterControl>> = {
+  date: REPORT_FILTER_CONTROL.DATE, single_date: REPORT_FILTER_CONTROL.DATE, date_picker: REPORT_FILTER_CONTROL.DATE,
+  date_range: REPORT_FILTER_CONTROL.DATE_RANGE, daterange: REPORT_FILTER_CONTROL.DATE_RANGE, range: REPORT_FILTER_CONTROL.DATE_RANGE,
+  category_multi_select: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT, multi_select: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+  member_select: REPORT_FILTER_CONTROL.MEMBER_SELECT, split_method_select: REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+  boolean: REPORT_FILTER_CONTROL.BOOLEAN, toggle: REPORT_FILTER_CONTROL.BOOLEAN, search: REPORT_FILTER_CONTROL.SEARCH,
+};
+const DEFAULT_CONTROL_BY_KEY: Readonly<Record<ReportFilterKey, ReportFilterControl>> = {
+  expenseDate: REPORT_FILTER_CONTROL.DATE_RANGE,
+  categories: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT,
+  paidByIds: REPORT_FILTER_CONTROL.MEMBER_SELECT,
+  splitMethods: REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT,
+  isLocked: REPORT_FILTER_CONTROL.BOOLEAN,
+  search: REPORT_FILTER_CONTROL.SEARCH,
+};
+const CLAIMED_FILTER_PATTERNS: ReadonlyArray<{ key: ReportFilterKey; pattern: RegExp }> = [
+  { key: "expenseDate", pattern: /\b(?:expense\s+)?date\s+(?:range\s+)?filter|\bfilter\s+(?:by\s+)?(?:expense\s+)?date\b/i },
+  { key: "categories", pattern: /\bcategor(?:y|ies)\s+filter|\bfilter\s+(?:by\s+)?categor(?:y|ies)\b/i },
+  { key: "paidByIds", pattern: /\b(?:paid\s+by|payer)\s+filter|\bfilter\s+(?:by\s+)?(?:paid\s+by|payer)\b/i },
+  { key: "splitMethods", pattern: /\bsplit\s+method\s+filter|\bfilter\s+(?:by\s+)?split\s+method\b/i },
+  { key: "isLocked", pattern: /\b(?:lock(?:ed)?\s+status|locked)\s+filter|\bfilter\s+(?:by\s+)?lock/i },
+  { key: "search", pattern: /\bsearch\s+filter|\bfilter\s+(?:by\s+)?search\b/i },
+];
 const VALID_TIME_WINDOWS: readonly string[] = Object.values(REPORT_TIME_WINDOW);
 const VALID_GROUP_BYS: readonly string[] = Object.values(REPORT_GROUP_BY);
 const VALID_METRICS: readonly string[] = Object.values(REPORT_METRIC);
@@ -427,13 +450,34 @@ export async function interpretReportPrompt(
             const rawKeyStr = trimNonEmpty(rawCtrl.key);
             const mappedKey = rawKeyStr ? (FILTER_KEY_ALIASES[rawKeyStr.toLowerCase()] ?? rawKeyStr) : null;
             const key = mappedKey && (REPORT_FILTER_KEYS as readonly string[]).includes(mappedKey) ? (mappedKey as ReportFilterKey) : null;
-            const control = typeof rawCtrl.control === "string" && VALID_FILTER_CONTROLS.includes(rawCtrl.control) ? (rawCtrl.control as ReportFilterControl) : null;
+            const rawControlStr = trimNonEmpty(rawCtrl.control) ?? trimNonEmpty(rawCtrl.type);
+            const normalizedCtrlKey = rawControlStr ? rawControlStr.toLowerCase().replace(/[\s-]+/g, "_") : null;
+            const control: ReportFilterControl | null = rawControlStr && VALID_FILTER_CONTROLS.includes(rawControlStr)
+              ? (rawControlStr as ReportFilterControl)
+              : normalizedCtrlKey && FILTER_CONTROL_ALIASES[normalizedCtrlKey]
+                ? FILTER_CONTROL_ALIASES[normalizedCtrlKey]
+                : key
+                  ? DEFAULT_CONTROL_BY_KEY[key]
+                  : null;
             const label = trimNonEmpty(rawCtrl.label) ?? (key ? (filterLabelsByKey.get(key) ?? null) : null);
             if (!key || !control || !label || seenControlKeys.has(key)) continue;
             seenControlKeys.add(key);
             const searchFields = control === REPORT_FILTER_CONTROL.SEARCH ? (filterStringArray(rawCtrl.searchFields, VALID_SEARCHABLE_FIELDS) as ReportSearchableField[]) : undefined;
             filterControls.push({ key, label: label.slice(0, 80), control, ...(searchFields && searchFields.length > 0 ? { searchFields } : {}) });
             if (filterControls.length >= MAX_FILTER_CONTROLS) break;
+          }
+          const latestUserText = input.messages.filter((m) => m.role === AI_GEMINI_ROLE.USER).at(-1)?.content ?? "";
+          const addFilterContext = `${latestUserText} ${assistantMessage}`;
+          if (/\b(?:add(?:ed)?|include(?:d)?|enable(?:d)?|show(?:ing)?)\b/i.test(addFilterContext) && !/\b(?:remove(?:d)?|hide|delete(?:d)?)\b/i.test(latestUserText)) {
+            for (const entry of CLAIMED_FILTER_PATTERNS) {
+              if (!seenControlKeys.has(entry.key) && entry.pattern.test(addFilterContext) && filterControls.length < MAX_FILTER_CONTROLS) {
+                seenControlKeys.add(entry.key);
+                const inferredControl = entry.key === "expenseDate" && /\b(?:single\s+date|exact\s+date)\b/i.test(addFilterContext)
+                  ? REPORT_FILTER_CONTROL.DATE
+                  : DEFAULT_CONTROL_BY_KEY[entry.key];
+                filterControls.push({ key: entry.key, label: filterLabelsByKey.get(entry.key) ?? entry.key, control: inferredControl });
+              }
+            }
           }
           const validColumnKeys = new Set(
             deriveReportColumns({

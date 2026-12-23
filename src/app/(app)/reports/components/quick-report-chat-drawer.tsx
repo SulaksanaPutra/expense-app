@@ -51,10 +51,28 @@ export function QuickReportChatDrawer({
     [activeGroupCtx?.groups],
   );
 
+  const availablePayers = React.useMemo(() => {
+    const groupsList = activeGroupCtx?.groups ?? [];
+    const scopedGroups =
+      groupId && groupId !== "ALL"
+        ? groupsList.filter((g) => g.id === groupId)
+        : groupsList;
+    const byId = new Map<string, { id: string; label: string }>();
+    for (const g of scopedGroups) {
+      for (const m of g.members ?? []) {
+        if (m.id && m.fullName && !byId.has(m.id)) {
+          byId.set(m.id, { id: m.id, label: m.fullName });
+        }
+      }
+    }
+    return Array.from(byId.values());
+  }, [activeGroupCtx?.groups, groupId]);
+
   const chat = useQuickReportChat({
     groupId,
     cycleSlug,
     groups: clientGroups,
+    availablePayers,
     onSavedTemplate,
   });
 
@@ -274,6 +292,7 @@ export function QuickReportChatDrawer({
                     cycleSlug={cycleSlug}
                     isSaving={chat.savingTurnId === turn.id}
                     isSaved={Boolean(turn.isSaved)}
+                    rejectedOffline={Boolean(turn.rejectedOffline)}
                     onSelectCandidate={(label) => void chat.sendMessage(label)}
                     onSaveTemplate={() =>
                       turn.data && void chat.saveAsTemplate(turn.id, turn.data)

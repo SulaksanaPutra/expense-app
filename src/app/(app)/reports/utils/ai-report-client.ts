@@ -486,6 +486,7 @@ export async function sendReportBuilderMessage(
       message: latestUserText,
       currentSpec: params.currentSpec,
       anchorCycleSlug: params.anchorCycleSlug,
+      availablePayers: params.availablePayers,
       selectedTarget: params.selectedTarget ?? null,
       pendingAction: params.pendingAction ?? null,
     });
@@ -713,7 +714,7 @@ async function executeDeterministicQuickSpec(params: {
 
   const hasSpecificGroup =
     Boolean(params.groupId) && params.groupId !== ALL_GROUPS_VALUE;
-  const { controller, cleanup } = createLinkedAbortController(
+  const { controller, didTimeout, cleanup } = createLinkedAbortController(
     params.timeoutMs,
     params.signal,
   );
@@ -776,18 +777,23 @@ async function executeDeterministicQuickSpec(params: {
     }
     return { ok: true, payload };
   } catch (err) {
-    if (params.signal?.aborted) {
+    if (params.signal?.aborted && !didTimeout()) {
       throw err;
     }
+    const timedOut =
+      didTimeout() || (err instanceof Error && err.name === "AbortError");
     return {
       ok: false,
       error: {
         ok: false,
-        status: 500,
+        status: timedOut ? 504 : 500,
         tone: "error",
-        title: "Unable to run Quick Report Chat",
-        description:
-          "Something went wrong while loading live report data. Please try again.",
+        title: timedOut
+          ? "Request timed out"
+          : "Unable to run Quick Report Chat",
+        description: timedOut
+          ? "Loading live report data took too long. Please try again."
+          : "Something went wrong while loading live report data. Please try again.",
       },
     };
   } finally {
@@ -813,8 +819,10 @@ export async function sendQuickReportChatMessage(
       message: latestUserText,
       currentSpec,
       anchorCycleSlug: effectiveCycleSlug,
+      availablePayers: params.availablePayers,
       selectedTarget: params.selectedTarget ?? null,
       pendingAction: params.pendingAction ?? null,
+      mode: "QUICK_CHAT",
     });
 
     if (
