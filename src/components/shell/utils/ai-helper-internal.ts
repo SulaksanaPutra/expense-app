@@ -352,6 +352,22 @@ function extractValidIsoDate(message: string): string | null {
   return candidate && isValidHelperIsoDate(candidate) ? candidate : null;
 }
 
+const COMPLEX_EXPENSE_DETAIL_RE =
+  /\b(?:merchant|vendor|store|shop|called|named|paid\s+by|split\s+(?:between|with|by)|yesterday|last\s+(?:week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/i;
+
+function isComplexNaturalExpensePrompt(
+  message: string,
+  partialSlots: Record<string, string>,
+): boolean {
+  if (partialSlots.description) return false;
+  if (COMPLEX_EXPENSE_DETAIL_RE.test(message)) return true;
+  const hasPartialSlots = Object.keys(partialSlots).length > 0;
+  if (!hasPartialSlots) return false;
+  if (/[,;]/.test(message)) return true;
+  const wordCount = message.trim().split(/\s+/).filter(Boolean).length;
+  return wordCount >= 8;
+}
+
 function extractPartialExpenseSlots(
   message: string,
   snapshot: HelperPageSnapshotRequest,
@@ -1064,11 +1080,18 @@ export function generateInternalHelperTurn(
     const oneShot = tryOneShotExpense(message, snapshot);
     if (oneShot) return wrapHandled(oneShot);
     const partialSlots = extractPartialExpenseSlots(message, snapshot);
-    return wrapHandledResult(
+    const fallbackResult =
       Object.keys(partialSlots).length > 0
         ? hydrateGuidedFlow("CREATE_EXPENSE", partialSlots, snapshot)
-        : startGuidedFlow("CREATE_EXPENSE", snapshot),
-    );
+        : startGuidedFlow("CREATE_EXPENSE", snapshot);
+    if (isComplexNaturalExpensePrompt(message, partialSlots)) {
+      return {
+        status: HELPER_INTERNAL_TURN_STATUS.UNRECOGNIZED,
+        result: fallbackResult,
+        summaryForHandoff: null,
+      };
+    }
+    return wrapHandledResult(fallbackResult);
   }
   if (pageId === PAGE_ID.EXPENSES) {
     const shorthand = tryShorthandLogExpense(message, snapshot);

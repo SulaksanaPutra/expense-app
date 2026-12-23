@@ -600,6 +600,43 @@ describe("hydrateGuidedFlow", () => {
     });
   });
 
+  it("prompts for split group first when hydrating CREATE_EXPENSE from All Groups (activeGroupId=null) and emits a valid ACTION_PROPOSAL", () => {
+    const allGroupsSnapshot: HelperPageSnapshotRequest = {
+      ...makeSnapshot(),
+      activeGroupId: null,
+      activeGroupName: null,
+      groups: [
+        { id: GROUP_ID, name: "Trip to Bali", status: "ACTIVE" },
+      ],
+    };
+    const r0 = hydrateGuidedFlow(
+      "CREATE_EXPENSE",
+      { category: "Groceries" },
+      allGroupsSnapshot,
+    );
+    expect(r0.nextSession?.stepIndex).toBe(-1);
+    expect(r0.promptMeta?.fieldLabel).toBe("Split group");
+
+    const r1 = advanceGuidedFlow(r0.nextSession!, GROUP_ID, allGroupsSnapshot);
+    expect(r1.nextSession?.stepIndex).toBe(0);
+    const r2 = advanceGuidedFlow(r1.nextSession!, "Jhon wick", allGroupsSnapshot);
+    const r3 = advanceGuidedFlow(r2.nextSession!, "30", allGroupsSnapshot);
+    const r4 = advanceGuidedFlow(r3.nextSession!, "Groceries", allGroupsSnapshot);
+    const r5 = advanceGuidedFlow(r4.nextSession!, "2026-12-23", allGroupsSnapshot);
+
+    expect(r5.nextSession).toBeNull();
+    expect(r5.reply.kind).toBe("ACTION_PROPOSAL");
+    expect(r5.reply.actionProposal?.actionType).toBe(
+      HELPER_ACTION_TYPE.CREATE_EXPENSE,
+    );
+    const payload = JSON.parse(r5.reply.actionProposal?.payloadJson ?? "{}");
+    expect(payload.groupId).toBe(GROUP_ID);
+    expect(payload.description).toBe("Jhon wick");
+    expect(payload.amountCents).toBe(3000);
+    expect(payload.category).toBe("Groceries");
+    expect(payload.expenseDate).toBe("2026-12-23");
+  });
+
   it("respects preconditions such as locked cycle on CREATE_EXPENSE", () => {
     const res = hydrateGuidedFlow(
       "CREATE_EXPENSE",

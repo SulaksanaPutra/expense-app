@@ -266,7 +266,26 @@ describe("generateInternalHelperTurn and generateInternalHelperReply", () => {
       assertPlainLanguage(outcome.result.reply.message);
     });
 
-    it("delegates Edit an expense to EDIT_EXPENSE edit-row flow and advances search step", () => {
+    it("routes complex multi-clause natural-language expense prompts to live AI (UNRECOGNIZED) while keeping a safe All-Groups guided fallback", () => {
+    const req = makeRequest(
+      "create me new expense for groceries, the merchant name is Jhon wick",
+      {
+        pageId: "expenses",
+        activeGroupId: null,
+        activeGroupName: null,
+        groups: [
+          { id: GROUP_ID, name: "Trip to Bali", status: "ACTIVE" },
+        ],
+      },
+    );
+    const outcome = generateInternalHelperTurn(req, null);
+    expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.UNRECOGNIZED);
+    expect(outcome.result.nextSession?.action).toBe("CREATE_EXPENSE");
+    expect(outcome.result.nextSession?.stepIndex).toBe(-1);
+    expect(outcome.result.promptMeta?.fieldLabel).toBe("Split group");
+  });
+
+  it("delegates Edit an expense to EDIT_EXPENSE edit-row flow and advances search step", () => {
       const snapshotOverrides: Partial<HelperPageSnapshotRequest> = {
         pageId: HELPER_PAGE_ID.EXPENSES,
         pathname: "/expenses",

@@ -698,6 +698,22 @@ function hydrateCreateFlowInternal(
   let firstMissingStep: number | null = null;
 
   if (action === "CREATE_EXPENSE") {
+    const hasValidActiveGroup = Boolean(
+      snapshot.activeGroupId && UUID_RE.test(snapshot.activeGroupId),
+    );
+    const rawGroupId = (partialValues.groupId ?? "").trim();
+    const matchedGroup = rawGroupId
+      ? (snapshot.groups ?? []).find(
+          (g) => g.status !== "ARCHIVED" && g.id === rawGroupId,
+        )
+      : null;
+    if (matchedGroup) {
+      normalized.groupId = matchedGroup.id;
+      normalized.groupName = matchedGroup.name;
+    } else if (!hasValidActiveGroup) {
+      firstMissingStep = -1;
+    }
+
     const rawDesc = (partialValues.description ?? "").trim();
     if (rawDesc.length >= 2 && rawDesc.length <= 120) {
       normalized.description = rawDesc;
@@ -743,18 +759,32 @@ function hydrateCreateFlowInternal(
       firstMissingStep ??= 3;
     }
 
+    const initialStepIndex =
+      firstMissingStep === -1
+        ? -1
+        : startAtStepZero
+          ? 0
+          : (firstMissingStep ?? 0);
     const session: GuidedFlowSession = {
       action,
       pageId: snapshot.pageId,
-      stepIndex: startAtStepZero ? 0 : (firstMissingStep ?? 0),
+      stepIndex: initialStepIndex,
       values: normalized,
     };
 
     if (!startAtStepZero && firstMissingStep === null && amountCents !== null) {
-      const groupId = snapshot.activeGroupId ?? "";
+      const groupId = normalized.groupId ?? snapshot.activeGroupId ?? "";
+      const effectiveSnapshot =
+        normalized.groupId && !snapshot.activeGroupId
+          ? {
+              ...snapshot,
+              activeGroupId: normalized.groupId,
+              activeGroupName: normalized.groupName ?? snapshot.activeGroupName,
+            }
+          : snapshot;
       return finalizeProposal(
         session,
-        snapshot,
+        effectiveSnapshot,
         {
           groupId,
           description: normalized.description,
@@ -763,7 +793,11 @@ function hydrateCreateFlowInternal(
           expenseDate: normalized.expenseDate,
         },
         [
-          { label: "Group", value: snapshot.activeGroupName ?? groupId },
+          {
+            label: "Group",
+            value:
+              normalized.groupName ?? snapshot.activeGroupName ?? groupId,
+          },
           { label: "Description", value: normalized.description },
           {
             label: "Category",
