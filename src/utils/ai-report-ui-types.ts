@@ -323,6 +323,7 @@ export interface SendReportBuilderMessageParams {
   anchorCycleSlug: string;
   groupId?: string;
   groups?: AiBuilderChatRequest["groups"];
+  availablePayers?: Array<{ id: string; label: string }>;
   handshakeEntries?: AiReportContextHandshakeEntry[];
   selectedTarget?: AiReportInspectedTarget | null;
   pendingAction?: AiReportPendingAction | null;
@@ -341,6 +342,7 @@ export interface SendQuickReportChatMessageParams {
   activeGroupId?: string | null;
   anchorCycleSlug?: string;
   groups?: AiQuickChatRequest["groups"];
+  availablePayers?: Array<{ id: string; label: string }>;
   handshakeEntries?: AiReportContextHandshakeEntry[];
   selectedTarget?: AiReportInspectedTarget | null;
   pendingAction?: AiReportPendingAction | null;

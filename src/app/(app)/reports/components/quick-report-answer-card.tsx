@@ -38,6 +38,7 @@ export interface QuickReportAnswerCardProps {
   cycleSlug?: string;
   isSaving?: boolean;
   isSaved?: boolean;
+  rejectedOffline?: boolean;
   onSelectCandidate: (label: string) => void;
   onSaveTemplate: () => void;
   onOpenInBuilder: (spec: ReportSpecResource, suggestedTitle?: string) => void;
@@ -51,6 +52,7 @@ export function QuickReportAnswerCard({
   cycleSlug,
   isSaving = false,
   isSaved = false,
+  rejectedOffline = false,
   onSelectCandidate,
   onSaveTemplate,
   onOpenInBuilder,
@@ -69,8 +71,8 @@ export function QuickReportAnswerCard({
       <AlertBanner
         id={`quick-chat-unsupported-${turnId}`}
         data-testid={`quick-chat-unsupported-${turnId}`}
-        tone="info"
-        title="Unsupported in v1"
+        tone={rejectedOffline ? "warning" : "info"}
+        title={rejectedOffline ? "Live AI unavailable" : "Unsupported in v1"}
         description={data.assistantMessage}
       />
     );

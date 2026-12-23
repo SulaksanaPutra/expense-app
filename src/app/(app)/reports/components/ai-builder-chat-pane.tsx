@@ -252,6 +252,8 @@ export function AiBuilderChatPane({
           return (
           <div
             key={msg.id}
+            data-testid={`ai-builder-msg-${msg.role}-${msg.id}`}
+            data-role={msg.role}
             className={cn(
               "flex flex-col gap-1.5",
               msg.role === "user" ? "items-end" : "items-start",

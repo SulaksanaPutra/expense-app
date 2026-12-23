@@ -158,7 +158,7 @@ export function getMockDb(): MockDbState {
       ],
       settlement_handles: [
         {
-          id: "sh-1111-1111",
+          id: "f0000000-0000-4000-8000-000000001111",
           user_id: DEMO_USER_ID,
           provider: "VENMO",
           handle: "@jordan-doe",
@@ -242,7 +242,7 @@ export function getMockDb(): MockDbState {
       ],
       expenses: [
         {
-          id: "exp-1111",
+          id: "e0000000-0000-4000-8000-000000001111",
           group_id: DEMO_GROUP_ID,
           paid_by: DEMO_USER_ID,
           created_by: DEMO_USER_ID,
@@ -290,7 +290,7 @@ export function getMockDb(): MockDbState {
       ],
       group_debts: [
         {
-          id: "gd-1111",
+          id: "d0000000-0000-4000-8000-000000001111",
           group_id: DEMO_GROUP_ID,
           payer_id: MARCUS_USER_ID,
           recipient_id: DEMO_USER_ID,
@@ -301,7 +301,7 @@ export function getMockDb(): MockDbState {
       ],
       group_cycle_summaries: [
         {
-          id: "gcs-1111",
+          id: "c0000000-0000-4000-8000-000000001111",
           group_id: DEMO_GROUP_ID,
           billing_cycle_id: DEMO_CYCLE_ID,
           cycle_slug: cycleSlug,
@@ -321,7 +321,7 @@ export function getMockDb(): MockDbState {
       ],
       expense_reports: [
         {
-          expense_id: "exp-1111",
+          expense_id: "e0000000-0000-4000-8000-000000001111",
           group_id: DEMO_GROUP_ID,
           cycle_slug: periodStart.slice(0, 7),
           expense_date: periodStart,

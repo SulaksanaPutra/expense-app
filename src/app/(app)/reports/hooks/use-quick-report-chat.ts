@@ -44,11 +44,13 @@ export function useQuickReportChat({
   groupId,
   cycleSlug,
   groups,
+  availablePayers,
   onSavedTemplate,
 }: {
   groupId?: string;
   cycleSlug?: string;
   groups?: AiQuickChatRequest["groups"];
+  availablePayers?: Array<{ id: string; label: string }>;
   onSavedTemplate?: () => void;
 }) {
   const [turns, setTurns] = React.useState<QuickReportChatTurn[]>([]);
@@ -82,6 +84,7 @@ export function useQuickReportChat({
   const currentSpecRef = React.useRef<ReportSpecRequest>(currentSpec);
   const handshakeEntriesRef =
     React.useRef<AiReportContextHandshakeEntry[]>(handshakeEntries);
+  const knownPayersRef = React.useRef<Map<string, string>>(new Map());
 
   const subscribeAbortCleanup = React.useCallback(() => {
     return (): void => {
@@ -157,6 +160,17 @@ export function useQuickReportChat({
       }, QUICK_REPORT_CHAT_TIMEOUT_MS);
 
       try {
+        const mergedPayers = new Map<string, string>(knownPayersRef.current);
+        for (const p of availablePayers ?? []) {
+          if (p.id && p.label) {
+            mergedPayers.set(p.id, p.label);
+          }
+        }
+        const resolvedAvailablePayers = Array.from(
+          mergedPayers.entries(),
+          ([id, label]) => ({ id, label }),
+        );
+
         const result = await sendQuickReportChatMessage({
           messages: updatedHistory,
           currentSpec: currentSpecRef.current,
@@ -164,6 +178,7 @@ export function useQuickReportChat({
             groupId && groupId !== ALL_GROUPS_VALUE ? groupId : undefined,
           anchorCycleSlug: cycleSlug || undefined,
           groups,
+          availablePayers: resolvedAvailablePayers,
           handshakeEntries: handshakeEntriesRef.current,
           cooldownState: quickChatCooldownState,
           timeoutMs: QUICK_REPORT_CHAT_TIMEOUT_MS,
@@ -198,9 +213,15 @@ export function useQuickReportChat({
           return;
         }
 
+        for (const entity of result.data.entities ?? []) {
+          if (entity.entityType === "USER" && entity.id && entity.label) {
+            knownPayersRef.current.set(entity.id, entity.label);
+          }
+        }
+
         if (result.fallbackReason) {
           setFallbackReason(result.fallbackReason);
-        } else if (result.responseSource === REPORT_RESPONSE_SOURCE.GEMINI) {
+        } else {
           setFallbackReason(null);
           setReconnectFeedback(null);
         }
@@ -272,6 +293,7 @@ export function useQuickReportChat({
       }
     },
     [
+      availablePayers,
       cycleSlug,
       groupId,
       groups,
@@ -410,6 +432,7 @@ export function useQuickReportChat({
     setBanner(null);
     setCurrentSpec(defaultSpec);
     setHandshakeEntries([]);
+    setFallbackReason(null);
     setReconnectFeedback(null);
   }, []);
 

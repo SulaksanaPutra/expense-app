@@ -354,7 +354,10 @@ describe("FloatingAiHelper", () => {
 
     renderHelper();
     await user.click(screen.getByTestId("floating-ai-helper-launcher"));
-    await user.type(screen.getByTestId("floating-ai-helper-input"), "Hello");
+    await user.type(
+      screen.getByTestId("floating-ai-helper-input"),
+      "Why did our household budget spike this quarter?",
+    );
     await user.click(screen.getByTestId("floating-ai-helper-send"));
 
     expect(

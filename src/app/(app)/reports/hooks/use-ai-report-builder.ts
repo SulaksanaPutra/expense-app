@@ -379,12 +379,16 @@ export function useAiReportBuilder(params: {
         const recentTurns = nextMessages
           .slice(-MAX_CHAT_HISTORY_TURNS)
           .map(({ role, content }) => ({ role, content }));
+        const availablePayers = (preview?.data.entities ?? [])
+          .filter((e) => e.entityType === "USER" && e.id && e.label)
+          .map((e) => ({ id: e.id, label: e.label }));
         const result = await sendReportBuilderMessage({
           messages: recentTurns,
           currentSpec: spec,
           anchorCycleSlug: cycle,
           groupId: activeGroupId,
           groups,
+          availablePayers,
           handshakeEntries,
           selectedTarget: effectiveTarget,
           pendingAction,
@@ -407,9 +411,11 @@ export function useAiReportBuilder(params: {
           return;
         }
 
+        const clearedFallback =
+          result.fallbackReason === null || !result.rejectedOffline;
         setResponseSource(result.responseSource);
-        setFallbackReason(result.fallbackReason);
-        if (result.fallbackReason === null) {
+        setFallbackReason(clearedFallback ? null : result.fallbackReason);
+        if (clearedFallback) {
           setReconnectFeedback(null);
         }
 
