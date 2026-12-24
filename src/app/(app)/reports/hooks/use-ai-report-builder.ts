@@ -43,6 +43,38 @@ import {
 } from "@/app/(app)/reports/utils/ai-report-client";
 
 const getNullSnapshot = () => null;
+const PERMITTED_REPORT_SORT_FIELD_MAP: Record<
+  ReportSpecRequest["sort"]["field"],
+  true
+> = {
+  expense_date: true,
+  amount_cents: true,
+  category: true,
+  description: true,
+  cycle_slug: true,
+  split_method: true,
+  is_locked: true,
+  currency: true,
+  SUM_AMOUNT: true,
+  COUNT: true,
+  AVG_AMOUNT: true,
+  MAX_EXPENSE_DATE: true,
+} as const;
+
+function isPermittedSortField(
+  field: string,
+): field is ReportSpecRequest["sort"]["field"] {
+  return Object.prototype.hasOwnProperty.call(
+    PERMITTED_REPORT_SORT_FIELD_MAP,
+    field,
+  );
+}
+
+function filterPermittedSortFields(
+  fields: readonly string[],
+): ReportSpecRequest["sort"]["field"][] {
+  return fields.filter(isPermittedSortField);
+}
 const getZeroSnapshot = () => 0;
 
 function appendHandshakeEntry(
@@ -101,10 +133,17 @@ export function useAiReportBuilder(params: {
   const queryClient = useQueryClient();
 
   const resolvedInitialSpec = React.useMemo(() => {
-    if (mode === "edit" && initialTemplate) {
-      return toReportSpecRequest(initialTemplate.spec);
-    }
-    return initialSpec ?? createDefaultReportSpec();
+    const base =
+      mode === "edit" && initialTemplate
+        ? toReportSpecRequest(initialTemplate.spec)
+        : (initialSpec ?? createDefaultReportSpec());
+    return {
+      ...base,
+      allowedSortFields:
+        base.allowedSortFields !== undefined
+          ? filterPermittedSortFields(base.allowedSortFields)
+          : [],
+    };
   }, [initialSpec, initialTemplate, mode]);
 
   const resolvedInitialTitle =
@@ -338,17 +377,16 @@ export function useAiReportBuilder(params: {
 
       if (effectiveTarget && /\ballow\s+sort(?:\s+by\s+it)?\b/i.test(text)) {
         const targetKey = effectiveTarget.targetKey ?? "";
-        const canSort = Boolean(targetKey);
         const stamp = Date.now();
-        if (canSort) {
-          const nextAllowed = enabledSortFields.includes(targetKey)
-            ? enabledSortFields
-            : [...enabledSortFields, targetKey];
+        if (isPermittedSortField(targetKey)) {
+          const validExisting = filterPermittedSortFields(enabledSortFields);
+          const nextAllowed = validExisting.includes(targetKey)
+            ? validExisting
+            : [...validExisting, targetKey];
           setEnabledSortFields(nextAllowed);
           setSpec((prev) => ({
             ...prev,
-            allowedSortFields:
-              nextAllowed as ReportSpecRequest["allowedSortFields"],
+            allowedSortFields: nextAllowed,
           }));
           setSelectedTarget(null);
           setMessages((prev) => [
@@ -480,7 +518,13 @@ export function useAiReportBuilder(params: {
           activeControllerRef.current?.abort();
           previewSeqRef.current += 1;
           if (wasLive && result.data.spec) {
-            void handleTestLiveData(1, toReportSpecRequest(result.data.spec));
+            const nextFromAi = toReportSpecRequest(result.data.spec);
+            void handleTestLiveData(1, {
+              ...nextFromAi,
+              ...(spec.allowedSortFields !== undefined
+                ? { allowedSortFields: spec.allowedSortFields }
+                : {}),
+            });
           } else {
             setPreviewLoading(false);
             setPreview(
@@ -726,11 +770,12 @@ export function useAiReportBuilder(params: {
 
   const handleSortChange = React.useCallback(
     (field: string) => {
+      if (!isPermittedSortField(field)) return;
       const sameField = spec.sort.field.toLowerCase() === field.toLowerCase();
       applySpecChange({
         ...spec,
         sort: {
-          field: field as ReportSpecRequest["sort"]["field"],
+          field,
           direction: sameField
             ? spec.sort.direction === "ASC"
               ? "DESC"
@@ -763,14 +808,15 @@ export function useAiReportBuilder(params: {
       }>,
     ) => {
       setDefaultBehaviorMode(null);
-      const primary = rules[0];
+      const validRules = rules.filter((r) => isPermittedSortField(r.field));
+      const primary = validRules[0];
       if (!primary) return;
       applySpecChange({
         ...spec,
         sort: { field: primary.field, direction: primary.direction },
-        sorts: rules,
+        sorts: validRules,
       });
-      const summary = `Updated the default sort behavior to set ${rules
+      const summary = `Updated the default sort behavior to set ${validRules
         .map((r) => formatPlainSortRule(r.field, r.direction))
         .join(", ")}.`;
       setHandshakeEntries((prev) =>

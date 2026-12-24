@@ -262,14 +262,16 @@ export function ReportViewerClient({
       />
       </div>
 
-      <div data-tour="report-viewer-table">
+      <div data-tour="report-viewer-table" className="min-h-0">
       <ReportDataTable
+        scrollable
+        className="max-h-screen"
         columns={columns}
         rows={rows}
         entities={entities}
         sortField={state.sortField}
         sortDirection={state.sortDirection}
-        allowedSortFields={template.spec.allowedSortFields ?? undefined}
+        allowedSortFields={template.spec.allowedSortFields ?? []}
         onSortChange={state.handleSortChange}
         currentPage={state.page}
         totalPages={totalPages}

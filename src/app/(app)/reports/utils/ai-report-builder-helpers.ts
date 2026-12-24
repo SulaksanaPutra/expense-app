@@ -39,6 +39,7 @@ export function createDefaultReportSpec(): ReportSpecRequest {
     filters: {},
     filterControls: [],
     sort: { field: "expense_date", direction: "DESC" },
+    allowedSortFields: [],
   };
 }
 

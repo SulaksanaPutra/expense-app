@@ -451,6 +451,32 @@ describe("AiReportBuilderModal", () => {
     });
     fireEvent.click(screen.getByTestId("ai-builder-action-chip-0"));
 
+    // Only the enabled column (expenseDate) has sorting; all other headers remain non-sortable
+    expect(
+      document
+        .getElementById("report-table-col-expenseDate")
+        ?.getAttribute("aria-sort"),
+    ).not.toBeNull();
+    expect(
+      document.getElementById("report-table-col-expenseDate-sort"),
+    ).not.toBeNull();
+    expect(
+      document
+        .getElementById("report-table-col-amountCents")
+        ?.getAttribute("aria-sort"),
+    ).toBeNull();
+    expect(
+      document.getElementById("report-table-col-amountCents-sort"),
+    ).toBeNull();
+    expect(
+      document
+        .getElementById("report-table-col-description")
+        ?.getAttribute("aria-sort"),
+    ).toBeNull();
+    expect(
+      document.getElementById("report-table-col-description-sort"),
+    ).toBeNull();
+
     fireEvent.click(screen.getByTestId("ai-report-select-component-btn"));
     await new Promise((resolve) => setTimeout(resolve, 10));
     const amountCol = document.getElementById("report-table-col-amountCents");
@@ -506,6 +532,39 @@ describe("AiReportBuilderModal", () => {
       ).toContain("Updated always-active filters: Groceries.");
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects Allow sort for columns whose key is not a permitted schema sort field", async () => {
+    render(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={MOCK_TEMPLATE}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("ai-report-select-component-btn"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const paidByCol = document.getElementById("report-table-col-paidById");
+    expect(paidByCol).toBeTruthy();
+    fireEvent.click(paidByCol as Element);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-action-chip-0")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-action-chip-0"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("AI report chat messages").textContent,
+      ).toContain("does not support sorting.");
+    });
+    expect(
+      document
+        .getElementById("report-table-col-paidById")
+        ?.getAttribute("aria-sort"),
+    ).toBeNull();
   });
 
   it("supports component inspector mode to select a preview target and attach it to chat", async () => {

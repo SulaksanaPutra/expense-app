@@ -221,8 +221,10 @@ export function AiBuilderPreviewPane({
               categories={categories}
               availableCategories={availableCategories}
               paidById={paidById}
+              paidByIds={spec.filters.paidByIds ?? []}
               availablePayers={availablePayers}
               splitMethod={splitMethod}
+              splitMethods={spec.filters.splitMethods ?? []}
               isLocked={isLocked}
               searchQuery={searchQuery}
               hasActiveOverrides={hasFilters}
@@ -244,6 +246,11 @@ export function AiBuilderPreviewPane({
               onPaidByChange={(next) =>
                 onUpdateFilters({ paidByIds: next ? [next] : undefined })
               }
+              onPaidByIdsChange={(next) =>
+                onUpdateFilters({
+                  paidByIds: next.length > 0 ? next : undefined,
+                })
+              }
               onSplitMethodChange={(next) =>
                 onUpdateFilters({
                   splitMethods: next
@@ -253,6 +260,16 @@ export function AiBuilderPreviewPane({
                         >[number],
                       ]
                     : undefined,
+                })
+              }
+              onSplitMethodsChange={(next) =>
+                onUpdateFilters({
+                  splitMethods:
+                    next.length > 0
+                      ? (next as NonNullable<
+                          ReportSpecRequest["filters"]["splitMethods"]
+                        >)
+                      : undefined,
                 })
               }
               onIsLockedChange={(next) => onUpdateFilters({ isLocked: next })}

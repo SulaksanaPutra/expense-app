@@ -78,6 +78,7 @@ const SAMPLE_TEMPLATE: ReportTemplateResource = {
     filterSearchFields: ["description"],
     sortField: "SUM_AMOUNT",
     sortDirection: "DESC",
+    allowedSortFields: ["SUM_AMOUNT"],
   },
   isPinned: true,
   lastRunAt: "2026-11-26T12:00:00.000Z",
@@ -691,6 +692,34 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
 
     await user.click(screen.getByTestId("report-viewer-edit-ai-btn"));
     expect(onEditWithAi).toHaveBeenCalledWith(SAMPLE_TEMPLATE);
+  });
+
+  it("defaults unset allowedSortFields to non-sortable, uses sticky scrollable header, and keeps columns non-draggable", () => {
+    const templateWithoutAllowedSort: ReportTemplateResource = {
+      ...SAMPLE_TEMPLATE,
+      spec: {
+        ...SAMPLE_TEMPLATE.spec,
+        allowedSortFields: undefined,
+      },
+    };
+
+    render(
+      <ReportViewerClient
+        template={templateWithoutAllowedSort}
+        initialExecution={SAMPLE_EXECUTION}
+      />,
+    );
+
+    const totalAmountCol = document.getElementById("report-table-col-sumAmountCents");
+    expect(totalAmountCol).not.toBeNull();
+    expect(totalAmountCol?.getAttribute("aria-sort")).toBeNull();
+    expect(document.getElementById("report-table-col-sumAmountCents-sort")).toBeNull();
+    expect(totalAmountCol?.getAttribute("draggable")).toBe("false");
+
+    const table = screen.getByTestId("report-data-table");
+    const thead = table.querySelector("thead");
+    expect(thead?.className).toContain("sticky");
+    expect(thead?.className).toContain("top-0");
   });
 
   it("shows canonical expense categories and emits explicit clear query param when clearing saved default categories", async () => {
