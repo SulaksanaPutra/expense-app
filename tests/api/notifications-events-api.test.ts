@@ -425,10 +425,65 @@ describe("Single-domain Live Sync endpoints (GET /api/notifications & GET /api/e
     expect(body.data[0]).not.toHaveProperty("delta_cents");
   });
 
-  it("returns 404 NOT_FOUND for removed /api/realtime/events BFF route", async () => {
+  it("returns 401 UNAUTHORIZED for /api/realtime/events when unauthenticated", async () => {
+    createServerClientMock.mockResolvedValueOnce({
+      auth: {
+        getUser: async () => ({
+          data: { user: null },
+          error: null,
+        }),
+      },
+    });
     const res = await app.request("http://localhost:3000/api/realtime/events");
-    expect(res.status).toBe(404);
-    const body = (await res.json()) as { code: string };
-    expect(body.code).toBe("NOT_FOUND");
+    expect(res.status).toBe(401);
+  });
+
+  it("streams SSE ledger_change events on /api/realtime/events when authenticated", async () => {
+    createServerClientMock.mockResolvedValue({
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: U_ELENA, email: "elena@example.com" } },
+          error: null,
+        }),
+      },
+      from: (table: string) => ({
+        select: () => {
+          const rows =
+            table === "group_members"
+              ? [
+                  {
+                    id: "gm-1",
+                    group_id: GRP_APT4B,
+                    user_id: U_ELENA,
+                    role: "MEMBER",
+                    status: "ACTIVE",
+                  },
+                ]
+              : [];
+          const result = { data: rows, count: rows.length, error: null };
+          const chain = {
+            eq: () => chain,
+            order: () => chain,
+            single: async () => ({ data: rows[0] ?? null, error: null }),
+            then: (
+              onFulfilled?: (value: typeof result) => unknown,
+              onRejected?: (reason: unknown) => unknown,
+            ) => Promise.resolve(result).then(onFulfilled, onRejected),
+          };
+          return chain;
+        },
+      }),
+    });
+
+    const abortController = new AbortController();
+    const res = await app.request(
+      `http://localhost:3000/api/realtime/events?groupId=${GRP_APT4B}`,
+      {
+        signal: abortController.signal,
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    abortController.abort();
   });
 });

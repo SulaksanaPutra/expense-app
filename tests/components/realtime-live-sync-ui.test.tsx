@@ -82,7 +82,46 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     });
   });
 
+  const mockEventSources: Array<{
+    url: string;
+    closed: boolean;
+    emit: (type: string, data?: unknown) => void;
+    close: () => void;
+  }> = [];
+  let origEventSource: typeof EventSource | undefined;
+
+  beforeEach(() => {
+    mockEventSources.length = 0;
+    origEventSource = globalThis.EventSource;
+    globalThis.EventSource = class MockEventSource {
+      url: string;
+      closed = false;
+      private listeners = new Map<string, Array<(event: Event) => void>>();
+      constructor(url: string) {
+        this.url = url;
+        mockEventSources.push(this);
+      }
+      addEventListener(type: string, fn: (event: Event) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+      emit(type: string, data: unknown = {}) {
+        if (this.closed) return;
+        const list = this.listeners.get(type) ?? [];
+        const evt = new MessageEvent(type, {
+          data: JSON.stringify(data),
+        });
+        for (const fn of list) fn(evt);
+      }
+      close() {
+        this.closed = true;
+      }
+    } as unknown as typeof EventSource;
+  });
+
   afterEach(() => {
+    globalThis.EventSource = origEventSource as typeof EventSource;
     vi.useRealTimers();
     cleanup();
     vi.restoreAllMocks();
@@ -179,6 +218,18 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
           <div>Dashboard body</div>
         </AppShell>,
       );
+
+      await waitFor(() => {
+        expect(mockEventSources.length).toBeGreaterThanOrEqual(1);
+      });
+      act(() => {
+        for (const es of mockEventSources) {
+          es.emit("notification", {
+            table: "notifications",
+            eventType: "INSERT",
+          });
+        }
+      });
 
       await waitFor(() => {
         expect(
@@ -280,8 +331,9 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     );
 
     await waitFor(() => {
-      expect(expensesSyncCount).toBe(1);
+      expect(mockEventSources.length).toBeGreaterThanOrEqual(1);
     });
+    expect(expensesSyncCount).toBe(0);
 
     const receivedEvents: {
       table?: string;
@@ -304,8 +356,17 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     window.addEventListener(REALTIME_LEDGER_CHANGE_EVENT, listener);
 
     act(() => {
-      vi.advanceTimersByTime(15_000);
-      window.dispatchEvent(new Event("focus"));
+      for (const es of mockEventSources) {
+        es.emit("ledger_change", {
+          table: "expenses",
+          eventType: "UPDATE",
+          groupId: "grp-apt-4b",
+        });
+        es.emit("notification", {
+          table: "notifications",
+          eventType: "INSERT",
+        });
+      }
     });
 
     await waitFor(() => {
@@ -374,6 +435,18 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     );
 
     await waitFor(() => {
+      expect(mockEventSources.length).toBeGreaterThanOrEqual(1);
+    });
+    act(() => {
+      for (const es of mockEventSources) {
+        es.emit("notification", {
+          table: "notifications",
+          eventType: "INSERT",
+        });
+      }
+    });
+
+    await waitFor(() => {
       expect(
         screen.getByRole("button", { name: "Notifications (1 unread)" }),
       ).toBeInTheDocument();
@@ -381,8 +454,17 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     expect(screen.getByTestId("notification-unread-dot")).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(15_000);
-      window.dispatchEvent(new Event("focus"));
+      for (const es of mockEventSources) {
+        es.emit("ledger_change", {
+          table: "expenses",
+          eventType: "UPDATE",
+          groupId: "grp-apt-4b",
+        });
+        es.emit("notification", {
+          table: "notifications",
+          eventType: "INSERT",
+        });
+      }
     });
 
     await waitFor(() => {
@@ -444,14 +526,35 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     );
 
     await waitFor(() => {
+      expect(mockEventSources.length).toBeGreaterThanOrEqual(1);
+    });
+    act(() => {
+      for (const es of mockEventSources) {
+        es.emit("notification", {
+          table: "notifications",
+          eventType: "INSERT",
+        });
+      }
+    });
+
+    await waitFor(() => {
       expect(notifCallCount).toBe(1);
     });
     expect(errorSpy).not.toHaveBeenCalled();
     expect(refreshMock).not.toHaveBeenCalled();
 
     act(() => {
-      vi.advanceTimersByTime(15_000);
-      window.dispatchEvent(new Event("focus"));
+      for (const es of mockEventSources) {
+        es.emit("ledger_change", {
+          table: "expenses",
+          eventType: "UPDATE",
+          groupId: "grp-apt-4b",
+        });
+        es.emit("notification", {
+          table: "notifications",
+          eventType: "INSERT",
+        });
+      }
     });
 
     await waitFor(() => {

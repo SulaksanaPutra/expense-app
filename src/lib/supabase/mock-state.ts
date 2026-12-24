@@ -1,4 +1,5 @@
 import type { User } from "@supabase/supabase-js";
+import type { RealtimeEventOutput } from "@/dto/realtime";
 
 export const DEMO_USER_ID = "11111111-1111-4111-8111-111111111111";
 const MARCUS_USER_ID = "22222222-2222-4222-8222-222222222222";
@@ -342,4 +343,34 @@ export function getMockDb(): MockDbState {
     g[GLOBAL_KEY] = { tables, authUsers } satisfies MockDbState;
   }
   return g[GLOBAL_KEY] as MockDbState;
+}
+
+const REALTIME_LISTENERS_KEY = "__ledgersplitMockRealtimeListeners";
+
+function getMockRealtimeListeners(): Set<(event: RealtimeEventOutput) => void> {
+  const g = globalThis as Record<string, unknown>;
+  if (!g[REALTIME_LISTENERS_KEY]) {
+    g[REALTIME_LISTENERS_KEY] = new Set<(event: RealtimeEventOutput) => void>();
+  }
+  return g[REALTIME_LISTENERS_KEY] as Set<(event: RealtimeEventOutput) => void>;
+}
+
+export function subscribeMockRealtimeEvents(
+  listener: (event: RealtimeEventOutput) => void,
+): () => void {
+  const listeners = getMockRealtimeListeners();
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function emitMockRealtimeEvent(event: RealtimeEventOutput): void {
+  for (const listener of getMockRealtimeListeners()) {
+    try {
+      listener(event);
+    } catch (err) {
+      console.warn("[mock-realtime] Listener failed:", err);
+    }
+  }
 }

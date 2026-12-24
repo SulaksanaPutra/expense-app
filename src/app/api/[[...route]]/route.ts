@@ -22,6 +22,7 @@ import { groupSettingsController } from "@/controllers/group-settings.controller
 import { groupsController } from "@/controllers/groups.controller";
 import { healthController } from "@/controllers/health.controller";
 import { notificationsController } from "@/controllers/notifications.controller";
+import { realtimeController } from "@/controllers/realtime.controller";
 import { receiptsController } from "@/controllers/receipts.controller";
 import { remindersController } from "@/controllers/reminders.controller";
 import { reportOutboxController } from "@/controllers/report-outbox.controller";
@@ -454,6 +455,21 @@ app.delete("/reminders/:reminderId", dispatch(remindersController.remove));
 
 app.get("/notifications", dispatch(notificationsController.list));
 app.patch("/notifications", dispatch(notificationsController.markRead));
+app.get("/realtime/events", async (c) => {
+  const stream = await realtimeController.openStream(
+    c.req.query(),
+    c.req.raw.signal,
+  );
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+});
 
 app.get("/receipts", async (c) => {
   const query = c.req.query();

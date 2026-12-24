@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "../utils/notifications";
 import { normalizeRealtimeNotificationPayload } from "../utils/shell-storage";
-import type { ExpenseResource } from "@/dto/expenses";
 import type { NotificationResource } from "@/dto/notifications";
-import type { SettlementResource } from "@/dto/settlements";
+import {
+  REALTIME_SSE_EVENT,
+  type RealtimeEventResource,
+} from "@/dto/realtime";
 import { groupKeys, invalidateGroupDomain } from "@/utils/query-keys";
 import { fetchJsonOrEmptyList, HttpRequestError } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
@@ -42,22 +43,6 @@ function getRateLimitBackoffMs(
   return Math.min(120, Math.ceil(effectiveSeconds)) * 1000;
 }
 
-function maxIsoTimestamp(
-  timestamps: Array<string | null | undefined>,
-): string | null {
-  return timestamps.reduce<{ best: string | null; bestMs: number }>(
-    (acc, ts) => {
-      if (!ts) return acc;
-      const ms = new Date(ts).getTime();
-      if (!Number.isNaN(ms) && ms > acc.bestMs) {
-        return { best: ts, bestMs: ms };
-      }
-      return acc;
-    },
-    { best: null, bestMs: -Infinity },
-  ).best;
-}
-
 export function useShellRealtime({
   activeGroupId,
   isOnline,
@@ -85,16 +70,12 @@ export function useShellRealtime({
   ) => void;
 }): void {
   const queryClient = useQueryClient();
-  const routerPathname = usePathname();
   const needsCatchupRef = React.useRef(false);
   const pendingRefreshRef = React.useRef(false);
-  const prevActiveGroupIdRef = React.useRef(activeGroupId);
-  const lastSyncCursorRef = React.useRef<string | null>(null);
-  const lastLedgerUpdatedAtRef = React.useRef<string | null>(null);
   const rateLimitUntilMsRef = React.useRef(0);
   const rateLimitStreakRef = React.useRef(0);
-  const lastSyncAttemptMsRef = React.useRef(0);
-  const isSyncInFlightRef = React.useRef(false);
+  const lastCatchupMsRef = React.useRef(0);
+  const isNotifSyncInFlightRef = React.useRef(false);
   const onRefreshRef = React.useRef(onRefresh);
   const onNotificationsSyncedRef = React.useRef(onNotificationsSynced);
 
@@ -121,12 +102,6 @@ export function useShellRealtime({
   );
 
   const subscribeRealtime = React.useCallback(() => {
-    if (prevActiveGroupIdRef.current !== activeGroupId) {
-      prevActiveGroupIdRef.current = activeGroupId;
-      lastSyncCursorRef.current = null;
-      lastLedgerUpdatedAtRef.current = null;
-    }
-
     if (!userId) {
       return () => {};
     }
@@ -138,8 +113,14 @@ export function useShellRealtime({
 
     let active = true;
     let refreshTimer: number | null = null;
-    let pollTimer: number | null = null;
-    let eventsAbortController: AbortController | null = null;
+    let notifAbortController: AbortController | null = null;
+    let eventSource: EventSource | null = null;
+
+    const trimmedGroupId = activeGroupId.trim();
+    const scopedGroupId =
+      trimmedGroupId.length > 0 && trimmedGroupId !== ALL_GROUPS_VALUE
+        ? trimmedGroupId
+        : null;
 
     const scheduleRefresh = () => {
       if (!active) return;
@@ -161,8 +142,11 @@ export function useShellRealtime({
       }, 350);
     };
 
-    const dispatchLedgerChange = (groupId: string | null) => {
+    const dispatchLedgerChange = (payload?: Partial<RealtimeEventResource>) => {
       if (typeof window === "undefined") return;
+      const groupId = payload?.groupId ?? scopedGroupId;
+      const recordId = payload?.recordId ?? null;
+      const deletedAt = payload?.deletedAt ?? null;
       window.dispatchEvent(
         new CustomEvent<{
           table: string;
@@ -171,78 +155,36 @@ export function useShellRealtime({
           oldRow: Record<string, unknown> | null;
         }>(REALTIME_LEDGER_CHANGE_EVENT, {
           detail: {
-            table: "expenses",
-            eventType: "UPDATE",
-            newRow: groupId ? { group_id: groupId } : null,
-            oldRow: null,
+            table: payload?.table ?? "expenses",
+            eventType: payload?.eventType ?? "UPDATE",
+            newRow: {
+              ...(groupId ? { group_id: groupId } : {}),
+              ...(recordId ? { id: recordId } : {}),
+              ...(deletedAt ? { deleted_at: deletedAt } : {}),
+            },
+            oldRow: recordId ? { id: recordId } : null,
           },
         }),
       );
     };
 
-    const syncLiveEvents = async (options?: { forceCatchup?: boolean }) => {
+    const syncNotificationsFromApi = async () => {
       if (!active || typeof fetch !== "function") return;
       if (Date.now() < rateLimitUntilMsRef.current) return;
-      if (!options?.forceCatchup && isSyncInFlightRef.current) return;
-      lastSyncAttemptMsRef.current = Date.now();
-      isSyncInFlightRef.current = true;
-      eventsAbortController?.abort();
+      if (isNotifSyncInFlightRef.current) return;
+
+      isNotifSyncInFlightRef.current = true;
+      notifAbortController?.abort();
       const localAbortController = new AbortController();
-      eventsAbortController = localAbortController;
+      notifAbortController = localAbortController;
+
       try {
-        const trimmedGroupId = activeGroupId.trim();
-        const scopedGroupId =
-          trimmedGroupId.length > 0 && trimmedGroupId !== ALL_GROUPS_VALUE
-            ? trimmedGroupId
-            : null;
-        const requestInit: RequestInit = {
+        const notificationsRes = await fetchJsonOrEmptyList<{
+          data: Record<string, unknown>[];
+        }>("/api/notifications", {
           cache: "no-store",
           signal: localAbortController.signal,
-        };
-        const currentPathname =
-          routerPathname ||
-          (typeof window !== "undefined" ? window.location.pathname : "");
-        const shouldPollLedger =
-          currentPathname === "/dashboard" || currentPathname === "/expenses";
-        const expensesParams = new URLSearchParams({
-          page: "1",
-          pageSize: "1",
         });
-        if (scopedGroupId) {
-          expensesParams.set("groupId", scopedGroupId);
-        }
-        const expensesPromise: Promise<{
-          data: Array<Pick<ExpenseResource, "createdAt">>;
-        }> = shouldPollLedger
-          ? fetchJsonOrEmptyList<{
-              data: Array<Pick<ExpenseResource, "createdAt">>;
-            }>(`/api/expenses?${expensesParams.toString()}`, requestInit)
-          : Promise.resolve({ data: [] });
-        const settlementsPromise: Promise<{
-          data: Array<Pick<SettlementResource, "settledAt">>;
-        }> =
-          shouldPollLedger && scopedGroupId
-            ? fetchJsonOrEmptyList<{
-                data: Array<Pick<SettlementResource, "settledAt">>;
-              }>(
-                `/api/settlements?${new URLSearchParams({
-                  groupId: scopedGroupId,
-                  page: "1",
-                  pageSize: "1",
-                }).toString()}`,
-                requestInit,
-              )
-            : Promise.resolve({ data: [] });
-
-        const [notificationsRes, expensesRes, settlementsRes] =
-          await Promise.all([
-            fetchJsonOrEmptyList<{ data: Record<string, unknown>[] }>(
-              "/api/notifications",
-              requestInit,
-            ),
-            expensesPromise,
-            settlementsPromise,
-          ]);
         rateLimitStreakRef.current = 0;
         rateLimitUntilMsRef.current = 0;
         if (!active) return;
@@ -272,76 +214,6 @@ export function useShellRealtime({
               > => item !== null,
           );
         onNotificationsSyncedRef.current(mapped);
-
-        const firstNotif = rawNotifications[0];
-        const latestNotifAt =
-          firstNotif && typeof firstNotif.createdAt === "string"
-            ? firstNotif.createdAt
-            : null;
-        const firstExpense = Array.isArray(expensesRes.data)
-          ? expensesRes.data[0]
-          : undefined;
-        const latestExpenseAt =
-          firstExpense && typeof firstExpense.createdAt === "string"
-            ? firstExpense.createdAt
-            : null;
-        const firstSettlement = Array.isArray(settlementsRes.data)
-          ? settlementsRes.data[0]
-          : undefined;
-        const latestSettlementAt =
-          firstSettlement && typeof firstSettlement.settledAt === "string"
-            ? firstSettlement.settledAt
-            : null;
-
-        const ledgerUpdatedAt = maxIsoTimestamp([
-          latestExpenseAt,
-          latestSettlementAt,
-        ]);
-        const cursor: string | null = maxIsoTimestamp([
-          latestNotifAt,
-          ledgerUpdatedAt,
-        ]);
-
-        const prevCursor = lastSyncCursorRef.current;
-        const prevLedgerAt = lastLedgerUpdatedAtRef.current;
-        const prevCursorMs = prevCursor ? new Date(prevCursor).getTime() : NaN;
-        const cursorMs = cursor ? new Date(cursor).getTime() : NaN;
-        const hasChanges =
-          prevCursor !== null &&
-          cursor !== null &&
-          !Number.isNaN(prevCursorMs) &&
-          !Number.isNaN(cursorMs) &&
-          cursorMs > prevCursorMs;
-
-        if (cursor !== null) {
-          lastSyncCursorRef.current = cursor;
-        }
-        if (ledgerUpdatedAt) {
-          lastLedgerUpdatedAtRef.current = ledgerUpdatedAt;
-        }
-
-        const cursorChanged =
-          (cursor !== null && prevCursor !== null && cursor !== prevCursor) ||
-          hasChanges;
-        const ledgerChanged = Boolean(
-          ledgerUpdatedAt &&
-          ledgerUpdatedAt !== prevLedgerAt &&
-          prevLedgerAt !== null,
-        );
-
-        if (options?.forceCatchup || cursorChanged || ledgerChanged) {
-          if (options?.forceCatchup) {
-            void queryClient.invalidateQueries({ queryKey: groupKeys.all });
-            scheduleRefresh();
-          } else {
-            void invalidateGroupDomain(queryClient, {
-              groupId: scopedGroupId ?? undefined,
-              userId,
-              scope: ledgerChanged ? "metrics" : "all",
-            });
-          }
-          dispatchLedgerChange(scopedGroupId);
-        }
       } catch (err) {
         if (isAbortError(err)) return;
         if (err instanceof HttpRequestError && err.status === 429) {
@@ -352,24 +224,89 @@ export function useShellRealtime({
           );
           rateLimitUntilMsRef.current = Date.now() + backoffMs;
           console.warn(
-            `[shell-realtime] Live event sync rate-limited; backing off ${Math.ceil(backoffMs / 1000)}s.`,
+            `[shell-realtime] Notification sync rate-limited; backing off ${Math.ceil(backoffMs / 1000)}s.`,
           );
           return;
         }
-        console.error("[shell-realtime] Live event sync failed:", err);
+        console.error("[shell-realtime] Notification sync failed:", err);
       } finally {
-        if (eventsAbortController === localAbortController) {
-          isSyncInFlightRef.current = false;
+        if (notifAbortController === localAbortController) {
+          isNotifSyncInFlightRef.current = false;
         }
       }
     };
 
-    const syncLiveEventsIfStale = () => {
-      if (isSyncInFlightRef.current) return;
-      if (Date.now() - lastSyncAttemptMsRef.current < FOCUS_SYNC_COOLDOWN_MS) {
+    const closeEventStream = () => {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+    };
+
+    const openEventStream = () => {
+      if (!active || eventSource || typeof EventSource !== "function") return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
         return;
       }
-      void syncLiveEvents();
+
+      const streamParams = new URLSearchParams();
+      if (scopedGroupId) {
+        streamParams.set("groupId", scopedGroupId);
+      }
+      const query = streamParams.toString();
+      const streamUrl = query
+        ? `/api/realtime/events?${query}`
+        : "/api/realtime/events";
+
+      const source = new EventSource(streamUrl);
+      eventSource = source;
+
+      source.addEventListener(REALTIME_SSE_EVENT.LEDGER_CHANGE, (msg) => {
+        if (!active) return;
+        let parsed: Partial<RealtimeEventResource> | undefined;
+        try {
+          parsed = JSON.parse(
+            (msg as MessageEvent<string>).data,
+          ) as Partial<RealtimeEventResource>;
+        } catch {
+          parsed = undefined;
+        }
+        void invalidateGroupDomain(queryClient, {
+          groupId: parsed?.groupId ?? scopedGroupId ?? undefined,
+          userId,
+          scope: "all",
+        });
+        dispatchLedgerChange(parsed);
+      });
+
+      source.addEventListener(REALTIME_SSE_EVENT.NOTIFICATION, () => {
+        if (!active) return;
+        void syncNotificationsFromApi();
+      });
+
+      source.addEventListener(REALTIME_SSE_EVENT.RECONNECT, () => {
+        if (!active) return;
+        closeEventStream();
+        openEventStream();
+      });
+    };
+
+    const catchUpIfStale = (force = false) => {
+      if (!active) return;
+      const now = Date.now();
+      if (!force && now - lastCatchupMsRef.current < FOCUS_SYNC_COOLDOWN_MS) {
+        return;
+      }
+      lastCatchupMsRef.current = now;
+      void syncNotificationsFromApi();
+      if (force) {
+        void queryClient.invalidateQueries({ queryKey: groupKeys.all });
+        scheduleRefresh();
+        dispatchLedgerChange();
+      }
     };
 
     const handleFocus = () => {
@@ -378,18 +315,22 @@ export function useShellRealtime({
         pendingRefreshRef.current = false;
         onRefreshRef.current();
       }
-      syncLiveEventsIfStale();
+      openEventStream();
+      catchUpIfStale(false);
     };
 
     const handleVisibilityChange = () => {
       if (!active) return;
-      if (document.visibilityState !== "hidden") {
-        if (pendingRefreshRef.current) {
-          pendingRefreshRef.current = false;
-          onRefreshRef.current();
-        }
-        syncLiveEventsIfStale();
+      if (document.visibilityState === "hidden") {
+        closeEventStream();
+        return;
       }
+      if (pendingRefreshRef.current) {
+        pendingRefreshRef.current = false;
+        onRefreshRef.current();
+      }
+      openEventStream();
+      catchUpIfStale(false);
     };
 
     if (typeof window !== "undefined") {
@@ -401,32 +342,18 @@ export function useShellRealtime({
 
     const wasOffline = needsCatchupRef.current;
     needsCatchupRef.current = false;
+    openEventStream();
     if (wasOffline) {
-      void syncLiveEvents({ forceCatchup: true });
-    } else {
-      void syncLiveEvents();
+      catchUpIfStale(true);
     }
-
-    pollTimer = window.setInterval(() => {
-      if (!active) return;
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "hidden"
-      ) {
-        return;
-      }
-      void syncLiveEvents();
-    }, 60000);
 
     return () => {
       active = false;
-      isSyncInFlightRef.current = false;
-      eventsAbortController?.abort();
+      isNotifSyncInFlightRef.current = false;
+      notifAbortController?.abort();
+      closeEventStream();
       if (refreshTimer !== null) {
         window.clearTimeout(refreshTimer);
-      }
-      if (pollTimer !== null) {
-        window.clearInterval(pollTimer);
       }
       if (typeof window !== "undefined") {
         window.removeEventListener("focus", handleFocus);
@@ -438,7 +365,7 @@ export function useShellRealtime({
         );
       }
     };
-  }, [activeGroupId, isOnline, queryClient, routerPathname, userId]);
+  }, [activeGroupId, isOnline, queryClient, userId]);
 
   React.useSyncExternalStore(
     subscribeRealtime,

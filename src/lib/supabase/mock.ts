@@ -2,7 +2,19 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { handleMockRpc } from "./mock-rpc";
-import { DEMO_USER_ID, getMockDb, type MockDbState } from "./mock-state";
+import {
+  DEMO_USER_ID,
+  emitMockRealtimeEvent,
+  getMockDb,
+  type MockDbState,
+} from "./mock-state";
+import {
+  REALTIME_EVENT_TYPE,
+  REALTIME_OPERATION,
+  REALTIME_TABLE,
+  type RealtimeOperation,
+  type RealtimeTableName,
+} from "@/types/realtime";
 import { createInMemoryStorage } from "./mock-storage";
 
 const MOCK_AUTH_COOKIE = "ledgersplit-mock-auth";
@@ -21,6 +33,40 @@ const GROUP_CASCADE_TABLES = [
   "group_cycle_summaries",
   "expense_reports",
 ] as const;
+
+const REALTIME_WATCHED_TABLES = new Set<string>([
+  REALTIME_TABLE.EXPENSES,
+  REALTIME_TABLE.SETTLEMENTS,
+  REALTIME_TABLE.BILLING_CYCLES,
+  REALTIME_TABLE.EXPENSE_ADJUSTMENTS,
+  REALTIME_TABLE.NOTIFICATIONS,
+]);
+
+function emitMockTableMutations(
+  table: string,
+  operation: RealtimeOperation,
+  rows: Record<string, unknown>[],
+): void {
+  if (!REALTIME_WATCHED_TABLES.has(table) || rows.length === 0) return;
+  const typedTable = table as RealtimeTableName;
+  const event =
+    typedTable === REALTIME_TABLE.NOTIFICATIONS
+      ? REALTIME_EVENT_TYPE.NOTIFICATION
+      : REALTIME_EVENT_TYPE.LEDGER_CHANGE;
+  for (const row of rows) {
+    emitMockRealtimeEvent({
+      id: randomUUID(),
+      event,
+      table: typedTable,
+      eventType: operation,
+      groupId: typeof row.group_id === "string" ? row.group_id : null,
+      userId: typeof row.user_id === "string" ? row.user_id : null,
+      recordId: typeof row.id === "string" ? row.id : null,
+      deletedAt: typeof row.deleted_at === "string" ? row.deleted_at : null,
+      createdAt: new Date().toISOString(),
+    });
+  }
+}
 
 export function isE2EMockSupabaseEnabled(): boolean {
   return (
@@ -295,6 +341,7 @@ class MockQueryBuilder implements PromiseLike<{
         ...r,
       }));
       table.push(...incoming);
+      emitMockTableMutations(this.table, REALTIME_OPERATION.INSERT, incoming);
       return this.formatResult(incoming, incoming.length);
     }
 
@@ -319,6 +366,7 @@ class MockQueryBuilder implements PromiseLike<{
         table.push(created);
         return created;
       });
+      emitMockTableMutations(this.table, REALTIME_OPERATION.UPDATE, incoming);
       return this.formatResult(incoming, incoming.length);
     }
 
@@ -334,6 +382,7 @@ class MockQueryBuilder implements PromiseLike<{
           updated.push(table[i]);
         }
       }
+      emitMockTableMutations(this.table, REALTIME_OPERATION.UPDATE, updated);
       return this.formatResult(updated, updated.length);
     }
 
@@ -345,6 +394,7 @@ class MockQueryBuilder implements PromiseLike<{
         else kept.push(row);
       }
       this.db.tables[this.table] = kept;
+      emitMockTableMutations(this.table, REALTIME_OPERATION.DELETE, removed);
       if (this.table === "groups" && removed.length > 0) {
         const deletedGroupIds = new Set(
           removed.map((r) => String(r.id ?? "")).filter(Boolean),

@@ -84,7 +84,7 @@ describe("FE-FIX-02 regression tests", () => {
     );
   });
 
-  it("does not trigger repeated query invalidations on empty accounts in useShellRealtime", async () => {
+  it("does not trigger repeated query invalidations or idle polling in useShellRealtime", async () => {
     vi.useFakeTimers();
     const queryClient = new QueryClient();
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
@@ -101,6 +101,27 @@ describe("FE-FIX-02 regression tests", () => {
         ),
     );
     globalThis.fetch = fetchMock;
+
+    const instances: Array<{
+      url: string;
+      listeners: Map<string, Array<(event: Event) => void>>;
+      close: () => void;
+    }> = [];
+    const origEventSource = globalThis.EventSource;
+    globalThis.EventSource = class MockEventSource {
+      url: string;
+      listeners = new Map<string, Array<(event: Event) => void>>();
+      constructor(url: string) {
+        this.url = url;
+        instances.push(this);
+      }
+      addEventListener(type: string, fn: (event: Event) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+      close() {}
+    } as unknown as typeof EventSource;
 
     function TestHarness() {
       useShellRealtime({
@@ -123,15 +144,19 @@ describe("FE-FIX-02 regression tests", () => {
       await Promise.resolve();
     });
     await act(async () => {
-      vi.advanceTimersByTime(15_000);
+      vi.advanceTimersByTime(60_000);
       await Promise.resolve();
     });
     await act(async () => {
-      vi.advanceTimersByTime(15_000);
+      vi.advanceTimersByTime(60_000);
       await Promise.resolve();
     });
 
+    expect(instances.length).toBe(1);
+    expect(instances[0]?.url).toBe("/api/realtime/events?groupId=grp-1");
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(invalidateSpy).not.toHaveBeenCalled();
+    globalThis.EventSource = origEventSource;
     vi.useRealTimers();
   });
 
@@ -214,23 +239,28 @@ describe("FE-FIX-02 regression tests", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    const initialCalls = fetchMock.mock.calls.length;
-    expect(initialCalls).toBe(1);
+    expect(fetchMock.mock.calls.length).toBe(0);
+
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await Promise.resolve();
+    });
+    const afterFirstFocus = fetchMock.mock.calls.length;
+    expect(afterFirstFocus).toBe(1);
 
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
       document.dispatchEvent(new Event("visibilitychange"));
-      window.dispatchEvent(new Event("focus"));
       await Promise.resolve();
     });
-    expect(fetchMock.mock.calls.length).toBe(initialCalls);
+    expect(fetchMock.mock.calls.length).toBe(afterFirstFocus);
 
     await act(async () => {
       vi.advanceTimersByTime(15_000);
       window.dispatchEvent(new Event("focus"));
       await Promise.resolve();
     });
-    expect(fetchMock.mock.calls.length).toBe(initialCalls + 1);
+    expect(fetchMock.mock.calls.length).toBe(afterFirstFocus + 1);
     vi.useRealTimers();
   });
 });
