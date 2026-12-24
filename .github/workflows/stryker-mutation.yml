@@ -1,0 +1,78 @@
+name: Stryker Mutation Testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      mutate:
+        description: Optional comma-separated file globs to mutate (leave empty for full incremental run)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stryker-mutation:
+    name: StrykerJS Incremental Mutation Testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies (scripts disabled)
+        run: npm ci --ignore-scripts
+
+      - name: Cache Stryker incremental report
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-incremental-${{ runner.os }}-${{ hashFiles('reports/stryker-incremental.json') }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            stryker-incremental-${{ runner.os }}-${{ hashFiles('reports/stryker-incremental.json') }}-${{ github.ref_name }}-
+            stryker-incremental-${{ runner.os }}-${{ hashFiles('reports/stryker-incremental.json') }}-
+
+      - name: Run incremental Stryker & enforce >=70% per-file score
+        env:
+          API_TEST_USE_REAL_DB: "false"
+          MUTATE_TARGETS: ${{ inputs.mutate }}
+          GITHUB_STEP_SUMMARY: ""
+        run: |
+          mkdir -p reports/mutation
+          STRYKER_CFG="verifications/tier1/business-logic/stryker.config.mjs"
+          STRYKER_CHECK="verifications/tier1/business-logic/check-stryker-per-file.mjs"
+          if [ -n "$MUTATE_TARGETS" ]; then
+            npx --no-install stryker run "$STRYKER_CFG" --incremental --mutate "$MUTATE_TARGETS"
+          else
+            npx --no-install stryker run "$STRYKER_CFG" --incremental
+          fi
+          node "$STRYKER_CHECK" --report=reports/mutation/mutation.json --min-score=70
+
+      - name: Upload Stryker mutation reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stryker-reports-${{ github.run_id }}
+          path: reports/mutation/
+          if-no-files-found: ignore
+          retention-days: 14
