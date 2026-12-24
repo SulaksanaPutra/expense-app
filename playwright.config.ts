@@ -24,6 +24,7 @@ function loadEnvLocal(): void {
 }
 
 const isMockMode = process.env.E2E_MOCK_SUPABASE === "true";
+const includeExplorer = process.env.EXPLORER_ENABLED === "true";
 if (!isMockMode) {
   loadEnvLocal();
 }
@@ -55,7 +56,9 @@ export default defineConfig({
   projects: [
     {
       name: "desktop-chromium",
-      testIgnore: /mobile-views\.spec\.ts/,
+      testIgnore: includeExplorer
+        ? [/mobile-views\.spec\.ts/]
+        : [/mobile-views\.spec\.ts/, /explorer\//],
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1280, height: 800 },
@@ -63,6 +66,7 @@ export default defineConfig({
     },
     {
       name: "mobile-chromium",
+      testIgnore: includeExplorer ? [] : [/explorer\//],
       use: {
         ...devices["Pixel 5"],
         viewport: { width: 375, height: 812 },
