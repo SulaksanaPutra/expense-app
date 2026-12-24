@@ -1,4 +1,4 @@
-﻿-- Move the 7 SECURITY DEFINER RLS helper functions out of public into a
+-- Move the 7 SECURITY DEFINER RLS helper functions out of public into a
 -- non-exposed private schema so uthenticated can evaluate RLS policies
 -- without exposing SECURITY DEFINER functions on /rest/v1/rpc/* (Splinter 0029),
 -- and restrict public.create_group_guest_member to service_role only.
