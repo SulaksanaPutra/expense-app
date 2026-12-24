@@ -316,7 +316,6 @@ export function useShellRealtime({
         onRefreshRef.current();
       }
       openEventStream();
-      catchUpIfStale(false);
     };
 
     const handleVisibilityChange = () => {
@@ -329,8 +328,11 @@ export function useShellRealtime({
         pendingRefreshRef.current = false;
         onRefreshRef.current();
       }
+      const needsReconnectCatchup = eventSource === null;
       openEventStream();
-      catchUpIfStale(false);
+      if (needsReconnectCatchup) {
+        catchUpIfStale(false);
+      }
     };
 
     if (typeof window !== "undefined") {

@@ -242,25 +242,52 @@ describe("FE-FIX-02 regression tests", () => {
     expect(fetchMock.mock.calls.length).toBe(0);
 
     await act(async () => {
-      window.dispatchEvent(new Event("focus"));
-      await Promise.resolve();
-    });
-    const afterFirstFocus = fetchMock.mock.calls.length;
-    expect(afterFirstFocus).toBe(1);
-
-    await act(async () => {
-      window.dispatchEvent(new Event("focus"));
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
       document.dispatchEvent(new Event("visibilitychange"));
       await Promise.resolve();
     });
-    expect(fetchMock.mock.calls.length).toBe(afterFirstFocus);
+    const afterFirstVisible = fetchMock.mock.calls.length;
+    expect(afterFirstVisible).toBe(1);
+
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+    });
+    expect(fetchMock.mock.calls.length).toBe(afterFirstVisible);
 
     await act(async () => {
       vi.advanceTimersByTime(15_000);
-      window.dispatchEvent(new Event("focus"));
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
       await Promise.resolve();
     });
-    expect(fetchMock.mock.calls.length).toBe(afterFirstFocus + 1);
+    expect(fetchMock.mock.calls.length).toBe(afterFirstVisible + 1);
     vi.useRealTimers();
   });
 });
