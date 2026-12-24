@@ -61,6 +61,8 @@ export interface ReportSpecRequest {
     searchFields?: ReportSearchableField[];
   }>;
   sort: ReportSpecSortRequest;
+  sorts?: ReportSpecSortRequest[];
+  allowedSortFields?: ReportSortField[];
   icon?: ReportIcon;
   iconColor?: ReportIconColor;
 }
@@ -109,9 +111,13 @@ export interface ReportSpecResource {
   filterIsLocked: boolean | null;
   filterSearch: string | null;
   filterControlTypes: Partial<Record<ReportFilterKey, ReportFilterControl>>;
+  filterControlLabels?: Partial<Record<ReportFilterKey, string>>;
   filterSearchFields: ReportSearchableField[];
   sortField: ReportSortField;
   sortDirection: ReportSortDirection;
+  sortFields?: ReportSortField[];
+  sortDirections?: ReportSortDirection[];
+  allowedSortFields?: ReportSortField[] | null;
   icon?: ReportIcon;
   iconColor?: ReportIconColor;
 }
@@ -146,12 +152,27 @@ export const ReportSpecResource = createTransformer<
     }
     return map;
   },
+  filterControlLabels: (src) => {
+    const map: Partial<Record<ReportFilterKey, string>> = {};
+    for (const ctrl of src.filterControls) {
+      map[ctrl.key] = ctrl.label;
+    }
+    return map;
+  },
   filterSearchFields: (src) => {
     const searchCtrl = src.filterControls.find((c) => c.key === "search");
     return cloneFilterList(searchCtrl?.searchFields);
   },
   sortField: (src) => src.sort.field,
   sortDirection: (src) => src.sort.direction,
+  sortFields: (src) =>
+    src.sorts?.length ? src.sorts.map((s) => s.field) : [src.sort.field],
+  sortDirections: (src) =>
+    src.sorts?.length ? src.sorts.map((s) => s.direction) : [src.sort.direction],
+  allowedSortFields: (src) =>
+    src.allowedSortFields !== undefined
+      ? [...src.allowedSortFields]
+      : null,
   icon: (src) => src.icon ?? REPORT_ICON.BAR_CHART,
   iconColor: (src) => src.iconColor ?? REPORT_ICON_COLOR.BLUE,
 });

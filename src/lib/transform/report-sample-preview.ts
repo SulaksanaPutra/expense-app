@@ -161,6 +161,73 @@ const SAMPLE_FIXTURES: ReadonlyArray<
   },
 ];
 
+export function sortReportRowsByRules(
+  rows: ReportExecutionDataResource["rows"],
+  sorts: readonly ReportSpec["sort"][],
+): void {
+  rows.sort((left, right) => {
+    for (const rule of sorts) {
+      const dir = rule.direction === REPORT_SORT_DIRECTION.ASC ? 1 : -1;
+      const field = rule.field;
+      let cmp = 0;
+      if (
+        field === REPORT_SORT_FIELD.AMOUNT_CENTS ||
+        field === REPORT_SORT_FIELD.SUM_AMOUNT ||
+        field === REPORT_SORT_FIELD.AVG_AMOUNT
+      ) {
+        const currencyCmp = (left.currency ?? "").localeCompare(
+          right.currency ?? "",
+        );
+        if (currencyCmp !== 0) {
+          cmp = currencyCmp;
+        } else {
+          const leftVal =
+            field === REPORT_SORT_FIELD.AMOUNT_CENTS
+              ? (left.amountCents ?? 0)
+              : field === REPORT_SORT_FIELD.SUM_AMOUNT
+                ? (left.sumAmountCents ?? 0)
+                : (left.avgAmountCents ?? 0);
+          const rightVal =
+            field === REPORT_SORT_FIELD.AMOUNT_CENTS
+              ? (right.amountCents ?? 0)
+              : field === REPORT_SORT_FIELD.SUM_AMOUNT
+                ? (right.sumAmountCents ?? 0)
+                : (right.avgAmountCents ?? 0);
+          cmp = (leftVal - rightVal) * dir;
+        }
+      } else if (field === REPORT_SORT_FIELD.COUNT) {
+        cmp = ((left.count ?? 0) - (right.count ?? 0)) * dir;
+      } else {
+        const readText = (
+          row: ReportExecutionDataResource["rows"][number],
+        ): string =>
+          field === REPORT_SORT_FIELD.EXPENSE_DATE
+            ? (row.expenseDate ?? "")
+            : field === REPORT_SORT_FIELD.MAX_EXPENSE_DATE
+              ? (row.maxExpenseDate ?? "")
+              : field === REPORT_SORT_FIELD.CATEGORY
+                ? (row.category ?? "")
+                : field === REPORT_SORT_FIELD.DESCRIPTION
+                  ? (row.description ?? "")
+                  : field === REPORT_SORT_FIELD.CYCLE_SLUG
+                    ? (row.cycleSlug ?? "")
+                    : field === REPORT_SORT_FIELD.SPLIT_METHOD
+                      ? (row.splitMethod ?? "")
+                      : field === REPORT_SORT_FIELD.CURRENCY
+                        ? (row.currency ?? "")
+                        : field === REPORT_SORT_FIELD.IS_LOCKED
+                          ? row.isLocked
+                            ? "1"
+                            : "0"
+                          : row.rowKey;
+        cmp = readText(left).localeCompare(readText(right)) * dir;
+      }
+      if (cmp !== 0) return cmp;
+    }
+    return left.rowKey.localeCompare(right.rowKey);
+  });
+}
+
 export function generateSampleReportPreview(
   spec: ReportSpec,
   anchorCycleSlug: string,
@@ -332,85 +399,10 @@ export function generateSampleReportPreview(
     );
   }
 
-  const dir = spec.sort.direction === REPORT_SORT_DIRECTION.ASC ? 1 : -1;
-  const field = spec.sort.field;
-  rows.sort((left, right) => {
-    if (
-      field === REPORT_SORT_FIELD.AMOUNT_CENTS ||
-      field === REPORT_SORT_FIELD.SUM_AMOUNT ||
-      field === REPORT_SORT_FIELD.AVG_AMOUNT
-    ) {
-      const currencyCmp = (left.currency ?? "").localeCompare(
-        right.currency ?? "",
-      );
-      if (currencyCmp !== 0) return currencyCmp;
-      const leftVal =
-        field === REPORT_SORT_FIELD.AMOUNT_CENTS
-          ? (left.amountCents ?? 0)
-          : field === REPORT_SORT_FIELD.SUM_AMOUNT
-            ? (left.sumAmountCents ?? 0)
-            : (left.avgAmountCents ?? 0);
-      const rightVal =
-        field === REPORT_SORT_FIELD.AMOUNT_CENTS
-          ? (right.amountCents ?? 0)
-          : field === REPORT_SORT_FIELD.SUM_AMOUNT
-            ? (right.sumAmountCents ?? 0)
-            : (right.avgAmountCents ?? 0);
-      return (
-        (leftVal - rightVal) * dir || left.rowKey.localeCompare(right.rowKey)
-      );
-    }
-    if (field === REPORT_SORT_FIELD.COUNT) {
-      return (
-        ((left.count ?? 0) - (right.count ?? 0)) * dir ||
-        left.rowKey.localeCompare(right.rowKey)
-      );
-    }
-    const leftText =
-      field === REPORT_SORT_FIELD.EXPENSE_DATE
-        ? (left.expenseDate ?? "")
-        : field === REPORT_SORT_FIELD.MAX_EXPENSE_DATE
-          ? (left.maxExpenseDate ?? "")
-          : field === REPORT_SORT_FIELD.CATEGORY
-            ? (left.category ?? "")
-            : field === REPORT_SORT_FIELD.DESCRIPTION
-              ? (left.description ?? "")
-              : field === REPORT_SORT_FIELD.CYCLE_SLUG
-                ? (left.cycleSlug ?? "")
-                : field === REPORT_SORT_FIELD.SPLIT_METHOD
-                  ? (left.splitMethod ?? "")
-                  : field === REPORT_SORT_FIELD.CURRENCY
-                    ? (left.currency ?? "")
-                    : field === REPORT_SORT_FIELD.IS_LOCKED
-                      ? left.isLocked
-                        ? "1"
-                        : "0"
-                      : left.rowKey;
-    const rightText =
-      field === REPORT_SORT_FIELD.EXPENSE_DATE
-        ? (right.expenseDate ?? "")
-        : field === REPORT_SORT_FIELD.MAX_EXPENSE_DATE
-          ? (right.maxExpenseDate ?? "")
-          : field === REPORT_SORT_FIELD.CATEGORY
-            ? (right.category ?? "")
-            : field === REPORT_SORT_FIELD.DESCRIPTION
-              ? (right.description ?? "")
-              : field === REPORT_SORT_FIELD.CYCLE_SLUG
-                ? (right.cycleSlug ?? "")
-                : field === REPORT_SORT_FIELD.SPLIT_METHOD
-                  ? (right.splitMethod ?? "")
-                  : field === REPORT_SORT_FIELD.CURRENCY
-                    ? (right.currency ?? "")
-                    : field === REPORT_SORT_FIELD.IS_LOCKED
-                      ? right.isLocked
-                        ? "1"
-                        : "0"
-                      : right.rowKey;
-    return (
-      leftText.localeCompare(rightText) * dir ||
-      left.rowKey.localeCompare(right.rowKey)
-    );
-  });
+  sortReportRowsByRules(
+    rows,
+    spec.sorts && spec.sorts.length > 0 ? spec.sorts : [spec.sort],
+  );
 
   const referencedIds = new Set<string>();
   for (const row of rows) {

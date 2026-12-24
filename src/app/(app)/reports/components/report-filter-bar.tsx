@@ -24,8 +24,10 @@ export interface ReportFilterBarProps {
   categories: string[];
   availableCategories: string[];
   paidById: string;
+  paidByIds?: string[];
   availablePayers: ReportExecutionDataResource["entities"];
   splitMethod: string;
+  splitMethods?: string[];
   isLocked: boolean | null;
   searchQuery: string;
   hasActiveOverrides: boolean;
@@ -37,7 +39,9 @@ export interface ReportFilterBarProps {
   onDateToChange?: (dateTo: string) => void;
   onCategoriesChange: (categories: string[]) => void;
   onPaidByChange: (paidById: string) => void;
+  onPaidByIdsChange?: (paidByIds: string[]) => void;
   onSplitMethodChange: (splitMethod: string) => void;
+  onSplitMethodsChange?: (splitMethods: string[]) => void;
   onIsLockedChange: (isLocked: boolean | null) => void;
   onSearchChange: (search: string) => void;
   onReset: () => void;
@@ -72,8 +76,10 @@ export function ReportFilterBar({
   categories,
   availableCategories,
   paidById,
+  paidByIds,
   availablePayers,
   splitMethod,
+  splitMethods,
   isLocked,
   searchQuery,
   hasActiveOverrides,
@@ -85,7 +91,9 @@ export function ReportFilterBar({
   onDateToChange,
   onCategoriesChange,
   onPaidByChange,
+  onPaidByIdsChange,
   onSplitMethodChange,
+  onSplitMethodsChange,
   onIsLockedChange,
   onSearchChange,
   onReset,
@@ -110,17 +118,49 @@ export function ReportFilterBar({
     [availablePayers],
   );
 
+  const effectivePaidByIds = React.useMemo(
+    () => paidByIds ?? (paidById ? [paidById] : []),
+    [paidById, paidByIds],
+  );
+
+  const effectiveSplitMethods = React.useMemo(
+    () => splitMethods ?? (splitMethod ? [splitMethod] : []),
+    [splitMethod, splitMethods],
+  );
+
+  const payerMultiOptions: MultiSelectOptionProps[] = React.useMemo(
+    () =>
+      availablePayers.map((payer) => ({
+        value: payer.id,
+        label: payer.label,
+      })),
+    [availablePayers],
+  );
+
+  const splitMethodMultiOptions: MultiSelectOptionProps[] = React.useMemo(
+    () =>
+      SPLIT_METHOD_OPTIONS.filter((opt) => opt.value !== "").map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+      })),
+    [],
+  );
+
   const selectedPayerLabel = React.useMemo(() => {
-    if (!paidById) return "Paid By: All";
-    const found = availablePayers.find((p) => p.id === paidById);
-    return `Paid By: ${found?.label ?? "Selected"}`;
-  }, [availablePayers, paidById]);
+    if (effectivePaidByIds.length === 0) return "Paid By: All";
+    const labels = effectivePaidByIds.map(
+      (id) => availablePayers.find((p) => p.id === id)?.label ?? "Selected",
+    );
+    return `Paid By: ${labels.join(", ")}`;
+  }, [availablePayers, effectivePaidByIds]);
 
   const selectedSplitLabel = React.useMemo(() => {
-    if (!splitMethod) return "Split: All";
-    const found = SPLIT_METHOD_OPTIONS.find((opt) => opt.value === splitMethod);
-    return `Split: ${found?.label ?? splitMethod}`;
-  }, [splitMethod]);
+    if (effectiveSplitMethods.length === 0) return "Split: All";
+    const labels = effectiveSplitMethods.map(
+      (m) => SPLIT_METHOD_OPTIONS.find((opt) => opt.value === m)?.label ?? m,
+    );
+    return `Split: ${labels.join(", ")}`;
+  }, [effectiveSplitMethods]);
 
   if (controls.length === 0) {
     return null;
@@ -142,8 +182,8 @@ export function ReportFilterBar({
       return count + (dateFrom || dateTo ? 1 : 0);
     }
     if (ctrl.key === "categories") return count + (categories.length > 0 ? 1 : 0);
-    if (ctrl.key === "paidByIds") return count + (paidById ? 1 : 0);
-    if (ctrl.key === "splitMethods") return count + (splitMethod ? 1 : 0);
+    if (ctrl.key === "paidByIds") return count + (effectivePaidByIds.length > 0 ? 1 : 0);
+    if (ctrl.key === "splitMethods") return count + (effectiveSplitMethods.length > 0 ? 1 : 0);
     if (ctrl.key === "isLocked") return count + (isLocked !== null ? 1 : 0);
     return count;
   }, 0);
@@ -228,27 +268,29 @@ export function ReportFilterBar({
     }
 
     if (ctrl.key === "categories") {
+      const catLabel =
+        ctrl.label && ctrl.label !== ctrl.key ? ctrl.label : "Categories";
       return (
         <div
           key={`${ctrl.key}${idSuffix}`}
           data-report-inspect="report-filter-bar"
           data-report-inspect-key="categories"
-          data-report-inspect-label="Filter: Categories"
+          data-report-inspect-label={`Filter: ${catLabel}`}
           className={fullWidth ? "w-full" : "shrink-0"}
         >
           <MultiSelect
             id={`report-filter-categories${idSuffix}`}
             data-testid={`report-filter-categories${idSuffix}`}
-            aria-label="Filter by categories"
-            placeholder="Categories"
+            aria-label={`Filter by ${catLabel.toLowerCase()}`}
+            placeholder={catLabel}
             options={categoryOptions}
             value={categories}
             onChange={onCategoriesChange}
             disabled={disabled}
             selectedLabel={
               categories.length > 0
-                ? `Categories: ${categories.join(", ")}`
-                : "Categories: All"
+                ? `${catLabel}: ${categories.join(", ")}`
+                : `${catLabel}: All`
             }
             className={cn(
               "h-9 whitespace-nowrap text-body-sm",
@@ -260,53 +302,101 @@ export function ReportFilterBar({
     }
 
     if (ctrl.key === "paidByIds") {
+      const payerLabel =
+        ctrl.label && ctrl.label !== ctrl.key ? ctrl.label : "Paid By";
       return (
         <div
           key={`${ctrl.key}${idSuffix}`}
           data-report-inspect="report-filter-bar"
           data-report-inspect-key="paidByIds"
-          data-report-inspect-label="Filter: Paid By"
+          data-report-inspect-label={`Filter: ${payerLabel}`}
           className={fullWidth ? "w-full" : "shrink-0"}
         >
-          <Select
-            id={`report-filter-paid-by${idSuffix}`}
-            data-testid={`report-filter-paid-by${idSuffix}`}
-            aria-label="Filter by payer"
-            variant="pill-select"
-            options={payerOptions}
-            value={paidById}
-            onChange={onPaidByChange}
-            selectedLabel={selectedPayerLabel}
-            disabled={disabled}
-            className="h-9 whitespace-nowrap text-body-sm"
-            containerClassName={fullWidth ? "w-full" : "shrink-0"}
-          />
+          {onPaidByIdsChange ? (
+            <MultiSelect
+              id={`report-filter-paid-by${idSuffix}`}
+              data-testid={`report-filter-paid-by${idSuffix}`}
+              aria-label="Filter by payer"
+              placeholder={payerLabel}
+              options={payerMultiOptions}
+              value={effectivePaidByIds}
+              onChange={onPaidByIdsChange}
+              disabled={disabled}
+              selectedLabel={
+                effectivePaidByIds.length === 0
+                  ? `${payerLabel}: All`
+                  : selectedPayerLabel.replace(/^Paid By:/, `${payerLabel}:`)
+              }
+              className={cn(
+                "h-9 whitespace-nowrap text-body-sm",
+                fullWidth ? "w-full" : "shrink-0",
+              )}
+            />
+          ) : (
+            <Select
+              id={`report-filter-paid-by${idSuffix}`}
+              data-testid={`report-filter-paid-by${idSuffix}`}
+              aria-label="Filter by payer"
+              variant="pill-select"
+              options={payerOptions}
+              value={paidById}
+              onChange={onPaidByChange}
+              selectedLabel={selectedPayerLabel}
+              disabled={disabled}
+              className="h-9 whitespace-nowrap text-body-sm"
+              containerClassName={fullWidth ? "w-full" : "shrink-0"}
+            />
+          )}
         </div>
       );
     }
 
     if (ctrl.key === "splitMethods") {
+      const splitLabel =
+        ctrl.label && ctrl.label !== ctrl.key ? ctrl.label : "Split";
       return (
         <div
           key={`${ctrl.key}${idSuffix}`}
           data-report-inspect="report-filter-bar"
           data-report-inspect-key="splitMethods"
-          data-report-inspect-label="Filter: Split Method"
+          data-report-inspect-label={`Filter: ${splitLabel}`}
           className={fullWidth ? "w-full" : "shrink-0"}
         >
-          <Select
-            id={`report-filter-split-method${idSuffix}`}
-            data-testid={`report-filter-split-method${idSuffix}`}
-            aria-label="Filter by split method"
-            variant="pill-select"
-            options={SPLIT_METHOD_OPTIONS}
-            value={splitMethod}
-            onChange={onSplitMethodChange}
-            selectedLabel={selectedSplitLabel}
-            disabled={disabled}
-            className="h-9 whitespace-nowrap text-body-sm"
-            containerClassName={fullWidth ? "w-full" : "shrink-0"}
-          />
+          {onSplitMethodsChange ? (
+            <MultiSelect
+              id={`report-filter-split-method${idSuffix}`}
+              data-testid={`report-filter-split-method${idSuffix}`}
+              aria-label="Filter by split method"
+              placeholder={splitLabel}
+              options={splitMethodMultiOptions}
+              value={effectiveSplitMethods}
+              onChange={onSplitMethodsChange}
+              disabled={disabled}
+              selectedLabel={
+                effectiveSplitMethods.length === 0
+                  ? `${splitLabel}: All`
+                  : selectedSplitLabel.replace(/^Split:/, `${splitLabel}:`)
+              }
+              className={cn(
+                "h-9 whitespace-nowrap text-body-sm",
+                fullWidth ? "w-full" : "shrink-0",
+              )}
+            />
+          ) : (
+            <Select
+              id={`report-filter-split-method${idSuffix}`}
+              data-testid={`report-filter-split-method${idSuffix}`}
+              aria-label="Filter by split method"
+              variant="pill-select"
+              options={SPLIT_METHOD_OPTIONS}
+              value={splitMethod}
+              onChange={onSplitMethodChange}
+              selectedLabel={selectedSplitLabel}
+              disabled={disabled}
+              className="h-9 whitespace-nowrap text-body-sm"
+              containerClassName={fullWidth ? "w-full" : "shrink-0"}
+            />
+          )}
         </div>
       );
     }

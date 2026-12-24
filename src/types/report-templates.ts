@@ -356,6 +356,11 @@ export interface ReportTemplate {
       field: ReportSortField;
       direction: ReportSortDirection;
     };
+    sorts?: Array<{
+      field: ReportSortField;
+      direction: ReportSortDirection;
+    }>;
+    allowedSortFields?: ReportSortField[];
     icon?: ReportIcon;
     iconColor?: ReportIconColor;
   };

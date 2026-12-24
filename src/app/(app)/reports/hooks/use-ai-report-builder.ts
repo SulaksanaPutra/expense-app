@@ -149,7 +149,7 @@ export function useAiReportBuilder(params: {
     React.useState<AiReportPendingAction | null>(null);
   const [contextualChips, setContextualChips] = React.useState<string[]>([]);
   const [enabledSortFields, setEnabledSortFields] = React.useState<string[]>(
-    [],
+    () => resolvedInitialSpec.allowedSortFields ?? [],
   );
   const [defaultBehaviorMode, setDefaultBehaviorMode] = React.useState<
     "menu" | "sort" | "filter" | null
@@ -341,9 +341,15 @@ export function useAiReportBuilder(params: {
         const canSort = Boolean(targetKey);
         const stamp = Date.now();
         if (canSort) {
-          setEnabledSortFields((prev) =>
-            prev.includes(targetKey) ? prev : [...prev, targetKey],
-          );
+          const nextAllowed = enabledSortFields.includes(targetKey)
+            ? enabledSortFields
+            : [...enabledSortFields, targetKey];
+          setEnabledSortFields(nextAllowed);
+          setSpec((prev) => ({
+            ...prev,
+            allowedSortFields:
+              nextAllowed as ReportSpecRequest["allowedSortFields"],
+          }));
           setSelectedTarget(null);
           setMessages((prev) => [
             ...prev,
@@ -429,7 +435,13 @@ export function useAiReportBuilder(params: {
         }
 
         if (result.data.spec) {
-          setSpec(toReportSpecRequest(result.data.spec));
+          const nextFromAi = toReportSpecRequest(result.data.spec);
+          setSpec((prev) => ({
+            ...nextFromAi,
+            ...(prev.allowedSortFields !== undefined
+              ? { allowedSortFields: prev.allowedSortFields }
+              : {}),
+          }));
         }
         if (
           result.data.suggestedName &&
@@ -505,7 +517,7 @@ export function useAiReportBuilder(params: {
       chatInput,
       chatLoading,
       cycle,
-      enabledSortFields.length,
+      enabledSortFields,
       groups,
       handleTestLiveData,
       handshakeEntries,
@@ -756,6 +768,7 @@ export function useAiReportBuilder(params: {
       applySpecChange({
         ...spec,
         sort: { field: primary.field, direction: primary.direction },
+        sorts: rules,
       });
       const summary = `Updated the default sort behavior to set ${rules
         .map((r) => formatPlainSortRule(r.field, r.direction))

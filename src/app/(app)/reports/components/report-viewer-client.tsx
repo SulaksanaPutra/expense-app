@@ -224,7 +224,7 @@ export function ReportViewerClient({
               ? [
                   {
                     key: key as keyof typeof template.spec.filterControlTypes,
-                    label: key,
+                    label: template.spec.filterControlLabels?.[key as keyof typeof template.spec.filterControlTypes] ?? key,
                     control,
                     ...(key === "search" &&
                     template.spec.filterSearchFields?.length
@@ -240,8 +240,10 @@ export function ReportViewerClient({
         categories={state.categories}
         availableCategories={state.availableCategories}
         paidById={state.paidById}
+        paidByIds={state.paidByIds}
         availablePayers={state.availablePayers}
         splitMethod={state.splitMethod}
+        splitMethods={state.splitMethods}
         isLocked={state.isLocked}
         searchQuery={state.searchQuery}
         hasActiveOverrides={state.hasActiveOverrides}
@@ -251,7 +253,9 @@ export function ReportViewerClient({
         onDateToChange={state.setDateTo}
         onCategoriesChange={state.setCategories}
         onPaidByChange={state.setPaidById}
+        onPaidByIdsChange={state.setPaidByIds}
         onSplitMethodChange={state.setSplitMethod}
+        onSplitMethodsChange={state.setSplitMethods}
         onIsLockedChange={state.setIsLocked}
         onSearchChange={state.setSearchQuery}
         onReset={state.handleReset}
@@ -265,6 +269,7 @@ export function ReportViewerClient({
         entities={entities}
         sortField={state.sortField}
         sortDirection={state.sortDirection}
+        allowedSortFields={template.spec.allowedSortFields ?? undefined}
         onSortChange={state.handleSortChange}
         currentPage={state.page}
         totalPages={totalPages}

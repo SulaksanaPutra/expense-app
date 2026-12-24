@@ -51,8 +51,10 @@ export function useReportViewerState(params: {
   const defaultDateFrom = template.spec.filterDateFrom ?? "";
   const defaultDateTo = template.spec.filterDateTo ?? "";
   const defaultCategories = template.spec.filterCategories;
-  const defaultPaidById = template.spec.filterPaidByIds[0] ?? "";
-  const defaultSplitMethod = template.spec.filterSplitMethods[0] ?? "";
+  const defaultPaidByIds = template.spec.filterPaidByIds;
+  const defaultPaidById = defaultPaidByIds[0] ?? "";
+  const defaultSplitMethods = template.spec.filterSplitMethods;
+  const defaultSplitMethod = defaultSplitMethods[0] ?? "";
   const defaultIsLocked: boolean | null = template.spec.filterIsLocked ?? null;
   const defaultSearch = template.spec.filterSearch ?? "";
 
@@ -63,11 +65,13 @@ export function useReportViewerState(params: {
       dateTo: defaultDateTo,
       categories: defaultCategories,
       paidById: defaultPaidById,
+      paidByIds: defaultPaidByIds,
       splitMethod: defaultSplitMethod,
+      splitMethods: defaultSplitMethods,
       isLocked: defaultIsLocked,
       searchQuery: defaultSearch,
     }),
-    [defaultCategories, defaultDate, defaultDateFrom, defaultDateTo, defaultIsLocked, defaultPaidById, defaultSearch, defaultSplitMethod],
+    [defaultCategories, defaultDate, defaultDateFrom, defaultDateTo, defaultIsLocked, defaultPaidById, defaultPaidByIds, defaultSearch, defaultSplitMethod, defaultSplitMethods],
   );
 
   const clientSearch = React.useSyncExternalStore(
@@ -86,7 +90,9 @@ export function useReportViewerState(params: {
       dateTo: defaultDateTo,
       categories: defaultCategories,
       paidById: defaultPaidById,
+      paidByIds: defaultPaidByIds,
       splitMethod: defaultSplitMethod,
+      splitMethods: defaultSplitMethods,
       isLocked: defaultIsLocked,
       searchQuery: defaultSearch,
     }),
@@ -96,8 +102,10 @@ export function useReportViewerState(params: {
   const [dateFrom, setDateFrom] = React.useState<string>(initialUrlState.filters.dateFrom);
   const [dateTo, setDateTo] = React.useState<string>(initialUrlState.filters.dateTo);
   const [categories, setCategories] = React.useState<string[]>(initialUrlState.filters.categories);
-  const [paidById, setPaidById] = React.useState<string>(initialUrlState.filters.paidById);
-  const [splitMethod, setSplitMethod] = React.useState<string>(initialUrlState.filters.splitMethod);
+  const [paidByIds, setPaidByIds] = React.useState<string[]>(initialUrlState.filters.paidByIds);
+  const paidById = paidByIds[0] ?? "";
+  const [splitMethods, setSplitMethods] = React.useState<string[]>(initialUrlState.filters.splitMethods);
+  const splitMethod = splitMethods[0] ?? "";
   const [isLocked, setIsLocked] = React.useState<boolean | null>(initialUrlState.filters.isLocked);
   const [searchQuery, setSearchQuery] = React.useState<string>(initialUrlState.filters.searchQuery);
   const [debouncedSearchQuery, setDebouncedSearchQuery] = React.useState<string>(initialUrlState.filters.searchQuery);
@@ -122,8 +130,8 @@ export function useReportViewerState(params: {
       setDateFrom(hydrated.filters.dateFrom);
       setDateTo(hydrated.filters.dateTo);
       setCategories(hydrated.filters.categories);
-      setPaidById(hydrated.filters.paidById);
-      setSplitMethod(hydrated.filters.splitMethod);
+      setPaidByIds(hydrated.filters.paidByIds);
+      setSplitMethods(hydrated.filters.splitMethods);
       setIsLocked(hydrated.filters.isLocked);
       setSearchQuery(hydrated.filters.searchQuery);
       setDebouncedSearchQuery(hydrated.filters.searchQuery);
@@ -154,8 +162,8 @@ export function useReportViewerState(params: {
     setDateFrom(defaultDateFrom);
     setDateTo(defaultDateTo);
     setCategories(defaultCategories);
-    setPaidById(defaultPaidById);
-    setSplitMethod(defaultSplitMethod);
+    setPaidByIds(defaultPaidByIds);
+    setSplitMethods(defaultSplitMethods);
     setIsLocked(defaultIsLocked);
     setSearchQuery(defaultSearch);
     setDebouncedSearchQuery(defaultSearch);
@@ -228,7 +236,9 @@ export function useReportViewerState(params: {
         dateTo,
         categories,
         paidById,
+        paidByIds,
         splitMethod,
+        splitMethods,
         isLocked,
         searchQuery: overrides?.searchOverride ?? debouncedSearchQuery,
         sortField,
@@ -251,9 +261,11 @@ export function useReportViewerState(params: {
       page,
       pageSize,
       paidById,
+      paidByIds,
       sortDirection,
       sortField,
       splitMethod,
+      splitMethods,
     ],
   );
 
@@ -266,13 +278,15 @@ export function useReportViewerState(params: {
         dateTo,
         categories,
         paidById,
+        paidByIds,
         splitMethod,
+        splitMethods,
         isLocked,
         searchQuery: searchOverride ?? debouncedSearchQuery,
         sortField,
         sortDirection,
       }),
-    [categories, date, dateFrom, dateTo, debouncedSearchQuery, isLocked, paidById, sortDirection, sortField, splitMethod, template.spec],
+    [categories, date, dateFrom, dateTo, debouncedSearchQuery, isLocked, paidById, paidByIds, sortDirection, sortField, splitMethod, splitMethods, template.spec],
   );
 
   const currentSpecKey = React.useMemo(
@@ -288,7 +302,9 @@ export function useReportViewerState(params: {
         dateTo,
         categories,
         paidById,
+        paidByIds,
         splitMethod,
+        splitMethods,
         isLocked,
         searchQuery: debouncedSearchQuery,
         sortField,
@@ -309,9 +325,11 @@ export function useReportViewerState(params: {
       page,
       pageSize,
       paidById,
+      paidByIds,
       sortDirection,
       sortField,
       splitMethod,
+      splitMethods,
       template.id,
       template.updatedAt,
     ],
@@ -329,7 +347,9 @@ export function useReportViewerState(params: {
       dateTo: initialUrlState.filters.dateTo,
       categories: initialUrlState.filters.categories,
       paidById: initialUrlState.filters.paidById,
+      paidByIds: initialUrlState.filters.paidByIds,
       splitMethod: initialUrlState.filters.splitMethod,
+      splitMethods: initialUrlState.filters.splitMethods,
       isLocked: initialUrlState.filters.isLocked,
       searchQuery: initialUrlState.filters.searchQuery,
       sortField: template.spec.sortField,
@@ -451,10 +471,10 @@ export function useReportViewerState(params: {
     if (typeof window === "undefined" || !shouldSyncUrl) return null;
     return buildReportFilterUrl(
       window.location.href,
-      { date, dateFrom, dateTo, categories, paidById, splitMethod, isLocked, searchQuery: debouncedSearchQuery },
+      { date, dateFrom, dateTo, categories, paidById, paidByIds, splitMethod, splitMethods, isLocked, searchQuery: debouncedSearchQuery },
       filterDefaults,
     );
-  }, [categories, date, dateFrom, dateTo, debouncedSearchQuery, filterDefaults, isLocked, paidById, shouldSyncUrl, splitMethod]);
+  }, [categories, date, dateFrom, dateTo, debouncedSearchQuery, filterDefaults, isLocked, paidById, paidByIds, shouldSyncUrl, splitMethod, splitMethods]);
 
   const subscribeFilterUrl = React.useCallback(() => {
     if (typeof window === "undefined" || filterUrl === null) {
@@ -479,8 +499,8 @@ export function useReportViewerState(params: {
         : null);
 
   const hasActiveOverrides = React.useMemo(
-    () => !areReportInlineFiltersEqual({ date, dateFrom, dateTo, categories, paidById, splitMethod, isLocked, searchQuery }, filterDefaults),
-    [categories, date, dateFrom, dateTo, filterDefaults, isLocked, paidById, searchQuery, splitMethod],
+    () => !areReportInlineFiltersEqual({ date, dateFrom, dateTo, categories, paidById, paidByIds, splitMethod, splitMethods, isLocked, searchQuery }, filterDefaults),
+    [categories, date, dateFrom, dateTo, filterDefaults, isLocked, paidById, paidByIds, searchQuery, splitMethod, splitMethods],
   );
 
   const handleReset = React.useCallback(() => {
@@ -489,15 +509,15 @@ export function useReportViewerState(params: {
     setDateFrom(defaultDateFrom);
     setDateTo(defaultDateTo);
     setCategories(defaultCategories);
-    setPaidById(defaultPaidById);
-    setSplitMethod(defaultSplitMethod);
+    setPaidByIds(defaultPaidByIds);
+    setSplitMethods(defaultSplitMethods);
     setIsLocked(defaultIsLocked);
     setSearchQuery(defaultSearch);
     setDebouncedSearchQuery(defaultSearch);
     setErrorMessage(null);
     setPage(1);
     setResetVersion((v) => v + 1);
-  }, [clearSearchDebounceTimer, defaultCategories, defaultDate, defaultDateFrom, defaultDateTo, defaultIsLocked, defaultPaidById, defaultSearch, defaultSplitMethod]);
+  }, [clearSearchDebounceTimer, defaultCategories, defaultDate, defaultDateFrom, defaultDateTo, defaultIsLocked, defaultPaidByIds, defaultSearch, defaultSplitMethods]);
 
   const handleSortChange = React.useCallback(
     (field: string) => {
@@ -693,7 +713,9 @@ export function useReportViewerState(params: {
     dateTo,
     categories,
     paidById,
+    paidByIds,
     splitMethod,
+    splitMethods,
     isLocked,
     searchQuery,
     sortField,
@@ -725,11 +747,19 @@ export function useReportViewerState(params: {
       setPage(1);
     },
     setPaidById: (next: string) => {
-      setPaidById(next);
+      setPaidByIds(next ? [next] : []);
+      setPage(1);
+    },
+    setPaidByIds: (next: string[]) => {
+      setPaidByIds(next);
       setPage(1);
     },
     setSplitMethod: (next: string) => {
-      setSplitMethod(next);
+      setSplitMethods(next ? [next] : []);
+      setPage(1);
+    },
+    setSplitMethods: (next: string[]) => {
+      setSplitMethods(next);
       setPage(1);
     },
     setIsLocked: (next: boolean | null) => {

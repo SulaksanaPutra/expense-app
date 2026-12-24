@@ -272,6 +272,52 @@ async function create(
               field: REPORT_SORT_FIELD.EXPENSE_DATE,
               direction: REPORT_SORT_DIRECTION.DESC,
             }),
+          sorts: z
+            .array(
+              z
+                .object({
+                  field: z.enum([
+                    REPORT_SORT_FIELD.EXPENSE_DATE,
+                    REPORT_SORT_FIELD.AMOUNT_CENTS,
+                    REPORT_SORT_FIELD.CATEGORY,
+                    REPORT_SORT_FIELD.DESCRIPTION,
+                    REPORT_SORT_FIELD.CYCLE_SLUG,
+                    REPORT_SORT_FIELD.SPLIT_METHOD,
+                    REPORT_SORT_FIELD.IS_LOCKED,
+                    REPORT_SORT_FIELD.CURRENCY,
+                    REPORT_SORT_FIELD.SUM_AMOUNT,
+                    REPORT_SORT_FIELD.COUNT,
+                    REPORT_SORT_FIELD.AVG_AMOUNT,
+                    REPORT_SORT_FIELD.MAX_EXPENSE_DATE,
+                  ]),
+                  direction: z.enum([
+                    REPORT_SORT_DIRECTION.ASC,
+                    REPORT_SORT_DIRECTION.DESC,
+                  ]),
+                })
+                .strict(),
+            )
+            .max(12)
+            .optional(),
+          allowedSortFields: z
+            .array(
+              z.enum([
+                REPORT_SORT_FIELD.EXPENSE_DATE,
+                REPORT_SORT_FIELD.AMOUNT_CENTS,
+                REPORT_SORT_FIELD.CATEGORY,
+                REPORT_SORT_FIELD.DESCRIPTION,
+                REPORT_SORT_FIELD.CYCLE_SLUG,
+                REPORT_SORT_FIELD.SPLIT_METHOD,
+                REPORT_SORT_FIELD.IS_LOCKED,
+                REPORT_SORT_FIELD.CURRENCY,
+                REPORT_SORT_FIELD.SUM_AMOUNT,
+                REPORT_SORT_FIELD.COUNT,
+                REPORT_SORT_FIELD.AVG_AMOUNT,
+                REPORT_SORT_FIELD.MAX_EXPENSE_DATE,
+              ]),
+            )
+            .max(12)
+            .optional(),
         })
         .strict()
         .refine(
@@ -470,6 +516,52 @@ async function update(
                 field: REPORT_SORT_FIELD.EXPENSE_DATE,
                 direction: REPORT_SORT_DIRECTION.DESC,
               }),
+            sorts: z
+              .array(
+                z
+                  .object({
+                    field: z.enum([
+                      REPORT_SORT_FIELD.EXPENSE_DATE,
+                      REPORT_SORT_FIELD.AMOUNT_CENTS,
+                      REPORT_SORT_FIELD.CATEGORY,
+                      REPORT_SORT_FIELD.DESCRIPTION,
+                      REPORT_SORT_FIELD.CYCLE_SLUG,
+                      REPORT_SORT_FIELD.SPLIT_METHOD,
+                      REPORT_SORT_FIELD.IS_LOCKED,
+                      REPORT_SORT_FIELD.CURRENCY,
+                      REPORT_SORT_FIELD.SUM_AMOUNT,
+                      REPORT_SORT_FIELD.COUNT,
+                      REPORT_SORT_FIELD.AVG_AMOUNT,
+                      REPORT_SORT_FIELD.MAX_EXPENSE_DATE,
+                    ]),
+                    direction: z.enum([
+                      REPORT_SORT_DIRECTION.ASC,
+                      REPORT_SORT_DIRECTION.DESC,
+                    ]),
+                  })
+                  .strict(),
+              )
+              .max(12)
+              .optional(),
+            allowedSortFields: z
+              .array(
+                z.enum([
+                  REPORT_SORT_FIELD.EXPENSE_DATE,
+                  REPORT_SORT_FIELD.AMOUNT_CENTS,
+                  REPORT_SORT_FIELD.CATEGORY,
+                  REPORT_SORT_FIELD.DESCRIPTION,
+                  REPORT_SORT_FIELD.CYCLE_SLUG,
+                  REPORT_SORT_FIELD.SPLIT_METHOD,
+                  REPORT_SORT_FIELD.IS_LOCKED,
+                  REPORT_SORT_FIELD.CURRENCY,
+                  REPORT_SORT_FIELD.SUM_AMOUNT,
+                  REPORT_SORT_FIELD.COUNT,
+                  REPORT_SORT_FIELD.AVG_AMOUNT,
+                  REPORT_SORT_FIELD.MAX_EXPENSE_DATE,
+                ]),
+              )
+              .max(12)
+              .optional(),
           })
           .strict()
           .refine(

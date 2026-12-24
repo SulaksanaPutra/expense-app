@@ -10,6 +10,7 @@ import {
   deriveReportFilters,
   type ReportSpec,
 } from "@/lib/transform/report-dataset-registry";
+import { sortReportRowsByRules } from "@/lib/transform/report-sample-preview";
 import {
   getDefaultAnchorCycleSlug,
   resolveTimeWindowCycles,
@@ -464,6 +465,10 @@ export async function executeLiveReportQuery(
       },
     ),
   ];
+
+  if (spec.sorts && spec.sorts.length > 1) {
+    sortReportRowsByRules(rows, spec.sorts);
+  }
 
   const effectiveTotal =
     rpcResult.truncated && spec.groupBy.length > 0

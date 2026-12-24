@@ -62,7 +62,10 @@ export function toReportSpecRequest(
     return [
       {
         key: typedKey,
-        label: FILTER_CONTROL_DEFAULT_LABELS[key] ?? key,
+        label:
+          spec.filterControlLabels?.[typedKey] ??
+          FILTER_CONTROL_DEFAULT_LABELS[key] ??
+          key,
         control,
         ...(typedKey === "search" && spec.filterSearchFields?.length
           ? { searchFields: [...spec.filterSearchFields] }
@@ -96,6 +99,17 @@ export function toReportSpecRequest(
     },
     filterControls,
     sort: { field: spec.sortField, direction: spec.sortDirection },
+    ...(spec.sortFields?.length && spec.sortDirections?.length
+      ? {
+          sorts: spec.sortFields.map((field, idx) => ({
+            field,
+            direction: spec.sortDirections?.[idx] ?? spec.sortDirection,
+          })),
+        }
+      : {}),
+    ...(spec.allowedSortFields !== undefined && spec.allowedSortFields !== null
+      ? { allowedSortFields: [...spec.allowedSortFields] }
+      : {}),
     icon: spec.icon,
     iconColor: spec.iconColor,
   };
