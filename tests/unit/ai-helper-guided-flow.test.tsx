@@ -620,21 +620,89 @@ describe("hydrateGuidedFlow", () => {
     const r1 = advanceGuidedFlow(r0.nextSession!, GROUP_ID, allGroupsSnapshot);
     expect(r1.nextSession?.stepIndex).toBe(0);
     const r2 = advanceGuidedFlow(r1.nextSession!, "Jhon wick", allGroupsSnapshot);
+    expect(r2.nextSession?.stepIndex).toBe(1);
     const r3 = advanceGuidedFlow(r2.nextSession!, "30", allGroupsSnapshot);
-    const r4 = advanceGuidedFlow(r3.nextSession!, "Groceries", allGroupsSnapshot);
-    const r5 = advanceGuidedFlow(r4.nextSession!, "2026-12-23", allGroupsSnapshot);
+    // Category was already pre-filled ("Groceries"), so it skips step 2 to Date (step 3)
+    expect(r3.nextSession?.stepIndex).toBe(3);
+    const r4 = advanceGuidedFlow(r3.nextSession!, "2026-12-23", allGroupsSnapshot);
 
-    expect(r5.nextSession).toBeNull();
-    expect(r5.reply.kind).toBe("ACTION_PROPOSAL");
-    expect(r5.reply.actionProposal?.actionType).toBe(
+    expect(r4.nextSession).toBeNull();
+    expect(r4.reply.kind).toBe("ACTION_PROPOSAL");
+    expect(r4.reply.actionProposal?.actionType).toBe(
       HELPER_ACTION_TYPE.CREATE_EXPENSE,
     );
-    const payload = JSON.parse(r5.reply.actionProposal?.payloadJson ?? "{}");
+    const payload = JSON.parse(r4.reply.actionProposal?.payloadJson ?? "{}");
     expect(payload.groupId).toBe(GROUP_ID);
     expect(payload.description).toBe("Jhon wick");
     expect(payload.amountCents).toBe(3000);
     expect(payload.category).toBe("Groceries");
     expect(payload.expenseDate).toBe("2026-12-23");
+  });
+
+  it("maps merchant/vendor/date aliases and group names in CREATE_EXPENSE hydration and skips already-filled steps", () => {
+    const allGroupsSnapshot: HelperPageSnapshotRequest = {
+      ...makeSnapshot(),
+      activeGroupId: null,
+      activeGroupName: null,
+      groups: [
+        { id: GROUP_ID, name: "Trip to Bali", status: "ACTIVE" },
+      ],
+    };
+
+    const r0 = hydrateGuidedFlow(
+      "CREATE_EXPENSE",
+      { merchantName: "John Wick", category: "Groceries", date: "2026-12-24" },
+      allGroupsSnapshot,
+    );
+    expect(r0.nextSession?.stepIndex).toBe(-1);
+    expect(r0.nextSession?.values).toMatchObject({
+      description: "John Wick",
+      category: "Groceries",
+      expenseDate: "2026-12-24",
+    });
+
+    // Picking the split group skips Merchant (already filled) and jumps to Amount
+    const r1 = advanceGuidedFlow(r0.nextSession!, GROUP_ID, allGroupsSnapshot);
+    expect(r1.nextSession?.stepIndex).toBe(1);
+    expect(r1.promptMeta?.fieldLabel).toBe("Amount");
+
+    // Entering amount skips Category & Date (already filled) and emits ACTION_PROPOSAL
+    const r2 = advanceGuidedFlow(r1.nextSession!, "45.00", allGroupsSnapshot);
+    expect(r2.nextSession).toBeNull();
+    expect(r2.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+    expect(
+      JSON.parse(r2.reply.actionProposal?.payloadJson ?? "{}"),
+    ).toMatchObject({
+      groupId: GROUP_ID,
+      description: "John Wick",
+      amountCents: 4500,
+      category: "Groceries",
+      expenseDate: "2026-12-24",
+    });
+
+    // Matching group by name (instead of UUID) + vendor alias resolves immediately when complete
+    const byName = hydrateGuidedFlow(
+      "CREATE_EXPENSE",
+      {
+        groupName: "Trip to Bali",
+        vendor: "Whole Foods",
+        amount: "19.50",
+        category: "Groceries",
+        expenseDate: "2026-12-24",
+      },
+      allGroupsSnapshot,
+    );
+    expect(byName.nextSession).toBeNull();
+    expect(byName.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+    expect(
+      JSON.parse(byName.reply.actionProposal?.payloadJson ?? "{}"),
+    ).toMatchObject({
+      groupId: GROUP_ID,
+      description: "Whole Foods",
+      amountCents: 1950,
+      category: "Groceries",
+      expenseDate: "2026-12-24",
+    });
   });
 
   it("respects preconditions such as locked cycle on CREATE_EXPENSE", () => {

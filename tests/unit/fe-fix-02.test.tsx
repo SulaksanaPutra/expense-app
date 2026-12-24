@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardExpenseDetailModal } from "@/app/(app)/dashboard/components/dashboard-expense-detail-modal";
@@ -40,6 +40,7 @@ describe("FE-FIX-02 regression tests", () => {
   });
 
   afterEach(() => {
+    cleanup();
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
@@ -178,5 +179,58 @@ describe("FE-FIX-02 regression tests", () => {
       ok: false,
       error: "Unable to close and lock this billing cycle.",
     });
+  });
+
+  it("throttles repeated focus and visibilitychange syncs within cooldown in useShellRealtime", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-24T12:00:00.000Z"));
+    const queryClient = new QueryClient();
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    globalThis.fetch = fetchMock;
+
+    function TestHarness() {
+      useShellRealtime({
+        activeGroupId: "grp-1",
+        isOnline: true,
+        userId: "usr-1",
+        onRefresh: vi.fn(),
+        onNotificationsSynced: vi.fn(),
+      });
+      return null;
+    }
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TestHarness />
+      </QueryClientProvider>,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const initialCalls = fetchMock.mock.calls.length;
+    expect(initialCalls).toBe(1);
+
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+      await Promise.resolve();
+    });
+    expect(fetchMock.mock.calls.length).toBe(initialCalls);
+
+    await act(async () => {
+      vi.advanceTimersByTime(15_000);
+      window.dispatchEvent(new Event("focus"));
+      await Promise.resolve();
+    });
+    expect(fetchMock.mock.calls.length).toBe(initialCalls + 1);
+    vi.useRealTimers();
   });
 });

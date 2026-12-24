@@ -83,6 +83,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     cleanup();
     vi.restoreAllMocks();
   });
@@ -244,6 +245,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
   );
 
   it("triggers live ledger refresh, custom event, and GET /api/notifications on window focus when single-domain sync detects changes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     let expensesSyncCount = 0;
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
@@ -302,6 +304,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     window.addEventListener(REALTIME_LEDGER_CHANGE_EVENT, listener);
 
     act(() => {
+      vi.advanceTimersByTime(15_000);
       window.dispatchEvent(new Event("focus"));
     });
 
@@ -324,6 +327,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
   });
 
   it("clears stale synced notifications when GET /api/notifications returns 404", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     let notifCallCount = 0;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input.toString();
@@ -377,6 +381,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     expect(screen.getByTestId("notification-unread-dot")).toBeInTheDocument();
 
     act(() => {
+      vi.advanceTimersByTime(15_000);
       window.dispatchEvent(new Event("focus"));
     });
 
@@ -391,6 +396,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
   });
 
   it("handles 404 from live sync endpoints cleanly without logging errors or breaking subsequent sync", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     let notifCallCount = 0;
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -444,6 +450,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     expect(refreshMock).not.toHaveBeenCalled();
 
     act(() => {
+      vi.advanceTimersByTime(15_000);
       window.dispatchEvent(new Event("focus"));
     });
 

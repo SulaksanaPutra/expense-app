@@ -701,20 +701,41 @@ function hydrateCreateFlowInternal(
     const hasValidActiveGroup = Boolean(
       snapshot.activeGroupId && UUID_RE.test(snapshot.activeGroupId),
     );
-    const rawGroupId = (partialValues.groupId ?? "").trim();
-    const matchedGroup = rawGroupId
-      ? (snapshot.groups ?? []).find(
-          (g) => g.status !== "ARCHIVED" && g.id === rawGroupId,
+    const rawGroup = (
+      [
+        partialValues.groupId,
+        partialValues.groupName,
+        partialValues.group,
+      ].find((v) => Boolean(v && v.trim())) ?? ""
+    ).trim();
+    const selectableGroups = (snapshot.groups ?? []).filter(
+      (g) => g.status !== "ARCHIVED",
+    );
+    const matchedGroupOption = rawGroup
+      ? matchHelperFlowOption(
+          rawGroup,
+          selectableGroups.map((g) => ({ label: g.name, value: g.id })),
+          true,
         )
       : null;
-    if (matchedGroup) {
-      normalized.groupId = matchedGroup.id;
-      normalized.groupName = matchedGroup.name;
+    if (matchedGroupOption) {
+      normalized.groupId = matchedGroupOption.value;
+      normalized.groupName = matchedGroupOption.label;
     } else if (!hasValidActiveGroup) {
       firstMissingStep = -1;
     }
 
-    const rawDesc = (partialValues.description ?? "").trim();
+    const rawDesc = (
+      [
+        partialValues.description,
+        partialValues.merchant,
+        partialValues.merchantName,
+        partialValues.merchant_name,
+        partialValues.vendor,
+        partialValues.store,
+        partialValues.title,
+      ].find((v) => Boolean(v && v.trim())) ?? ""
+    ).trim();
     if (rawDesc.length >= 2 && rawDesc.length <= 120) {
       normalized.description = rawDesc;
     } else {
@@ -752,7 +773,11 @@ function hydrateCreateFlowInternal(
       firstMissingStep ??= 2;
     }
 
-    const dateRaw = (partialValues.expenseDate ?? "").trim();
+    const dateRaw = (
+      [partialValues.expenseDate, partialValues.date].find((v) =>
+        Boolean(v && v.trim()),
+      ) ?? ""
+    ).trim();
     if (dateRaw && isValidHelperIsoDate(dateRaw)) {
       normalized.expenseDate = dateRaw;
     } else {
@@ -770,6 +795,7 @@ function hydrateCreateFlowInternal(
       pageId: snapshot.pageId,
       stepIndex: initialStepIndex,
       values: normalized,
+      ...(startAtStepZero ? { reviewAllSteps: true } : {}),
     };
 
     if (!startAtStepZero && firstMissingStep === null && amountCents !== null) {
@@ -1312,6 +1338,95 @@ export function advanceGuidedFlow(
     return abortReply("Cancelled. What would you like to do next?");
 
   if (session.action === "CREATE_EXPENSE") {
+    const advanceExpense = (
+      updates: Record<string, string>,
+    ): GuidedFlowStepResult => {
+      const mergedValues = { ...session.values, ...updates };
+      let targetStep = session.stepIndex + 1;
+      if (!session.reviewAllSteps) {
+        while (targetStep <= 3) {
+          if (targetStep === 0 && mergedValues.description) {
+            targetStep += 1;
+            continue;
+          }
+          if (targetStep === 1 && mergedValues.amountCents) {
+            targetStep += 1;
+            continue;
+          }
+          if (targetStep === 2 && mergedValues.category) {
+            targetStep += 1;
+            continue;
+          }
+          if (targetStep === 3 && mergedValues.expenseDate) {
+            targetStep += 1;
+            continue;
+          }
+          break;
+        }
+      }
+      if (targetStep > 3) {
+        const amountCents = Number(mergedValues.amountCents);
+        const description = mergedValues.description ?? "";
+        const category = mergedValues.category ?? "General";
+        const chosenDate = mergedValues.expenseDate ?? todayIso();
+        const groupId = mergedValues.groupId ?? snapshot.activeGroupId ?? "";
+        const effectiveSnapshot =
+          mergedValues.groupId && !snapshot.activeGroupId
+            ? {
+                ...snapshot,
+                activeGroupId: mergedValues.groupId,
+                activeGroupName:
+                  mergedValues.groupName ?? snapshot.activeGroupName,
+              }
+            : snapshot;
+        return finalizeProposal(
+          { ...session, values: mergedValues },
+          effectiveSnapshot,
+          {
+            groupId,
+            description,
+            category,
+            amountCents,
+            expenseDate: chosenDate,
+          },
+          [
+            {
+              label: "Group",
+              value:
+                mergedValues.groupName ?? snapshot.activeGroupName ?? groupId,
+            },
+            { label: "Description", value: description },
+            {
+              label: "Category",
+              value: mergedValues.categoryLabel ?? category,
+            },
+            {
+              label: "Amount",
+              value: formatHelperMinorUnits(amountCents, snapshot.currency),
+            },
+            { label: "Date", value: chosenDate },
+          ],
+          "Review this expense proposal and confirm to save it.",
+        );
+      }
+      const updated: GuidedFlowSession = {
+        ...session,
+        stepIndex: targetStep,
+        values: mergedValues,
+      };
+      const { meta, message } = stepPrompt(
+        updated.action,
+        updated.stepIndex,
+        snapshot,
+        mergedValues,
+      );
+      return {
+        reply: makeHelperExplanation(message),
+        nextSession: updated,
+        promptMeta: meta,
+      };
+    };
+
     if (session.stepIndex === -1) {
       const groupOptions = (snapshot.groups ?? [])
         .filter((g) => g.status !== "ARCHIVED")
@@ -1323,11 +1438,7 @@ export function advanceGuidedFlow(
             snapshot,
             "Choose one of the listed split groups",
           )
-        : nextStep(
-            session,
-            { groupId: matched.value, groupName: matched.label },
-            snapshot,
-          );
+        : advanceExpense({ groupId: matched.value, groupName: matched.label });
     }
     if (session.stepIndex === 0)
       return trimmed.length < 2 || trimmed.length > 120
@@ -1336,7 +1447,7 @@ export function advanceGuidedFlow(
             snapshot,
             "Enter a description between 2 and 120 characters",
           )
-        : nextStep(session, { description: trimmed }, snapshot);
+        : advanceExpense({ description: trimmed });
     if (session.stepIndex === 1) {
       const amountCents = parseStrictMinorUnits(
         trimmed,
@@ -1349,7 +1460,7 @@ export function advanceGuidedFlow(
             snapshot,
             "Enter a positive amount like 42.50",
           )
-        : nextStep(session, { amountCents: String(amountCents) }, snapshot);
+        : advanceExpense({ amountCents: String(amountCents) });
     }
     if (session.stepIndex === 2) {
       const matched = matchHelperFlowOption(trimmed, EXPENSE_CATEGORY_OPTIONS);
@@ -1359,11 +1470,10 @@ export function advanceGuidedFlow(
             snapshot,
             "Choose one of the listed categories",
           )
-        : nextStep(
-            session,
-            { category: matched.value, categoryLabel: matched.label },
-            snapshot,
-          );
+        : advanceExpense({
+            category: matched.value,
+            categoryLabel: matched.label,
+          });
     }
     const chosenDate = trimmed || todayIso();
     if (!isValidHelperIsoDate(chosenDate)) {
@@ -1373,38 +1483,7 @@ export function advanceGuidedFlow(
         "Choose a valid calendar date",
       );
     }
-    const amountCents = Number(session.values.amountCents);
-    const description = session.values.description ?? "";
-    const category = session.values.category ?? "General";
-    const groupId = session.values.groupId ?? snapshot.activeGroupId ?? "";
-    const effectiveSnapshot =
-      session.values.groupId && !snapshot.activeGroupId
-        ? {
-            ...snapshot,
-            activeGroupId: session.values.groupId,
-            activeGroupName: session.values.groupName ?? snapshot.activeGroupName,
-          }
-        : snapshot;
-    return finalizeProposal(
-      session,
-      effectiveSnapshot,
-      { groupId, description, category, amountCents, expenseDate: chosenDate },
-      [
-        {
-          label: "Group",
-          value:
-            session.values.groupName ?? snapshot.activeGroupName ?? groupId,
-        },
-        { label: "Description", value: description },
-        { label: "Category", value: session.values.categoryLabel ?? category },
-        {
-          label: "Amount",
-          value: formatHelperMinorUnits(amountCents, snapshot.currency),
-        },
-        { label: "Date", value: chosenDate },
-      ],
-      "Review this expense proposal and confirm to save it.",
-    );
+    return advanceExpense({ expenseDate: chosenDate });
   }
 
   if (session.action === "CREATE_EXPENSE_ADJUSTMENT") {

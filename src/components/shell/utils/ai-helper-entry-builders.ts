@@ -102,6 +102,7 @@ export function resolveGeminiGuidedHandoff(
 ): {
   nextSession: GuidedFlowSession | null;
   nextPromptMeta: GuidedFlowPromptMeta | null;
+  resolvedReply: AssistantChatEntry["resource"] | null;
 } {
   const handoff = result.data.guidedFormHandoff;
   const parsedValues =
@@ -118,8 +119,19 @@ export function resolveGeminiGuidedHandoff(
       return {
         nextSession: hydrated.nextSession,
         nextPromptMeta: hydrated.promptMeta,
+        resolvedReply: null,
+      };
+    }
+    if (
+      hydrated.reply.kind === "ACTION_PROPOSAL" &&
+      hydrated.reply.actionProposal
+    ) {
+      return {
+        nextSession: null,
+        nextPromptMeta: null,
+        resolvedReply: hydrated.reply,
       };
     }
   }
-  return { nextSession: null, nextPromptMeta: null };
+  return { nextSession: null, nextPromptMeta: null, resolvedReply: null };
 }

@@ -413,13 +413,15 @@ export function FloatingAiHelper() {
         setFallbackReason(result.fallbackReason);
         setReconnectFeedback(null);
 
+        let effectiveResource = result.data;
         if (result.responseSource === HELPER_RESPONSE_SOURCE.GEMINI) {
-          const { nextSession, nextPromptMeta } = resolveGeminiGuidedHandoff(
-            result,
-            effectiveSnapshot,
-          );
+          const { nextSession, nextPromptMeta, resolvedReply } =
+            resolveGeminiGuidedHandoff(result, effectiveSnapshot);
           setGuidedSession(nextSession);
           setGuidedPromptMeta(nextPromptMeta);
+          if (resolvedReply) {
+            effectiveResource = resolvedReply;
+          }
         } else {
           setGuidedSession(result.nextGuidedSession);
           setGuidedPromptMeta(result.guidedPromptMeta);
@@ -434,12 +436,13 @@ export function FloatingAiHelper() {
         const isRetweakCancel =
           Boolean(activeProposalEntry) &&
           result.responseSource === HELPER_RESPONSE_SOURCE.INTERNAL &&
-          result.data.kind === "EXPLANATION" &&
-          result.data.message === "Cancelled. What would you like to do next?";
+          effectiveResource.kind === "EXPLANATION" &&
+          effectiveResource.message ===
+            "Cancelled. What would you like to do next?";
 
         const supersededProposalId =
           activeProposalEntry &&
-          (result.data.kind === "ACTION_PROPOSAL" || isRetweakCancel)
+          (effectiveResource.kind === "ACTION_PROPOSAL" || isRetweakCancel)
             ? activeProposalEntry.id
             : null;
 
@@ -447,7 +450,11 @@ export function FloatingAiHelper() {
           ...(supersededProposalId
             ? patchProposalChatEntries(prev, supersededProposalId, "CANCELLED")
             : prev),
-          buildAssistantChatEntry(reqSeq, result.data, result.responseSource),
+          buildAssistantChatEntry(
+            reqSeq,
+            effectiveResource,
+            result.responseSource,
+          ),
         ]);
       } finally {
         if (activeAbortRef.current === abortController) {

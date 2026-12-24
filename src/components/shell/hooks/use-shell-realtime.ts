@@ -13,6 +13,7 @@ import { fetchJsonOrEmptyList, HttpRequestError } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 const getNoopSnapshot = () => 0;
+const FOCUS_SYNC_COOLDOWN_MS = 15_000;
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
@@ -92,6 +93,8 @@ export function useShellRealtime({
   const lastLedgerUpdatedAtRef = React.useRef<string | null>(null);
   const rateLimitUntilMsRef = React.useRef(0);
   const rateLimitStreakRef = React.useRef(0);
+  const lastSyncAttemptMsRef = React.useRef(0);
+  const isSyncInFlightRef = React.useRef(false);
   const onRefreshRef = React.useRef(onRefresh);
   const onNotificationsSyncedRef = React.useRef(onNotificationsSynced);
 
@@ -136,7 +139,6 @@ export function useShellRealtime({
     let active = true;
     let refreshTimer: number | null = null;
     let pollTimer: number | null = null;
-    let notifAbortController: AbortController | null = null;
     let eventsAbortController: AbortController | null = null;
 
     const scheduleRefresh = () => {
@@ -157,61 +159,6 @@ export function useShellRealtime({
         pendingRefreshRef.current = false;
         onRefreshRef.current();
       }, 350);
-    };
-
-    const syncNotificationsFromApi = async () => {
-      if (!active || typeof fetch !== "function") return;
-      if (Date.now() < rateLimitUntilMsRef.current) return;
-      notifAbortController?.abort();
-      notifAbortController = new AbortController();
-      try {
-        const payload = await fetchJsonOrEmptyList<{
-          data: Record<string, unknown>[];
-        }>("/api/notifications", {
-          cache: "no-store",
-          signal: notifAbortController.signal,
-        });
-        rateLimitStreakRef.current = 0;
-        rateLimitUntilMsRef.current = 0;
-        if (!active || !Array.isArray(payload.data)) return;
-        const mapped = payload.data
-          .map(normalizeRealtimeNotificationPayload)
-          .filter(
-            (
-              item,
-            ): item is Pick<
-              NotificationResource,
-              "id" | "title" | "description" | "timestamp" | "unread"
-            > &
-              Partial<
-                Pick<
-                  NotificationResource,
-                  | "createdAt"
-                  | "isRead"
-                  | "href"
-                  | "type"
-                  | "deltaCents"
-                  | "currency"
-                >
-              > => item !== null,
-          );
-        onNotificationsSyncedRef.current(mapped);
-      } catch (err) {
-        if (isAbortError(err)) return;
-        if (err instanceof HttpRequestError && err.status === 429) {
-          rateLimitStreakRef.current += 1;
-          const backoffMs = getRateLimitBackoffMs(
-            err,
-            rateLimitStreakRef.current,
-          );
-          rateLimitUntilMsRef.current = Date.now() + backoffMs;
-          console.warn(
-            `[shell-realtime] Notification sync rate-limited; backing off ${Math.ceil(backoffMs / 1000)}s.`,
-          );
-          return;
-        }
-        console.error("[shell-realtime] Notification sync failed:", err);
-      }
     };
 
     const dispatchLedgerChange = (groupId: string | null) => {
@@ -236,8 +183,12 @@ export function useShellRealtime({
     const syncLiveEvents = async (options?: { forceCatchup?: boolean }) => {
       if (!active || typeof fetch !== "function") return;
       if (Date.now() < rateLimitUntilMsRef.current) return;
+      if (!options?.forceCatchup && isSyncInFlightRef.current) return;
+      lastSyncAttemptMsRef.current = Date.now();
+      isSyncInFlightRef.current = true;
       eventsAbortController?.abort();
-      eventsAbortController = new AbortController();
+      const localAbortController = new AbortController();
+      eventsAbortController = localAbortController;
       try {
         const trimmedGroupId = activeGroupId.trim();
         const scopedGroupId =
@@ -246,7 +197,7 @@ export function useShellRealtime({
             : null;
         const requestInit: RequestInit = {
           cache: "no-store",
-          signal: eventsAbortController.signal,
+          signal: localAbortController.signal,
         };
         const currentPathname =
           routerPathname ||
@@ -406,7 +357,19 @@ export function useShellRealtime({
           return;
         }
         console.error("[shell-realtime] Live event sync failed:", err);
+      } finally {
+        if (eventsAbortController === localAbortController) {
+          isSyncInFlightRef.current = false;
+        }
       }
+    };
+
+    const syncLiveEventsIfStale = () => {
+      if (isSyncInFlightRef.current) return;
+      if (Date.now() - lastSyncAttemptMsRef.current < FOCUS_SYNC_COOLDOWN_MS) {
+        return;
+      }
+      void syncLiveEvents();
     };
 
     const handleFocus = () => {
@@ -415,7 +378,7 @@ export function useShellRealtime({
         pendingRefreshRef.current = false;
         onRefreshRef.current();
       }
-      void syncLiveEvents();
+      syncLiveEventsIfStale();
     };
 
     const handleVisibilityChange = () => {
@@ -425,7 +388,7 @@ export function useShellRealtime({
           pendingRefreshRef.current = false;
           onRefreshRef.current();
         }
-        void syncLiveEvents();
+        syncLiveEventsIfStale();
       }
     };
 
@@ -440,7 +403,6 @@ export function useShellRealtime({
     needsCatchupRef.current = false;
     if (wasOffline) {
       void syncLiveEvents({ forceCatchup: true });
-      void syncNotificationsFromApi();
     } else {
       void syncLiveEvents();
     }
@@ -458,7 +420,7 @@ export function useShellRealtime({
 
     return () => {
       active = false;
-      notifAbortController?.abort();
+      isSyncInFlightRef.current = false;
       eventsAbortController?.abort();
       if (refreshTimer !== null) {
         window.clearTimeout(refreshTimer);

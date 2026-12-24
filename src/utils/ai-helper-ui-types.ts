@@ -120,6 +120,7 @@ export interface GuidedFlowSession {
   pageId: string;
   stepIndex: number;
   values: Record<string, string>;
+  reviewAllSteps?: boolean;
 }
 
 export interface GuidedFlowStepResult {
