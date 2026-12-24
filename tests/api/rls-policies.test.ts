@@ -404,18 +404,38 @@ describe.skipIf(!SHOULD_RUN_REAL_DB)(
       let guestId: string | undefined;
 
       beforeAll(async () => {
-        const guestCreate = await apiFetch<
-          Array<{ user_id?: string }> | { user_id?: string }
-        >("/rest/v1/rpc/create_group_guest_member", {
-          method: "POST",
-          key: ANON_KEY!,
-          jwt: admin.jwt,
-          body: { p_group_id: groupId, p_name: `RLS Guest ${stamp}` },
-        });
-        guestId = Array.isArray(guestCreate.data)
-          ? guestCreate.data[0]?.user_id
-          : guestCreate.data?.user_id;
-        if (guestId) createdGuestIds.push(guestId);
+        const guestUuid = crypto.randomUUID();
+        const guestRes = await apiFetch<Array<{ id?: string }>>(
+          "/rest/v1/users",
+          {
+            method: "POST",
+            key: SERVICE_KEY!,
+            headers: { Prefer: "return=representation" },
+            body: {
+              id: guestUuid,
+              full_name: `RLS Guest ${stamp}`,
+              email: `guest+${guestUuid}@guest.ledgersplit.local`,
+              is_guest: true,
+              guest_created_by: admin.id,
+            },
+          },
+        );
+        guestId = guestRes.data?.[0]?.id;
+        if (guestId) {
+          createdGuestIds.push(guestId);
+          await apiFetch("/rest/v1/group_members", {
+            method: "POST",
+            key: SERVICE_KEY!,
+            body: {
+              group_id: groupId,
+              user_id: guestId,
+              role: "MEMBER",
+              status: "ACTIVE",
+              share_percentage: 0,
+              share_units: 1,
+            },
+          });
+        }
       });
 
       it("prevents non-member from reading guest user row", async () => {
