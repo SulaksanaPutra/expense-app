@@ -140,7 +140,7 @@ export function AccountMenu({
           onBeforeOpen?.();
           onOpenChange(!open);
         }}
-        className="h-9 w-9 min-h-9 min-w-9 px-0 py-0 border-transparent bg-transparent hover:bg-transparent"
+        className="h-11 w-11 min-h-11 min-w-11 sm:h-9 sm:w-9 sm:min-h-9 sm:min-w-9 px-0 py-0 border-transparent bg-transparent hover:bg-transparent"
       >
         <Avatar
           name={fullName}
@@ -157,7 +157,7 @@ export function AccountMenu({
           ref={menuRefCallback}
           role="menu"
           aria-label="User account menu"
-          className="motion-popover-in fixed inset-x-3 top-17 z-40 max-h-96 overflow-y-auto rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72"
+          className="motion-popover-in fixed inset-x-3 top-17 z-40 popover-viewport-max-h overflow-y-auto rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72 sm:max-h-96"
         >
           <div className="flex items-center gap-3 border-b border-divider-soft p-4">
             <Avatar
@@ -208,7 +208,7 @@ export function AccountMenu({
                   aria-hidden="true"
                 />
               }
-              className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+              className="min-h-11 sm:min-h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
             >
               Account &amp; Profile
             </Button>
@@ -230,7 +230,7 @@ export function AccountMenu({
                   aria-hidden="true"
                 />
               }
-              className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+              className="min-h-11 sm:min-h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
             >
               Settings
             </Button>
@@ -257,7 +257,7 @@ export function AccountMenu({
                   ⌘K
                 </kbd>
               }
-              className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+              className="min-h-11 sm:min-h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
             >
               <span className="min-w-0 flex-1 truncate text-left">
                 Keyboard Shortcuts{" "}
@@ -287,7 +287,7 @@ export function AccountMenu({
                   aria-hidden="true"
                 />
               }
-              className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+              className="min-h-11 sm:min-h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
             >
               Export Monthly Ledger
             </Button>
@@ -310,7 +310,7 @@ export function AccountMenu({
                     aria-hidden="true"
                   />
                 }
-                className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+                className="min-h-11 sm:min-h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
               >
                 Page Guide
               </Button>
@@ -319,7 +319,7 @@ export function AccountMenu({
 
           <div className="mx-2 my-1 border-t border-divider-soft" />
 
-          <div className="p-2 pt-1">
+          <div className="p-2 pt-1 pb-safe-footer">
             <Button
               id="topbar-account-signout-menuitem"
               type="button"
@@ -332,12 +332,12 @@ export function AccountMenu({
               }}
               leftIcon={
                 <LogOut
-                  className="h-4.5 w-4.5 shrink-0 text-danger"
+                  className="h-4.5 w-4.5 shrink-0 text-error"
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
               }
-              className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-danger hover:bg-red-50 hover:text-danger active:scale-100"
+              className="min-h-11 sm:min-h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-error hover:bg-error-container/40 focus:bg-error-container/40 hover:text-error active:scale-100"
             >
               Sign Out
             </Button>

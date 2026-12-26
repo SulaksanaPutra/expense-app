@@ -182,7 +182,7 @@ export function MobileSettingsView({
                   val as NotificationPrefsResource["defaultSplitMethod"],
                 )
               }
-              className="h-10 w-full"
+              className="h-11 w-full sm:h-10"
             />
           </div>
           <div className="py-3">

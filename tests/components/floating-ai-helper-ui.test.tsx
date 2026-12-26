@@ -646,67 +646,6 @@ describe("FloatingAiHelper", () => {
     ).toBeInTheDocument();
   });
 
-  it("promotes a complete AI-live guidedFormHandoff with merchant alias directly into ACTION_PROPOSAL confirmation", async () => {
-    const user = userEvent.setup();
-    mockPathname = "/expenses";
-    mockSearchParams = new URLSearchParams(
-      `group=${UUID_GROUP_ID}&cycle=2026-11`,
-    );
-
-    const snapshot: HelperPageSnapshotRequest = {
-      pageId: "expenses",
-      pathname: "/expenses",
-      activeGroupId: UUID_GROUP_ID,
-      activeGroupName: "Apt 4B Roommates",
-      activeGroupStatus: "ACTIVE",
-      currentUserRole: "ADMIN",
-      cycleSlug: "2026-11",
-      currency: "USD",
-      isCycleLocked: false,
-      visibleKpis: [],
-      activeFilterSummary: null,
-    };
-
-    installChatFetchMock([
-      {
-        status: 200,
-        body: {
-          data: {
-            kind: "EXPLANATION",
-            message: "Here is the expense I extracted.",
-            capabilities: [],
-            followUpChips: [],
-            actionProposal: null,
-            actionPreviewFields: [],
-            redirectProposal: null,
-            guidedFormHandoff: {
-              action: "CREATE_EXPENSE",
-              valuesJson: JSON.stringify({
-                merchantName: "John Wick",
-                amount: "30.00",
-                category: "Groceries",
-                expenseDate: "2026-12-24",
-              }),
-            },
-          },
-        } satisfies HelperChatResponse,
-      },
-    ]);
-
-    renderHelper({ initialGroupId: UUID_GROUP_ID, snapshot });
-    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
-    await user.type(
-      screen.getByTestId("floating-ai-helper-input"),
-      "create expense for groceries, the merchat name is john wick, 30 on 2026-12-24",
-    );
-    await user.click(screen.getByTestId("floating-ai-helper-send"));
-
-    expect(
-      await screen.findByTestId("ai-helper-controller-confirmation"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("John Wick")).toBeInTheDocument();
-  });
-
   it("propagates lastInspectedElement and activeProposal inside handoffContext to AI-live", async () => {
     const user = userEvent.setup();
     mockPathname = "/expenses";

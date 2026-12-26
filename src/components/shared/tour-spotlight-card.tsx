@@ -39,13 +39,13 @@ const TONE_STYLES: Record<
     pillActive: "bg-primary",
   },
   success: {
-    iconTile: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-    eyebrow: "text-emerald-700",
+    iconTile: "bg-success/10 text-success border border-success/30",
+    eyebrow: "text-success",
     pillActive: "bg-success",
   },
   warning: {
-    iconTile: "bg-amber-50 text-amber-700 border border-amber-200",
-    eyebrow: "text-amber-700",
+    iconTile: "bg-warning/10 text-warning border border-warning/30",
+    eyebrow: "text-warning",
     pillActive: "bg-warning",
   },
   neutral: {
@@ -156,22 +156,24 @@ export function TourSpotlightCard({
       className="fixed inset-0 tour-layer-backdrop"
     >
       {!spotlightRect && (
-        <div
+        <button
+          type="button"
           id="tour-spotlight-backdrop"
           data-testid="tour-backdrop"
-          aria-label="Close product tour"
+          aria-label="Close tour overlay"
           onClick={onClose}
-          className="fixed inset-0 bg-on-surface/40 backdrop-blur-xs transition-opacity duration-200"
+          className="fixed inset-0 cursor-pointer border-0 bg-on-surface/40 p-0 backdrop-blur-xs transition-opacity duration-200"
         />
       )}
 
       {spotlightRect && (
         <>
-          <div
+          <button
+            type="button"
             id="tour-spotlight-scrim-backdrop"
-            aria-label="Close product tour"
+            aria-label="Close tour overlay"
             onClick={onClose}
-            className="fixed inset-0"
+            className="fixed inset-0 cursor-pointer border-0 bg-transparent p-0"
           />
           <div
             data-testid="tour-spotlight-cutout"

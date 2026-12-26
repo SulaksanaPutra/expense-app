@@ -33,6 +33,24 @@ export interface ModalInlineGuideCardProps {
   onNext: () => void;
 }
 
+function subscribeVisualViewport(onStoreChange: () => void) {
+  if (typeof window === "undefined" || !window.visualViewport) {
+    return () => {};
+  }
+  const vv = window.visualViewport;
+  vv.addEventListener("resize", onStoreChange);
+  return () => {
+    vv.removeEventListener("resize", onStoreChange);
+  };
+}
+
+function getIsKeyboardOpen() {
+  if (typeof window === "undefined" || !window.visualViewport) {
+    return false;
+  }
+  return window.visualViewport.height < 480;
+}
+
 export function ModalInlineGuideCard({
   scope,
   cardRef,
@@ -49,6 +67,16 @@ export function ModalInlineGuideCard({
   onPrev,
   onNext,
 }: ModalInlineGuideCardProps) {
+  const isKeyboardOpen = React.useSyncExternalStore(
+    subscribeVisualViewport,
+    getIsKeyboardOpen,
+    () => false,
+  );
+
+  if (isMobile && isKeyboardOpen) {
+    return null;
+  }
+
   return (
     <div
       id={`modal-spotlight-overlay-${scope}`}
@@ -58,17 +86,20 @@ export function ModalInlineGuideCard({
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      <div
+      <button
+        type="button"
         id={`modal-guide-backdrop-${scope}`}
         data-testid={`modal-guide-backdrop-${scope}`}
-        aria-label="Dismiss quick guide"
+        aria-label="Close quick guide overlay"
         onClick={(e) => {
           e.stopPropagation();
           onDismiss();
         }}
         className={cn(
-          "fixed inset-0",
-          !spotlightRect && "bg-on-surface/35 backdrop-blur-xs",
+          "fixed inset-0 cursor-pointer border-0 p-0",
+          spotlightRect
+            ? "bg-transparent"
+            : "bg-on-surface/35 backdrop-blur-xs",
         )}
       />
 
@@ -152,7 +183,7 @@ export function ModalInlineGuideCard({
                 variant="ghost"
                 size="sm"
                 onClick={onDismiss}
-                className="h-7 px-2.5 text-xs"
+                className="h-11 px-2.5 text-xs sm:h-8"
               >
                 Skip
               </Button>
@@ -164,7 +195,7 @@ export function ModalInlineGuideCard({
                 variant="secondary"
                 size="sm"
                 onClick={onPrev}
-                className="h-7 px-2.5 text-xs"
+                className="h-11 px-2.5 text-xs sm:h-8"
               >
                 <ArrowLeft
                   className="h-3 w-3"
@@ -181,7 +212,7 @@ export function ModalInlineGuideCard({
               size="sm"
               aria-label={isLast ? "Got it" : "Next"}
               onClick={onNext}
-              className="h-7 px-3 text-xs"
+              className="h-11 px-3 text-xs sm:h-8"
             >
               {isLast ? (
                 <>
@@ -236,7 +267,7 @@ export function ModalGuideReplayButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover-info-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+        "inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover-info-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 sm:h-9 sm:w-9",
         className,
       )}
     >

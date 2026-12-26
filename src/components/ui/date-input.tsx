@@ -91,7 +91,10 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
         });
         if (!pos || typeof window === "undefined") return pos;
         const viewportWidth = window.innerWidth || 1280;
-        const viewportHeight = window.innerHeight || 800;
+        const vv = window.visualViewport;
+        const viewportHeight = vv?.height ?? window.innerHeight ?? 800;
+        const viewportTop = vv?.offsetTop ?? 0;
+        const viewportBottom = viewportTop + viewportHeight;
         const maxViewportWidth = Math.max(240, viewportWidth - 16);
         const desiredWidth =
           typeof pos.width === "number"
@@ -103,10 +106,10 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
         );
         const maxHeight =
           typeof pos.top === "number"
-            ? Math.max(200, viewportHeight - pos.top - 8)
+            ? Math.max(72, viewportBottom - pos.top - 8)
             : typeof pos.bottom === "number"
-              ? Math.max(200, viewportHeight - pos.bottom - 8)
-              : viewportHeight - 16;
+              ? Math.max(72, (window.innerHeight || viewportHeight) - pos.bottom - viewportTop - 8)
+              : Math.max(72, viewportHeight - 16);
         return {
           ...pos,
           width: desiredWidth,
@@ -321,7 +324,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
               setOpen(true);
             }}
             className={cn(
-              "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-outline transition-colors",
+              "inline-flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full text-outline transition-colors",
               "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
               disabled
                 ? "cursor-not-allowed opacity-50"

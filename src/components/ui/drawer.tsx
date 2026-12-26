@@ -314,7 +314,7 @@ export function Drawer({
 
         <div
           className={cn(
-            "dialog-body-scroll min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4 sm:px-6 sm:py-5",
+            "dialog-body-scroll min-w-0 flex-1 overflow-x-hidden overflow-y-auto scroll-pt-4 scroll-pb-4 px-4 py-4 sm:px-6 sm:py-5",
             bodyClassName,
           )}
         >
@@ -322,7 +322,7 @@ export function Drawer({
         </div>
 
         {footer && (
-          <footer className="sticky bottom-0 z-10 shrink-0 border-t border-hairline bg-canvas px-4 py-3">
+          <footer className="sticky bottom-0 z-10 shrink-0 border-t border-hairline bg-canvas px-4 pt-3 pb-safe-footer sm:py-4">
             {footer}
           </footer>
         )}

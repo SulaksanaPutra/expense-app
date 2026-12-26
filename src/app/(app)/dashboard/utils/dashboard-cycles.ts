@@ -1,4 +1,4 @@
-import { formatShortMonth, formatUtcDate } from "@/utils/date";
+import { formatUtcDate } from "@/utils/date";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import { clampAnchorDay, parseCycleParam } from "@/utils/cycles";
@@ -96,8 +96,8 @@ export function formatCycleRangePill(cycleSlug: string, anchorDay = 1): string {
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
     return `Cycle: ${formatShortCycleLabel(cycleSlug)}`;
   }
-  const startMonth = formatShortMonth(start);
-  const endMonth = formatShortMonth(end);
+  const startMonth = formatUtcDate(start, { month: "short" });
+  const endMonth = formatUtcDate(end, { month: "short" });
   const startDay = start.getUTCDate();
   const endDay = end.getUTCDate();
   if (startMonth === endMonth) {

@@ -290,9 +290,9 @@ export function AiHelperInspectOverlay({
         data-testid="ai-helper-inspect-banner"
         role="region"
         aria-label="Click to explain mode"
-        className="pointer-events-auto fixed top-4 left-1/2 z-50 flex max-w-full -translate-x-1/2 items-center gap-3 rounded-pill border border-hairline bg-canvas px-4 py-2 text-xs font-medium text-on-surface shadow-lg"
+        className="pointer-events-auto fixed top-4 left-1/2 z-50 flex inspect-banner-max-w -translate-x-1/2 items-center gap-3 rounded-card sm:rounded-pill border border-hairline bg-canvas px-4 py-2 text-xs font-medium text-on-surface shadow-lg"
       >
-        <span className="truncate">
+        <span className="min-w-0 leading-snug">
           Hover and click any highlighted section to learn what it does
         </span>
         <Button

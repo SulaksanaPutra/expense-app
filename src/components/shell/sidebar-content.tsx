@@ -7,9 +7,11 @@ import {
   LayoutGrid,
   ReceiptText,
   Settings,
+  Sparkles,
   Users,
   Wallet,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { CloseButton } from "@/components/ui/close-button";
 import type { AvatarStackMemberProps } from "@/components/ui/avatar";
 import type { SelectOptionProps } from "@/components/ui/select";
@@ -17,6 +19,8 @@ import { cn } from "@/utils/cn";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { useActiveGroup } from "./active-group-context";
 import { SidebarActiveGroupCard } from "./sidebar-active-group-card";
+import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
+import { dispatchHelperOpenEvent } from "./utils/ai-helper-events";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", path: "/dashboard", icon: LayoutGrid },
@@ -74,6 +78,8 @@ export function SidebarContent({
     setSidebarCollapsed,
   } = useActiveGroup();
 
+  const canOpenHelper = Boolean(resolveAiHelperPageConfig(pathname));
+
   const groupOptions = React.useMemo<SelectOptionProps[]>(() => {
     const allOption: SelectOptionProps = {
       value: ALL_GROUPS_VALUE,
@@ -115,7 +121,10 @@ export function SidebarContent({
   const splitCount = activeGroup
     ? activeGroup.activeSplitCount
     : totalActiveSplits;
-  const splitPillText = `${splitCount} ${splitCount === 1 ? "split" : "splits"}`;
+  const splitPillText =
+    !activeGroup && splitCount === 0 && groups.length > 0
+      ? `${groups.length} ${groups.length === 1 ? "group" : "groups"}`
+      : `${splitCount} ${splitCount === 1 ? "split" : "splits"}`;
   const idPrefix = isMobile ? "mobile-sidebar" : "sidebar";
   const navRef = React.useRef<HTMLElement>(null);
   const [indicator, setIndicator] = React.useState<{
@@ -172,7 +181,7 @@ export function SidebarContent({
   );
 
   return (
-    <div className="flex h-full flex-col justify-between gap-6 p-4">
+    <div className={cn("flex h-full flex-col justify-between gap-6 p-4", isMobile && "pb-8")}>
       <div className="flex flex-col gap-6">
         <div
           className={cn(
@@ -318,6 +327,28 @@ export function SidebarContent({
               </Link>
             );
           })}
+          {isMobile && canOpenHelper && (
+            <Button
+              id="mobile-sidebar-nav-ask-helper-button"
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="Ask Helper"
+              onClick={() => {
+                onNavigate?.();
+                dispatchHelperOpenEvent();
+              }}
+              className="h-10 w-full justify-start rounded-full border-0 text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface motion-drawer-item motion-drawer-delay-4"
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <Sparkles
+                  className="h-4.5 w-4.5 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <span className="truncate text-sm">Ask Helper</span>
+              </span>
+            </Button>
+          )}
         </nav>
       </div>
 

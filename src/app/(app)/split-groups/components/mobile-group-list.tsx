@@ -38,7 +38,7 @@ export function formatMobileSplitMode(
 }
 
 export function getNetAmountColorClass(amountCents: number): string {
-  if (amountCents > 0) return "text-emerald-700";
+  if (amountCents > 0) return "text-success";
   if (amountCents < 0) return "text-danger";
   return "text-outline";
 }

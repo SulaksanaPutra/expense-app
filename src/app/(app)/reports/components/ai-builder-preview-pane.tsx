@@ -310,7 +310,7 @@ export function AiBuilderPreviewPane({
         </div>
       </div>
 
-      <footer className="flex shrink-0 items-center justify-end gap-2.5 border-t border-divider-soft bg-canvas px-4 py-3 sm:px-6 sm:py-4">
+      <footer className="flex shrink-0 items-center justify-end gap-2.5 border-t border-divider-soft bg-canvas px-4 pt-3 pb-5 sm:px-6 sm:py-4">
         <Button
           id="ai-builder-cancel-btn"
           data-testid="ai-builder-cancel-btn"

@@ -949,7 +949,31 @@ button[role="switch"]:not(:disabled):active .motion-switch-thumb-checked {
 }
 
 .floating-panel-body-max-h {
-  max-height: min(520px, calc(100dvh - 13rem));
+  max-height: min(520px, max(120px, calc(100dvh - 11rem)));
+}
+
+@media (max-height: 500px) {
+  .floating-panel-body-max-h {
+    max-height: max(120px, calc(100dvh - 11rem));
+  }
+}
+
+.pb-safe-footer {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+@media (min-width: 640px) {
+  .pb-safe-footer {
+    padding-bottom: 1rem;
+  }
+}
+
+.popover-viewport-max-h {
+  max-height: calc(100dvh - 5rem);
+}
+
+.inspect-banner-max-w {
+  max-width: calc(100vw - 2rem);
 }
 
 .floating-panel-shadow {
