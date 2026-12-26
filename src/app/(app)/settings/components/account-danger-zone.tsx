@@ -191,7 +191,7 @@ export function AccountDangerZone({
                 <Link
                   id={`danger-zone-unsettled-group-${group.groupId}-link`}
                   href={`/split-groups?group=${encodeURIComponent(group.groupId)}`}
-                  className="text-xs font-medium text-primary hover:underline"
+                  className="inline-flex min-h-11 items-center px-2 text-xs font-medium text-primary hover:underline sm:min-h-8"
                   onClick={() => setConfirmOpen(false)}
                 >
                   View

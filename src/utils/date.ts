@@ -58,10 +58,6 @@ export function formatUtcDate(
   }).format(parsed);
 }
 
-export function formatShortMonth(date: Date): string {
-  return formatUtcDate(date, { month: "short" });
-}
-
 export function formatShortMonthDay(
   value: Date | string,
   fallback?: string,

@@ -217,7 +217,7 @@ export function ReportFilterBar({
             value={date}
             onChange={(next) => onDateChange?.(next)}
             disabled={disabled}
-            className="h-9 text-body-sm"
+            className="h-11 text-body-sm sm:h-9"
             containerClassName={fullWidth ? "w-full" : "w-auto shrink-0"}
           />
         </div>
@@ -248,7 +248,7 @@ export function ReportFilterBar({
             max={dateTo || undefined}
             onChange={(next) => onDateFromChange?.(next)}
             disabled={disabled}
-            className="h-9 text-body-sm"
+            className="h-11 text-body-sm sm:h-9"
             containerClassName={fullWidth ? "w-full" : "w-auto shrink-0"}
           />
           <DateInput
@@ -260,7 +260,7 @@ export function ReportFilterBar({
             min={dateFrom || undefined}
             onChange={(next) => onDateToChange?.(next)}
             disabled={disabled}
-            className="h-9 text-body-sm"
+            className="h-11 text-body-sm sm:h-9"
             containerClassName={fullWidth ? "w-full" : "w-auto shrink-0"}
           />
         </div>
@@ -293,7 +293,7 @@ export function ReportFilterBar({
                 : `${catLabel}: All`
             }
             className={cn(
-              "h-9 whitespace-nowrap text-body-sm",
+              "h-11 whitespace-nowrap text-body-sm sm:h-9",
               fullWidth ? "w-full" : "shrink-0",
             )}
           />
@@ -328,7 +328,7 @@ export function ReportFilterBar({
                   : selectedPayerLabel.replace(/^Paid By:/, `${payerLabel}:`)
               }
               className={cn(
-                "h-9 whitespace-nowrap text-body-sm",
+                "h-11 whitespace-nowrap text-body-sm sm:h-9",
                 fullWidth ? "w-full" : "shrink-0",
               )}
             />
@@ -343,7 +343,7 @@ export function ReportFilterBar({
               onChange={onPaidByChange}
               selectedLabel={selectedPayerLabel}
               disabled={disabled}
-              className="h-9 whitespace-nowrap text-body-sm"
+              className="h-11 whitespace-nowrap text-body-sm sm:h-9"
               containerClassName={fullWidth ? "w-full" : "shrink-0"}
             />
           )}
@@ -378,7 +378,7 @@ export function ReportFilterBar({
                   : selectedSplitLabel.replace(/^Split:/, `${splitLabel}:`)
               }
               className={cn(
-                "h-9 whitespace-nowrap text-body-sm",
+                "h-11 whitespace-nowrap text-body-sm sm:h-9",
                 fullWidth ? "w-full" : "shrink-0",
               )}
             />
@@ -393,7 +393,7 @@ export function ReportFilterBar({
               onChange={onSplitMethodChange}
               selectedLabel={selectedSplitLabel}
               disabled={disabled}
-              className="h-9 whitespace-nowrap text-body-sm"
+              className="h-11 whitespace-nowrap text-body-sm sm:h-9"
               containerClassName={fullWidth ? "w-full" : "shrink-0"}
             />
           )}
@@ -423,7 +423,7 @@ export function ReportFilterBar({
               else onIsLockedChange(null);
             }}
             disabled={disabled}
-            className="h-9 whitespace-nowrap text-body-sm"
+            className="h-11 whitespace-nowrap text-body-sm sm:h-9"
             containerClassName={fullWidth ? "w-full" : "shrink-0"}
           />
         </div>

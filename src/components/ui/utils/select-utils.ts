@@ -26,29 +26,33 @@ export function computeFloatingMenuPosition(
   const rect = triggerEl.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return null;
 
-  const viewportHeight = window.innerHeight || 800;
+  const vv = window.visualViewport;
+  const viewportHeight = vv?.height ?? window.innerHeight ?? 800;
+  const viewportTop = vv?.offsetTop ?? 0;
+  const viewportBottom = viewportTop + viewportHeight;
   const viewportWidth = window.innerWidth || 1280;
-  const spaceBelow = viewportHeight - rect.bottom;
+  const spaceBelow = viewportBottom - rect.bottom;
+  const spaceAbove = rect.top - viewportTop;
   const canFlipUpward = requireTopSpaceForFlip
-    ? rect.top > minSpaceBelow
-    : rect.top > spaceBelow;
+    ? spaceAbove > minSpaceBelow
+    : spaceAbove > spaceBelow;
   const openUpward =
     placement === "top" || (spaceBelow < minSpaceBelow && canFlipUpward);
 
   const availableSpace = openUpward
-    ? rect.top - offset - 8
-    : viewportHeight - rect.bottom - offset - 8;
+    ? spaceAbove - offset - 8
+    : spaceBelow - offset - 8;
 
   const nextStyle: React.CSSProperties = {
     position: "fixed",
     zIndex,
-    maxHeight: Math.max(120, Math.min(maxHeight, availableSpace)),
+    maxHeight: Math.max(72, Math.min(maxHeight, availableSpace)),
   };
 
   if (openUpward) {
-    nextStyle.bottom = Math.max(8, viewportHeight - rect.top + offset);
+    nextStyle.bottom = Math.max(8, (window.innerHeight || viewportHeight) - rect.top + offset);
   } else {
-    nextStyle.top = Math.min(viewportHeight - 16, rect.bottom + offset);
+    nextStyle.top = Math.min(viewportBottom - 16, rect.bottom + offset);
   }
 
   if (minWidth !== undefined) {

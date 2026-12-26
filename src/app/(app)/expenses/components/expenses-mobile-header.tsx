@@ -2,10 +2,9 @@
 import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 
 import * as React from "react";
-import { SlidersHorizontal, X } from "lucide-react";
+import { Plus, SlidersHorizontal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 
 export interface ExpensesMobileHeaderProps {
@@ -14,11 +13,9 @@ export interface ExpensesMobileHeaderProps {
   netDisplay: string;
   netColorClass: string;
   activeFilterCount: number;
-  selectedCategory: string;
-  categoryChips: string[];
   searchQuery: string;
   onOpenFilterDialog: () => void;
-  onCategoryChange: (cat: string) => void;
+  onAddExpense: () => void;
   onClearSearch: () => void;
 }
 
@@ -28,11 +25,9 @@ export function ExpensesMobileHeader({
   netDisplay,
   netColorClass,
   activeFilterCount,
-  selectedCategory,
-  categoryChips,
   searchQuery,
   onOpenFilterDialog,
-  onCategoryChange,
+  onAddExpense,
   onClearSearch,
 }: ExpensesMobileHeaderProps) {
   return (
@@ -45,7 +40,7 @@ export function ExpensesMobileHeader({
 
       <section className="flex items-center justify-between gap-3 rounded-card border border-hairline bg-surface-container-lowest px-4 py-3">
         <div className="min-w-0">
-          <p className="text-label-sm font-semibold uppercase tracking-wider text-outline">
+          <p className="text-label-sm font-semibold uppercase tracking-wider text-on-surface-variant">
             {monthShort} LEDGER · {kpi.transactionCount}{" "}
             {kpi.transactionCount === 1 ? "ITEM" : "ITEMS"}
           </p>
@@ -71,7 +66,7 @@ export function ExpensesMobileHeader({
             />
           }
           onClick={onOpenFilterDialog}
-          className="h-8 shrink-0 bg-surface-pearl px-3 text-xs font-semibold text-ink"
+          className="h-11 shrink-0 bg-surface-pearl px-3.5 text-xs font-semibold text-ink sm:h-8 sm:px-3"
         >
           <span>Filter</span>
           {activeFilterCount > 0 && (
@@ -82,56 +77,18 @@ export function ExpensesMobileHeader({
         </Button>
       </section>
 
-      <div
-        id="expenses-mobile-category-filter-group"
-        role="group"
-        aria-label="Filter by category"
-        data-tour="expenses-filters"
-        className="flex gap-1.5 overflow-x-auto pb-0.5"
+      <Button
+        id="expenses-mobile-add-btn"
+        type="button"
+        variant="primary"
+        size="md"
+        fullWidth
+        leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+        onClick={onAddExpense}
+        aria-label="Add Expense"
       >
-        <Button
-          id="expenses-mobile-cat-all-btn"
-          type="button"
-          size="sm"
-          variant={selectedCategory === "all" ? "primary" : "secondary"}
-          aria-label={`All (${kpi.transactionCount})`}
-          aria-pressed={selectedCategory === "all"}
-          onClick={() => onCategoryChange("all")}
-          className={cn(
-            "h-8 shrink-0 whitespace-nowrap rounded-pill px-3.5 text-xs tabular-nums",
-            selectedCategory === "all"
-              ? "border-transparent bg-on-surface font-semibold text-surface-container-lowest hover:bg-on-surface"
-              : "border-hairline bg-surface-container-lowest font-medium text-on-surface-variant",
-          )}
-        >
-          All ({kpi.transactionCount})
-        </Button>
-        {categoryChips.map((cat) => {
-          const isSelected =
-            selectedCategory.toLowerCase() === cat.toLowerCase();
-          const catSlug = cat.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-          return (
-            <Button
-              key={cat}
-              id={`expenses-mobile-cat-${catSlug}-btn`}
-              type="button"
-              size="sm"
-              variant={isSelected ? "primary" : "secondary"}
-              aria-label={cat}
-              aria-pressed={isSelected}
-              onClick={() => onCategoryChange(isSelected ? "all" : cat)}
-              className={cn(
-                "h-8 shrink-0 whitespace-nowrap rounded-pill px-3 text-xs",
-                isSelected
-                  ? "border-transparent bg-on-surface font-semibold text-surface-container-lowest hover:bg-on-surface"
-                  : "border-hairline bg-surface-container-lowest font-medium text-on-surface-variant",
-              )}
-            >
-              {cat}
-            </Button>
-          );
-        })}
-      </div>
+        Add Expense
+      </Button>
 
       {searchQuery.trim() && (
         <div className="flex flex-wrap items-center gap-2">

@@ -122,7 +122,7 @@ export function CreateGroupMembersSection({
             return (
               <div
                 key={member.userId}
-                className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-2.5 pl-1.5 text-xs text-on-surface"
+                className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-0 pr-0 pl-2 text-xs text-on-surface sm:py-1 sm:pr-2.5 sm:pl-1.5"
               >
                 <Avatar
                   name={member.user.fullName}
@@ -141,7 +141,7 @@ export function CreateGroupMembersSection({
                     size="sm"
                     aria-label={`Remove ${member.user.fullName}`}
                     onClick={() => onRemoveExistingMember(member.userId)}
-                    className="h-5 w-5 rounded-full p-0 text-outline hover:bg-surface-container-high hover:text-on-surface"
+                    className="h-11 w-11 rounded-full p-0 text-outline hover:bg-surface-container-high hover:text-on-surface sm:h-6 sm:w-6"
                   >
                     <X className="h-3 w-3" aria-hidden="true" />
                   </Button>
@@ -163,7 +163,7 @@ export function CreateGroupMembersSection({
         {addedGuests.map((guestName) => (
           <div
             key={`guest-${guestName}`}
-            className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-2 pl-1.5 text-xs text-on-surface"
+            className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-0 pr-0 pl-2 text-xs text-on-surface sm:py-1 sm:pr-2 sm:pl-1.5"
           >
             <Avatar
               name={guestName}
@@ -181,7 +181,7 @@ export function CreateGroupMembersSection({
               size="sm"
               aria-label={`Remove guest ${guestName}`}
               onClick={() => onRemoveGuestName(guestName)}
-              className="h-5 w-5 rounded-full p-0 text-outline hover:bg-surface-container-high hover:text-on-surface"
+              className="h-11 w-11 rounded-full p-0 text-outline hover:bg-surface-container-high hover:text-on-surface sm:h-6 sm:w-6"
             >
               <X className="h-3 w-3" aria-hidden="true" />
             </Button>
@@ -191,7 +191,7 @@ export function CreateGroupMembersSection({
         {addedEmails.map((email) => (
           <div
             key={email}
-            className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-2 pl-1.5 text-xs text-on-surface"
+            className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-0 pr-0 pl-2 text-xs text-on-surface sm:py-1 sm:pr-2 sm:pl-1.5"
           >
             <Avatar name={email} size="sm" className="h-5 w-5 text-label-sm" />
             <span className="max-w-45 truncate">{email}</span>
@@ -202,7 +202,7 @@ export function CreateGroupMembersSection({
               size="sm"
               aria-label={`Remove ${email}`}
               onClick={() => onRemoveAddedEmail(email)}
-              className="h-5 w-5 rounded-full p-0 text-outline hover:bg-surface-container-high hover:text-on-surface"
+              className="h-11 w-11 rounded-full p-0 text-outline hover:bg-surface-container-high hover:text-on-surface sm:h-6 sm:w-6"
             >
               <X className="h-3 w-3" aria-hidden="true" />
             </Button>

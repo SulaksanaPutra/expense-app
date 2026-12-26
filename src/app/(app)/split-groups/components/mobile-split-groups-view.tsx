@@ -4,15 +4,18 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Archive, Plus, RefreshCw, Users } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import type { ReminderCooldownResource } from "@/dto/reminders";
+import { formatMinorUnits } from "@/utils/money";
 import { MobileArchivedList } from "@/app/(app)/split-groups/components/mobile-archived-list";
 import { MobileGroupDetail } from "@/app/(app)/split-groups/components/mobile-group-detail";
-import { MobileGroupList } from "@/app/(app)/split-groups/components/mobile-group-list";
+import {
+  getNetAmountColorClass,
+  MobileGroupList,
+} from "@/app/(app)/split-groups/components/mobile-group-list";
 
 export interface MobileSplitGroupsViewProps {
   isLoading?: boolean;
@@ -156,70 +159,55 @@ export interface MobileSplitGroupsViewProps {
 export function MobileSplitGroupsView({
   isLoading = false,
   viewTab,
-  viewOptions,
   onViewTabChange,
   activeGroups,
   archivedGroups,
   selectedGroup,
-  spotlightTab,
-  onSpotlightTabChange,
   currentUserId,
   loadError,
   onRetry,
   onCreateGroup,
   onSelectGroup,
-  onEditGroup,
-  onOpenSplitRules,
-  onOpenAuditLog,
-  onArchiveGroup,
   onOpenEditRatios,
   inspectedArchivedId,
   onViewFinalLedger,
   onClearInspectedArchived,
   restoringGroupId,
   onRestoreGroup,
-  onDeleteGroup,
   simplifiedTransfers,
   sendingReminderKeys,
   getActiveCooldown,
   onSendReminder,
-  onRemoveMember,
   onOpenSettlementModal,
   copiedGroupId,
   copyStatusText,
   onCopyInviteLink,
-  onLeaveGroup,
-  onRulesSaved,
-  onRegisterRulesGuard,
-  onNotify,
 }: MobileSplitGroupsViewProps) {
-  const [dismissedGroupId, setDismissedGroupId] = React.useState<string | null>(
-    null,
-  );
+  const [openGroupId, setOpenGroupId] = React.useState<string | null>(null);
   const topAnchorRef = React.useRef<HTMLDivElement | null>(null);
   const detailCardRef = React.useRef<HTMLElement | null>(null);
 
-  const scrollToDetail = React.useCallback(() => {
+  const focusDetail = React.useCallback(() => {
     requestAnimationFrame(() => {
-      detailCardRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
       detailCardRef.current?.focus({ preventScroll: true });
+      topAnchorRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
     });
   }, []);
 
-  const handleSelectMobileGroup = React.useCallback(
+  const handleOpenMobileGroup = React.useCallback(
     (groupId: string) => {
-      setDismissedGroupId(null);
+      setOpenGroupId(groupId);
       onSelectGroup(groupId);
-      scrollToDetail();
+      focusDetail();
     },
-    [onSelectGroup, scrollToDetail],
+    [focusDetail, onSelectGroup],
   );
 
   const handleBackToAllGroups = React.useCallback(() => {
-    setDismissedGroupId(selectedGroup?.id ?? null);
+    setOpenGroupId(null);
     if (viewTab === "archived" && inspectedArchivedId !== null) {
       onClearInspectedArchived();
     }
@@ -227,148 +215,49 @@ export function MobileSplitGroupsView({
       behavior: "smooth",
       block: "start",
     });
-  }, [
-    inspectedArchivedId,
-    onClearInspectedArchived,
-    selectedGroup?.id,
-    viewTab,
-  ]);
+  }, [inspectedArchivedId, onClearInspectedArchived, viewTab]);
 
-  const isDetailDismissed =
-    dismissedGroupId !== null && dismissedGroupId === selectedGroup?.id;
-
-  const showDetailCard =
+  const showDetailView =
     !isLoading &&
     Boolean(selectedGroup) &&
-    ((viewTab === "active" && !isDetailDismissed) ||
+    ((viewTab === "active" &&
+      openGroupId !== null &&
+      selectedGroup?.id === openGroupId) ||
       (viewTab === "archived" && inspectedArchivedId !== null));
 
+  const visibleGroups = viewTab === "active" ? activeGroups : archivedGroups;
+  const displayCurrency =
+    visibleGroups[0]?.baseCurrency ??
+    activeGroups[0]?.baseCurrency ??
+    archivedGroups[0]?.baseCurrency ??
+    "USD";
+  const totalTurnoverCents = visibleGroups.reduce(
+    (sum, g) =>
+      sum +
+      (viewTab === "active"
+        ? g.cycleTurnoverCents
+        : (g.totalSettledCents ?? 0)),
+    0,
+  );
+  const totalNetCents = visibleGroups.reduce(
+    (sum, g) => sum + g.userNetLedgerCents,
+    0,
+  );
+  const netDisplay = `${formatMinorUnits(totalNetCents, displayCurrency, {
+    showPlus: totalNetCents !== 0,
+  })} net`;
+  const groupCountLabel = `${visibleGroups.length} ${
+    visibleGroups.length === 1 ? "GROUP" : "GROUPS"
+  }`;
+
   return (
-    <div className="flex flex-col gap-4 pb-12 tabular-nums lg:hidden">
+    <div className="flex flex-col gap-3.5 pb-12 tabular-nums lg:hidden">
       <div ref={topAnchorRef} aria-hidden="true" />
 
-      <header className="flex items-center justify-between gap-2">
-        <h1 className="font-display text-headline-lg font-semibold tracking-tight text-on-surface">
-          Split Groups
-        </h1>
-        <Button
-          id="mobile-split-groups-create-btn"
-          type="button"
-          variant="primary"
-          size="sm"
-          leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={onCreateGroup}
-        >
-          New Group
-        </Button>
-      </header>
-
-      <SegmentedControl
-        id="mobile-split-groups-view-tabs"
-        idPrefix="mobile-split-groups-view-tabs"
-        variant="pill-tabs"
-        fullWidth
-        ariaLabel="Group status view"
-        options={viewOptions}
-        value={viewTab}
-        onChange={(next) => {
-          setDismissedGroupId(null);
-          onViewTabChange(next);
-        }}
-      />
-
-      {loadError && (
-        <AlertBanner
-          id="mobile-split-groups-error-banner"
-          aria-label="Could not load split groups"
-          tone="error"
-          title="Could not load split groups"
-          description={loadError}
-          action={
-            <Button
-              id="mobile-split-groups-retry-btn"
-              type="button"
-              variant="secondary"
-              size="sm"
-              aria-label="Retry"
-              leftIcon={
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              }
-              onClick={onRetry}
-            >
-              Retry
-            </Button>
-          }
-        />
-      )}
-
-      {isLoading && (
-        <div
-          data-testid="mobile-split-groups-skeleton"
-          role="status"
-          aria-busy="true"
-          aria-label="Loading split groups"
-          className="flex flex-col gap-2.5 rounded-card border border-hairline bg-surface-container-lowest p-3"
-        >
-          {[0, 1, 2].map((row) => (
-            <div
-              key={row}
-              className="flex min-h-20 items-center justify-between gap-3 rounded-panel border border-divider-soft bg-surface-pearl p-3.5"
-            >
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="flex items-center gap-2">
-                  <div className="h-4 w-32 max-w-full animate-pulse rounded-full bg-hairline" />
-                  <div className="h-4 w-14 shrink-0 animate-pulse rounded-full bg-surface-container-low" />
-                </div>
-                <div className="h-3 w-40 max-w-full animate-pulse rounded-full bg-hairline/70" />
-              </div>
-              <div className="shrink-0 space-y-1.5 text-right">
-                <div className="ml-auto h-4 w-16 animate-pulse rounded-full bg-hairline" />
-                <div className="ml-auto h-3 w-12 animate-pulse rounded-full bg-hairline/70" />
-              </div>
-            </div>
-          ))}
-          <span className="sr-only">Loading split groups...</span>
-        </div>
-      )}
-
-      {!isLoading && viewTab === "active" && (
-        <MobileGroupList
-          activeGroups={activeGroups}
-          selectedGroupId={selectedGroup?.id ?? null}
-          isDetailDismissed={isDetailDismissed}
-          loadError={loadError}
-          onCreateGroup={onCreateGroup}
-          onSelectGroup={handleSelectMobileGroup}
-          onEditGroup={onEditGroup}
-          onOpenSplitRules={(g) => {
-            setDismissedGroupId(null);
-            onOpenSplitRules(g);
-          }}
-          onOpenAuditLog={onOpenAuditLog}
-          onArchiveGroup={onArchiveGroup}
-        />
-      )}
-
-      {!isLoading && viewTab === "archived" && (
-        <MobileArchivedList
-          archivedGroups={archivedGroups}
-          restoringGroupId={restoringGroupId}
-          onViewFinalLedger={(archived) => {
-            onViewFinalLedger(archived);
-            scrollToDetail();
-          }}
-          onRestoreGroup={onRestoreGroup}
-          onDeleteGroup={onDeleteGroup}
-        />
-      )}
-
-      {showDetailCard && selectedGroup && (
+      {showDetailView && selectedGroup ? (
         <MobileGroupDetail
           detailCardRef={detailCardRef}
           group={selectedGroup}
-          spotlightTab={spotlightTab}
-          onSpotlightTabChange={onSpotlightTabChange}
           currentUserId={currentUserId}
           simplifiedTransfers={simplifiedTransfers}
           sendingReminderKeys={sendingReminderKeys}
@@ -378,15 +267,166 @@ export function MobileSplitGroupsView({
           onBackToAllGroups={handleBackToAllGroups}
           onOpenEditRatios={onOpenEditRatios}
           onSendReminder={onSendReminder}
-          onRemoveMember={onRemoveMember}
           onOpenSettlementModal={onOpenSettlementModal}
           onCopyInviteLink={onCopyInviteLink}
-          onArchiveGroup={onArchiveGroup}
-          onLeaveGroup={onLeaveGroup}
-          onRulesSaved={onRulesSaved}
-          onRegisterRulesGuard={onRegisterRulesGuard}
-          onNotify={onNotify}
         />
+      ) : (
+        <>
+          <header className="flex items-center justify-between gap-2">
+            <h1 className="font-display text-headline-lg font-semibold tracking-tight text-on-surface">
+              Split Groups
+            </h1>
+          </header>
+
+          <section className="flex items-center justify-between gap-3 rounded-card border border-hairline bg-surface-container-lowest px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-label-sm font-semibold uppercase tracking-wider text-on-surface-variant">
+                {viewTab === "active" ? "ACTIVE" : "ARCHIVED"} ·{" "}
+                {groupCountLabel}
+              </p>
+              <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-headline-sm font-semibold text-ink tabular-nums">
+                <span>
+                  {formatMinorUnits(totalTurnoverCents, displayCurrency)}
+                </span>
+                <span className={getNetAmountColorClass(totalNetCents)}>
+                  ({netDisplay})
+                </span>
+              </p>
+            </div>
+            <Button
+              id="mobile-split-groups-toggle-view-btn"
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label={
+                viewTab === "active"
+                  ? `View archived groups (${archivedGroups.length})`
+                  : `View active groups (${activeGroups.length})`
+              }
+              leftIcon={
+                viewTab === "active" ? (
+                  <Archive
+                    className="h-3.5 w-3.5 text-primary"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Users
+                    className="h-3.5 w-3.5 text-primary"
+                    aria-hidden="true"
+                  />
+                )
+              }
+              onClick={() => {
+                setOpenGroupId(null);
+                onViewTabChange(viewTab === "active" ? "archived" : "active");
+              }}
+              className="h-11 shrink-0 bg-surface-pearl px-3.5 text-xs font-semibold text-ink sm:h-8 sm:px-3"
+            >
+              <span>{viewTab === "active" ? "Archived" : "Active"}</span>
+              {viewTab === "active" && archivedGroups.length > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-label-sm font-semibold text-on-primary tabular-nums">
+                  {archivedGroups.length}
+                </span>
+              )}
+            </Button>
+          </section>
+
+          {viewTab === "active" && (
+            <Button
+              id="mobile-split-groups-create-btn"
+              type="button"
+              variant="primary"
+              size="md"
+              fullWidth
+              leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              onClick={onCreateGroup}
+              aria-label="New Group"
+            >
+              New Group
+            </Button>
+          )}
+
+          {loadError && (
+            <AlertBanner
+              id="mobile-split-groups-error-banner"
+              aria-label="Could not load split groups"
+              tone="error"
+              title="Could not load split groups"
+              description={loadError}
+              action={
+                <Button
+                  id="mobile-split-groups-retry-btn"
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label="Retry"
+                  leftIcon={
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  }
+                  onClick={onRetry}
+                >
+                  Retry
+                </Button>
+              }
+            />
+          )}
+
+          {isLoading && (
+            <div
+              data-testid="mobile-split-groups-skeleton"
+              role="status"
+              aria-busy="true"
+              aria-label="Loading split groups"
+              className="divide-y divide-divider-soft overflow-hidden rounded-panel border border-hairline bg-surface-container-lowest"
+            >
+              {[0, 1, 2].map((row) => (
+                <div key={row} className="flex flex-col gap-2.5 p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <div className="h-7 w-7 shrink-0 animate-pulse rounded-full bg-hairline" />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="h-3.5 w-32 max-w-full animate-pulse rounded-full bg-hairline" />
+                        <div className="h-3 w-24 max-w-full animate-pulse rounded-full bg-hairline/70" />
+                      </div>
+                    </div>
+                    <div className="shrink-0 space-y-1.5 text-right">
+                      <div className="ml-auto h-3.5 w-14 animate-pulse rounded-full bg-hairline" />
+                      <div className="ml-auto h-3 w-16 animate-pulse rounded-full bg-hairline/70" />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <div className="h-5 w-16 animate-pulse rounded-pill bg-surface-container-low" />
+                      <div className="h-5 w-14 animate-pulse rounded-pill bg-surface-container-low" />
+                    </div>
+                    <div className="h-4 w-12 animate-pulse rounded-full bg-hairline/70" />
+                  </div>
+                </div>
+              ))}
+              <span className="sr-only">Loading split groups...</span>
+            </div>
+          )}
+
+          {!isLoading && viewTab === "active" && (
+            <MobileGroupList
+              activeGroups={activeGroups}
+              loadError={loadError}
+              onSelectGroup={handleOpenMobileGroup}
+            />
+          )}
+
+          {!isLoading && viewTab === "archived" && (
+            <MobileArchivedList
+              archivedGroups={archivedGroups}
+              restoringGroupId={restoringGroupId}
+              onViewFinalLedger={(archived) => {
+                onViewFinalLedger(archived);
+                focusDetail();
+              }}
+              onRestoreGroup={onRestoreGroup}
+            />
+          )}
+        </>
       )}
     </div>
   );

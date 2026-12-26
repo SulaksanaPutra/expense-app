@@ -1,9 +1,12 @@
 "use client";
 import type { ListExpensesRequest } from "@/dto/expenses";
+import type { SelectOptionProps } from "@/components/ui/select";
 
 import * as React from "react";
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eye,
   Pencil,
@@ -17,6 +20,7 @@ import { Dialog, useRetainedModalValue } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
+import { stepCycleSlug } from "@/utils/cycles";
 import { formatMinorUnits } from "@/utils/money";
 import {
   formatMobileDate,
@@ -26,12 +30,18 @@ import {
 } from "@/app/(app)/expenses/utils/expenses-category-visuals";
 
 export interface ExpensesMobileDialogsProps {
+  activeCycle: string;
+  cycleShortLabel: string;
   cycleLabel: string;
   filterDialogOpen: boolean;
   onCloseFilterDialog: () => void;
+  selectedCategory: string;
+  categoryOptions: SelectOptionProps[];
   ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
   statusFilter: NonNullable<ListExpensesRequest["status"]>;
   sortBy: NonNullable<ListExpensesRequest["sortBy"]>;
+  onCategoryChange: (cat: string) => void;
+  onCycleChange: (nextCycle: string) => void;
   onOwnershipChange: (nextOwnership: string) => void;
   onStatusChange: (nextStatus: string) => void;
   onSortChange: (nextSort: string) => void;
@@ -53,12 +63,18 @@ export interface ExpensesMobileDialogsProps {
 }
 
 export function ExpensesMobileDialogs({
+  activeCycle,
+  cycleShortLabel,
   cycleLabel,
   filterDialogOpen,
   onCloseFilterDialog,
+  selectedCategory,
+  categoryOptions,
   ownershipFilter,
   statusFilter,
   sortBy,
+  onCategoryChange,
+  onCycleChange,
   onOwnershipChange,
   onStatusChange,
   onSortChange,
@@ -90,7 +106,7 @@ export function ExpensesMobileDialogs({
         description={`Refine expenses for ${cycleLabel}.`}
         size="sm"
         footer={
-          <div className="flex w-full items-center justify-between gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-between">
             <Button
               id="expenses-mobile-filter-reset-btn"
               type="button"
@@ -100,6 +116,7 @@ export function ExpensesMobileDialogs({
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               }
               onClick={onResetFilters}
+              className="h-11 w-full sm:h-9 sm:w-auto"
             >
               Clear all filters
             </Button>
@@ -109,6 +126,7 @@ export function ExpensesMobileDialogs({
               variant="primary"
               size="sm"
               onClick={onCloseFilterDialog}
+              className="h-11 w-full sm:h-9 sm:w-auto"
             >
               Done
             </Button>
@@ -137,6 +155,55 @@ export function ExpensesMobileDialogs({
             value={sortBy}
             onChange={onSortChange}
           />
+          <Select
+            id="expenses-mobile-category-select"
+            label="Category"
+            options={categoryOptions}
+            value={selectedCategory}
+            onChange={onCategoryChange}
+          />
+          <div className="flex flex-col gap-1.5">
+            <span
+              id="expenses-mobile-cycle-label"
+              className="text-xs font-medium text-on-surface-variant"
+            >
+              Billing Cycle
+            </span>
+            <div
+              role="group"
+              aria-labelledby="expenses-mobile-cycle-label"
+              className="flex h-10 items-center justify-between rounded-pill border border-hairline bg-surface-container-lowest px-2"
+            >
+              <Button
+                id="expenses-mobile-cycle-prev-btn"
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Previous billing cycle"
+                onClick={() => onCycleChange(stepCycleSlug(activeCycle, -1))}
+                className="h-7 w-7 shrink-0 p-0 text-outline"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </Button>
+              <span
+                id="expenses-mobile-cycle-current"
+                className="text-sm font-medium text-ink tabular-nums"
+              >
+                {cycleShortLabel}
+              </span>
+              <Button
+                id="expenses-mobile-cycle-next-btn"
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Next billing cycle"
+                onClick={() => onCycleChange(stepCycleSlug(activeCycle, 1))}
+                className="h-7 w-7 shrink-0 p-0 text-outline"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
           <div className="border-t border-divider-soft pt-3">
             <Button
               id="expenses-mobile-export-csv-btn"
@@ -144,6 +211,7 @@ export function ExpensesMobileDialogs({
               variant="secondary"
               size="md"
               fullWidth
+              className="h-11 sm:h-10"
               leftIcon={
                 <Download className="h-4 w-4 text-outline" aria-hidden="true" />
               }
@@ -177,6 +245,7 @@ export function ExpensesMobileDialogs({
             variant="secondary"
             size="sm"
             onClick={onCloseActionDialog}
+            className="h-11 w-full sm:h-9 sm:w-auto"
           >
             Close
           </Button>

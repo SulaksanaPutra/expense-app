@@ -140,15 +140,15 @@ export function EditRatiosMemberList({
             <span
               className={
                 isCustomBalanced
-                  ? "font-semibold tabular-nums text-emerald-700"
-                  : "font-semibold tabular-nums text-amber-700"
+                  ? "font-semibold tabular-nums text-success"
+                  : "font-semibold tabular-nums text-warning"
               }
             >
               {(customTotalBps / 100).toFixed(2)}% of 100.00%
             </span>
           </div>
           {!isCustomBalanced && isAdmin && (
-            <p className="text-xs font-medium text-amber-700" role="status">
+            <p className="text-xs font-medium text-warning" role="status">
               {!hasValidCustomPrecision
                 ? "Share percentages support up to 2 decimal places between 0% and 100%."
                 : "Custom split ratios must sum to 100.00% before saving."}
@@ -164,15 +164,15 @@ export function EditRatiosMemberList({
             <span
               className={
                 isSharesValid
-                  ? "font-semibold tabular-nums text-emerald-700"
-                  : "font-semibold tabular-nums text-amber-700"
+                  ? "font-semibold tabular-nums text-success"
+                  : "font-semibold tabular-nums text-warning"
               }
             >
               {totalShareUnits.toFixed(2).replace(/\.00$/, "")}x
             </span>
           </div>
           {!isSharesValid && isAdmin && (
-            <p className="text-xs font-medium text-amber-700" role="status">
+            <p className="text-xs font-medium text-warning" role="status">
               Total share weights must be greater than zero before saving.
             </p>
           )}

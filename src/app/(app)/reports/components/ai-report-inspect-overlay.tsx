@@ -307,7 +307,7 @@ export function AiReportInspectOverlay({
         data-testid="ai-report-inspect-banner"
         role="region"
         aria-label="Inspect report section mode"
-        className="pointer-events-auto fixed top-4 left-1/2 z-50 flex max-w-full -translate-x-1/2 items-center gap-3 rounded-pill border border-hairline bg-canvas px-4 py-2 text-xs font-medium text-on-surface shadow-lg"
+        className="pointer-events-auto fixed inset-x-4 top-4 z-50 flex items-center justify-between gap-3 rounded-pill border border-hairline bg-canvas px-4 py-2 text-xs font-medium text-on-surface shadow-lg sm:inset-x-auto sm:left-1/2 sm:max-w-full sm:-translate-x-1/2"
       >
         <span className="truncate">
           {AI_REPORT_CLIENT_MESSAGES.INSPECT_BANNER_TEXT}

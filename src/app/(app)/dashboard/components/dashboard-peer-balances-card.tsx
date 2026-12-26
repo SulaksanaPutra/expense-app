@@ -261,7 +261,7 @@ export function DashboardPeerBalancesCard({
                     )
                   }
                   className={cn(
-                    "h-9 px-3 text-xs whitespace-nowrap sm:h-8",
+                    "h-11 px-3 text-xs whitespace-nowrap sm:h-8",
                     reminderCooldown ? "text-ink-muted-48" : "text-primary",
                   )}
                 >
@@ -279,7 +279,7 @@ export function DashboardPeerBalancesCard({
                   aria-label={isYouOwe ? "Settle now" : "Settle"}
                   data-testid={`settle-peer-btn-${edge.groupId}-${edge.recipientId}`}
                   onClick={() => onSettleEdge(edge)}
-                  className="h-9 px-3 text-xs whitespace-nowrap sm:h-8"
+                  className="h-11 px-3 text-xs whitespace-nowrap sm:h-8"
                 >
                   {isYouOwe ? "Settle now" : "Settle"}
                 </Button>

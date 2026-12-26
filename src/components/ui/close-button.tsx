@@ -43,7 +43,7 @@ export const CloseButton = React.forwardRef<
       onClick={onClick}
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center sm:h-9 sm:w-9 rounded-full text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
     >

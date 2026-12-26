@@ -179,7 +179,7 @@ export function NotificationBell({
           if (!open) setBellSwingEpoch((e) => e + 1);
           onOpenChange(!open);
         }}
-        className="relative h-9 w-9 min-h-9 min-w-9 px-0 py-0 border-hairline bg-surface-container-lowest lg:border-outline-variant/60"
+        className="relative h-11 w-11 min-h-11 min-w-11 sm:h-9 sm:w-9 sm:min-h-9 sm:min-w-9 px-0 py-0 border-hairline bg-surface-container-lowest lg:border-outline-variant/60"
       >
         <Bell
           key={bellSwingEpoch}
@@ -202,7 +202,7 @@ export function NotificationBell({
           tabIndex={-1}
           role="region"
           aria-label="Notifications"
-          className="motion-popover-in fixed inset-x-3 top-17 z-40 overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
+          className="motion-popover-in fixed inset-x-3 top-17 z-40 flex flex-col popover-viewport-max-h overflow-y-auto pb-safe-footer rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96 sm:overflow-hidden sm:pb-0"
         >
           <div className="flex items-center justify-between gap-2 border-b border-divider-soft px-4 py-3.5">
             <div className="flex items-center gap-2">
@@ -225,7 +225,7 @@ export function NotificationBell({
                 popoverRef.current?.focus();
               }}
               disabled={unreadNotificationCount === 0}
-              className="h-7 px-2 text-xs font-medium text-primary hover:bg-primary/5 hover:text-primary"
+              className="h-11 sm:h-7 px-2 text-xs font-medium text-primary hover:bg-primary/5 hover:text-primary"
             >
               Mark all read
             </Button>
@@ -279,7 +279,7 @@ export function NotificationBell({
                       aria-label={`${item.title}: ${item.description}`}
                       onClick={handleSelect}
                       className={cn(
-                        "h-auto w-full items-start justify-start gap-3 rounded-none px-4 py-3.5 text-left font-normal whitespace-normal transition-colors duration-200 active:scale-100",
+                        "min-h-11 sm:min-h-8 h-auto w-full items-start justify-start gap-3 rounded-none px-4 py-3.5 text-left font-normal whitespace-normal transition-colors duration-200 active:scale-100",
                         item.unread
                           ? "bg-surface-pearl hover:bg-surface-container-low/70"
                           : "bg-surface-container-lowest hover:bg-surface-pearl",

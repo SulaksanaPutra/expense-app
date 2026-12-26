@@ -86,7 +86,7 @@ export function SidebarActiveGroupCard({
           )}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-label-sm uppercase tracking-wider text-outline">
+            <span className="text-label-sm uppercase tracking-wider text-on-surface-variant">
               ACTIVE GROUP
             </span>
             <Badge

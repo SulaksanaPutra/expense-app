@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   ReceiptText,
   Settings,
+  Sparkles,
   Users,
   Wallet,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { cn } from "@/utils/cn";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { useActiveGroup } from "./active-group-context";
 import { SidebarActiveGroupCard } from "./sidebar-active-group-card";
+import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", path: "/dashboard", icon: LayoutGrid },
@@ -74,6 +76,16 @@ export function SidebarContent({
     setSidebarCollapsed,
   } = useActiveGroup();
 
+  const currentHelperConfig = resolveAiHelperPageConfig(pathname);
+  const helperHref = React.useMemo(() => {
+    const baseHref = buildNavHref("/helper");
+    if (!currentHelperConfig) return baseHref;
+    const sep = baseHref.includes("?") ? "&" : "?";
+    return `${baseHref}${sep}context=${encodeURIComponent(currentHelperConfig.pageId)}`;
+  }, [buildNavHref, currentHelperConfig]);
+  const isHelperActive =
+    pathname === "/helper" || pathname.startsWith("/helper/");
+
   const groupOptions = React.useMemo<SelectOptionProps[]>(() => {
     const allOption: SelectOptionProps = {
       value: ALL_GROUPS_VALUE,
@@ -115,7 +127,10 @@ export function SidebarContent({
   const splitCount = activeGroup
     ? activeGroup.activeSplitCount
     : totalActiveSplits;
-  const splitPillText = `${splitCount} ${splitCount === 1 ? "split" : "splits"}`;
+  const splitPillText =
+    !activeGroup && splitCount === 0 && groups.length > 0
+      ? `${groups.length} ${groups.length === 1 ? "group" : "groups"}`
+      : `${splitCount} ${splitCount === 1 ? "split" : "splits"}`;
   const idPrefix = isMobile ? "mobile-sidebar" : "sidebar";
   const navRef = React.useRef<HTMLElement>(null);
   const [indicator, setIndicator] = React.useState<{
@@ -172,7 +187,7 @@ export function SidebarContent({
   );
 
   return (
-    <div className="flex h-full flex-col justify-between gap-6 p-4">
+    <div className={cn("flex h-full flex-col justify-between gap-6 p-4", isMobile && "pb-8")}>
       <div className="flex flex-col gap-6">
         <div
           className={cn(
@@ -318,6 +333,35 @@ export function SidebarContent({
               </Link>
             );
           })}
+          {isMobile && (
+            <Link
+              ref={isHelperActive ? activeLinkRef : undefined}
+              id="mobile-sidebar-nav-ask-helper-link"
+              href={helperHref}
+              onClick={onNavigate}
+              aria-current={isHelperActive ? "page" : undefined}
+              className={cn(
+                "group/nav relative z-10 flex h-10 items-center justify-between rounded-full px-3.5 motion-transition-interactive motion-press motion-drawer-item motion-drawer-delay-4",
+                "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+                isHelperActive
+                  ? indicator !== null
+                    ? "font-semibold text-on-primary"
+                    : "bg-primary-container font-semibold text-on-primary shadow-sm"
+                  : "font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface",
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <Sparkles
+                  className={cn(
+                    "h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover/nav:scale-105 motion-reduce:transition-none motion-reduce:transform-none",
+                    isHelperActive ? "text-on-primary" : "text-primary",
+                  )}
+                  aria-hidden={true}
+                />
+                <span className="truncate text-sm">Ask Helper</span>
+              </span>
+            </Link>
+          )}
         </nav>
       </div>
 
