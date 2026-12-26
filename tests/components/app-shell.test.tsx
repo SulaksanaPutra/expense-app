@@ -442,6 +442,7 @@ describe("AppShell v2", () => {
       "/split-groups?group=grp-apt-4b&cycle=2026-11",
       "/reports?group=grp-apt-4b&cycle=2026-11",
       "/settings?group=grp-apt-4b&cycle=2026-11",
+      "/helper?group=grp-apt-4b&cycle=2026-11",
     ]);
 
     const mobileReportsLink = within(mobileNav).getByRole("link", {
@@ -463,7 +464,7 @@ describe("AppShell v2", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("omits MobileBottomNav and renders Ask Helper inside MobileDrawer to open FloatingAiHelper on operational routes", async () => {
+  it("omits MobileBottomNav and renders Ask Helper as a dedicated /helper link inside MobileDrawer", async () => {
     const user = userEvent.setup();
     mockPathname = "/dashboard";
     renderShell();
@@ -476,17 +477,17 @@ describe("AppShell v2", () => {
       screen.getByRole("button", { name: /Open navigation menu/i }),
     );
     const drawer = screen.getByRole("dialog", { name: "Mobile navigation" });
-    const askHelperBtn = within(drawer).getByRole("button", {
+    const askHelperLink = within(drawer).getByRole("link", {
       name: "Ask Helper",
     });
-    expect(askHelperBtn).toBeInTheDocument();
-
-    await user.click(askHelperBtn);
-
-    expect(
-      screen.queryByRole("dialog", { name: "Mobile navigation" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId("floating-ai-helper-panel")).toBeInTheDocument();
+    expect(askHelperLink).toHaveAttribute(
+      "href",
+      expect.stringContaining("/helper"),
+    );
+    expect(askHelperLink).toHaveAttribute(
+      "href",
+      expect.stringContaining("context=dashboard"),
+    );
 
     cleanup();
 
@@ -498,9 +499,13 @@ describe("AppShell v2", () => {
     const reportsDrawer = screen.getByRole("dialog", {
       name: "Mobile navigation",
     });
-    expect(
-      within(reportsDrawer).queryByRole("button", { name: "Ask Helper" }),
-    ).not.toBeInTheDocument();
+    const reportsAskHelperLink = within(reportsDrawer).getByRole("link", {
+      name: "Ask Helper",
+    });
+    expect(reportsAskHelperLink).toHaveAttribute(
+      "href",
+      expect.stringContaining("/helper"),
+    );
   });
 
   it("renders streamlined mobile TopBar with hamburger menu, pill search trigger, notification bell, and user avatar across routes", async () => {

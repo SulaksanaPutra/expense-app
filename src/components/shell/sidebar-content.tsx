@@ -11,7 +11,6 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { CloseButton } from "@/components/ui/close-button";
 import type { AvatarStackMemberProps } from "@/components/ui/avatar";
 import type { SelectOptionProps } from "@/components/ui/select";
@@ -20,7 +19,6 @@ import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { useActiveGroup } from "./active-group-context";
 import { SidebarActiveGroupCard } from "./sidebar-active-group-card";
 import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
-import { dispatchHelperOpenEvent } from "./utils/ai-helper-events";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", path: "/dashboard", icon: LayoutGrid },
@@ -78,7 +76,15 @@ export function SidebarContent({
     setSidebarCollapsed,
   } = useActiveGroup();
 
-  const canOpenHelper = Boolean(resolveAiHelperPageConfig(pathname));
+  const currentHelperConfig = resolveAiHelperPageConfig(pathname);
+  const helperHref = React.useMemo(() => {
+    const baseHref = buildNavHref("/helper");
+    if (!currentHelperConfig) return baseHref;
+    const sep = baseHref.includes("?") ? "&" : "?";
+    return `${baseHref}${sep}context=${encodeURIComponent(currentHelperConfig.pageId)}`;
+  }, [buildNavHref, currentHelperConfig]);
+  const isHelperActive =
+    pathname === "/helper" || pathname.startsWith("/helper/");
 
   const groupOptions = React.useMemo<SelectOptionProps[]>(() => {
     const allOption: SelectOptionProps = {
@@ -327,27 +333,34 @@ export function SidebarContent({
               </Link>
             );
           })}
-          {isMobile && canOpenHelper && (
-            <Button
-              id="mobile-sidebar-nav-ask-helper-button"
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label="Ask Helper"
-              onClick={() => {
-                onNavigate?.();
-                dispatchHelperOpenEvent();
-              }}
-              className="h-10 w-full justify-start rounded-full border-0 text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface motion-drawer-item motion-drawer-delay-4"
+          {isMobile && (
+            <Link
+              ref={isHelperActive ? activeLinkRef : undefined}
+              id="mobile-sidebar-nav-ask-helper-link"
+              href={helperHref}
+              onClick={onNavigate}
+              aria-current={isHelperActive ? "page" : undefined}
+              className={cn(
+                "group/nav relative z-10 flex h-10 items-center justify-between rounded-full px-3.5 motion-transition-interactive motion-press motion-drawer-item motion-drawer-delay-4",
+                "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+                isHelperActive
+                  ? indicator !== null
+                    ? "font-semibold text-on-primary"
+                    : "bg-primary-container font-semibold text-on-primary shadow-sm"
+                  : "font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface",
+              )}
             >
               <span className="flex min-w-0 items-center gap-3">
                 <Sparkles
-                  className="h-4.5 w-4.5 shrink-0 text-primary"
-                  aria-hidden="true"
+                  className={cn(
+                    "h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover/nav:scale-105 motion-reduce:transition-none motion-reduce:transform-none",
+                    isHelperActive ? "text-on-primary" : "text-primary",
+                  )}
+                  aria-hidden={true}
                 />
                 <span className="truncate text-sm">Ask Helper</span>
               </span>
-            </Button>
+            </Link>
           )}
         </nav>
       </div>
