@@ -7,7 +7,6 @@ import {
   ReceiptText,
   RotateCcw,
   Settings,
-  Sparkles,
   Users,
 } from "lucide-react";
 import { AiHelperChatController } from "@/components/shell/ai-helper-chat-controller";
@@ -15,7 +14,6 @@ import { AiHelperThread } from "@/components/shell/ai-helper-thread";
 import { useAiHelperSession } from "@/components/shell/hooks/use-ai-helper-session";
 import { AI_HELPER_PAGE_CONFIGS } from "@/components/shell/utils/ai-helper-config";
 import { Button } from "@/components/ui/button";
-import { HELPER_PAGE_REGISTRY } from "@/utils/ai-helper-page-registry";
 import { cn } from "@/utils/cn";
 
 const HELPER_CONTEXT_OPTIONS: ReadonlyArray<{
@@ -77,7 +75,6 @@ export function HelperPageClient() {
   }
 
   const pageConfig = AI_HELPER_PAGE_CONFIGS[selectedPath];
-  const registryEntry = HELPER_PAGE_REGISTRY[pageConfig.pageId];
   const quickChips = React.useMemo(
     () => pageConfig.quickChips.filter((chip) => chip !== "Explain this page"),
     [pageConfig.quickChips],
@@ -124,92 +121,63 @@ export function HelperPageClient() {
       ref={bindContextSync}
       data-testid="helper-page-root"
       aria-label="Ask Helper"
-      className="helper-page-shell mx-auto flex w-full max-w-2xl flex-col gap-3"
+      className="helper-page-shell mx-auto flex w-full max-w-2xl flex-col gap-2.5"
     >
-      <header className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Sparkles className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h1 className="font-display text-headline-lg font-semibold tracking-tight text-on-surface">
-                Ask Helper
-              </h1>
-              <p className="text-xs text-on-surface-variant">
-                Pick a workspace context to ask questions or run quick actions.
-              </p>
-            </div>
-          </div>
+      <h1 className="sr-only">Ask Helper</h1>
 
-          {messages.length > 0 ? (
-            <Button
-              id="helper-page-reset-button"
-              data-testid="helper-page-reset-button"
-              type="button"
-              variant="secondary"
-              size="sm"
-              aria-label="Start a new helper conversation"
-              leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={resetSession}
-              className="h-11 shrink-0 sm:h-9"
-            >
-              New chat
-            </Button>
-          ) : null}
+      <div className="flex items-center gap-2">
+        <div
+          role="group"
+          aria-label="Helper context"
+          data-testid="helper-context-selector"
+          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
+        >
+          {HELPER_CONTEXT_OPTIONS.map((option) => {
+            const Icon = option.icon;
+            const isSelected = selectedPath === option.path;
+            return (
+              <Button
+                key={option.pageId}
+                id={`helper-context-option-${option.pageId}`}
+                data-testid={`helper-context-option-${option.pageId}`}
+                type="button"
+                variant={isSelected ? "primary" : "secondary"}
+                size="sm"
+                aria-label={`Use ${option.label} context`}
+                aria-pressed={isSelected}
+                leftIcon={
+                  <Icon
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0",
+                      isSelected ? "text-on-primary" : "text-outline",
+                    )}
+                    aria-hidden={true}
+                  />
+                }
+                onClick={() => setSelectedPath(option.path)}
+                className="h-11 shrink-0 px-3 text-xs font-semibold sm:h-9"
+              >
+                {option.label}
+              </Button>
+            );
+          })}
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <span
-            id="helper-context-selector-label"
-            className="text-label-sm font-semibold uppercase tracking-wider text-outline"
+        {messages.length > 0 ? (
+          <Button
+            id="helper-page-reset-button"
+            data-testid="helper-page-reset-button"
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label="Start a new helper conversation"
+            onClick={resetSession}
+            className="h-11 w-11 shrink-0 rounded-full p-0 text-outline hover:text-on-surface sm:h-9 sm:w-9"
           >
-            Context
-          </span>
-          <div
-            role="group"
-            aria-labelledby="helper-context-selector-label"
-            data-testid="helper-context-selector"
-            className="flex items-center gap-2 overflow-x-auto pb-1"
-          >
-            {HELPER_CONTEXT_OPTIONS.map((option) => {
-              const Icon = option.icon;
-              const isSelected = selectedPath === option.path;
-              return (
-                <Button
-                  key={option.pageId}
-                  id={`helper-context-option-${option.pageId}`}
-                  data-testid={`helper-context-option-${option.pageId}`}
-                  type="button"
-                  variant={isSelected ? "primary" : "secondary"}
-                  size="sm"
-                  aria-label={`Use ${option.label} context`}
-                  aria-pressed={isSelected}
-                  leftIcon={
-                    <Icon
-                      className={cn(
-                        "h-3.5 w-3.5 shrink-0",
-                        isSelected ? "text-on-primary" : "text-outline",
-                      )}
-                      aria-hidden={true}
-                    />
-                  }
-                  onClick={() => setSelectedPath(option.path)}
-                  className="h-11 shrink-0 px-3.5 text-xs font-semibold sm:h-9"
-                >
-                  {option.label}
-                </Button>
-              );
-            })}
-          </div>
-          <p
-            data-testid="helper-context-purpose"
-            className="text-xs text-on-surface-variant"
-          >
-            {registryEntry.purpose}
-          </p>
-        </div>
-      </header>
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        ) : null}
+      </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-hairline bg-canvas shadow-xs">
         <AiHelperThread
