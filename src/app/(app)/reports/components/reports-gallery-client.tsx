@@ -221,6 +221,7 @@ export function ReportsGalleryClient({
                 gallery.setSort(nextSort as NonNullable<ListReportTemplatesRequest["sort"]>);
                 gallery.setPage(1);
               }}
+              className="h-11 sm:h-10"
             />
           </div>
         </div>

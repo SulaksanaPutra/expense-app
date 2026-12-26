@@ -123,7 +123,7 @@ function AiReportBuilderModalBody({
         data-dialog-backdrop="true"
         className="dialog-panel-split-h flex w-full flex-col gap-3 lg:flex-row lg:gap-6"
       >
-        <div className="flex shrink-0 justify-center rounded-card border border-hairline bg-canvas px-4 py-2.5 shadow-sm lg:hidden">
+        <div className="flex shrink-0 justify-center rounded-card border border-hairline bg-canvas px-4 py-1.5 shadow-sm lg:hidden">
           <SegmentedControl
             id="ai-builder-mobile-tabs"
             idPrefix="ai-builder-pane"
