@@ -57,7 +57,7 @@ export function ExpensesMobileCard({
     <article
       data-testid={`expense-mobile-card-${exp.id}`}
       className={cn(
-        "p-3.5 md:rounded-card md:border md:border-hairline",
+        "scroll-mt-20 p-3.5 md:rounded-card md:border md:border-hairline",
         isHighlighted && "motion-row-highlight",
       )}
     >
@@ -73,7 +73,7 @@ export function ExpensesMobileCard({
             <p className="truncate text-xs font-semibold text-ink">
               {exp.description}
             </p>
-            <p className="truncate text-label-sm font-normal text-outline">
+            <p className="truncate text-label-sm font-normal text-on-surface-variant">
               {groupName} · {formatMobileDate(exp.expenseDate)}
             </p>
           </div>
@@ -82,7 +82,7 @@ export function ExpensesMobileCard({
           <p className={cn("text-xs font-semibold", shareColorClass)}>
             {shareDisplay}
           </p>
-          <p className="text-label-sm font-normal text-outline">
+          <p className="text-label-sm font-normal text-on-surface-variant">
             Total {formatMinorUnits(exp.amountCents, exp.currency)}
           </p>
         </div>
@@ -124,7 +124,7 @@ export function ExpensesMobileCard({
           size="sm"
           aria-label={`Details for ${exp.description}`}
           onClick={() => onOpenDetails(exp)}
-          className="h-auto shrink-0 px-1.5 py-0.5 text-label-sm font-semibold text-primary hover:bg-transparent hover:text-primary-focus"
+          className="min-h-11 shrink-0 px-2.5 py-2 text-label-sm font-semibold text-primary hover:bg-transparent hover:text-primary-focus"
         >
           Details <span aria-hidden="true">›</span>
         </Button>

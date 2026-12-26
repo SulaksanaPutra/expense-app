@@ -40,7 +40,7 @@ export function ExpensesMobileHeader({
 
       <section className="flex items-center justify-between gap-3 rounded-card border border-hairline bg-surface-container-lowest px-4 py-3">
         <div className="min-w-0">
-          <p className="text-label-sm font-semibold uppercase tracking-wider text-outline">
+          <p className="text-label-sm font-semibold uppercase tracking-wider text-on-surface-variant">
             {monthShort} LEDGER · {kpi.transactionCount}{" "}
             {kpi.transactionCount === 1 ? "ITEM" : "ITEMS"}
           </p>
@@ -66,7 +66,7 @@ export function ExpensesMobileHeader({
             />
           }
           onClick={onOpenFilterDialog}
-          className="h-8 shrink-0 bg-surface-pearl px-3 text-xs font-semibold text-ink"
+          className="h-11 shrink-0 bg-surface-pearl px-3.5 text-xs font-semibold text-ink sm:h-8 sm:px-3"
         >
           <span>Filter</span>
           {activeFilterCount > 0 && (
