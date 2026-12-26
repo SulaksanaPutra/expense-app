@@ -332,21 +332,21 @@ export function SidebarContent({
               id="mobile-sidebar-nav-ask-helper-button"
               type="button"
               variant="ghost"
-              size="md"
+              size="sm"
               aria-label="Ask Helper"
               onClick={() => {
                 onNavigate?.();
                 dispatchHelperOpenEvent();
               }}
-              leftIcon={
+              className="h-10 w-full justify-start rounded-full border-0 text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface motion-drawer-item motion-drawer-delay-4"
+            >
+              <span className="flex min-w-0 items-center gap-3">
                 <Sparkles
                   className="h-4.5 w-4.5 shrink-0 text-primary"
                   aria-hidden="true"
                 />
-              }
-              className="mt-1 h-10 w-full justify-start gap-3 rounded-full px-3.5 text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface motion-drawer-item motion-drawer-delay-4"
-            >
-              <span>Ask Helper</span>
+                <span className="truncate text-sm">Ask Helper</span>
+              </span>
             </Button>
           )}
         </nav>
