@@ -55,12 +55,15 @@ export function MobileGroupTransfers({
   onOpenSettlementModal,
 }: MobileGroupTransfersProps) {
   return (
-    <div className="space-y-2.5 border-t border-divider-soft pt-3">
+    <section
+      aria-label="Who owes whom"
+      className="space-y-3 rounded-panel border border-hairline bg-surface-container-lowest p-3.5"
+    >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-label-sm font-semibold uppercase tracking-wider text-outline">
+        <span className="text-label-sm font-semibold uppercase tracking-wider text-on-surface-variant">
           WHO OWES WHOM
         </span>
-        <span className="text-xs text-outline tabular-nums">
+        <span className="text-label-sm font-medium text-on-surface-variant tabular-nums">
           {simplifiedTransfers.length === 0
             ? "All settled"
             : `${simplifiedTransfers.length} ${simplifiedTransfers.length === 1 ? "transfer" : "transfers"}`}
@@ -71,10 +74,10 @@ export function MobileGroupTransfers({
         <EmptyState
           title="All settled"
           description={`Everyone in ${group.name} is currently settled up.`}
-          className="max-w-none rounded-panel border border-hairline bg-surface-pearl px-3 py-4"
+          className="max-w-none rounded-card border border-divider-soft bg-surface-pearl px-3 py-4"
         />
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {simplifiedTransfers.map((transfer) => {
             const reminderKey = getReminderCooldownKey(
               group.id,
@@ -110,7 +113,7 @@ export function MobileGroupTransfers({
             return (
               <div
                 key={`${transfer.payer.userId}-${transfer.recipient.userId}`}
-                className="space-y-2 rounded-panel border border-hairline bg-surface-pearl p-3"
+                className="space-y-2.5 rounded-card border border-divider-soft bg-surface-pearl p-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-1.5 text-xs">
@@ -119,7 +122,7 @@ export function MobileGroupTransfers({
                       src={transfer.payer.user.avatarUrl}
                       size="sm"
                     />
-                    <span className="truncate font-medium text-on-surface">
+                    <span className="truncate font-semibold text-ink">
                       {transfer.payer.isCurrentUser
                         ? "You"
                         : transfer.payer.user.fullName}
@@ -128,19 +131,19 @@ export function MobileGroupTransfers({
                       className="h-3.5 w-3.5 shrink-0 text-outline"
                       aria-hidden="true"
                     />
-                    <span className="truncate font-medium text-on-surface">
+                    <span className="truncate font-semibold text-ink">
                       {transfer.recipient.isCurrentUser
                         ? "You"
                         : transfer.recipient.user.fullName}
                     </span>
                   </div>
-                  <span className="shrink-0 text-xs font-semibold text-on-surface tabular-nums">
+                  <span className="shrink-0 text-xs font-semibold text-ink tabular-nums">
                     {formattedTransferAmount}
                   </span>
                 </div>
 
                 {canRemind || canSettle ? (
-                  <div className="flex flex-wrap items-center justify-end gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     {canRemind && (
                       <Button
                         id={`mobile-transfer-remind-btn-${transfer.payer.userId}`}
@@ -155,7 +158,7 @@ export function MobileGroupTransfers({
                             : `Remind ${transfer.payer.user.fullName}`
                         }
                         onClick={() => onSendReminder(group, transfer.payer)}
-                        className="h-7 px-3 text-xs"
+                        className="h-10 w-full text-xs"
                       >
                         {cooldown
                           ? formatCooldownLabel(cooldown.remainingHours)
@@ -178,7 +181,9 @@ export function MobileGroupTransfers({
                             }),
                           )
                         }
-                        className="h-7 px-3 text-xs"
+                        className={
+                          canRemind ? "h-10 w-full text-xs" : "col-span-2 h-10 w-full text-xs"
+                        }
                       >
                         {settleLabel}
                       </Button>
@@ -190,6 +195,6 @@ export function MobileGroupTransfers({
           })}
         </div>
       )}
-    </div>
+    </section>
   );
 }

@@ -159,11 +159,17 @@ export function ReportsGalleryClient({
             )}
           </div>
           <p className="text-sm text-outline">
-            AI-generated custom reports and saved personal templates.
+            <span className="lg:hidden">Saved personal report templates.</span>
+            <span className="hidden lg:inline">
+              AI-generated custom reports and saved personal templates.
+            </span>
           </p>
         </div>
 
-        <div data-tour="reports-actions" className="flex flex-wrap items-center gap-3">
+        <div
+          data-tour="reports-actions"
+          className="hidden lg:flex lg:flex-wrap lg:items-center lg:gap-3"
+        >
           <Button id="reports-quick-chat-btn" data-testid="reports-quick-chat-btn" type="button" variant="secondary" size="md" leftIcon={<MessageSquareText className="h-4 w-4" aria-hidden="true" />} onClick={handleOpenQuickChat}>
             Quick Chat
           </Button>
@@ -307,7 +313,7 @@ export function ReportsGalleryClient({
         >
           <EmptyState
             title="No saved report templates yet"
-            description="Create your first custom expense report with AI or start a Quick Chat to explore your spending."
+            description="Create custom expense reports on desktop to see your saved templates here."
           />
         </Card>
       )}

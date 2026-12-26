@@ -3,18 +3,11 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import {
-  Archive,
-  ChevronRight,
-  Clock,
-  Pencil,
-  SlidersHorizontal,
-} from "lucide-react";
+import { Users } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Dropdown } from "@/components/ui/select";
-import type { DropdownItemProps } from "@/components/ui/select";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 
@@ -38,7 +31,7 @@ export function formatMobileSplitMode(
 }
 
 export function getNetAmountColorClass(amountCents: number): string {
-  if (amountCents > 0) return "text-success";
+  if (amountCents > 0) return "text-emerald-700";
   if (amountCents < 0) return "text-danger";
   return "text-outline";
 }
@@ -48,177 +41,136 @@ export interface MobileGroupListProps {
     isCurrentCycleClosed?: boolean;
     auditLogs?: GroupAuditLogResource[];
   })[];
-  selectedGroupId: string | null;
-  isDetailDismissed: boolean;
   loadError?: string | null;
-  onCreateGroup: () => void;
   onSelectGroup: (groupId: string) => void;
-  onEditGroup: (
-    group: ReturnType<typeof composeSplitGroupViewModel> & {
-      isCurrentCycleClosed?: boolean;
-      auditLogs?: GroupAuditLogResource[];
-    },
-  ) => void;
-  onOpenSplitRules: (
-    group: ReturnType<typeof composeSplitGroupViewModel> & {
-      isCurrentCycleClosed?: boolean;
-      auditLogs?: GroupAuditLogResource[];
-    },
-  ) => void;
-  onOpenAuditLog: (
-    group: ReturnType<typeof composeSplitGroupViewModel> & {
-      isCurrentCycleClosed?: boolean;
-      auditLogs?: GroupAuditLogResource[];
-    },
-  ) => void;
-  onArchiveGroup: (
-    group: ReturnType<typeof composeSplitGroupViewModel> & {
-      isCurrentCycleClosed?: boolean;
-      auditLogs?: GroupAuditLogResource[];
-    },
-  ) => void;
 }
 
 export function MobileGroupList({
   activeGroups,
-  selectedGroupId,
-  isDetailDismissed,
   loadError,
   onSelectGroup,
-  onEditGroup,
-  onOpenSplitRules,
-  onOpenAuditLog,
-  onArchiveGroup,
 }: MobileGroupListProps) {
   if (!loadError && activeGroups.length === 0) {
     return (
-      <Card variant="section" padding="md" className="py-10">
+      <section
+        aria-label="Active split groups list"
+        className="overflow-hidden rounded-panel border border-hairline bg-surface-container-lowest py-10"
+      >
         <EmptyState
           title="No active split groups yet"
           description="Create a group to track shared expenses and member balances."
         />
-      </Card>
+      </section>
     );
   }
 
   return (
     <section
       aria-label="Active split groups list"
-      className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0"
+      className="overflow-hidden rounded-panel border border-hairline bg-surface-container-lowest"
     >
-      {activeGroups.map((group) => {
-        const isSelected = !isDetailDismissed && selectedGroupId === group.id;
-        const activeCount = group.members.filter(
-          (m) => m.status === "ACTIVE",
-        ).length;
-        const memberLabel =
-          activeCount === 1 ? "1 member" : `${activeCount} members`;
-        const turnoverLabel = formatMinorUnits(
-          group.cycleTurnoverCents,
-          group.baseCurrency,
-        );
-        const netFormatted = formatMinorUnits(
-          group.userNetLedgerCents,
-          group.baseCurrency,
-          { showPlus: group.userNetLedgerCents !== 0 },
-        );
+      <div className="divide-y divide-divider-soft md:grid md:grid-cols-2 md:gap-3 md:divide-y-0 md:p-3">
+        {activeGroups.map((group) => {
+          const activeCount = group.members.filter(
+            (m) => m.status === "ACTIVE",
+          ).length;
+          const memberLabel =
+            activeCount === 1 ? "1 member" : `${activeCount} members`;
+          const splitModeLabel = formatMobileSplitMode(group);
+          const turnoverLabel = formatMinorUnits(
+            group.cycleTurnoverCents,
+            group.baseCurrency,
+          );
+          const netFormatted = formatMinorUnits(
+            group.userNetLedgerCents,
+            group.baseCurrency,
+            { showPlus: group.userNetLedgerCents !== 0 },
+          );
+          const needsRatioReview = group.status === "NEEDS_RATIO_UPDATE";
+          const isSettled = group.userNetLedgerCents === 0;
+          const isOwing = group.userNetLedgerCents < 0;
 
-        const isGroupAdmin = group.currentUserRole === "ADMIN";
-        const menuItems: DropdownItemProps[] = [
-          ...(isGroupAdmin
-            ? [
-                {
-                  id: "edit-group",
-                  label: "Edit Group",
-                  icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
-                  onSelect: () => onEditGroup(group),
-                },
-              ]
-            : []),
-          {
-            id: "split-rules-invite",
-            label: "Split Rules & Invite",
-            icon: (
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            ),
-            onSelect: () => onOpenSplitRules(group),
-          },
-          {
-            id: "audit-log",
-            label: "Audit Log",
-            icon: <Clock className="h-3.5 w-3.5" aria-hidden="true" />,
-            onSelect: () => onOpenAuditLog(group),
-          },
-          ...(isGroupAdmin
-            ? [
-                { id: "divider", separator: true },
-                {
-                  id: "archive-group",
-                  label: "Archive Group",
-                  danger: true,
-                  icon: <Archive className="h-3.5 w-3.5" aria-hidden="true" />,
-                  onSelect: () => onArchiveGroup(group),
-                },
-              ]
-            : []),
-        ];
-
-        return (
-          <div
-            key={group.id}
-            data-testid={`mobile-group-card-${group.id}`}
-            className={cn(
-              "flex w-full items-center justify-between gap-2 rounded-card border bg-surface-container-lowest p-4 motion-transition-interactive",
-              isSelected
-                ? "border-primary ring-2 ring-primary/15"
-                : "border-hairline hover:border-outline",
-            )}
-          >
-            <Button
-              id={`mobile-group-card-select-${group.id}`}
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-pressed={isSelected}
-              aria-label={`Select group ${group.name}`}
-              onClick={() => onSelectGroup(group.id)}
-              className="h-auto min-w-0 flex-1 justify-between gap-2 rounded-md p-0 text-left whitespace-normal hover:bg-transparent"
+          return (
+            <article
+              key={group.id}
+              data-testid={`mobile-group-card-${group.id}`}
+              className="p-3.5 md:rounded-card md:border md:border-hairline"
             >
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-headline-sm font-semibold text-on-surface">
-                  {group.name}
-                </p>
-                <p className="mt-0.5 truncate text-xs text-outline tabular-nums">
-                  {memberLabel} · {turnoverLabel} ·{" "}
-                  {formatMobileSplitMode(group)}
-                </p>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Avatar name={group.name} size="sm" />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-ink">
+                      {group.name}
+                    </p>
+                    <p className="truncate text-label-sm font-normal text-on-surface-variant">
+                      {memberLabel} · {splitModeLabel}
+                    </p>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right tabular-nums">
+                  <p
+                    className={cn(
+                      "text-xs font-semibold",
+                      getNetAmountColorClass(group.userNetLedgerCents),
+                    )}
+                  >
+                    {netFormatted}
+                  </p>
+                  <p className="text-label-sm font-normal text-on-surface-variant">
+                    Total {turnoverLabel}
+                  </p>
+                </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <span
-                  className={cn(
-                    "text-xs font-semibold tabular-nums",
-                    getNetAmountColorClass(group.userNetLedgerCents),
+
+              <div className="mt-2.5 flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge
+                    tone="neutral"
+                    size="sm"
+                    className="bg-surface-pearl text-on-surface-variant"
+                  >
+                    <Users
+                      className="h-3 w-3 shrink-0 text-primary"
+                      aria-hidden={true}
+                    />
+                    <span>{splitModeLabel}</span>
+                  </Badge>
+                  {needsRatioReview ? (
+                    <Badge tone="warning" size="sm">
+                      Review Ratios
+                    </Badge>
+                  ) : isSettled ? (
+                    <Badge tone="success" size="sm">
+                      Settled
+                    </Badge>
+                  ) : isOwing ? (
+                    <Badge tone="danger" size="sm">
+                      You Owe
+                    </Badge>
+                  ) : (
+                    <Badge tone="warning" size="sm">
+                      Pending
+                    </Badge>
                   )}
+                </div>
+
+                <Button
+                  id={`mobile-group-card-select-${group.id}`}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Details for ${group.name}`}
+                  onClick={() => onSelectGroup(group.id)}
+                  className="min-h-11 shrink-0 px-2.5 py-2 text-label-sm font-semibold text-primary hover:bg-transparent hover:text-primary-focus"
                 >
-                  {netFormatted}
-                </span>
-                <ChevronRight
-                  className="h-4 w-4 text-outline"
-                  aria-hidden="true"
-                />
+                  Details <span aria-hidden="true">›</span>
+                </Button>
               </div>
-            </Button>
-            <div className="shrink-0">
-              <Dropdown
-                id={`mobile-group-card-menu-${group.id}`}
-                variant="action-menu"
-                triggerAriaLabel={`Actions for ${group.name}`}
-                items={menuItems}
-              />
-            </div>
-          </div>
-        );
-      })}
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
 }
