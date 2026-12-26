@@ -272,7 +272,7 @@ export function Dialog({
             <div className="min-w-0">
               <h2
                 id={titleId}
-                className="font-display text-headline-md font-semibold leading-snug tracking-tight text-on-surface"
+                className="min-w-0 break-words sm:truncate font-display text-headline-md font-semibold leading-snug tracking-tight text-on-surface"
               >
                 {title}
               </h2>
@@ -301,7 +301,7 @@ export function Dialog({
 
           <div
             className={cn(
-              "dialog-body-scroll flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4",
+              "dialog-body-scroll flex-1 overflow-y-auto scroll-pt-4 scroll-pb-4 px-4 py-3 sm:px-6 sm:py-4",
               bodyClassName,
             )}
           >
@@ -309,7 +309,7 @@ export function Dialog({
           </div>
 
           {footer && (
-            <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t border-divider-soft bg-canvas px-4 py-3 sm:px-6 sm:py-4">
+            <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t border-divider-soft bg-canvas px-4 pt-3 pb-safe-footer sm:px-6 sm:py-4">
               {footer}
             </div>
           )}

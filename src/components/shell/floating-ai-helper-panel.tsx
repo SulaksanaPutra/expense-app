@@ -127,7 +127,7 @@ export function FloatingAiHelperPanel({
         role="log"
         aria-live="polite"
         aria-label="LedgerSplit Helper messages"
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto scroll-pt-4 scroll-pb-4 overscroll-contain p-4"
       >
         <div className="flex flex-col items-start gap-1.5">
           <span className="text-xs font-semibold text-on-surface-variant">
@@ -236,7 +236,7 @@ export function FloatingAiHelperPanel({
                 variant="ghost"
                 size="sm"
                 onClick={() => onRevertMessage(entry.id)}
-                className="h-6 w-6 rounded-full p-0 text-outline hover:text-on-surface"
+                className="h-11 w-11 sm:h-7 sm:w-7 rounded-full p-0 text-outline hover:text-on-surface"
               >
                 <RotateCcw
                   className="h-3 w-3 shrink-0"

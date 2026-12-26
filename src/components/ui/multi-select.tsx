@@ -342,7 +342,7 @@ export function MultiSelect({
           }
         }}
         className={cn(
-          "inline-flex h-10 items-center justify-between gap-2 rounded-pill border bg-canvas px-4 text-left text-sm text-on-surface motion-transition-field",
+          "inline-flex h-11 sm:h-10 items-center justify-between gap-2 rounded-pill border bg-canvas px-4 text-left text-sm text-on-surface motion-transition-field",
           "field-focus-visible-ring focus-visible:outline-none",
           error
             ? "border-danger field-focus-ring-error"

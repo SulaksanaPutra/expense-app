@@ -154,7 +154,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-controls="mobile-nav-drawer"
               onClick={() => setMobileDrawerOpen(true)}
               className={cn(
-                "h-9 min-w-0 gap-1 bg-surface-container-lowest px-2 text-xs font-semibold text-on-surface sm:max-w-44 sm:gap-1.5 sm:px-2.5",
+                "h-11 sm:h-9 min-w-0 gap-1 bg-surface-container-lowest px-2 text-xs font-semibold text-on-surface sm:max-w-44 sm:gap-1.5 sm:px-2.5",
                 activeGroup ? "max-w-36 shrink" : "max-w-36 shrink-0",
               )}
             >
@@ -311,7 +311,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-label="Search expenses and groups"
               aria-haspopup="dialog"
               onClick={() => setSearchOpen(true)}
-              className="h-9 w-9 min-h-9 min-w-9 px-0 py-0 border-hairline bg-surface-container-lowest text-on-surface-variant lg:hidden"
+              className="h-11 w-11 min-h-11 min-w-11 sm:h-9 sm:w-9 sm:min-h-9 sm:min-w-9 px-0 py-0 border-hairline bg-surface-container-lowest text-on-surface-variant lg:hidden"
             >
               <Search
                 className="h-4 w-4"

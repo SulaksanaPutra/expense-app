@@ -40,16 +40,33 @@ export function FloatingPanel({
   className,
   children,
 }: FloatingPanelProps) {
+  const previousFocusRef = React.useRef<HTMLElement | null>(null);
   const panelRefCallback = React.useCallback(
     (node: HTMLElement | null) => {
       if (!node) return;
+      if (document.activeElement instanceof HTMLElement) {
+        previousFocusRef.current = document.activeElement;
+      }
+      if (!node.contains(document.activeElement)) {
+        const firstFocusable = node.querySelector<HTMLElement>(
+          'input:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+        );
+        (firstFocusable ?? node).focus();
+      }
       const handleKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || event.defaultPrevented) return;
         event.preventDefault();
         (onMinimize ?? onClose)();
       };
       window.addEventListener("keydown", handleKeyDown);
-      return () => window.removeEventListener("keydown", handleKeyDown);
+      return () => {
+        window.removeEventListener("keydown", handleKeyDown);
+        const prev = previousFocusRef.current;
+        previousFocusRef.current = null;
+        if (prev && prev.isConnected) {
+          prev.focus();
+        }
+      };
     },
     [onClose, onMinimize],
   );
@@ -64,6 +81,7 @@ export function FloatingPanel({
       role="dialog"
       aria-modal="false"
       aria-label={ariaLabel ?? title}
+      tabIndex={-1}
       id={id}
       data-testid={resolvedTestId}
       className={cn(
@@ -105,7 +123,7 @@ export function FloatingPanel({
               size="sm"
               onClick={onMinimize}
               aria-label="Minimize panel"
-              className="h-9 w-9 border-transparent bg-transparent text-on-surface-variant hover:text-on-surface"
+              className="h-11 w-11 sm:h-9 sm:w-9 border-transparent bg-transparent text-on-surface-variant hover:text-on-surface"
             >
               <Minus className="h-4 w-4 shrink-0" aria-hidden="true" />
             </Button>
@@ -121,7 +139,7 @@ export function FloatingPanel({
 
       <div
         data-testid={`${resolvedTestId}-body`}
-        className="min-h-0 flex-1 overflow-y-auto floating-panel-body-max-h"
+        className="min-h-0 flex-1 overflow-y-auto scroll-pt-4 scroll-pb-4 floating-panel-body-max-h"
       >
         {children}
       </div>
@@ -129,7 +147,7 @@ export function FloatingPanel({
       {footer ? (
         <div
           data-testid={`${resolvedTestId}-footer`}
-          className="shrink-0 border-t border-hairline bg-canvas px-4 py-3"
+          className="shrink-0 border-t border-hairline bg-canvas px-4 pt-3 pb-safe-footer sm:py-3"
         >
           {footer}
         </div>

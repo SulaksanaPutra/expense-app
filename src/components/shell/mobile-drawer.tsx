@@ -91,12 +91,6 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      closeDrawer();
-      return;
-    }
     if (e.key === "Tab" && overlayRef.current) {
       const selector =
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -154,7 +148,7 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
       <div
         data-state={isVisible ? "open" : "closed"}
         className={cn(
-          "flex h-full w-72 max-w-full flex-col border-r border-outline-variant/60 bg-surface-container-lowest text-on-surface shadow-2xl motion-mobile-drawer",
+          "flex h-full w-72 max-w-full flex-col border-r border-outline-variant/60 bg-surface-container-lowest text-on-surface shadow-2xl motion-mobile-drawer pb-safe-footer",
           isVisible ? "translate-x-0" : "-translate-x-full",
         )}
       >
