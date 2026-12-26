@@ -372,7 +372,7 @@ describe("AppShell v2", () => {
     expect(reportsLink).toHaveAttribute("title", "Reports");
   });
 
-  it("opens and closes the mobile drawer via trigger, close button, Escape, and backdrop", async () => {
+  it("opens and closes the mobile drawer via hamburger button, close button, Escape, and backdrop", async () => {
     const user = userEvent.setup();
     renderShell();
 
@@ -381,7 +381,7 @@ describe("AppShell v2", () => {
     ).not.toBeInTheDocument();
 
     const hamburger = screen.getByRole("button", {
-      name: /Open navigation and group switcher/i,
+      name: /Open navigation menu/i,
     });
     expect(hamburger).toHaveAttribute("aria-expanded", "false");
 
@@ -463,60 +463,48 @@ describe("AppShell v2", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps MobileBottomNav unchanged with Home, Expenses, + Add, Groups, and Settings (no Reports)", () => {
-    const originalMatchMedia = window.matchMedia;
-    Object.defineProperty(window, "matchMedia", {
-      writable: true,
-      configurable: true,
-      value: vi.fn().mockImplementation((query: string) => ({
-        matches: false,
-        media: query,
-        onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })),
+  it("omits MobileBottomNav and renders Ask Helper inside MobileDrawer to open FloatingAiHelper on operational routes", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/dashboard";
+    renderShell();
+
+    expect(
+      screen.queryByRole("navigation", { name: "Mobile primary navigation" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /Open navigation menu/i }),
+    );
+    const drawer = screen.getByRole("dialog", { name: "Mobile navigation" });
+    const askHelperBtn = within(drawer).getByRole("button", {
+      name: "Ask Helper",
     });
+    expect(askHelperBtn).toBeInTheDocument();
 
-    try {
-      mockPathname = "/reports";
-      mockSearchParams = new URLSearchParams("group=grp-apt-4b&cycle=2026-11");
-      renderShell();
+    await user.click(askHelperBtn);
 
-      const bottomNav = screen.getByRole("navigation", {
-        name: "Mobile primary navigation",
-      });
-      const bottomLinks = within(bottomNav).getAllByRole("link");
-      expect(bottomLinks.map((link) => link.textContent)).toEqual([
-        "Home",
-        "Expenses",
-        "Groups",
-        "Settings",
-      ]);
-      expect(bottomLinks.map((link) => link.getAttribute("href"))).toEqual([
-        "/dashboard?group=grp-apt-4b&cycle=2026-11",
-        "/expenses?group=grp-apt-4b&cycle=2026-11",
-        "/split-groups?group=grp-apt-4b&cycle=2026-11",
-        "/settings?group=grp-apt-4b&cycle=2026-11",
-      ]);
-      expect(
-        within(bottomNav).getByRole("button", { name: "Add Expense" }),
-      ).toBeInTheDocument();
-      expect(
-        within(bottomNav).queryByRole("link", { name: /Reports/i }),
-      ).not.toBeInTheDocument();
-    } finally {
-      Object.defineProperty(window, "matchMedia", {
-        writable: true,
-        configurable: true,
-        value: originalMatchMedia,
-      });
-    }
+    expect(
+      screen.queryByRole("dialog", { name: "Mobile navigation" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("floating-ai-helper-panel")).toBeInTheDocument();
+
+    cleanup();
+
+    mockPathname = "/reports";
+    renderShell();
+    await user.click(
+      screen.getByRole("button", { name: /Open navigation menu/i }),
+    );
+    const reportsDrawer = screen.getByRole("dialog", {
+      name: "Mobile navigation",
+    });
+    expect(
+      within(reportsDrawer).queryByRole("button", { name: "Ask Helper" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("renders full All Groups label in mobile TopBar without overly narrow max-width truncation across routes", () => {
+  it("renders streamlined mobile TopBar with hamburger menu, pill search trigger, notification bell, and user avatar across routes", async () => {
+    const user = userEvent.setup();
     const routes = [
       "/dashboard",
       "/expenses",
@@ -534,27 +522,29 @@ describe("AppShell v2", () => {
       const header = document.querySelector("header");
       expect(header).not.toBeNull();
 
-      const mobileGroupBtn = within(header!).getByRole("button", {
-        name: /Open navigation and group switcher/i,
-      });
-      expect(mobileGroupBtn).toHaveTextContent("All Groups");
-      expect(mobileGroupBtn).toHaveClass("max-w-36", "shrink-0");
-      expect(mobileGroupBtn).not.toHaveClass("max-w-24", "shrink");
+      expect(
+        within(header!).getByRole("button", { name: /Open navigation menu/i }),
+      ).toBeInTheDocument();
+      expect(
+        within(header!).queryByRole("button", { name: /All Groups/i }),
+      ).not.toBeInTheDocument();
 
-      if (route === "/settings") {
-        expect(
-          within(header!).queryByRole("group", {
-            name: "Billing cycle picker",
-          }),
-        ).not.toBeInTheDocument();
-      } else {
-        expect(
-          within(header!).getByRole("group", { name: "Billing cycle picker" }),
-        ).toBeInTheDocument();
-      }
+      const mobileSearchBtn = within(header!).getByRole("button", {
+        name: "Search transactions",
+      });
+      expect(mobileSearchBtn).toHaveTextContent("Search transactions...");
+
       expect(
         within(header!).getByRole("button", { name: "User profile menu" }),
       ).toBeInTheDocument();
+
+      if (route === "/dashboard") {
+        await user.click(mobileSearchBtn);
+        expect(
+          screen.getByRole("dialog", { name: "Quick Search" }),
+        ).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Close dialog" }));
+      }
 
       cleanup();
     }

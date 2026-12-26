@@ -43,6 +43,7 @@ import {
   usePublishPageSnapshot,
 } from "@/components/shell/page-snapshot-context";
 import { resetHelperLiveCooldown } from "@/components/shell/utils/ai-helper-client";
+import { dispatchHelperOpenEvent } from "@/components/shell/utils/ai-helper-events";
 import * as inspectorUtils from "@/components/shell/utils/ai-helper-inspector";
 import type {
   HelperChatRequest,
@@ -189,15 +190,29 @@ describe("FloatingAiHelper", () => {
   });
 
   it.each(["/dashboard", "/expenses", "/split-groups", "/settings"])(
-    "renders launcher pill on operational route %s",
+    "renders desktop-only launcher pill on operational route %s",
     (route) => {
       mockPathname = route;
       renderHelper();
-      expect(
-        screen.getByTestId("floating-ai-helper-launcher"),
-      ).toHaveTextContent("Ask Helper");
+      const launcher = screen.getByTestId("floating-ai-helper-launcher");
+      expect(launcher).toHaveTextContent("Ask Helper");
+      expect(launcher).toHaveClass("hidden", "lg:inline-flex");
     },
   );
+
+  it("opens panel when dispatched via HELPER_OPEN_EVENT from MobileDrawer", async () => {
+    mockPathname = "/dashboard";
+    renderHelper();
+    expect(
+      screen.queryByTestId("floating-ai-helper-panel"),
+    ).not.toBeInTheDocument();
+
+    dispatchHelperOpenEvent();
+
+    expect(
+      await screen.findByTestId("floating-ai-helper-panel"),
+    ).toBeInTheDocument();
+  });
 
   it.each(["/reports", "/reports/rep-1", "/", "/login", "/join/abc"])(
     "does not render on non-operational route %s",

@@ -35,6 +35,7 @@ import {
   patchProposalChatEntries,
   resolveGeminiGuidedHandoff,
 } from "./utils/ai-helper-entry-builders";
+import { subscribeHelperOpenEvent } from "./utils/ai-helper-events";
 import {
   hydrateFlowFromProposal,
   type GuidedFlowPromptMeta,
@@ -135,6 +136,16 @@ export function FloatingAiHelper() {
   }, []);
   React.useSyncExternalStore(
     subscribeConnectivity,
+    () => 0,
+    () => 0,
+  );
+
+  const subscribeOpenEvent = React.useCallback(
+    () => subscribeHelperOpenEvent(() => setIsOpen(true)),
+    [],
+  );
+  React.useSyncExternalStore(
+    subscribeOpenEvent,
     () => 0,
     () => 0,
   );
@@ -560,7 +571,7 @@ export function FloatingAiHelper() {
       <div
         ref={contextSyncRef}
         data-ai-helper-root="true"
-        className="pointer-events-none fixed inset-x-4 top-4 bottom-20 z-40 flex flex-col items-end justify-end gap-3 sm:right-6 sm:left-auto sm:w-96 lg:bottom-6"
+        className="pointer-events-none fixed inset-x-4 top-4 bottom-4 z-40 flex flex-col items-end justify-end gap-3 sm:right-6 sm:left-auto sm:w-96 lg:bottom-6"
       >
         <FloatingAiHelperPanel
           isOpen={isOpen}
@@ -603,7 +614,7 @@ export function FloatingAiHelper() {
           aria-controls="floating-ai-helper-panel"
           leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
           onClick={() => setIsOpen((prev) => !prev)}
-          className="floating-panel-shadow pointer-events-auto shrink-0"
+          className="floating-panel-shadow pointer-events-auto hidden shrink-0 lg:inline-flex"
         >
           Ask Helper
         </Button>

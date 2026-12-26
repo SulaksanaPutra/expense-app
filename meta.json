@@ -1,0 +1,10 @@
+{
+  "issue": "ws-3",
+  "branch": "feat/mobile-shell-drawer-nav",
+  "title": "feat(mobile): replace bottom nav with drawer shell and update UI contracts",
+  "status": "STAGED",
+  "retries": 1,
+  "delete_files": [
+    "src/components/shell/mobile-bottom-nav.tsx"
+  ]
+}

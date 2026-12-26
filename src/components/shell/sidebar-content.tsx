@@ -7,9 +7,11 @@ import {
   LayoutGrid,
   ReceiptText,
   Settings,
+  Sparkles,
   Users,
   Wallet,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { CloseButton } from "@/components/ui/close-button";
 import type { AvatarStackMemberProps } from "@/components/ui/avatar";
 import type { SelectOptionProps } from "@/components/ui/select";
@@ -17,6 +19,8 @@ import { cn } from "@/utils/cn";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { useActiveGroup } from "./active-group-context";
 import { SidebarActiveGroupCard } from "./sidebar-active-group-card";
+import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
+import { dispatchHelperOpenEvent } from "./utils/ai-helper-events";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", path: "/dashboard", icon: LayoutGrid },
@@ -73,6 +77,8 @@ export function SidebarContent({
     toggleSidebarCollapsed,
     setSidebarCollapsed,
   } = useActiveGroup();
+
+  const canOpenHelper = Boolean(resolveAiHelperPageConfig(pathname));
 
   const groupOptions = React.useMemo<SelectOptionProps[]>(() => {
     const allOption: SelectOptionProps = {
@@ -318,6 +324,28 @@ export function SidebarContent({
               </Link>
             );
           })}
+          {isMobile && canOpenHelper && (
+            <Button
+              id="mobile-sidebar-nav-ask-helper-button"
+              type="button"
+              variant="ghost"
+              size="md"
+              aria-label="Ask Helper"
+              onClick={() => {
+                onNavigate?.();
+                dispatchHelperOpenEvent();
+              }}
+              leftIcon={
+                <Sparkles
+                  className="h-4.5 w-4.5 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+              }
+              className="mt-1 h-10 w-full justify-start gap-3 rounded-full px-3.5 text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface motion-drawer-item motion-drawer-delay-4"
+            >
+              <span>Ask Helper</span>
+            </Button>
+          )}
         </nav>
       </div>
 
