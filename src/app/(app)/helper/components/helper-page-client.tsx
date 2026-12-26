@@ -123,60 +123,62 @@ export function HelperPageClient() {
       aria-label="Ask Helper"
       className="helper-page-shell mx-auto flex w-full max-w-2xl flex-col gap-2.5"
     >
-      <h1 className="sr-only">Ask Helper</h1>
-
-      <div className="flex items-center gap-2">
-        <div
-          role="group"
-          aria-label="Helper context"
-          data-testid="helper-context-selector"
-          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
-        >
-          {HELPER_CONTEXT_OPTIONS.map((option) => {
-            const Icon = option.icon;
-            const isSelected = selectedPath === option.path;
-            return (
-              <Button
-                key={option.pageId}
-                id={`helper-context-option-${option.pageId}`}
-                data-testid={`helper-context-option-${option.pageId}`}
-                type="button"
-                variant={isSelected ? "primary" : "secondary"}
-                size="sm"
-                aria-label={`Use ${option.label} context`}
-                aria-pressed={isSelected}
-                leftIcon={
-                  <Icon
-                    className={cn(
-                      "h-3.5 w-3.5 shrink-0",
-                      isSelected ? "text-on-primary" : "text-outline",
-                    )}
-                    aria-hidden={true}
-                  />
-                }
-                onClick={() => setSelectedPath(option.path)}
-                className="h-11 shrink-0 px-3 text-xs font-semibold sm:h-9"
-              >
-                {option.label}
-              </Button>
-            );
-          })}
-        </div>
-
+      <header className="flex items-center justify-between gap-2">
+        <h1 className="font-display text-headline-lg font-semibold tracking-tight text-on-surface">
+          Ask Helper
+        </h1>
         {messages.length > 0 ? (
           <Button
             id="helper-page-reset-button"
             data-testid="helper-page-reset-button"
             type="button"
-            variant="ghost"
+            variant="secondary"
             size="sm"
             aria-label="Start a new helper conversation"
+            leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={resetSession}
-            className="h-11 w-11 shrink-0 rounded-full p-0 text-outline hover:text-on-surface sm:h-9 sm:w-9"
+            className="h-10 shrink-0 sm:h-9"
           >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            New chat
           </Button>
         ) : null}
+      </header>
+
+      <div
+        role="group"
+        aria-label="Helper context"
+        data-testid="helper-context-selector"
+        className="flex items-center gap-1.5 overflow-x-auto"
+      >
+        {HELPER_CONTEXT_OPTIONS.map((option) => {
+          const Icon = option.icon;
+          const isSelected = selectedPath === option.path;
+          return (
+            <Button
+              key={option.pageId}
+              id={`helper-context-option-${option.pageId}`}
+              data-testid={`helper-context-option-${option.pageId}`}
+              type="button"
+              variant={isSelected ? "primary" : "secondary"}
+              size="sm"
+              aria-label={`Use ${option.label} context`}
+              aria-pressed={isSelected}
+              leftIcon={
+                <Icon
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0",
+                    isSelected ? "text-on-primary" : "text-outline",
+                  )}
+                  aria-hidden={true}
+                />
+              }
+              onClick={() => setSelectedPath(option.path)}
+              className="h-11 shrink-0 px-3 text-xs font-semibold sm:h-9"
+            >
+              {option.label}
+            </Button>
+          );
+        })}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-hairline bg-canvas shadow-xs">
