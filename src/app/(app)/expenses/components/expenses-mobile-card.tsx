@@ -9,7 +9,7 @@ import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import {
   formatMobileDate,
-  getCategoryDotColor,
+  getExpenseCategoryVisual,
 } from "@/app/(app)/expenses/utils/expenses-category-visuals";
 import { getUserShareCents } from "@/app/(app)/expenses/utils/expenses-rollup";
 
@@ -53,6 +53,10 @@ export function ExpensesMobileCard({
   const isActionNeeded =
     !exp.isLocked && !isSettled && !isUserPayer && myShareCents > 0;
 
+  const { Icon: CategoryIcon, iconColor } = getExpenseCategoryVisual(
+    exp.category,
+  );
+
   return (
     <article
       data-testid={`expense-mobile-card-${exp.id}`}
@@ -91,27 +95,30 @@ export function ExpensesMobileCard({
       <div className="mt-2.5 flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge
-            tone="category"
+            tone="neutral"
             size="sm"
-            dot
-            dotColor={getCategoryDotColor(exp.category)}
+            className="bg-surface-pearl text-on-surface-variant"
           >
-            {exp.category}
+            <CategoryIcon
+              className={cn("h-3 w-3 shrink-0", iconColor)}
+              aria-hidden={true}
+            />
+            <span>{exp.category}</span>
           </Badge>
           {exp.isLocked ? (
-            <Badge tone="neutral" size="sm" dot>
+            <Badge tone="neutral" size="sm">
               Locked
             </Badge>
           ) : isSettled ? (
-            <Badge tone="success" size="sm" dot>
+            <Badge tone="success" size="sm">
               Settled
             </Badge>
           ) : isActionNeeded ? (
-            <Badge tone="danger" size="sm" dot>
+            <Badge tone="danger" size="sm">
               Action
             </Badge>
           ) : (
-            <Badge tone="warning" size="sm" dot>
+            <Badge tone="warning" size="sm">
               Pending
             </Badge>
           )}
