@@ -121,7 +121,10 @@ export function SidebarContent({
   const splitCount = activeGroup
     ? activeGroup.activeSplitCount
     : totalActiveSplits;
-  const splitPillText = `${splitCount} ${splitCount === 1 ? "split" : "splits"}`;
+  const splitPillText =
+    !activeGroup && splitCount === 0 && groups.length > 0
+      ? `${groups.length} ${groups.length === 1 ? "group" : "groups"}`
+      : `${splitCount} ${splitCount === 1 ? "split" : "splits"}`;
   const idPrefix = isMobile ? "mobile-sidebar" : "sidebar";
   const navRef = React.useRef<HTMLElement>(null);
   const [indicator, setIndicator] = React.useState<{
@@ -178,7 +181,7 @@ export function SidebarContent({
   );
 
   return (
-    <div className="flex h-full flex-col justify-between gap-6 p-4">
+    <div className={cn("flex h-full flex-col justify-between gap-6 p-4", isMobile && "pb-8")}>
       <div className="flex flex-col gap-6">
         <div
           className={cn(
