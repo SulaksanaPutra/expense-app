@@ -441,6 +441,29 @@ export function useExpensesLedgerState(params: {
             fxRatesToTarget: mergedFxRates,
           });
 
+    if (
+      expenses.length > baseKpi.transactionCount &&
+      !baseKpi.hasMixedCurrencies
+    ) {
+      let totalGroupExpensesCents = 0;
+      let personalShareCents = 0;
+      let netSettlementCents = 0;
+      for (const exp of expenses) {
+        totalGroupExpensesCents += exp.amountCents;
+        const myShare = getUserShareCents(exp, currentUserId);
+        personalShareCents += myShare;
+        netSettlementCents +=
+          exp.paidBy === currentUserId ? exp.amountCents - myShare : -myShare;
+      }
+      return {
+        ...baseKpi,
+        transactionCount: expenses.length,
+        totalGroupExpensesCents,
+        personalShareCents,
+        netSettlementCents,
+      };
+    }
+
     const serverKnownIds = new Set(
       (serverExpenses ?? initialExpenses).map((e) => e.id),
     );
@@ -473,6 +496,7 @@ export function useExpensesLedgerState(params: {
     };
   }, [
     activeGroupId,
+    expenses,
     scopedAddedExpenses,
     balances,
     currentUserId,
