@@ -351,31 +351,31 @@ erDiagram
 
 ## Tables Summary
 
-| Table                   | Schema   | Columns | Primary Key           | Foreign Keys                                                                          |
-| ----------------------- | -------- | ------: | --------------------- | ------------------------------------------------------------------------------------- |
-| `api_rate_limits`       | `public` |       4 | `bucket_key`          | -                                                                                     |
-| `billing_cycles`        | `public` |       8 | `id`                  | `closed_by`, `group_id`                                                               |
-| `expense_adjustments`   | `public` |      11 | `id`                  | `created_by`, `expense_id`, `group_id`, `paid_by`                                     |
-| `expense_reports`       | `public` |      12 | `expense_id`          | `expense_id`, `group_id`, `paid_by`                                                   |
-| `expense_revisions`     | `public` |       7 | `id`                  | `expense_id`, `updated_by`                                                            |
-| `expenses`              | `public` |      24 | `id`                  | `adjustment_for_expense_id`, `created_by`, `group_id`, `paid_by`, `recurring_rule_id` |
-| `group_audit_logs`      | `public` |       7 | `id`                  | `actor_id`, `group_id`                                                                |
-| `group_balances`        | `public` |       6 | `group_id`, `user_id` | `group_id`, `user_id`                                                                 |
-| `group_cycle_summaries` | `public` |      11 | `id`                  | `billing_cycle_id`, `group_id`                                                        |
-| `group_debts`           | `public` |       7 | `id`                  | `group_id`, `payer_id`, `recipient_id`                                                |
-| `group_invites`         | `public` |       8 | `id`                  | `group_id`, `invited_by`                                                              |
-| `group_members`         | `public` |       7 | `group_id`, `user_id` | `group_id`, `user_id`                                                                 |
-| `group_settings`        | `public` |       6 | `group_id`            | `group_id`                                                                            |
-| `groups`                | `public` |      29 | `id`                  | `archived_by`, `created_by`                                                           |
-| `notifications`         | `public` |      15 | `id`                  | `actor_id`, `expense_id`, `group_id`, `revision_id`, `user_id`                        |
-| `recurring_rules`       | `public` |      15 | `id`                  | `created_by`, `group_id`, `paid_by`                                                   |
-| `reminder_logs`         | `public` |       6 | `id`                  | `creditor_id`, `debtor_id`, `group_id`                                                |
-| `report_outbox`         | `public` |       8 | `id`                  | -                                                                                     |
-| `report_templates`      | `public` |      12 | `id`                  | `user_id`                                                                             |
-| `settlement_handles`    | `public` |       8 | `id`                  | `user_id`                                                                             |
-| `settlements`           | `public` |      12 | `id`                  | `confirmed_by`, `group_id`, `payer_id`, `recipient_id`, `settlement_handle_id`        |
-| `user_settings`         | `public` |       4 | `user_id`             | `user_id`                                                                             |
-| `users`                 | `public` |      17 | `id`                  | `guest_created_by`, `id`                                                              |
+| Table | Schema | Columns | Primary Key | Foreign Keys |
+| --- | --- | ---: | --- | --- |
+| `api_rate_limits` | `public` | 4 | `bucket_key` | - |
+| `billing_cycles` | `public` | 8 | `id` | `closed_by`, `group_id` |
+| `expense_adjustments` | `public` | 11 | `id` | `created_by`, `expense_id`, `group_id`, `paid_by` |
+| `expense_reports` | `public` | 12 | `expense_id` | `expense_id`, `group_id`, `paid_by` |
+| `expense_revisions` | `public` | 7 | `id` | `expense_id`, `updated_by` |
+| `expenses` | `public` | 24 | `id` | `adjustment_for_expense_id`, `created_by`, `group_id`, `paid_by`, `recurring_rule_id` |
+| `group_audit_logs` | `public` | 7 | `id` | `actor_id`, `group_id` |
+| `group_balances` | `public` | 6 | `group_id`, `user_id` | `group_id`, `user_id` |
+| `group_cycle_summaries` | `public` | 11 | `id` | `billing_cycle_id`, `group_id` |
+| `group_debts` | `public` | 7 | `id` | `group_id`, `payer_id`, `recipient_id` |
+| `group_invites` | `public` | 8 | `id` | `group_id`, `invited_by` |
+| `group_members` | `public` | 7 | `group_id`, `user_id` | `group_id`, `user_id` |
+| `group_settings` | `public` | 6 | `group_id` | `group_id` |
+| `groups` | `public` | 29 | `id` | `archived_by`, `created_by` |
+| `notifications` | `public` | 15 | `id` | `actor_id`, `expense_id`, `group_id`, `revision_id`, `user_id` |
+| `recurring_rules` | `public` | 15 | `id` | `created_by`, `group_id`, `paid_by` |
+| `reminder_logs` | `public` | 6 | `id` | `creditor_id`, `debtor_id`, `group_id` |
+| `report_outbox` | `public` | 8 | `id` | - |
+| `report_templates` | `public` | 12 | `id` | `user_id` |
+| `settlement_handles` | `public` | 8 | `id` | `user_id` |
+| `settlements` | `public` | 12 | `id` | `confirmed_by`, `group_id`, `payer_id`, `recipient_id`, `settlement_handle_id` |
+| `user_settings` | `public` | 4 | `user_id` | `user_id` |
+| `users` | `public` | 17 | `id` | `guest_created_by`, `id` |
 
 ## External Schema References
 
