@@ -336,7 +336,7 @@ export function DashboardMobileInsightsCard({
                           )
                         }
                         className={cn(
-                          "h-9 px-3 text-label-sm font-semibold whitespace-nowrap",
+                          "h-11 px-3 text-label-sm font-semibold whitespace-nowrap sm:h-9",
                           reminderCooldown
                             ? "text-ink-muted-48"
                             : "text-ink-muted-80",
@@ -359,7 +359,7 @@ export function DashboardMobileInsightsCard({
                             : `Record ${formattedAmount} settlement from ${payerFullName} to ${recipientFullName}`
                         }
                         onClick={() => onSettleEdge(edge)}
-                        className="h-9 px-3 text-label-sm font-semibold whitespace-nowrap"
+                        className="h-11 px-3 text-label-sm font-semibold whitespace-nowrap sm:h-9"
                       >
                         {isYouOwe ? "Settle now" : "Record"}
                       </Button>

@@ -619,8 +619,8 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
       name: /Remind Elena Rostova/i,
     });
     const settleBtn = within(owedRow).getByRole("button", { name: "Settle" });
-    expect(remindBtn).toHaveClass("h-9", "sm:h-8", "whitespace-nowrap");
-    expect(settleBtn).toHaveClass("h-9", "sm:h-8", "whitespace-nowrap");
+    expect(remindBtn).toHaveClass("h-11", "sm:h-8", "whitespace-nowrap");
+    expect(settleBtn).toHaveClass("h-11", "sm:h-8", "whitespace-nowrap");
 
     const oweRow = screen.getByTestId(
       "peer-balance-row-grp-tahoe-u-alex-u-elena",
@@ -800,8 +800,8 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
       name: /Remind Elena Rostova/i,
     });
     const recordBtn = within(owedRow).getByRole("button", { name: /Record/i });
-    expect(remindBtn).toHaveClass("h-9", "whitespace-nowrap");
-    expect(recordBtn).toHaveClass("h-9", "whitespace-nowrap");
+    expect(remindBtn).toHaveClass("h-11", "sm:h-9", "whitespace-nowrap");
+    expect(recordBtn).toHaveClass("h-11", "sm:h-9", "whitespace-nowrap");
 
     const oweRow = screen.getByTestId(
       "mobile-peer-balance-row-grp-tahoe-u-alex-u-elena",
@@ -818,7 +818,8 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     );
     expect(oweAmount).not.toHaveClass("truncate", "text-ellipsis");
     expect(within(oweRow).getByRole("button", { name: /Settle/i })).toHaveClass(
-      "h-9",
+      "h-11",
+      "sm:h-9",
       "whitespace-nowrap",
     );
 

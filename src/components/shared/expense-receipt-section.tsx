@@ -95,7 +95,7 @@ export function RequiredReceiptCard({
             size="sm"
             aria-label="Remove required receipt"
             onClick={onRemoveReceipt}
-            className="h-8 w-8 border-transparent bg-transparent text-ink-muted-48 hover:bg-surface-pearl hover:text-danger"
+            className="h-11 w-11 border-transparent bg-transparent text-ink-muted-48 hover:bg-surface-pearl hover:text-danger sm:h-8 sm:w-8"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
@@ -171,6 +171,7 @@ export function ExpenseModalFooter({
               disabled={isDisabled}
               leftIcon={<Paperclip className="h-4 w-4" aria-hidden="true" />}
               onClick={onAttachReceiptClick}
+              className="min-h-11 w-full justify-center sm:min-h-9 sm:w-auto"
             >
               Attach Receipt
             </Button>
@@ -187,7 +188,7 @@ export function ExpenseModalFooter({
                   size="sm"
                   aria-label="Remove attached receipt"
                   onClick={onRemoveAttachedFile}
-                  className="h-8 w-8 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger"
+                  className="h-11 w-11 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger sm:h-8 sm:w-8"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
@@ -203,7 +204,7 @@ export function ExpenseModalFooter({
                   size="sm"
                   aria-label="Remove existing receipt"
                   onClick={onRemoveExistingReceipt}
-                  className="h-8 w-8 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger"
+                  className="h-11 w-11 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger sm:h-8 sm:w-8"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
@@ -212,7 +213,7 @@ export function ExpenseModalFooter({
           </div>
         )}
 
-        <div className="flex w-full flex-col-reverse gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center sm:gap-2.5">
+        <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-row sm:items-center sm:gap-2.5">
           <Button
             id="expense-modal-cancel-btn"
             type="button"
@@ -220,7 +221,7 @@ export function ExpenseModalFooter({
             size="md"
             disabled={isSubmitting}
             onClick={onClose}
-            className="w-full sm:w-auto"
+            className="h-11 w-full sm:w-auto"
           >
             Cancel
           </Button>
@@ -233,7 +234,7 @@ export function ExpenseModalFooter({
             loading={isSubmitting}
             disabled={isDisabled}
             aria-label={saveLabel}
-            className="w-full sm:w-auto"
+            className="h-11 w-full sm:w-auto"
           >
             {saveLabel}
           </Button>

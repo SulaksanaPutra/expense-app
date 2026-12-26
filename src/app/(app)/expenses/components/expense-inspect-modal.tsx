@@ -93,7 +93,7 @@ export function ExpenseInspectModal({
       }
       size="md"
       footer={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end">
           {permissions.canEdit && retainedExpense && onEditExpense && (
             <Button
               id="expenses-inspect-edit-expense-btn"
@@ -107,6 +107,7 @@ export function ExpenseInspectModal({
                 onCloseInspect();
                 onEditExpense(target);
               }}
+              className="h-11 w-full sm:h-9 sm:w-auto"
             >
               Edit Expense
             </Button>
@@ -126,6 +127,7 @@ export function ExpenseInspectModal({
                   onCloseInspect();
                   onRequestDeleteExpense(target);
                 }}
+                className="h-11 w-full sm:h-9 sm:w-auto"
               >
                 Delete Expense
               </Button>
@@ -145,6 +147,7 @@ export function ExpenseInspectModal({
                 onCloseInspect();
                 onAdjustExpense(target);
               }}
+              className="h-11 w-full sm:h-9 sm:w-auto"
             >
               Log Adjustment
             </Button>
@@ -155,6 +158,7 @@ export function ExpenseInspectModal({
             variant="secondary"
             size="sm"
             onClick={onCloseInspect}
+            className="h-11 w-full sm:h-9 sm:w-auto"
           >
             Close
           </Button>
@@ -231,7 +235,7 @@ export function ExpenseInspectModal({
               href={`/api/receipts?path=${encodeURIComponent(retainedExpense.receiptUrl)}&format=redirect`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+              className="inline-flex min-h-11 w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"
             >
               <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
               <span>View attached receipt</span>

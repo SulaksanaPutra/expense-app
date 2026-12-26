@@ -90,7 +90,7 @@ export function ExpensesMobileDialogs({
         description={`Refine expenses for ${cycleLabel}.`}
         size="sm"
         footer={
-          <div className="flex w-full items-center justify-between gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-between">
             <Button
               id="expenses-mobile-filter-reset-btn"
               type="button"
@@ -100,6 +100,7 @@ export function ExpensesMobileDialogs({
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               }
               onClick={onResetFilters}
+              className="h-11 w-full sm:h-9 sm:w-auto"
             >
               Clear all filters
             </Button>
@@ -109,6 +110,7 @@ export function ExpensesMobileDialogs({
               variant="primary"
               size="sm"
               onClick={onCloseFilterDialog}
+              className="h-11 w-full sm:h-9 sm:w-auto"
             >
               Done
             </Button>
@@ -177,6 +179,7 @@ export function ExpensesMobileDialogs({
             variant="secondary"
             size="sm"
             onClick={onCloseActionDialog}
+            className="h-11 w-full sm:h-9 sm:w-auto"
           >
             Close
           </Button>

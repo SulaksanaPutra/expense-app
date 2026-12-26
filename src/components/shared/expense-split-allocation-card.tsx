@@ -276,7 +276,7 @@ export function ExpenseSplitAllocationCard({
                       size="sm"
                       disabled={isReadOnly}
                       onClick={onDistributeEvenly}
-                      className="h-6 px-2.5 text-label-sm font-semibold text-primary"
+                      className="min-h-11 px-2.5 text-label-sm font-semibold text-primary sm:min-h-8"
                     >
                       Distribute evenly
                     </Button>
@@ -294,7 +294,7 @@ export function ExpenseSplitAllocationCard({
                         <Calculator className="h-3 w-3" aria-hidden="true" />
                       }
                       onClick={onToggleTaxTip}
-                      className="h-6 px-2.5 text-label-sm font-semibold"
+                      className="min-h-11 px-2.5 text-label-sm font-semibold sm:min-h-8"
                     >
                       Tax &amp; tip helper
                     </Button>
