@@ -121,6 +121,12 @@ export interface ExpenseModalFooterProps {
   isDisabled: boolean;
   saveLabel: string;
   onClose: () => void;
+  showAttachReceipt?: boolean;
+  secondaryLabel?: string;
+  onSecondaryClick?: () => void;
+  primaryActionLabel?: string;
+  onPrimaryAction?: () => void;
+  primaryActionDisabled?: boolean;
 }
 
 export function ExpenseModalFooter({
@@ -139,7 +145,16 @@ export function ExpenseModalFooter({
   isDisabled,
   saveLabel,
   onClose,
+  showAttachReceipt = true,
+  secondaryLabel = "Cancel",
+  onSecondaryClick,
+  primaryActionLabel,
+  onPrimaryAction,
+  primaryActionDisabled = false,
 }: ExpenseModalFooterProps) {
+  const handleSecondary = onSecondaryClick ?? onClose;
+  const isWizardStepAction = Boolean(primaryActionLabel && onPrimaryAction);
+
   return (
     <div className="flex w-full flex-col gap-3">
       <input
@@ -161,7 +176,7 @@ export function ExpenseModalFooter({
         />
       )}
       <div className="flex w-full flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        {!isReceiptRequired && (
+        {showAttachReceipt && !isReceiptRequired && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               id="expense-modal-attach-receipt-btn"
@@ -214,29 +229,51 @@ export function ExpenseModalFooter({
 
         <div className="flex w-full flex-col-reverse gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center sm:gap-2.5">
           <Button
-            id="expense-modal-cancel-btn"
+            id={
+              secondaryLabel === "Back"
+                ? "expense-modal-back-btn"
+                : "expense-modal-cancel-btn"
+            }
             type="button"
             variant="secondary"
             size="md"
             disabled={isSubmitting}
-            onClick={onClose}
+            aria-label={secondaryLabel}
+            onClick={handleSecondary}
             className="w-full sm:w-auto"
           >
-            Cancel
+            {secondaryLabel}
           </Button>
-          <Button
-            id="expense-modal-submit-btn"
-            type="submit"
-            form={formId}
-            variant="primary"
-            size="md"
-            loading={isSubmitting}
-            disabled={isDisabled}
-            aria-label={saveLabel}
-            className="w-full sm:w-auto"
-          >
-            {saveLabel}
-          </Button>
+          {isWizardStepAction ? (
+            <Button
+              key="wizard-next"
+              id="expense-modal-next-btn"
+              type="button"
+              variant="primary"
+              size="md"
+              disabled={isSubmitting || primaryActionDisabled}
+              aria-label={primaryActionLabel}
+              onClick={onPrimaryAction}
+              className="w-full sm:w-auto"
+            >
+              {primaryActionLabel}
+            </Button>
+          ) : (
+            <Button
+              key="wizard-submit"
+              id="expense-modal-submit-btn"
+              type="submit"
+              form={formId}
+              variant="primary"
+              size="md"
+              loading={isSubmitting}
+              disabled={isDisabled}
+              aria-label={saveLabel}
+              className="w-full sm:w-auto"
+            >
+              {saveLabel}
+            </Button>
+          )}
         </div>
       </div>
     </div>
