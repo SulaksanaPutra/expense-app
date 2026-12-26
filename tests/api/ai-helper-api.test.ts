@@ -56,7 +56,7 @@ import type {
 } from "@/dto/ai-helper";
 import {
   markModelCooldown,
-} from "@/lib/api/gemini-model-router";
+} from "@/lib/llm/provider";
 import { AiServiceUnavailableError, UnauthenticatedError } from "@/lib/errors";
 import {
   GROUP_STATUS,

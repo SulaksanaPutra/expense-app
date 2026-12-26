@@ -1,14 +1,19 @@
-import { GoogleGenAI, Type, type Content, type FunctionDeclaration } from "@google/genai";
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import type { ReportSpecRequest } from "@/dto/report-templates";
-import type { InterpretReportPromptRequest } from "@/dto/service-internals";
-import { createAttemptSignal, isRetryableGeminiStatus, markModelCooldown, selectModelOrder } from "@/lib/api/gemini-model-router";
+import type {
+  InterpretReportPromptRequest,
+  LlmGenerateOutput,
+  LlmMessageRequest,
+  LlmToolDeclarationRequest,
+} from "@/dto/service-internals";
+import { complete, stream, type LlmProvider } from "@/lib/llm";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import { REPORT_DATASET_REGISTRY, deriveReportColumns } from "@/lib/transform/report-dataset-registry";
 import {
   AI_CHAT_MODE, AI_CHAT_STATUS, AI_ENTITY_RESOLUTION_STATUS, AI_GEMINI_CONFIG, AI_GEMINI_ROLE,
   AI_REPORT_LIMITS, AI_REPORT_SECURITY_DIRECTIVE, AI_SERVICE_ERROR_REASON, AI_TOOL_NAME, AI_TOOL_PARAM,
-  COMMON_RUNTIME, GEMINI_ROTATION_CONFIG, REPORT_DATASET, REPORT_ENTITY_TYPE, REPORT_FILTER_CONTROL,
+  LLM_PART_KIND, LLM_RESPONSE_FORMAT, LLM_ROLE, LLM_SCHEMA_TYPE,
+  REPORT_DATASET, REPORT_ENTITY_TYPE, REPORT_FILTER_CONTROL,
   REPORT_FILTER_KEYS, REPORT_GROUP_BY, REPORT_ICON, REPORT_ICON_COLOR, REPORT_METRIC, REPORT_SEARCHABLE_FIELD,
   REPORT_SORT_DIRECTION, REPORT_SORT_FIELD, REPORT_TEMPLATE_LIMITS, REPORT_TIME_WINDOW, SPLIT_METHOD,
   type AiChatStatus, type ReportEntityType, type ReportFilterControl, type ReportFilterKey,
@@ -84,14 +89,14 @@ const UNGROUPED_SORT_FIELDS: readonly string[] = [
   REPORT_SORT_FIELD.DESCRIPTION, REPORT_SORT_FIELD.CYCLE_SLUG, REPORT_SORT_FIELD.SPLIT_METHOD,
   REPORT_SORT_FIELD.IS_LOCKED, REPORT_SORT_FIELD.CURRENCY,
 ];
-const RESOLVE_ENTITIES_TOOL: FunctionDeclaration = {
+const RESOLVE_ENTITIES_TOOL: LlmToolDeclarationRequest = {
   name: AI_TOOL_NAME.RESOLVE_ENTITIES,
   description: AI_GEMINI_CONFIG.TOOL_DESCRIPTION,
   parameters: {
-    type: Type.OBJECT,
+    type: LLM_SCHEMA_TYPE.OBJECT,
     properties: {
-      [AI_TOOL_PARAM.ENTITY_TYPE]: { type: Type.STRING, enum: [REPORT_ENTITY_TYPE.USER, REPORT_ENTITY_TYPE.GROUP] },
-      [AI_TOOL_PARAM.QUERY]: { type: Type.STRING },
+      [AI_TOOL_PARAM.ENTITY_TYPE]: { type: LLM_SCHEMA_TYPE.STRING, enum: [REPORT_ENTITY_TYPE.USER, REPORT_ENTITY_TYPE.GROUP] },
+      [AI_TOOL_PARAM.QUERY]: { type: LLM_SCHEMA_TYPE.STRING },
     },
     required: [AI_TOOL_PARAM.ENTITY_TYPE, AI_TOOL_PARAM.QUERY],
   },
@@ -127,6 +132,7 @@ export async function interpretReportPrompt(
     resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
     allowedUserIds?: ReadonlySet<string>;
     signal?: AbortSignal;
+    llmProvider?: LlmProvider;
   },
 ): Promise<AiReportInterpretationOutput> {
   const startedAt = Date.now();
@@ -140,13 +146,10 @@ export async function interpretReportPrompt(
   };
 
   try {
-    const apiKey = trimNonEmpty(process.env.GEMINI_API_KEY);
-    if (!apiKey) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.MISSING_API_KEY });
-
     throwIfClientAborted();
 
+    const llmProvider = input.llmProvider ?? { complete, stream };
     const deadlineMs = Date.now() + (input.timeoutMs ?? AI_GEMINI_CONFIG.DEFAULT_TIMEOUT_MS);
-    const client = new GoogleGenAI({ apiKey });
     const dataset = REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS];
     const filterLabelsByKey = new Map<ReportFilterKey, string>(dataset.filters.map((f) => [f.key, f.label]));
     const instructionParts = [
@@ -172,9 +175,9 @@ export async function interpretReportPrompt(
     if (input.currentSpec) instructionParts.push(`${AI_GEMINI_CONFIG.CURRENT_SPEC_LABEL}${JSON.stringify(input.currentSpec)}`);
     const systemInstruction = instructionParts.join(AI_GEMINI_CONFIG.NEWLINE);
 
-    const contents: Content[] = input.messages.slice(-REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS).map((msg) => ({
-      role: msg.role === AI_GEMINI_ROLE.ASSISTANT ? AI_GEMINI_ROLE.MODEL : AI_GEMINI_ROLE.USER,
-      parts: [{ text: msg.content }],
+    const contents: LlmMessageRequest[] = input.messages.slice(-REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS).map((msg) => ({
+      role: msg.role === AI_GEMINI_ROLE.ASSISTANT ? LLM_ROLE.ASSISTANT : LLM_ROLE.USER,
+      parts: [{ kind: LLM_PART_KIND.TEXT, text: msg.content }],
     }));
 
     const verifiedUserIds = new Set<string>();
@@ -192,92 +195,25 @@ export async function interpretReportPrompt(
       const remainingForModel = Math.max(0, deadlineMs - Date.now());
       if (remainingForModel === 0) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT });
       const isFinalSynthesisTurn = round === AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS;
-      const candidateModels = selectModelOrder();
-      let response: Awaited<ReturnType<typeof client.models.generateContent>> | undefined;
-      for (let i = 0; i < candidateModels.length; i++) {
-        throwIfClientAborted();
-        const candidateModel = candidateModels[i];
-        if (!candidateModel) continue;
-        const remainingForAttempt = Math.max(0, deadlineMs - Date.now());
-        if (remainingForAttempt === 0) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT });
-        const attemptsLeft = candidateModels.length - i;
-        const attemptTimeoutMs = Math.max(1, Math.min(remainingForAttempt, Math.ceil(remainingForAttempt / attemptsLeft)));
-        const hasNextModel = i < candidateModels.length - 1;
-        const attemptController = new AbortController();
-        const parentSignal = input.signal ? AbortSignal.any([attemptController.signal, input.signal]) : attemptController.signal;
-        const attemptSignal = createAttemptSignal(attemptTimeoutMs, parentSignal);
-        const thinkingConfig = candidateModel.startsWith(AI_GEMINI_CONFIG.THINKING_DISABLED_MODEL_PREFIX) ? { thinkingBudget: 0 } : undefined;
-        let modelTimer: ReturnType<typeof setTimeout> | null = null;
-        let onParentAbort: (() => void) | null = null;
-        try {
-          const timeoutPromise = new Promise<never>((_, reject) => {
-            modelTimer = setTimeout(() => {
-              attemptController.abort();
-              reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT }));
-            }, attemptTimeoutMs);
-            if (input.signal) {
-              onParentAbort = (): void => {
-                attemptController.abort();
-                reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT, cause: input.signal?.reason }));
-              };
-              if (input.signal.aborted) onParentAbort();
-              else input.signal.addEventListener(COMMON_RUNTIME.ABORT_EVENT, onParentAbort, { once: true });
-            }
-          });
-          response = await Promise.race([
-            client.models.generateContent({
-              model: candidateModel,
-              contents,
-              config: isFinalSynthesisTurn
-                ? { systemInstruction, responseMimeType: AI_GEMINI_CONFIG.RESPONSE_MIME_TYPE_JSON, ...(thinkingConfig ? { thinkingConfig } : {}), abortSignal: attemptSignal }
-                : { systemInstruction, tools: [{ functionDeclarations: [RESOLVE_ENTITIES_TOOL] }], ...(thinkingConfig ? { thinkingConfig } : {}), abortSignal: attemptSignal },
-            }),
-            timeoutPromise,
-          ]);
-          break;
-        } catch (err) {
-          if (input.signal?.aborted) {
-            if (err instanceof AiServiceUnavailableError) throw err;
-            throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT, cause: err });
-          }
-          const isAttemptTimeout =
-            (err instanceof AiServiceUnavailableError && isPlainRecord(err.details) && err.details.reason === AI_SERVICE_ERROR_REASON.TIMEOUT) ||
-            (attemptSignal.aborted && err instanceof Error && (err.name === COMMON_RUNTIME.TIMEOUT_ERROR || err.name === COMMON_RUNTIME.ABORT_ERROR));
-          if (isAttemptTimeout) {
-            markModelCooldown(candidateModel);
-            if (hasNextModel && deadlineMs - Date.now() > 0) continue;
-            if (err instanceof AiServiceUnavailableError) throw err;
-            throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT, cause: err });
-          }
-          if (err instanceof AiServiceUnavailableError) throw err;
-          const record = err && typeof err === "object" ? (err as { status?: unknown; code?: unknown; message?: unknown }) : null;
-          const isRetryable =
-            record !== null &&
-            ((typeof record.status === "number" && isRetryableGeminiStatus(record.status)) ||
-              (typeof record.code === "number" && isRetryableGeminiStatus(record.code)) ||
-              (typeof record.message === "string" &&
-                (record.message.includes(String(GEMINI_ROTATION_CONFIG.HTTP_TOO_MANY_REQUESTS)) ||
-                  record.message.includes(GEMINI_ROTATION_CONFIG.RESOURCE_EXHAUSTED_TOKEN))));
-          if (isRetryable) {
-            markModelCooldown(candidateModel);
-            if (hasNextModel) {
-              const remainingAfterError = Math.max(0, deadlineMs - Date.now());
-              const backoffMs = Math.min(250 * 2 ** i, remainingAfterError);
-              if (backoffMs > 0) await new Promise((resolve) => setTimeout(resolve, backoffMs));
-              throwIfClientAborted();
-              continue;
-            }
-          }
-          throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.UPSTREAM_ERROR, cause: err });
-        } finally {
-          if (modelTimer !== null) clearTimeout(modelTimer);
-          if (input.signal && onParentAbort) input.signal.removeEventListener(COMMON_RUNTIME.ABORT_EVENT, onParentAbort);
-        }
+      const response: LlmGenerateOutput = await llmProvider.complete({
+        systemInstruction,
+        messages: contents,
+        ...(isFinalSynthesisTurn
+          ? { responseFormat: LLM_RESPONSE_FORMAT.JSON }
+          : { tools: [RESOLVE_ENTITIES_TOOL] }),
+        timeoutMs: remainingForModel,
+        allowCoolingDownFallback: true,
+        ...(input.signal ? { signal: input.signal } : {}),
+      });
+      if (response.usage) {
+        usage = {
+          promptTokenCount: response.usage.promptTokens,
+          candidatesTokenCount: response.usage.completionTokens,
+          totalTokenCount: response.usage.totalTokens,
+        };
       }
-      if (!response) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.UPSTREAM_ERROR });
-      if (response.usageMetadata) usage = response.usageMetadata;
 
-      const calls = response.functionCalls ?? [];
+      const calls = response.toolCalls;
       if (calls.length > 0) {
         throwIfClientAborted();
         if (round >= AI_GEMINI_CONFIG.MAX_TOOL_ROUNDS) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.MAX_TOOL_ROUNDS_EXCEEDED });
@@ -289,8 +225,16 @@ export async function interpretReportPrompt(
         if (remainingForTool === 0) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT });
         const toolController = new AbortController();
         toolRounds += 1;
-        const modelContent = response.candidates?.[0]?.content;
-        contents.push(modelContent ?? { role: AI_GEMINI_ROLE.MODEL, parts: selectedCalls.map((call) => ({ functionCall: { name: call.name, args: (call.args ?? {}) as Record<string, unknown> } })) });
+        contents.push(
+          response.assistantMessage ?? {
+            role: LLM_ROLE.ASSISTANT,
+            parts: selectedCalls.map((call) => ({
+              kind: LLM_PART_KIND.TOOL_CALL,
+              name: call.name,
+              args: call.args,
+            })),
+          },
+        );
 
         const resolvedCallResults = await Promise.all(
           selectedCalls.map(async (call) => {
@@ -316,7 +260,7 @@ export async function interpretReportPrompt(
           }),
         );
 
-        const responseParts = [];
+        const responseParts: LlmMessageRequest["parts"] = [];
         for (const { callName, entityType, query, matches } of resolvedCallResults) {
           const resolutionKey = `${entityType}:${query.trim().toLowerCase()}`;
           if (matches.length === 1) {
@@ -337,20 +281,19 @@ export async function interpretReportPrompt(
             });
           }
           responseParts.push({
-            functionResponse: {
-              name: callName,
-              response: {
-                entityType,
-                query,
-                resolutionStatus: matches.length === 1 ? AI_ENTITY_RESOLUTION_STATUS.RESOLVED : matches.length === 0 ? AI_ENTITY_RESOLUTION_STATUS.NOT_FOUND : AI_ENTITY_RESOLUTION_STATUS.AMBIGUOUS,
-                matches,
-              },
+            kind: LLM_PART_KIND.TOOL_RESULT,
+            name: callName,
+            response: {
+              entityType,
+              query,
+              resolutionStatus: matches.length === 1 ? AI_ENTITY_RESOLUTION_STATUS.RESOLVED : matches.length === 0 ? AI_ENTITY_RESOLUTION_STATUS.NOT_FOUND : AI_ENTITY_RESOLUTION_STATUS.AMBIGUOUS,
+              matches,
             },
           });
         }
 
         if (responseParts.length === 0) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
-        contents.push({ role: AI_GEMINI_ROLE.USER, parts: responseParts });
+        contents.push({ role: LLM_ROLE.USER, parts: responseParts });
         continue;
       }
 

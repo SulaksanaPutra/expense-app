@@ -1092,6 +1092,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         "api",
         "validation",
         "transform",
+        "llm",
       ]);
       if (/^src\/lib\/[^/]+\.(ts|tsx|mts|cts|js|jsx)$/.test(rel)) {
         violations.push({

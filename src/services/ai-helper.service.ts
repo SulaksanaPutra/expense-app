@@ -1,22 +1,15 @@
-import {
-  GoogleGenAI,
-  Type,
-  type Content,
-  type FunctionDeclaration,
-} from "@google/genai";
 import type {
   HelperChatOutput,
   HelperEntityLookupOutput,
   HelperEntityLookupRequest,
   HelperGenerateReplyRequest,
 } from "@/dto/ai-helper";
-import {
-  createAttemptSignal,
-  isModelInCooldown,
-  isRetryableGeminiStatus,
-  markModelCooldown,
-  selectModelOrder,
-} from "@/lib/api/gemini-model-router";
+import type {
+  LlmGenerateOutput,
+  LlmMessageRequest,
+  LlmToolDeclarationRequest,
+} from "@/dto/service-internals";
+import { complete, stream, type LlmProvider } from "@/lib/llm";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import {
   GROUP_STATUS,
@@ -32,6 +25,10 @@ import {
   HELPER_REGEX_FLAGS,
   HELPER_RESPONSE_KIND,
   HELPER_SECURITY_DIRECTIVE,
+  LLM_PART_KIND,
+  LLM_RESPONSE_FORMAT,
+  LLM_ROLE,
+  LLM_SCHEMA_TYPE,
   MEMBER_ROLE,
   type HelperEntityLookupKind,
   type HelperPageId,
@@ -53,18 +50,18 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TOOL_SEARCH_LENGTH = 200;
 
-const RESOLVE_ENTITIES_TOOL: FunctionDeclaration = {
+const RESOLVE_ENTITIES_TOOL: LlmToolDeclarationRequest = {
   name: HELPER_GEMINI_CONFIG.TOOL_NAME,
   description: HELPER_GEMINI_CONFIG.TOOL_DESCRIPTION,
   parameters: {
-    type: Type.OBJECT,
+    type: LLM_SCHEMA_TYPE.OBJECT,
     properties: {
       entityKind: {
-        type: Type.STRING,
+        type: LLM_SCHEMA_TYPE.STRING,
         enum: Object.values(HELPER_ENTITY_KIND),
       },
-      groupId: { type: Type.STRING },
-      search: { type: Type.STRING },
+      groupId: { type: LLM_SCHEMA_TYPE.STRING },
+      search: { type: LLM_SCHEMA_TYPE.STRING },
     },
     required: [HELPER_GEMINI_CONFIG.ENTITY_KIND_FIELD],
   },
@@ -76,6 +73,7 @@ export const aiHelperService = {
     resolveEntities: (
       query: HelperEntityLookupRequest,
     ) => Promise<HelperEntityLookupOutput>,
+    llmProvider: LlmProvider = { complete, stream },
   ): Promise<HelperChatOutput> {
     const parentSignal = input.signal;
     const throwIfClientAborted = (): void => {
@@ -85,10 +83,6 @@ export const aiHelperService = {
     };
     throwIfClientAborted();
 
-  const apiKey = process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim();
-  if (!apiKey) throw new AiServiceUnavailableError();
-
-  const client = new GoogleGenAI({ apiKey });
   const deadlineMs = Date.now() + HELPER_LIMITS.TOTAL_DEADLINE_MS;
   const { request } = input;
   const snapshot = request.pageSnapshot;
@@ -115,17 +109,17 @@ export const aiHelperService = {
     HELPER_GEMINI_CONFIG.SYSTEM_PROMPT_RULES,
   ].join(HELPER_GEMINI_CONFIG.LINE_SEPARATOR);
 
-  const initialContents: Content[] = [
+  const initialContents: LlmMessageRequest[] = [
     ...request.history.map((turn) => ({
       role:
         turn.role === HELPER_CHAT_ROLE.ASSISTANT
-          ? HELPER_GEMINI_CONFIG.ROLE_MODEL
-          : HELPER_GEMINI_CONFIG.ROLE_USER,
-      parts: [{ text: turn.content }],
+          ? LLM_ROLE.ASSISTANT
+          : LLM_ROLE.USER,
+      parts: [{ kind: LLM_PART_KIND.TEXT, text: turn.content }],
     })),
     {
-      role: HELPER_GEMINI_CONFIG.ROLE_USER,
-      parts: [{ text: request.message }],
+      role: LLM_ROLE.USER,
+      parts: [{ kind: LLM_PART_KIND.TEXT, text: request.message }],
     },
   ];
 
@@ -167,7 +161,7 @@ export const aiHelperService = {
   });
 
   const runRound = async (
-    contents: Content[],
+    contents: LlmMessageRequest[],
     round: number,
   ): Promise<HelperChatOutput> => {
     throwIfClientAborted();
@@ -176,147 +170,25 @@ export const aiHelperService = {
     }
 
     const isFinalSynthesisTurn = round === HELPER_LIMITS.MAX_TOOL_ROUNDS;
-
-    const candidateModels = selectModelOrder().filter(
-      (model) => !isModelInCooldown(model),
-    );
-    if (candidateModels.length === 0) {
+    const remainingMs = deadlineMs - Date.now();
+    if (remainingMs <= 0) {
       throw new AiServiceUnavailableError();
     }
 
-    const totalAttempts = Math.min(
-      candidateModels.length,
-      HELPER_LIMITS.MAX_GEMINI_ATTEMPTS,
-    );
-    const cooledDownThisRound = new Set<string>();
-    let response:
-      Awaited<ReturnType<typeof client.models.generateContent>> | undefined;
-    let lastErrorName: string = HELPER_GEMINI_CONFIG.EMPTY_STRING;
-    let lastStatus = 0;
+    const response: LlmGenerateOutput = await llmProvider.complete({
+      systemInstruction: systemPrompt,
+      messages: contents,
+      ...(isFinalSynthesisTurn
+        ? { responseFormat: LLM_RESPONSE_FORMAT.JSON }
+        : { tools: [RESOLVE_ENTITIES_TOOL] }),
+      temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE,
+      thinkingBudget: HELPER_LIMITS.DEFAULT_THINKING_BUDGET,
+      timeoutMs: remainingMs,
+      maxAttempts: HELPER_LIMITS.MAX_GEMINI_ATTEMPTS,
+      ...(parentSignal ? { signal: parentSignal } : {}),
+    });
 
-    for (let attempt = 0; attempt < totalAttempts; attempt++) {
-      throwIfClientAborted();
-      const remainingMs = deadlineMs - Date.now();
-      if (remainingMs <= 0) {
-        throw new AiServiceUnavailableError({
-          cause: lastErrorName || undefined,
-        });
-      }
-
-      const candidateModel = candidateModels[attempt];
-      if (!candidateModel || cooledDownThisRound.has(candidateModel)) continue;
-
-      const thinkingConfig = candidateModel.startsWith(
-        HELPER_GEMINI_CONFIG.THINKING_MODEL_PREFIX,
-      )
-        ? {
-            thinkingBudget: HELPER_LIMITS.DEFAULT_THINKING_BUDGET,
-          }
-        : undefined;
-
-      const attemptTimeoutMs = Math.min(
-        HELPER_LIMITS.GEMINI_TIMEOUT_MS,
-        remainingMs,
-      );
-      const attemptSignal = createAttemptSignal(attemptTimeoutMs, parentSignal);
-
-      try {
-        response = await client.models.generateContent({
-          model: candidateModel,
-          contents,
-          config: {
-            systemInstruction: systemPrompt,
-            ...(isFinalSynthesisTurn
-              ? { responseMimeType: HELPER_GEMINI_CONFIG.CONTENT_TYPE_JSON }
-              : { tools: [{ functionDeclarations: [RESOLVE_ENTITIES_TOOL] }] }),
-            temperature: HELPER_LIMITS.DEFAULT_TEMPERATURE,
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-            abortSignal: attemptSignal,
-          },
-        });
-        lastErrorName = HELPER_GEMINI_CONFIG.EMPTY_STRING;
-        lastStatus = 0;
-        break;
-      } catch (err) {
-        response = undefined;
-        if (parentSignal?.aborted) {
-          throw new AiServiceUnavailableError({
-            cause:
-              parentSignal.reason ??
-              (err instanceof Error ? err.name : String(err)),
-          });
-        }
-        const errRecord =
-          err && typeof err === "object"
-            ? (err as { status?: unknown; code?: unknown })
-            : null;
-        const status =
-          errRecord &&
-          typeof errRecord.status === "number" &&
-          Number.isFinite(errRecord.status)
-            ? errRecord.status
-            : errRecord &&
-                typeof errRecord.code === "number" &&
-                Number.isFinite(errRecord.code)
-              ? errRecord.code
-              : 0;
-        lastStatus = status;
-        lastErrorName = err instanceof Error ? err.name : String(err);
-
-        const isRouterRetryable = status > 0 && isRetryableGeminiStatus(status);
-        const isTransientStatus =
-          isRouterRetryable || status >= HELPER_LIMITS.HTTP_SERVER_ERROR_MIN;
-
-        if (isRouterRetryable) {
-          markModelCooldown(candidateModel);
-          cooledDownThisRound.add(candidateModel);
-        }
-
-        console.error({
-          event: HELPER_GEMINI_CONFIG.LOG_FAILURE_EVENT,
-          round,
-          attempt: attempt + 1,
-          model: candidateModel,
-          status,
-          errorName:
-            status > 0 ? HELPER_GEMINI_CONFIG.EMPTY_STRING : lastErrorName,
-          remainingMs: Math.max(0, deadlineMs - Date.now()),
-        });
-
-        if (status > 0) {
-          if (!isTransientStatus || attempt >= totalAttempts - 1) {
-            throw new AiServiceUnavailableError({
-              upstreamStatus: status,
-            });
-          }
-          if (isRouterRetryable && attempt + 1 < candidateModels.length) {
-            continue;
-          }
-        } else if (attempt >= totalAttempts - 1) {
-          throw new AiServiceUnavailableError({ cause: lastErrorName });
-        }
-
-        const delayMs =
-          HELPER_LIMITS.RETRY_BASE_DELAY_MS +
-          Math.floor(Math.random() * HELPER_LIMITS.RETRY_JITTER_MS);
-        const postRemainingMs = deadlineMs - Date.now();
-        if (postRemainingMs <= delayMs) {
-          throw new AiServiceUnavailableError(
-            status > 0 ? { upstreamStatus: status } : { cause: lastErrorName },
-          );
-        }
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
-    }
-
-    if (!response) {
-      throw new AiServiceUnavailableError({
-        upstreamStatus: lastStatus,
-        ...(lastErrorName ? { cause: lastErrorName } : {}),
-      });
-    }
-
-    const functionCalls = response.functionCalls ?? [];
+    const functionCalls = response.toolCalls;
     const validToolCalls = functionCalls
       .filter((call) => call.name === HELPER_GEMINI_CONFIG.TOOL_NAME)
       .slice(0, HELPER_LIMITS.MAX_TOOL_CALLS_PER_ROUND);
@@ -360,23 +232,21 @@ export const aiHelperService = {
         [
           ...contents,
           {
-            role: HELPER_GEMINI_CONFIG.ROLE_MODEL,
+            role: LLM_ROLE.ASSISTANT,
             parts: preparedCalls.map((call) => ({
-              functionCall: { name: call.name, args: call.args },
+              kind: LLM_PART_KIND.TOOL_CALL,
+              name: call.name,
+              args: call.args,
             })),
           },
           {
-            role: HELPER_GEMINI_CONFIG.ROLE_USER,
+            role: LLM_ROLE.USER,
             parts: lookupResults.map((lookupResult) => ({
-              functionResponse: {
-                name: HELPER_GEMINI_CONFIG.TOOL_NAME,
-                response: {
-                  entityKind: lookupResult.entityKind,
-                  items: lookupResult.items.slice(
-                    0,
-                    HELPER_LIMITS.ENTITY_LIMIT,
-                  ),
-                },
+              kind: LLM_PART_KIND.TOOL_RESULT,
+              name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+              response: {
+                entityKind: lookupResult.entityKind,
+                items: lookupResult.items.slice(0, HELPER_LIMITS.ENTITY_LIMIT),
               },
             })),
           },

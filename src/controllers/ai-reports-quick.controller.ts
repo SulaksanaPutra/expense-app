@@ -7,7 +7,7 @@ import {
 } from "@/dto/ai-reports";
 import { ReportSpecResource } from "@/dto/report-templates";
 import type { DispatchContext } from "@/lib/api/dispatch";
-import { getRouterHealthSnapshot } from "@/lib/api/gemini-model-router";
+import { getLlmHealthSnapshot, isLlmConfigured } from "@/lib/llm";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
@@ -231,7 +231,7 @@ async function quickChat(
 
 async function status(): Promise<AiReportStatusResponse> {
   await authSession.getUserId();
-  const hasKey = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const hasKey = isLlmConfigured();
   if (!hasKey) {
     return {
       data: AiReportStatusResource.from({
@@ -240,7 +240,7 @@ async function status(): Promise<AiReportStatusResponse> {
       }),
     };
   }
-  const health = getRouterHealthSnapshot();
+  const health = getLlmHealthSnapshot();
   if (!health.isAnyModelAvailable) {
     return {
       data: AiReportStatusResource.from({

@@ -60,7 +60,7 @@ Follow strict unidirectional flow: `UI` → `@/utils/http` → `Hono catch-all` 
 
 - `src/types/` — 1:1 DB domain entities matching tables in `Database["public"]["Tables"]` (`src/types/<domain>.ts`), typed `enum` / `as const` constants (`src/types/<domain>.ts`, `src/types/common.ts`), and generated DB types (`src/types/database.ts`).
 
-- `src/lib/{supabase,errors,security,auth,api,validation,transform}/` — Categorized infra only (zero root files in `src/lib/`). `src/lib/supabase/` is the sole importer of `src/types/database.ts`.
+- `src/lib/{supabase,errors,security,auth,api,validation,transform,llm}/` — Categorized infra only (zero root files in `src/lib/`). `src/lib/supabase/` is the sole importer of `src/types/database.ts`.
 
 - `src/utils/` — Flat pure `.ts` helpers with zero mutable module state and zero imports from `@/dto` or `@/types`.
 
@@ -167,7 +167,7 @@ const expenses = await fetchJsonOrEmptyList<ExpenseResource>(`/api/expenses?grou
 | :--- | :--- |
 | Routed aspects (6) | `ui-ux`, `database`, `backend-api`, `business-logic`, `architecture`, `security` |
 | Tier 1 gate count | 33 gates in `verifications/tier1/run-tier1-local.mjs` |
-| Allowed `src/lib/` categories | `supabase`, `errors`, `security`, `auth`, `api`, `validation`, `transform` |
+| Allowed `src/lib/` categories | `supabase`, `errors`, `security`, `auth`, `api`, `validation`, `transform`, `llm` |
 | Controller / service line limit | Warn `500`, hard max `750` |
 | UI component limit | Warn `450`, hard max `650`, max `2` components/file |
 | Allowed DTO suffixes | `/(?:Output|Request|Resource|Response)$/` |

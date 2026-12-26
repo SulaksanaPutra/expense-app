@@ -15,6 +15,7 @@ export * from "./group-invites";
 export * from "./group-members";
 export * from "./group-settings";
 export * from "./groups";
+export * from "./llm";
 export * from "./notifications";
 export * from "./rate-limits";
 export * from "./reminders";

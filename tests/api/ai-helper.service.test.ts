@@ -3,7 +3,7 @@ import type {
   HelperHandoffContextRequest,
   HelperPageSnapshotRequest,
 } from "@/dto/ai-helper";
-import type * as RouterMod from "@/lib/api/gemini-model-router";
+import type * as RouterMod from "@/lib/llm/provider";
 import type * as AiHelperMod from "@/services/ai-helper.service";
 import type * as ErrorsMod from "@/lib/errors";
 let AiServiceUnavailableError: typeof ErrorsMod.AiServiceUnavailableError;
@@ -102,7 +102,7 @@ describe("aiHelperService — @google/genai client, tool loop & registry enforce
 
   beforeEach(async () => {
     vi.resetModules();
-    const routerMod = await import("@/lib/api/gemini-model-router");
+    const routerMod = await import("@/lib/llm/provider");
     const helperMod = await import("@/services/ai-helper.service");
     const errorsMod = await import("@/lib/errors");
     AiServiceUnavailableError = errorsMod.AiServiceUnavailableError;

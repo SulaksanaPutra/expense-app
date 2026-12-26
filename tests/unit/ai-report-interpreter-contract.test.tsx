@@ -16,7 +16,7 @@ vi.mock("@google/genai", () => ({
   Type: { OBJECT: "OBJECT", STRING: "STRING" },
 }));
 
-import { interpretReportPrompt } from "@/lib/api/ai-reports-gemini";
+import { interpretReportPrompt } from "@/lib/api/ai-reports-interpreter";
 
 const BASE_SPEC: ReportSpecRequest = {
   schemaVersion: 1,

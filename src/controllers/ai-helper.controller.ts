@@ -10,7 +10,7 @@ import {
   type HelperStatusResponse,
 } from "@/dto/ai-helper";
 import type { DispatchContext } from "@/lib/api/dispatch";
-import { getRouterHealthSnapshot } from "@/lib/api/gemini-model-router";
+import { getLlmHealthSnapshot, isLlmConfigured } from "@/lib/llm";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { parseInput } from "@/lib/validation";
@@ -23,7 +23,6 @@ import {
   HELPER_ACTION_TYPE,
   HELPER_CHAT_ROLE,
   HELPER_ENTITY_KIND,
-  HELPER_GEMINI_CONFIG,
   HELPER_INTENT_PATTERN_SOURCE,
   HELPER_LIMITS,
   HELPER_MESSAGES,
@@ -70,7 +69,7 @@ function buildExplanationResponse(
 
 async function status(): Promise<HelperStatusResponse> {
   await authSession.getUserId();
-  const hasKey = Boolean(process.env[HELPER_GEMINI_CONFIG.API_KEY_ENV]?.trim());
+  const hasKey = isLlmConfigured();
   if (!hasKey) {
     return {
       data: HelperStatusResource.from({
@@ -79,7 +78,7 @@ async function status(): Promise<HelperStatusResponse> {
       }),
     };
   }
-  const health = getRouterHealthSnapshot();
+  const health = getLlmHealthSnapshot();
   if (!health.isAnyModelAvailable) {
     return {
       data: HelperStatusResource.from({

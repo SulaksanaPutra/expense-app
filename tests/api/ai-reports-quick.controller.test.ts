@@ -3,7 +3,7 @@ import { aiReportsQuickController } from "@/controllers/ai-reports-quick.control
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import {
   markModelCooldown,
-} from "@/lib/api/gemini-model-router";
+} from "@/lib/llm/provider";
 import {
   AccessDeniedError,
   AiServiceUnavailableError,
@@ -495,7 +495,7 @@ describe("aiReportsQuickController.status (GET /api/ai/reports/status)", () => {
 
   it("returns OK when a model is available and rejects unauthenticated callers with HTTP 401", async () => {
     vi.resetModules();
-    const routerMod = await import("@/lib/api/gemini-model-router");
+    const routerMod = await import("@/lib/llm/provider");
     const quickMod = await import("@/controllers/ai-reports-quick.controller");
     const errorsMod = await import("@/lib/errors");
     const httpMod = await import("@/lib/errors/http");

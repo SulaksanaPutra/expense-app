@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as RouterMod from "@/lib/api/gemini-model-router";
+import type * as RouterMod from "@/lib/llm/provider";
 
 let createAttemptSignal: typeof RouterMod.createAttemptSignal;
 let getRouterHealthSnapshot: typeof RouterMod.getRouterHealthSnapshot;
@@ -16,7 +16,7 @@ describe("gemini-model-router", () => {
     delete process.env.GEMINI_MODELS;
     delete process.env.GEMINI_MODEL;
     vi.resetModules();
-    const mod = await import("@/lib/api/gemini-model-router");
+    const mod = await import("@/lib/llm/provider");
     createAttemptSignal = mod.createAttemptSignal;
     getRouterHealthSnapshot = mod.getRouterHealthSnapshot;
     isModelInCooldown = mod.isModelInCooldown;
@@ -238,7 +238,7 @@ describe("gemini-model-router", () => {
       selectModelOrder(5_000);
 
       vi.resetModules();
-      const fresh = await import("@/lib/api/gemini-model-router");
+      const fresh = await import("@/lib/llm/provider");
 
       expect(fresh.isModelInCooldown("reset-a", 5_000)).toBe(false);
       expect(fresh.getRouterHealthSnapshot(5_000).isAnyModelAvailable).toBe(true);
