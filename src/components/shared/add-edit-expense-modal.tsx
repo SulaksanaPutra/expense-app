@@ -268,7 +268,7 @@ function AddEditExpenseModalInner({
       saveLabel={saveLabel}
       onClose={closeSafely}
       showAttachReceipt={!isMobileCreateWizard || wizardStep === 3}
-      secondaryLabel={isMobileCreateWizard ? "Back" : "Cancel"}
+      secondaryLabel={isMobileCreateWizard && wizardStep > 1 ? "Back" : "Cancel"}
       onSecondaryClick={
         !isMobileCreateWizard || wizardStep === 1
           ? closeSafely

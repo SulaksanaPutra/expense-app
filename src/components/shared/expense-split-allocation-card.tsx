@@ -194,66 +194,72 @@ export function ExpenseSplitAllocationCard({
                       key={member.id}
                       data-testid={`split-member-row-${member.id}`}
                       className={cn(
-                        "inline-flex items-center gap-2 rounded-pill border py-1.5 pr-3 pl-2.5 text-xs font-medium motion-transition-interactive motion-press select-none focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-2",
+                        "flex min-h-11 w-full flex-col gap-1.5 rounded-card border px-3 py-2.5 text-xs font-medium motion-transition-interactive motion-press select-none focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-2 sm:inline-flex sm:min-h-0 sm:w-auto sm:flex-row sm:items-center sm:gap-2 sm:rounded-pill sm:py-1.5 sm:pr-3 sm:pl-2.5",
                         isReadOnly ? "cursor-not-allowed" : "cursor-pointer",
                         isIncluded
                           ? "motion-pill-pop border-primary/50 bg-primary/5 text-on-surface shadow-2xs ring-1 ring-primary/20"
-                          : "border-hairline bg-surface-container-low/60 text-outline opacity-65",
+                          : "border-hairline bg-surface-container-low/60 text-on-surface-variant opacity-75",
                       )}
                     >
-                      <input
-                        id={`expense-modal-member-include-${member.id}`}
-                        type="checkbox"
-                        checked={isIncluded}
-                        disabled={isReadOnly}
-                        onChange={() => onToggleMember(member.id)}
-                        aria-label={`Include ${member.fullName} in split`}
-                        aria-invalid={isZeroMembers ? true : undefined}
-                        aria-describedby={
-                          selectedGroup ? "split-balance-bar" : undefined
-                        }
-                        className="h-4 w-4 shrink-0 cursor-pointer rounded-sm border border-hairline accent-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 disabled:cursor-not-allowed"
-                      />
-                      <Avatar
-                        name={member.fullName}
-                        src={member.avatarUrl}
-                        size="sm"
-                        className="h-6 w-6 text-label-sm"
-                      />
-                      <span
-                        className={cn(
-                          "max-w-35 truncate",
-                          !isIncluded && "line-through",
-                        )}
-                      >
-                        {member.fullName}
-                        {member.id === currentUserId && (
-                          <span className="font-normal text-outline">
-                            {" "}
-                            (You)
+                      <span className="flex min-w-0 items-center justify-between gap-2 sm:contents">
+                        <span className="flex min-w-0 items-center gap-2 sm:contents">
+                          <input
+                            id={`expense-modal-member-include-${member.id}`}
+                            type="checkbox"
+                            checked={isIncluded}
+                            disabled={isReadOnly}
+                            onChange={() => onToggleMember(member.id)}
+                            aria-label={`Include ${member.fullName} in split`}
+                            aria-invalid={isZeroMembers ? true : undefined}
+                            aria-describedby={
+                              selectedGroup ? "split-balance-bar" : undefined
+                            }
+                            className="h-4 w-4 shrink-0 cursor-pointer rounded-sm border border-hairline accent-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 disabled:cursor-not-allowed"
+                          />
+                          <Avatar
+                            name={member.fullName}
+                            src={member.avatarUrl}
+                            size="sm"
+                            className="h-6 w-6 shrink-0 text-label-sm"
+                          />
+                          <span
+                            className={cn(
+                              "min-w-0 truncate sm:max-w-35",
+                              !isIncluded && "line-through",
+                            )}
+                          >
+                            {member.fullName}
+                            {member.id === currentUserId && (
+                              <span className="font-normal text-on-surface-variant">
+                                {" "}
+                                (You)
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                      {isPayer && (
-                        <Badge tone="info" size="sm" className="shrink-0">
-                          Payer
-                        </Badge>
-                      )}
-                      <Badge
-                        tone={isIncluded ? "success" : "neutral"}
-                        size="sm"
-                        className="shrink-0"
-                      >
-                        {isIncluded ? "Included" : "Excluded"}
-                      </Badge>
-                      <span
-                        data-testid={`split-share-${member.id}`}
-                        className="text-label-sm font-semibold text-on-surface tabular-nums"
-                      >
-                        {formatMinorUnits(shareCents, baseCurrency)}{" "}
-                        <span className="font-normal text-outline">
-                          ({sharePct}%)
                         </span>
+                        <span
+                          data-testid={`split-share-${member.id}`}
+                          className="shrink-0 text-label-sm font-semibold text-on-surface tabular-nums sm:order-last"
+                        >
+                          {formatMinorUnits(shareCents, baseCurrency)}{" "}
+                          <span className="font-normal text-on-surface-variant">
+                            ({sharePct}%)
+                          </span>
+                        </span>
+                      </span>
+                      <span className="flex flex-wrap items-center gap-1.5 pl-6 sm:contents sm:pl-0">
+                        {isPayer && (
+                          <Badge tone="info" size="sm" className="shrink-0">
+                            Payer
+                          </Badge>
+                        )}
+                        <Badge
+                          tone={isIncluded ? "success" : "neutral"}
+                          size="sm"
+                          className="shrink-0"
+                        >
+                          {isIncluded ? "Included" : "Excluded"}
+                        </Badge>
                       </span>
                     </label>
                   );

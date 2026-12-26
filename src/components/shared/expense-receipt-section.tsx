@@ -95,7 +95,7 @@ export function RequiredReceiptCard({
             size="sm"
             aria-label="Remove required receipt"
             onClick={onRemoveReceipt}
-            className="h-8 w-8 border-transparent bg-transparent text-ink-muted-48 hover:bg-surface-pearl hover:text-danger"
+            className="h-11 w-11 border-transparent bg-transparent text-ink-muted-48 hover:bg-surface-pearl hover:text-danger sm:h-8 sm:w-8"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
@@ -177,15 +177,16 @@ export function ExpenseModalFooter({
       )}
       <div className="flex w-full flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         {showAttachReceipt && !isReceiptRequired && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <Button
               id="expense-modal-attach-receipt-btn"
               type="button"
-              variant="ghost"
+              variant="secondary"
               size="sm"
               disabled={isDisabled}
               leftIcon={<Paperclip className="h-4 w-4" aria-hidden="true" />}
               onClick={onAttachReceiptClick}
+              className="min-h-11 w-full justify-center sm:min-h-9 sm:w-auto"
             >
               Attach Receipt
             </Button>
@@ -202,7 +203,7 @@ export function ExpenseModalFooter({
                   size="sm"
                   aria-label="Remove attached receipt"
                   onClick={onRemoveAttachedFile}
-                  className="h-8 w-8 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger"
+                  className="h-11 w-11 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger sm:h-8 sm:w-8"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
@@ -218,7 +219,7 @@ export function ExpenseModalFooter({
                   size="sm"
                   aria-label="Remove existing receipt"
                   onClick={onRemoveExistingReceipt}
-                  className="h-8 w-8 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger"
+                  className="h-11 w-11 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger sm:h-8 sm:w-8"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>

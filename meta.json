@@ -1,7 +1,0 @@
-{
-  "issue": "ws-4",
-  "branch": "feat/mobile-add-expense-wizard",
-  "title": "feat(mobile): add empty-group gate and 3-step add expense wizard",
-  "status": "STAGED",
-  "retries": 2
-}
