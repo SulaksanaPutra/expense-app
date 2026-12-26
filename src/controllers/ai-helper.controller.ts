@@ -242,6 +242,8 @@ async function chat(
                 .trim()
                 .max(HELPER_LIMITS.MAX_HANDOFF_EXPLANATION_LENGTH)
                 .optional(),
+              expenseId: z.string().uuid().optional(),
+              groupId: z.string().uuid().optional(),
             })
             .strict()
             .nullable()

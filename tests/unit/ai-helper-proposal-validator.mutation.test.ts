@@ -1183,4 +1183,46 @@ describe("validateHelperActionProposal (mutation)", () => {
       ).toBeNull();
     }
   });
+
+  it("hydrates UPDATE_EXPENSE IDs from inspected row context and rejects UPDATE_EXPENSE with no editable fields", () => {
+    const hydratedUpdate = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.EXPENSES,
+      actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+      rawPayload: {
+        amountCents: 2500,
+      },
+      previewFields: [{ label: "Amount", value: "$25.00" }],
+      inspectedExpenseId: UUID_2,
+      inspectedGroupId: UUID_1,
+    });
+    expect(hydratedUpdate.ok).toBe(true);
+    if (hydratedUpdate.ok) {
+      expect(hydratedUpdate.proposal.targetEndpoint).toBe(
+        `/api/expenses/${UUID_2}`,
+      );
+      expect(JSON.parse(hydratedUpdate.proposal.payloadJson)).toEqual({
+        groupId: UUID_1,
+        amountCents: 2500,
+      });
+    }
+
+    const noEditableFields = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.EXPENSES,
+      actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+      rawPayload: {
+        groupId: UUID_1,
+        expenseId: UUID_2,
+      },
+      previewFields: [],
+    });
+    expect(noEditableFields.ok).toBe(false);
+    if (
+      !noEditableFields.ok &&
+      noEditableFields.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD
+    ) {
+      expect(noEditableFields.issues).toEqual([
+        "At least one expense field to update is required",
+      ]);
+    }
+  });
 });

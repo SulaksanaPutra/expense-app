@@ -96,10 +96,33 @@ export function getFallbackNotice(reason: HelperFallbackReason): string {
   }
 }
 
+const HANDOFF_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EXPENSE_ROW_TESTID_RE =
+  /^expense-row-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
 export function buildInspectedElementContext(
   info: InspectedTargetInfo,
   explanation: { title: string; body: string },
 ): NonNullable<HelperHandoffContextRequest["lastInspectedElement"]> {
+  let expenseId =
+    info.expenseId && HANDOFF_UUID_RE.test(info.expenseId.trim())
+      ? info.expenseId.trim()
+      : undefined;
+  if (!expenseId) {
+    for (const candidate of [info.testId, info.targetEl?.id]) {
+      if (!candidate) continue;
+      const match = EXPENSE_ROW_TESTID_RE.exec(candidate.trim());
+      if (match?.[1]) {
+        expenseId = match[1];
+        break;
+      }
+    }
+  }
+  const groupId =
+    info.groupId && HANDOFF_UUID_RE.test(info.groupId.trim())
+      ? info.groupId.trim()
+      : undefined;
   return {
     label: truncateHandoffText(explanation.title, 120),
     kind: truncateHandoffText(info.kind, 40),
@@ -118,6 +141,8 @@ export function buildInspectedElementContext(
       explanation.body,
       HELPER_UI_LIMITS.MAX_HANDOFF_EXPLANATION_LENGTH,
     ),
+    ...(expenseId ? { expenseId } : {}),
+    ...(groupId ? { groupId } : {}),
   };
 }
 

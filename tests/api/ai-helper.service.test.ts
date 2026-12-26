@@ -1077,4 +1077,53 @@ describe("aiHelperService — @google/genai client, tool loop & registry enforce
     expect(resolveEntities).toHaveBeenCalledTimes(1);
     expect(mockGenerateContent).toHaveBeenCalledTimes(1);
   });
+
+  it("turns incomplete UPDATE_EXPENSE proposals with an inspected expenseId into an EDIT_EXPENSE guidedFormHandoff instead of INVALID_PROPOSAL_DECLINE", async () => {
+    const emptyResolver = async () => ({
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+      items: [],
+    });
+    const inspectedExpenseId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+    mockGenerateContent.mockResolvedValueOnce(
+      makeGeminiTextResponse({
+        kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+        message: "Ready to update this expense.",
+        actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+        payload: {},
+        previewFields: [],
+      }),
+    );
+
+    const incompleteEdit = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "can we edit this?",
+          pageSnapshot: buildSnapshot({
+            pageId: HELPER_PAGE_ID.EXPENSES,
+            pathname: "/expenses",
+          }),
+          history: [],
+          handoffContext: {
+            lastInspectedElement: {
+              label: "Expense Row",
+              kind: "row",
+              expenseId: inspectedExpenseId,
+              groupId: GROUP_ID,
+            },
+          },
+        },
+      },
+      emptyResolver,
+    );
+
+    expect(incompleteEdit.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(incompleteEdit.message).toBe(
+      HELPER_MESSAGES.INCOMPLETE_EDIT_EXPENSE_PROMPT,
+    );
+    expect(incompleteEdit.guidedFormHandoff).toEqual({
+      action: "EDIT_EXPENSE",
+      valuesJson: JSON.stringify({ expenseId: inspectedExpenseId }),
+    });
+  });
 });

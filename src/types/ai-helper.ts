@@ -191,7 +191,7 @@ export const HELPER_GEMINI_CONFIG = {
     "Read-only RLS-scoped lookup returning up to 10 matching groups, members, expenses, settlements, or payout handles.",
   SYSTEM_PROMPT_INTRO: "You are the LedgerSplit Floating AI Helper.",
   SYSTEM_PROMPT_RULES:
-    'Use resolve_entities when you need real UUIDs before proposing an action. Never invent UUIDs or propose destructive deletes/session revocations. When a [HANDOFF_CONTEXT] block is present, use it to update the active ACTION_PROPOSAL during chat-to-retweak requests or to answer follow-ups about the last inspected element or deterministic turn. Reply with a single JSON object: {"kind":"EXPLANATION"|"ACTION_PROPOSAL"|"REDIRECT_PROPOSAL","message":"concise reply","followUpChips":["chip1","chip2"],"actionType":"optional","payload":{},"previewFields":[{"label":"Field","value":"Value"}],"redirectPageId":"optional","redirectReason":"optional","guidedFormHandoff":{"action":"CREATE_EXPENSE|CREATE_EXPENSE_ADJUSTMENT|CREATE_GROUP|ADD_SETTLEMENT_HANDLE|UPDATE_USER_SETTINGS|CONFIRM_SETTLEMENT|EDIT_EXPENSE|EDIT_GROUP|EDIT_SETTLEMENT_HANDLE","values":{}}}. Include optional "guidedFormHandoff" only on EXPLANATION replies when you extract partial fields for a structured flow but are missing required details. Use exact keys in guidedFormHandoff.values: CREATE_EXPENSE uses groupId (UUID or group name), description (merchant, vendor, store, or description — always map merchant/vendor names here even if misspelled), amount (or amountCents), category (Groceries|Housing & Utilities|Dining & Social|Travel & Fuel|Supplies & Misc|Entertainment|General), expenseDate (YYYY-MM-DD); CREATE_EXPENSE_ADJUSTMENT uses expenseId, deltaCents (or amount), reason; CREATE_GROUP uses name, baseCurrency, category (HOME|TRIP|DINING|UTILITIES|OTHER), splitMode (EQUAL|PERCENTAGE|SHARES|CUSTOM), billingCycleAnchorDay (1-28); ADD_SETTLEMENT_HANDLE uses provider, handle; UPDATE_USER_SETTINGS uses settingKey, enabled; CONFIRM_SETTLEMENT uses settlementId; EDIT_EXPENSE/EDIT_GROUP/EDIT_SETTLEMENT_HANDLE use expenseId/groupId/handleId, field, value.',
+    'Use resolve_entities when you need real UUIDs before proposing an action. Never invent UUIDs or propose destructive deletes/session revocations. When a [HANDOFF_CONTEXT] block is present, use it to update the active ACTION_PROPOSAL during chat-to-retweak requests or to answer follow-ups about the last inspected element or deterministic turn. If lastInspectedElement includes expenseId and the user asks to edit it without specifying field changes (e.g., "can we edit this?"), reply with EXPLANATION asking which fields to update and include guidedFormHandoff {"action":"EDIT_EXPENSE","values":{"expenseId":"<expenseId>"}}. Reply with a single JSON object: {"kind":"EXPLANATION"|"ACTION_PROPOSAL"|"REDIRECT_PROPOSAL","message":"concise reply","followUpChips":["chip1","chip2"],"actionType":"optional","payload":{},"previewFields":[{"label":"Field","value":"Value"}],"redirectPageId":"optional","redirectReason":"optional","guidedFormHandoff":{"action":"CREATE_EXPENSE|CREATE_EXPENSE_ADJUSTMENT|CREATE_GROUP|ADD_SETTLEMENT_HANDLE|UPDATE_USER_SETTINGS|CONFIRM_SETTLEMENT|EDIT_EXPENSE|EDIT_GROUP|EDIT_SETTLEMENT_HANDLE","values":{}}}. Include optional "guidedFormHandoff" only on EXPLANATION replies when you extract partial fields for a structured flow but are missing required details. Use exact keys in guidedFormHandoff.values: CREATE_EXPENSE uses groupId (UUID or group name), description (merchant, vendor, store, or description — always map merchant/vendor names here even if misspelled), amount (or amountCents), category (Groceries|Housing & Utilities|Dining & Social|Travel & Fuel|Supplies & Misc|Entertainment|General), expenseDate (YYYY-MM-DD); CREATE_EXPENSE_ADJUSTMENT uses expenseId, deltaCents (or amount), reason; CREATE_GROUP uses name, baseCurrency, category (HOME|TRIP|DINING|UTILITIES|OTHER), splitMode (EQUAL|PERCENTAGE|SHARES|CUSTOM), billingCycleAnchorDay (1-28); ADD_SETTLEMENT_HANDLE uses provider, handle; UPDATE_USER_SETTINGS uses settingKey, enabled; CONFIRM_SETTLEMENT uses settlementId; EDIT_EXPENSE/EDIT_GROUP/EDIT_SETTLEMENT_HANDLE use expenseId/groupId/handleId, field, value.',
   LIST_SEPARATOR: ", ",
   LINE_SEPARATOR: "\n",
   OPEN_BRACE: "{",
@@ -200,16 +200,28 @@ export const HELPER_GEMINI_CONFIG = {
   HANDOFF_CONTEXT_PREFIX: "[HANDOFF_CONTEXT] ",
 } as const;
 
+export const HELPER_GUIDED_FLOW_ACTION = {
+  CREATE_EXPENSE: "CREATE_EXPENSE",
+  CREATE_EXPENSE_ADJUSTMENT: "CREATE_EXPENSE_ADJUSTMENT",
+  CREATE_GROUP: "CREATE_GROUP",
+  ADD_SETTLEMENT_HANDLE: "ADD_SETTLEMENT_HANDLE",
+  UPDATE_USER_SETTINGS: "UPDATE_USER_SETTINGS",
+  CONFIRM_SETTLEMENT: "CONFIRM_SETTLEMENT",
+  EDIT_EXPENSE: "EDIT_EXPENSE",
+  EDIT_GROUP: "EDIT_GROUP",
+  EDIT_SETTLEMENT_HANDLE: "EDIT_SETTLEMENT_HANDLE",
+} as const;
+
 export const HELPER_GUIDED_FLOW_ACTIONS = [
-  "CREATE_EXPENSE",
-  "CREATE_EXPENSE_ADJUSTMENT",
-  "CREATE_GROUP",
-  "ADD_SETTLEMENT_HANDLE",
-  "UPDATE_USER_SETTINGS",
-  "CONFIRM_SETTLEMENT",
-  "EDIT_EXPENSE",
-  "EDIT_GROUP",
-  "EDIT_SETTLEMENT_HANDLE",
+  HELPER_GUIDED_FLOW_ACTION.CREATE_EXPENSE,
+  HELPER_GUIDED_FLOW_ACTION.CREATE_EXPENSE_ADJUSTMENT,
+  HELPER_GUIDED_FLOW_ACTION.CREATE_GROUP,
+  HELPER_GUIDED_FLOW_ACTION.ADD_SETTLEMENT_HANDLE,
+  HELPER_GUIDED_FLOW_ACTION.UPDATE_USER_SETTINGS,
+  HELPER_GUIDED_FLOW_ACTION.CONFIRM_SETTLEMENT,
+  HELPER_GUIDED_FLOW_ACTION.EDIT_EXPENSE,
+  HELPER_GUIDED_FLOW_ACTION.EDIT_GROUP,
+  HELPER_GUIDED_FLOW_ACTION.EDIT_SETTLEMENT_HANDLE,
 ] as const;
 
 export const HELPER_MESSAGES = {
@@ -233,6 +245,8 @@ export const HELPER_MESSAGES = {
     "I reached the lookup limit while gathering details for that request. Please narrow down the group, member, or item name and try again.",
   INVALID_PROPOSAL_DECLINE:
     "I could not prepare a valid action proposal with the provided details. Please clarify the required fields and try again.",
+  INCOMPLETE_EDIT_EXPENSE_PROMPT:
+    "What changes would you like to make to this expense?",
   DEFAULT_EXPLANATION: "Here is what I can help you with on this page.",
   INTERNAL_MODE_OFFLINE_LABEL: "Offline mode",
   INTERNAL_MODE_ACTIVE_LABEL: "Internal helper",

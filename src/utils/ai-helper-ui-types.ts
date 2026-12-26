@@ -197,6 +197,8 @@ export interface InspectedTargetInfo {
   testId?: string;
   textSnippet?: string;
   sectionTitle?: string;
+  expenseId?: string;
+  groupId?: string;
   previewImageDataUrl?: string | null;
 }
 

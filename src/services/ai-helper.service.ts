@@ -13,9 +13,11 @@ import { complete, stream, type LlmProvider } from "@/lib/llm";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import {
   GROUP_STATUS,
+  HELPER_ACTION_TYPE,
   HELPER_CHAT_ROLE,
   HELPER_ENTITY_KIND,
   HELPER_GEMINI_CONFIG,
+  HELPER_GUIDED_FLOW_ACTION,
   HELPER_GUIDED_FLOW_ACTIONS,
   HELPER_INTENT_PATTERN_SOURCE,
   HELPER_LIMITS,
@@ -379,6 +381,17 @@ export const aiHelperService = {
               .map((item) => ({ label: item.label, value: item.value }))
           : [];
 
+      const inspectedExpenseId =
+        typeof handoffContext?.lastInspectedElement?.expenseId === "string" &&
+        UUID_REGEX.test(handoffContext.lastInspectedElement.expenseId.trim())
+          ? handoffContext.lastInspectedElement.expenseId.trim()
+          : undefined;
+      const inspectedGroupId =
+        typeof handoffContext?.lastInspectedElement?.groupId === "string" &&
+        UUID_REGEX.test(handoffContext.lastInspectedElement.groupId.trim())
+          ? handoffContext.lastInspectedElement.groupId.trim()
+          : undefined;
+
       const validation = validateHelperActionProposal({
         currentPageId: snapshot.pageId,
         actionType: structured.actionType,
@@ -386,6 +399,8 @@ export const aiHelperService = {
         previewFields,
         activeGroupId: snapshot.activeGroupId,
         cycleSlug: snapshot.cycleSlug,
+        inspectedExpenseId,
+        inspectedGroupId,
       });
 
       if (validation.ok) {
@@ -415,6 +430,21 @@ export const aiHelperService = {
           validation.redirectProposal.reason,
           followUpChips,
           validation.redirectProposal,
+        );
+      }
+
+      if (
+        validation.reason === HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD &&
+        structured.actionType === HELPER_ACTION_TYPE.UPDATE_EXPENSE &&
+        inspectedExpenseId
+      ) {
+        return makeExplanation(
+          HELPER_MESSAGES.INCOMPLETE_EDIT_EXPENSE_PROMPT,
+          followUpChips,
+          {
+            action: HELPER_GUIDED_FLOW_ACTION.EDIT_EXPENSE,
+            valuesJson: JSON.stringify({ expenseId: inspectedExpenseId }),
+          },
         );
       }
 

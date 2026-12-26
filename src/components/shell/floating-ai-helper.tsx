@@ -300,7 +300,33 @@ export function FloatingAiHelper() {
       setIsOpen(true);
       setGuidedSession(null);
       setGuidedPromptMeta(null);
-      setLastInspectedElement(buildInspectedElementContext(info, explanation));
+      const builtInspectedContext = buildInspectedElementContext(
+        info,
+        explanation,
+      );
+      const matchedSnapshotExpense = builtInspectedContext.expenseId
+        ? effectiveSnapshot.expenses?.find(
+            (expense) => expense.id === builtInspectedContext.expenseId,
+          )
+        : undefined;
+      const resolvedGroupIdCandidate =
+        builtInspectedContext.groupId ??
+        matchedSnapshotExpense?.groupId ??
+        effectiveSnapshot.activeGroupId ??
+        undefined;
+      const resolvedGroupId =
+        resolvedGroupIdCandidate &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          resolvedGroupIdCandidate,
+        )
+          ? resolvedGroupIdCandidate
+          : undefined;
+      setLastInspectedElement({
+        ...builtInspectedContext,
+        ...(builtInspectedContext.expenseId && resolvedGroupId
+          ? { groupId: resolvedGroupId }
+          : {}),
+      });
       setMessages((prev) => [
         ...prev,
         ...buildInspectChatEntries({

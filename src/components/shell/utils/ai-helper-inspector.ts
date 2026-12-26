@@ -652,6 +652,19 @@ function inferKindFromElement(el: HTMLElement): InspectTargetKind {
   return "section";
 }
 
+const EXPENSE_ROW_ID_RE =
+  /^expense-row-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+function extractExpenseRowId(el: HTMLElement): string | undefined {
+  const candidates = [el.getAttribute("data-testid"), el.id];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const match = EXPENSE_ROW_ID_RE.exec(candidate.trim());
+    if (match?.[1]) return match[1];
+  }
+  return undefined;
+}
+
 export function resolveInspectTarget(
   el: Element | null,
 ): InspectedTargetInfo | null {
@@ -660,17 +673,21 @@ export function resolveInspectTarget(
   if (optInEl instanceof HTMLElement && !isIgnoredElement(optInEl)) {
     const label =
       optInEl.getAttribute("data-helper-explain")?.trim() || "Page Section";
+    const expenseId = extractExpenseRowId(optInEl);
     return {
       targetEl: optInEl,
       label,
       kind: inferKindFromElement(optInEl),
       testId: optInEl.getAttribute("data-testid") ?? undefined,
       textSnippet: cleanSnippet(optInEl),
+      ...(expenseId ? { expenseId } : {}),
     };
   }
   for (const entry of INSPECT_TARGET_REGISTRY) {
     const match = el.closest(entry.selector);
     if (match instanceof HTMLElement && !isIgnoredElement(match)) {
+      const expenseId =
+        entry.id === "expense-row" ? extractExpenseRowId(match) : undefined;
       return {
         targetEl: match,
         registryId: entry.id,
@@ -678,6 +695,7 @@ export function resolveInspectTarget(
         kind: entry.kind,
         testId: match.getAttribute("data-testid") ?? undefined,
         textSnippet: cleanSnippet(match),
+        ...(expenseId ? { expenseId } : {}),
       };
     }
   }

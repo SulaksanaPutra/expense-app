@@ -40,6 +40,8 @@ export interface HelperHandoffContextRequest {
     sectionTitle?: string;
     textSnippet?: string;
     explanation?: string;
+    expenseId?: string;
+    groupId?: string;
   } | null;
   activeProposal?: {
     actionType: HelperActionType;

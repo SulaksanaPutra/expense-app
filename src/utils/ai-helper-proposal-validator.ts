@@ -32,6 +32,8 @@ export interface ValidateHelperActionProposalInput {
   previewFields: readonly { label: string; value: string }[];
   activeGroupId?: string | null;
   cycleSlug?: string | null;
+  inspectedExpenseId?: string | null;
+  inspectedGroupId?: string | null;
 }
 
 export type HelperActionProposalValidationResult =
@@ -380,6 +382,13 @@ const ACTION_PAYLOAD_VALIDATORS: Readonly<
     readEnum(raw, "splitMethod", SPLIT_METHODS, false, ctx);
     readSplitBreakdown(raw, ctx);
     readString(raw, "receiptUrl", { nullable: true }, ctx);
+    const hasEditableField = [
+      "paidBy", "description", "category", "amountCents",
+      "expenseDate", "splitMethod", "splitBreakdown", "receiptUrl",
+    ].some((key) => raw[key] !== undefined);
+    if (!hasEditableField && ctx.issues.length === 0) {
+      ctx.issues.push("At least one expense field to update is required");
+    }
   },
   [HELPER_ACTION_TYPE.ADD_EXPENSE_ADJUSTMENT]: (raw, ctx): void => {
     readUuid(raw, "groupId", { required: true }, ctx);
@@ -566,14 +575,26 @@ export function validateHelperActionProposal(
     };
   }
 
+  const effectivePayload =
+    entry.actionType === HELPER_ACTION_TYPE.UPDATE_EXPENSE
+      ? {
+          ...input.rawPayload,
+          ...(input.rawPayload.expenseId === undefined &&
+          typeof input.inspectedExpenseId === "string" &&
+          UUID_RE.test(input.inspectedExpenseId.trim())
+            ? { expenseId: input.inspectedExpenseId.trim() }
+            : {}),
+          ...(input.rawPayload.groupId === undefined &&
+          UUID_RE.test(String(input.inspectedGroupId ?? input.activeGroupId ?? "").trim())
+            ? { groupId: String(input.inspectedGroupId ?? input.activeGroupId).trim() }
+            : {}),
+        }
+      : input.rawPayload;
+
   const payloadCtx: ValidationCtx = { issues: [], out: {} };
-  ACTION_PAYLOAD_VALIDATORS[entry.actionType](input.rawPayload, payloadCtx);
+  ACTION_PAYLOAD_VALIDATORS[entry.actionType](effectivePayload, payloadCtx);
   if (payloadCtx.issues.length > 0) {
-    return {
-      ok: false,
-      reason: HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD,
-      issues: payloadCtx.issues,
-    };
+    return { ok: false, reason: HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD, issues: payloadCtx.issues };
   }
 
   if (!Array.isArray(input.previewFields) || input.previewFields.length > 12) {
@@ -588,32 +609,20 @@ export function validateHelperActionProposal(
   const previewIssues: string[] = [];
   for (let i = 0; i < input.previewFields.length; i += 1) {
     const field = input.previewFields[i] as unknown;
-    if (!isPlainObject(field)) {
-      previewIssues.push(`${i}: Expected object`);
-      continue;
-    }
-    const keys = Object.keys(field);
-    if (keys.some((k) => k !== "label" && k !== "value")) {
+    if (!isPlainObject(field)) { previewIssues.push(`${i}: Expected object`); continue; }
+    if (Object.keys(field).some((k) => k !== "label" && k !== "value")) {
       previewIssues.push(`${i}: Unrecognized keys in preview field`);
       continue;
     }
     const label = typeof field.label === "string" ? field.label.trim() : "";
     const value = typeof field.value === "string" ? field.value.trim() : "";
-    if (label.length < 1 || label.length > 80) {
-      previewIssues.push(`${i}.label: Must be 1-80 characters`);
-    }
-    if (value.length < 1 || value.length > 200) {
-      previewIssues.push(`${i}.value: Must be 1-200 characters`);
-    }
+    if (label.length < 1 || label.length > 80) previewIssues.push(`${i}.label: Must be 1-80 characters`);
+    if (value.length < 1 || value.length > 200) previewIssues.push(`${i}.value: Must be 1-200 characters`);
     previewFields.push({ label, value });
   }
 
   if (previewIssues.length > 0) {
-    return {
-      ok: false,
-      reason: HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD,
-      issues: previewIssues,
-    };
+    return { ok: false, reason: HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD, issues: previewIssues };
   }
 
   const targetEndpoint = entry.buildEndpoint(payloadCtx.out);

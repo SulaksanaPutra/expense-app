@@ -1083,6 +1083,112 @@ describe("FloatingAiHelper", () => {
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
   });
+
+  it("extracts expenseId and groupId when inspecting an expense row and forwards them in handoffContext", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/expenses";
+    const rowExpenseId = "22222222-2222-4222-8222-222222222222";
+    const rowGroupId = "11111111-1111-4111-8111-111111111111";
+    vi.spyOn(inspectorUtils, "captureElementPreview").mockResolvedValue(
+      "data:image/png;base64,ROWIDS",
+    );
+
+    const fetchMock = installChatFetchMock([
+      {
+        status: 200,
+        body: {
+          data: {
+            kind: "EXPLANATION",
+            message: "What changes would you like to make to this expense?",
+            capabilities: [],
+            followUpChips: [],
+            actionProposal: null,
+            actionPreviewFields: [],
+            redirectProposal: null,
+            guidedFormHandoff: {
+              action: "EDIT_EXPENSE",
+              valuesJson: JSON.stringify({ expenseId: rowExpenseId }),
+            },
+          },
+        } satisfies HelperChatResponse,
+      },
+    ]);
+
+    renderHelper({
+      initialGroupId: rowGroupId,
+      snapshot: {
+        pageId: "expenses",
+        pathname: "/expenses",
+        activeGroupId: rowGroupId,
+        activeGroupName: "Apt 4B Roommates",
+        activeGroupStatus: "ACTIVE",
+        currentUserRole: "ADMIN",
+        cycleSlug: "2026-12",
+        currency: "USD",
+        isCycleLocked: false,
+        visibleKpis: [],
+        activeFilterSummary: null,
+        expenses: [
+          {
+            id: rowExpenseId,
+            groupId: rowGroupId,
+            description: "jhon week",
+            amountCents: 2000,
+          },
+        ],
+      },
+      pageContent: (
+        <div data-tour="expenses-table">
+          <table>
+            <tbody>
+              <tr
+                id={`expense-row-${rowExpenseId}`}
+                data-testid={`expense-row-${rowExpenseId}`}
+              >
+                <td>jhon week</td>
+                <td>Total $20.00</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      ),
+    });
+
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+    await user.click(screen.getByTestId(`expense-row-${rowExpenseId}`));
+
+    await user.type(
+      screen.getByTestId("floating-ai-helper-input"),
+      "can we edit this?",
+    );
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+
+    await waitFor(() => {
+      const chatCall = (fetchMock.mock.calls as unknown[][]).find(([url]) =>
+        String(url).includes("/api/ai-helper/chat"),
+      );
+      expect(chatCall).toBeDefined();
+      const init = chatCall?.[1] as RequestInit | undefined;
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >;
+      expect(parsed.handoffContext).toEqual(
+        expect.objectContaining({
+          lastInspectedElement: expect.objectContaining({
+            label: "Expense Row",
+            kind: "row",
+            expenseId: rowExpenseId,
+            groupId: rowGroupId,
+          }),
+        }),
+      );
+    });
+    expect(
+      await screen.findByText(/What changes would you like to make/i),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("404 RECORD_NOT_FOUND empty-collection contract", () => {

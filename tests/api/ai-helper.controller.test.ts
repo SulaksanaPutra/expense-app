@@ -1138,4 +1138,56 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     expect(listByGroupMock).not.toHaveBeenCalled();
     expect(listUsersByIdsMock).not.toHaveBeenCalled();
   });
+
+  it("accepts optional expenseId and groupId UUIDs inside handoffContext.lastInspectedElement", async () => {
+    generateReplyMock.mockResolvedValueOnce({
+      kind: HELPER_RESPONSE_KIND.EXPLANATION,
+      message: "What changes would you like to make to this expense?",
+      capabilities: ["Update an expense"],
+      followUpChips: [],
+      actionProposal: null,
+      actionPreviewFields: [],
+      redirectProposal: null,
+      guidedFormHandoff: {
+        action: "EDIT_EXPENSE",
+        valuesJson: JSON.stringify({ expenseId: EXPENSE_ID }),
+      },
+    });
+
+    const result = await aiHelperController.chat({
+      message: "can we edit this?",
+      pageSnapshot: buildSnapshot({
+        pageId: HELPER_PAGE_ID.EXPENSES,
+        pathname: "/expenses",
+      }),
+      history: [],
+      handoffContext: {
+        lastInspectedElement: {
+          label: "Expense Row",
+          kind: "row",
+          expenseId: EXPENSE_ID,
+          groupId: GROUP_ID,
+        },
+      },
+    });
+
+    expect(result.data.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(result.data.guidedFormHandoff).toEqual({
+      action: "EDIT_EXPENSE",
+      valuesJson: JSON.stringify({ expenseId: EXPENSE_ID }),
+    });
+    expect(generateReplyMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request: expect.objectContaining({
+          handoffContext: expect.objectContaining({
+            lastInspectedElement: expect.objectContaining({
+              expenseId: EXPENSE_ID,
+              groupId: GROUP_ID,
+            }),
+          }),
+        }),
+      }),
+      expect.any(Function),
+    );
+  });
 });
