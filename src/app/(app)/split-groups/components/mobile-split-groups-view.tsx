@@ -4,6 +4,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { Archive, Plus, RefreshCw, Users } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
@@ -183,7 +184,13 @@ export function MobileSplitGroupsView({
   copyStatusText,
   onCopyInviteLink,
 }: MobileSplitGroupsViewProps) {
-  const [openGroupId, setOpenGroupId] = React.useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const urlGroupId = searchParams.get("group");
+  const initialOpenGroupId =
+    urlGroupId && urlGroupId !== "all" ? urlGroupId : null;
+  const [openGroupId, setOpenGroupId] = React.useState<string | null>(
+    initialOpenGroupId,
+  );
   const topAnchorRef = React.useRef<HTMLDivElement | null>(null);
   const detailCardRef = React.useRef<HTMLElement | null>(null);
 
