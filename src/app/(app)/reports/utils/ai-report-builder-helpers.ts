@@ -28,7 +28,7 @@ export function createDefaultReportSpec(): ReportSpecRequest {
     dataset: "EXPENSE_REPORTS",
     timeWindow: "SINGLE_CYCLE",
     groupBy: [],
-    metrics: ["SUM_AMOUNT"],
+    metrics: [],
     columns: [
       "expenseDate",
       "description",

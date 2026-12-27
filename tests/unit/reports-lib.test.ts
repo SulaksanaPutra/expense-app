@@ -69,7 +69,9 @@ describe("Dataset Registry (EXPENSE_REPORTS)", () => {
   });
 
   it("derives exact columns for itemized (0 groupBy) and grouped (1..3 groupBy) specs", () => {
-    const itemizedColumns = deriveReportColumns(makeBaseSpec({ groupBy: [] }));
+    const itemizedColumns = deriveReportColumns(
+      makeBaseSpec({ groupBy: [], metrics: [] }),
+    );
     expect(itemizedColumns.map((c) => c.key)).toEqual([
       "expenseDate",
       "description",

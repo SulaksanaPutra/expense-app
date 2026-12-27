@@ -369,8 +369,24 @@ export function deriveReportColumns(
     }
   }
 
+  const uniqueMetrics: ReportMetric[] = [];
+  for (const metric of spec.metrics) {
+    if (
+      Object.prototype.hasOwnProperty.call(METRIC_COLUMN_MAP, metric) &&
+      !uniqueMetrics.includes(metric)
+    ) {
+      uniqueMetrics.push(metric);
+    }
+  }
+
   if (uniqueGroupBy.length === 0) {
-    const baseColumns = definition.columns.map(toColumnResource);
+    const baseColumns =
+      uniqueMetrics.length > 0
+        ? [
+            GROUPED_CURRENCY_COLUMN,
+            ...uniqueMetrics.map((metric) => METRIC_COLUMN_MAP[metric]),
+          ].map(toColumnResource)
+        : definition.columns.map(toColumnResource);
     if (spec.columns && spec.columns.length > 0) {
       const byKey = new Map(baseColumns.map((col) => [col.key, col]));
       const ordered = spec.columns
@@ -388,16 +404,6 @@ export function deriveReportColumns(
     (dimension) => GROUP_BY_COLUMN_MAP[dimension],
   );
   columns.push(GROUPED_CURRENCY_COLUMN);
-
-  const uniqueMetrics: ReportMetric[] = [];
-  for (const metric of spec.metrics) {
-    if (
-      Object.prototype.hasOwnProperty.call(METRIC_COLUMN_MAP, metric) &&
-      !uniqueMetrics.includes(metric)
-    ) {
-      uniqueMetrics.push(metric);
-    }
-  }
 
   const metrics: readonly ReportMetric[] =
     uniqueMetrics.length > 0

@@ -90,10 +90,12 @@ export async function executeLiveReportQuery(
   const cycleSlugs = resolveTimeWindowCycles(cycleSlug, spec.timeWindow);
   const columns = deriveReportColumns(spec);
   const filters = deriveReportFilters(spec);
-  const page = options.exportAll ? 1 : (options.page ?? 1);
+  const isScalarAggregate =
+    spec.groupBy.length === 0 && spec.metrics.length > 0;
+  const page = options.exportAll || isScalarAggregate ? 1 : (options.page ?? 1);
   const pageSize =
     options.pageSize ?? REPORT_TEMPLATE_LIMITS.DEFAULT_RUN_PAGE_SIZE;
-  const effectiveLimit = options.exportAll
+  const effectiveLimit = options.exportAll || isScalarAggregate
     ? spec.groupBy.length > 0
       ? REPORT_TEMPLATE_LIMITS.MAX_GROUPED_BUCKETS
       : REPORT_TEMPLATE_LIMITS.MAX_EXPORT_ROWS
@@ -265,7 +267,7 @@ export async function executeLiveReportQuery(
     sortDirection: spec.sort.direction,
     page,
     pageSize,
-    exportAll: options.exportAll,
+    exportAll: options.exportAll || isScalarAggregate,
   });
 
   const rows: ReportExecutionDataResource["rows"] = rpcResult.rows.map(
@@ -406,6 +408,102 @@ export async function executeLiveReportQuery(
       };
     },
   );
+
+  if (isScalarAggregate) {
+    const byCurrency = new Map<
+      string,
+      {
+        sumAmountCents: number;
+        count: number;
+        hasAmount: boolean;
+        maxExpenseDate: string | null;
+        anyLocked: boolean;
+        allLocked: boolean;
+      }
+    >();
+    for (const row of rows) {
+      const currency = (row.currency ?? "USD").trim().toUpperCase() || "USD";
+      const current = byCurrency.get(currency) ?? {
+        sumAmountCents: 0,
+        count: 0,
+        hasAmount: false,
+        maxExpenseDate: null,
+        anyLocked: false,
+        allLocked: true,
+      };
+      const rowAmount =
+        typeof row.sumAmountCents === "number"
+          ? row.sumAmountCents
+          : typeof row.amountCents === "number"
+            ? row.amountCents
+            : null;
+      if (rowAmount !== null && Number.isFinite(rowAmount)) {
+        current.sumAmountCents += rowAmount;
+        current.hasAmount = true;
+      }
+      const rowCount =
+        typeof row.count === "number" && Number.isFinite(row.count)
+          ? row.count
+          : 1;
+      current.count += rowCount;
+      const rowDate = row.maxExpenseDate ?? row.expenseDate ?? null;
+      if (
+        rowDate &&
+        (current.maxExpenseDate === null || rowDate > current.maxExpenseDate)
+      ) {
+        current.maxExpenseDate = rowDate;
+      }
+      if (row.lockState === "ALL_LOCKED" || row.isLocked === true) {
+        current.anyLocked = true;
+      } else if (row.lockState === "PARTIAL") {
+        current.anyLocked = true;
+        current.allLocked = false;
+      } else {
+        current.allLocked = false;
+      }
+      byCurrency.set(currency, current);
+    }
+
+    const summaryRows: ReportExecutionDataResource["rows"] = Array.from(
+      byCurrency.entries(),
+    ).map(([currency, agg]) => ({
+      rowKey: `summary:${currency}`,
+      currency,
+      ...(agg.hasAmount ? { sumAmountCents: agg.sumAmountCents } : {}),
+      count: agg.count,
+      ...(agg.hasAmount && agg.count > 0
+        ? { avgAmountCents: Math.round(agg.sumAmountCents / agg.count) }
+        : {}),
+      ...(agg.maxExpenseDate ? { maxExpenseDate: agg.maxExpenseDate } : {}),
+      lockState: (agg.allLocked && agg.anyLocked
+        ? "ALL_LOCKED"
+        : agg.anyLocked
+          ? "PARTIAL"
+          : "OPEN") as ReportLockAggregateState,
+    }));
+
+    return {
+      data: { dataset: spec.dataset, columns, rows: summaryRows, filters, entities: [] },
+      meta: {
+        isMock: false,
+        truncated: rpcResult.truncated,
+        totalCount: summaryRows.length,
+        limit: effectiveLimit,
+        ...(options.groupId ? { groupId: options.groupId } : {}),
+        cycleSlug,
+        lastSyncedAt: rpcResult.lastSyncedAt,
+        pagination: buildPaginationMeta(
+          summaryRows.length,
+          1,
+          effectiveLimit,
+          {
+            defaultPageSize: REPORT_TEMPLATE_LIMITS.DEFAULT_RUN_PAGE_SIZE,
+            maxPageSize: REPORT_TEMPLATE_LIMITS.MAX_EXPORT_ROWS,
+          },
+        ),
+      },
+    };
+  }
 
   const uniqueGroupIds = Array.from(
     new Set(

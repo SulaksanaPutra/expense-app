@@ -923,13 +923,17 @@ function buildSuggestedMetadata(
         : "";
   const modeLabel =
     spec.groupBy.length === 0
-      ? "Itemized Expenses"
+      ? spec.metrics.length > 0
+        ? "Summary"
+        : "Itemized Expenses"
       : `By ${spec.groupBy
           .map((dim) => REPORT_GROUP_BY_LABELS[dim] ?? dim)
           .join(" & ")}`;
   const suggestedName = (
     spec.groupBy.length === 0
-      ? `${prefix}${modeLabel}`
+      ? spec.metrics.length > 0
+        ? `${prefix || "Expense "}${modeLabel}`
+        : `${prefix}${modeLabel}`
       : `${prefix}Expenses ${modeLabel}`
   ).slice(0, 80);
 
@@ -2778,8 +2782,22 @@ export function evaluateInternalReportTurn(
   }
 
   const metrics = extractMetrics(message);
-  if (metrics.length > 0 && (!isQuickChat || matchedAny)) {
+  if (metrics.length > 0 && (!isQuickChat || matchedAny || !groupByResult.matched)) {
     nextSpec.metrics = metrics;
+    if (!groupByResult.matched && nextSpec.groupBy.length === 0) {
+      delete nextSpec.columns;
+      nextSpec.sort = {
+        field: metrics[0] as ReportSortField,
+        direction: REPORT_SORT_DIRECTION.DESC,
+      };
+    } else if (isQuickChat && !groupByResult.matched && matchedAny === false) {
+      nextSpec.groupBy = [];
+      delete nextSpec.columns;
+      nextSpec.sort = {
+        field: metrics[0] as ReportSortField,
+        direction: REPORT_SORT_DIRECTION.DESC,
+      };
+    }
     changes.push(`Metrics set to ${metrics.join(", ")}`);
     matchedAny = true;
   }

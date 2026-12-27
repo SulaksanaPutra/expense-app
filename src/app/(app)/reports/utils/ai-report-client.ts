@@ -875,6 +875,7 @@ export async function sendQuickReportChatMessage(
               entities: execution.data.entities,
               groupBy: nextSpec.groupBy,
               filterCategories: nextSpec.filters?.categories,
+              sortField: nextSpec.sort.field,
               sortDirection: nextSpec.sort.direction,
             })
           : internalTurn.assistantMessage;

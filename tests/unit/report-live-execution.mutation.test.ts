@@ -36,7 +36,7 @@ function makeSpec(overrides: Partial<ReportSpec> = {}): ReportSpec {
     dataset: REPORT_DATASET.EXPENSE_REPORTS,
     timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
     groupBy: [],
-    metrics: [REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT],
+    metrics: [],
     filters: {},
     filterControls: [],
     sort: {

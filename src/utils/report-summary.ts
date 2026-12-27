@@ -109,6 +109,7 @@ export function formatQuickReportSummary(params: {
   }>;
   groupBy?: ReadonlyArray<string>;
   filterCategories?: ReadonlyArray<string>;
+  sortField?: string;
   sortDirection?: "ASC" | "DESC";
   leadWithFound?: boolean;
 }): string {
@@ -120,6 +121,7 @@ export function formatQuickReportSummary(params: {
     entities,
     groupBy,
     filterCategories,
+    sortField,
     sortDirection = "DESC",
   } = params;
 
@@ -208,14 +210,23 @@ export function formatQuickReportSummary(params: {
     }
 
     if (subject) {
-      return `Top result was ${subject.label}${categoryPhrase}${timeSuffix}${countSuffix}.`;
+      return `Summary for ${subject.label}${categoryPhrase}${timeSuffix}${countSuffix}.`;
     }
     return `Found 1 result${categoryPhrase}${timeSuffix}.`;
   }
 
   const firstRow = rows[0];
-  const topSubject = firstRow ? resolveRowSubject(firstRow, entityLabels) : null;
-  const topAmountCents = firstRow ? getRowAmountCents(firstRow) : null;
+  const isGrouped = Array.isArray(groupBy) && groupBy.length > 0;
+  const isAmountSort =
+    sortField === undefined ||
+    sortField === "SUM_AMOUNT" ||
+    sortField === "amount_cents" ||
+    sortField === "AVG_AMOUNT";
+  const allowRankLabel = isGrouped && isAmountSort;
+  const topSubject =
+    allowRankLabel && firstRow ? resolveRowSubject(firstRow, entityLabels) : null;
+  const topAmountCents =
+    allowRankLabel && firstRow ? getRowAmountCents(firstRow) : null;
   const topAmountText =
     firstRow && topAmountCents !== null
       ? formatMinorUnits(topAmountCents, getRowCurrency(firstRow))

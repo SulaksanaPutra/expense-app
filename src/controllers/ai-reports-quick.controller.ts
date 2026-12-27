@@ -184,6 +184,7 @@ async function quickChat(
       entities: execution.data.entities,
       groupBy: interpretation.spec.groupBy,
       filterCategories: interpretation.spec.filters.categories,
+      sortField: interpretation.spec.sort.field,
       sortDirection: interpretation.spec.sort.direction,
     });
     const groundedMessage = groundedSummary;

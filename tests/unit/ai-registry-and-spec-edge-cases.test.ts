@@ -678,7 +678,9 @@ describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", ()
   });
 
   it("derives itemized, grouped, default-metric, and IS_LOCKED-grouped columns accurately", () => {
-    const itemized = deriveReportColumns(makeBaseReportSpec({ groupBy: [] }));
+    const itemized = deriveReportColumns(
+      makeBaseReportSpec({ groupBy: [], metrics: [] }),
+    );
     expect(itemized.map((c) => c.key)).toEqual(
       REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS].columns.map(
         (c) => c.key,

@@ -108,7 +108,7 @@ function uniqueStrings<T extends string>(values: readonly T[]): T[] {
 }
 
 function getValidSortFields(spec: ReportSpecRequest): ReportSortField[] {
-  if (spec.groupBy.length === 0) {
+  if (spec.groupBy.length === 0 && spec.metrics.length === 0) {
     return [...ITEMIZED_SORT_FIELDS];
   }
 
@@ -279,7 +279,7 @@ export function reconcileReportSpecBehavior(
 
   if (currentSortField && validSortFields.includes(currentSortField)) {
     nextSortField = currentSortField;
-  } else if (validGroupBy.length > 0) {
+  } else if (validGroupBy.length > 0 || validMetrics.length > 0) {
     nextSortField = validMetrics.includes(REPORT_METRIC.SUM_AMOUNT)
       ? REPORT_SORT_FIELD.SUM_AMOUNT
       : METRIC_TO_SORT_FIELD[validMetrics[0] ?? REPORT_METRIC.SUM_AMOUNT];
