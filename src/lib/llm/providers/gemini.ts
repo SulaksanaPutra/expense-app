@@ -46,17 +46,35 @@ function toGeminiLlmResponse(
   response: GenerateContentResponse,
   model: string,
 ): LlmResponse {
+  const rawContent = response.candidates?.[0]?.content;
+  const partSignatures: Array<string | undefined> = [];
+  if (rawContent && Array.isArray(rawContent.parts)) {
+    for (const part of rawContent.parts) {
+      if (part.functionCall?.name) {
+        partSignatures.push(
+          typeof part.thoughtSignature === "string" &&
+            part.thoughtSignature.length > 0
+            ? part.thoughtSignature
+            : undefined,
+        );
+      }
+    }
+  }
+
   const toolCalls = (response.functionCalls ?? [])
     .filter(
       (call): call is { name: string; args?: Record<string, unknown> } =>
         typeof call.name === "string" && call.name.length > 0,
     )
-    .map((call) => ({
-      name: call.name,
-      args: (call.args ?? {}) as Record<string, unknown>,
-    }));
+    .map((call, index) => {
+      const sig = partSignatures[index];
+      return {
+        name: call.name,
+        args: (call.args ?? {}) as Record<string, unknown>,
+        ...(sig ? { thoughtSignature: sig } : {}),
+      };
+    });
 
-  const rawContent = response.candidates?.[0]?.content;
   let assistantMessage: LlmResponse["assistantMessage"] = null;
   if (
     rawContent &&
@@ -68,10 +86,16 @@ function toGeminiLlmResponse(
       if (typeof part.text === "string") {
         parts.push({ kind: LLM_PART_KIND.TEXT, text: part.text });
       } else if (part.functionCall?.name) {
+        const sig =
+          typeof part.thoughtSignature === "string" &&
+          part.thoughtSignature.length > 0
+            ? part.thoughtSignature
+            : undefined;
         parts.push({
           kind: LLM_PART_KIND.TOOL_CALL,
           name: part.functionCall.name,
           args: (part.functionCall.args ?? {}) as Record<string, unknown>,
+          ...(sig ? { thoughtSignature: sig } : {}),
         });
       } else if (part.functionResponse?.name) {
         parts.push({
@@ -126,14 +150,26 @@ function buildGeminiPayload(
   model: string,
   abortSignal: AbortSignal,
 ): { contents: Content[]; config: Record<string, unknown> } {
+  const supportsThinkingBudget = model.startsWith(
+    LLM_RUNTIME_CONFIG.THINKING_DISABLED_MODEL_PREFIX,
+  );
   const contents: Content[] = request.messages.map((message) => ({
     role: message.role === LLM_ROLE.ASSISTANT ? "model" : "user",
     parts: message.parts.map((part): Part => {
       switch (part.kind) {
         case LLM_PART_KIND.TEXT:
           return { text: part.text };
-        case LLM_PART_KIND.TOOL_CALL:
-          return { functionCall: { name: part.name, args: part.args } };
+        case LLM_PART_KIND.TOOL_CALL: {
+          const thoughtSignature =
+            part.thoughtSignature ??
+            (!supportsThinkingBudget
+              ? LLM_RUNTIME_CONFIG.SKIP_THOUGHT_SIGNATURE_VALIDATOR
+              : undefined);
+          return {
+            functionCall: { name: part.name, args: part.args },
+            ...(thoughtSignature ? { thoughtSignature } : {}),
+          };
+        }
         case LLM_PART_KIND.TOOL_RESULT:
           return {
             functionResponse: { name: part.name, response: part.response },
@@ -166,16 +202,15 @@ function buildGeminiPayload(
     },
   );
 
-  const thinkingBudget =
-    typeof request.thinkingBudget === "number" &&
-    Number.isFinite(request.thinkingBudget)
+  const thinkingBudget = !supportsThinkingBudget
+    ? undefined
+    : typeof request.thinkingBudget === "number" &&
+        Number.isFinite(request.thinkingBudget)
       ? Math.max(
           LLM_RUNTIME_CONFIG.MIN_THINKING_BUDGET,
           Math.trunc(request.thinkingBudget),
         )
-      : model.startsWith(LLM_RUNTIME_CONFIG.THINKING_DISABLED_MODEL_PREFIX)
-        ? LLM_RUNTIME_CONFIG.MIN_THINKING_BUDGET
-        : undefined;
+      : LLM_RUNTIME_CONFIG.MIN_THINKING_BUDGET;
 
   const temperature =
     typeof request.temperature === "number" &&

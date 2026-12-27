@@ -98,6 +98,7 @@ export const LLM_RUNTIME_CONFIG = {
   RETRY_BASE_DELAY_MS: 250,
   RETRY_JITTER_MS: 150,
   THINKING_DISABLED_MODEL_PREFIX: "gemini-2.5-",
+  SKIP_THOUGHT_SIGNATURE_VALIDATOR: "skip_thought_signature_validator",
   RESPONSE_MIME_TYPE_JSON: "application/json",
   RESPONSE_MIME_TYPE_TEXT: "text/plain",
 } as const;

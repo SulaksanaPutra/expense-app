@@ -92,7 +92,7 @@ export function createLlmRouter(
             throw err;
           }
           console.warn(
-            `[llm:router] Provider "${providerName}" failed, falling back if another provider is available.`,
+            `llm.router: Provider "${providerName}" failed, falling back if another provider is available.`,
             err instanceof Error ? err.name : String(err),
           );
         }
@@ -144,7 +144,7 @@ export function createLlmRouter(
             throw err;
           }
           console.warn(
-            `[llm:router] Stream provider "${providerName}" failed before first chunk, falling back if another provider is available.`,
+            `llm.router: Stream provider "${providerName}" failed before first chunk, falling back if another provider is available.`,
             err instanceof Error ? err.name : String(err),
           );
         }

@@ -111,6 +111,8 @@ function buildGroqRequestBody(
   const messages: Array<Record<string, unknown>> = [
     { role: LLM_ROLE.SYSTEM, content: request.systemInstruction },
   ];
+  let toolCallSeq = 0;
+  const pendingToolCallIds: string[] = [];
   for (const msg of request.messages) {
     const textParts: string[] = [];
     const toolCalls: Array<{
@@ -122,8 +124,11 @@ function buildGroqRequestBody(
       if (part.kind === LLM_PART_KIND.TEXT) {
         textParts.push(part.text);
       } else if (part.kind === LLM_PART_KIND.TOOL_CALL) {
+        const callId = `call_${part.name}_${toolCallSeq}`;
+        toolCallSeq += 1;
+        pendingToolCallIds.push(callId);
         toolCalls.push({
-          id: `call_${part.name}_${toolCalls.length}`,
+          id: callId,
           type: "function",
           function: {
             name: part.name,
@@ -131,9 +136,10 @@ function buildGroqRequestBody(
           },
         });
       } else if (part.kind === LLM_PART_KIND.TOOL_RESULT) {
+        const callId = pendingToolCallIds.shift() ?? `call_${part.name}_0`;
         messages.push({
           role: LLM_ROLE.TOOL,
-          tool_call_id: `call_${part.name}_0`,
+          tool_call_id: callId,
           name: part.name,
           content: JSON.stringify(part.response),
         });

@@ -222,6 +222,9 @@ export const aiHelperService = {
         return {
           name: HELPER_GEMINI_CONFIG.TOOL_NAME,
           args,
+          ...(toolCall.thoughtSignature
+            ? { thoughtSignature: toolCall.thoughtSignature }
+            : {}),
           query,
         };
       });
@@ -239,6 +242,9 @@ export const aiHelperService = {
               kind: LLM_PART_KIND.TOOL_CALL,
               name: call.name,
               args: call.args,
+              ...(call.thoughtSignature
+                ? { thoughtSignature: call.thoughtSignature }
+                : {}),
             })),
           },
           {

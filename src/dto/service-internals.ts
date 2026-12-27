@@ -104,6 +104,7 @@ export interface LlmMessageRequest {
         kind: typeof LLM_PART_KIND.TOOL_CALL;
         name: string;
         args: Record<string, unknown>;
+        thoughtSignature?: string;
       }
     | {
         kind: typeof LLM_PART_KIND.TOOL_RESULT;
@@ -155,6 +156,7 @@ export interface LlmGenerateOutput {
   toolCalls: Array<{
     name: string;
     args: Record<string, unknown>;
+    thoughtSignature?: string;
   }>;
   assistantMessage: LlmMessageRequest | null;
   usage?: {
@@ -191,6 +193,7 @@ export interface LlmResponse {
   toolCalls: Array<{
     name: string;
     args: Record<string, unknown>;
+    thoughtSignature?: string;
   }>;
   assistantMessage: LlmMessageRequest | null;
   usage?: {

@@ -69,6 +69,28 @@ describe("LLM individual provider drivers & intra-provider fallback", () => {
     );
   });
 
+  it("Gemini driver only sends thinkingConfig for gemini-2.5-* models", async () => {
+    generateContentMock
+      .mockResolvedValueOnce({ text: "ok-35", functionCalls: [] })
+      .mockResolvedValueOnce({ text: "ok-25", functionCalls: [] });
+
+    const driver35 = createGeminiProvider({
+      apiKey: "gem-test",
+      models: ["gemini-3.5-flash-lite"],
+    });
+    await driver35.complete({ ...SAMPLE_REQUEST, thinkingBudget: 0 });
+    expect(generateContentMock.mock.calls[0]?.[0]?.config?.thinkingConfig).toBeUndefined();
+
+    const driver25 = createGeminiProvider({
+      apiKey: "gem-test",
+      models: ["gemini-2.5-flash"],
+    });
+    await driver25.complete({ ...SAMPLE_REQUEST, thinkingBudget: 0 });
+    expect(generateContentMock.mock.calls[1]?.[0]?.config?.thinkingConfig).toEqual({
+      thinkingBudget: 0,
+    });
+  });
+
   it("Gemini driver throws AiServiceUnavailableError after exhausting all models", async () => {
     generateContentMock.mockRejectedValue(
       Object.assign(new Error("503"), { status: 503 }),

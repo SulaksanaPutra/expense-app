@@ -1,5 +1,9 @@
 import { AiServiceUnavailableError } from "@/lib/errors";
-import { isModelInCooldown, markModelCooldown } from "@/lib/llm/provider";
+import {
+  isModelInCooldown,
+  isRetryableGeminiStatus,
+  markModelCooldown,
+} from "@/lib/llm/provider";
 import type { LlmRequest, LlmResponse } from "@/lib/llm/types";
 import {
   COMMON_RUNTIME,
@@ -163,7 +167,24 @@ export async function runProviderCompleteWithFallback(
       if (request.signal?.aborted) {
         throw lastError;
       }
-      markModelCooldown(model);
+      const upstreamStatus =
+        typeof lastError.details?.upstreamStatus === "number"
+          ? lastError.details.upstreamStatus
+          : 0;
+      const errMessage =
+        err && typeof err === "object" && typeof (err as { message?: unknown }).message === "string"
+          ? (err as { message: string }).message
+          : "";
+      const isRetryable =
+        lastError.details?.reason === LLM_ERROR_REASON.TIMEOUT ||
+        (upstreamStatus > 0 && isRetryableGeminiStatus(upstreamStatus)) ||
+        errMessage.includes(String(GEMINI_ROTATION_CONFIG.HTTP_TOO_MANY_REQUESTS)) ||
+        errMessage.includes(GEMINI_ROTATION_CONFIG.RESOURCE_EXHAUSTED_TOKEN);
+      if (isRetryable) {
+        markModelCooldown(model);
+      } else {
+        throw lastError;
+      }
     } finally {
       if (timer !== null) clearTimeout(timer);
       if (request.signal && onParentAbort) {

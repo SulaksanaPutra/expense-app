@@ -315,7 +315,7 @@ describe("rate-limit mutation coverage", () => {
     rpcMock.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          setTimeout(() => resolve({ data: null, error: null }), 2_000);
+          setTimeout(() => resolve({ data: null, error: null }), 4_000);
         }),
     );
 
@@ -324,7 +324,7 @@ describe("rate-limit mutation coverage", () => {
       limit: 5,
       windowSeconds: 60,
     });
-    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(4_500);
     const timeoutRes = await pending;
 
     expect(timeoutRes.backend).toBe("memory");

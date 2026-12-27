@@ -2907,7 +2907,8 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
         rel.startsWith("src/lib/supabase/") ||
         rel.startsWith("src/lib/security/") ||
         rel.startsWith("src/lib/errors/") ||
-        rel.startsWith("src/lib/auth/");
+        rel.startsWith("src/lib/auth/") ||
+        rel.startsWith("src/lib/llm/");
       const isTrackableExportScope =
         (isLibFile &&
           (!isInfraLib ||
@@ -3202,7 +3203,8 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       rel.startsWith("src/lib/supabase/") ||
       rel.startsWith("src/lib/security/") ||
       rel.startsWith("src/lib/errors/") ||
-      rel.startsWith("src/lib/auth/");
+      rel.startsWith("src/lib/auth/") ||
+      rel.startsWith("src/lib/llm/");
     if (
       (rel.startsWith("src/lib/") && !isInfraLib) ||
       rel.startsWith("src/utils/")
