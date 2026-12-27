@@ -378,6 +378,7 @@ export interface QuickReportChatTurn {
   fallbackReason?: AiReportFallbackReason | null;
   changeSummary?: string | null;
   rejectedOffline?: boolean;
+  quickChips?: string[];
   snapshot?: {
     currentSpec: ReportSpecRequest;
     handshakeEntries: AiReportContextHandshakeEntry[];

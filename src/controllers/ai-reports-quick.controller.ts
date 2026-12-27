@@ -18,6 +18,7 @@ import {
 import { executeLiveReportQuery } from "@/lib/transform/report-live-execution";
 import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
+import { formatQuickReportSummary } from "@/utils/report-summary";
 import { aiReportsQuickService } from "@/services/ai-reports-quick.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { transactionsService } from "@/services/transactions.service";
@@ -175,10 +176,22 @@ async function quickChat(
       },
     );
 
+    const groundedSuffix = formatQuickReportSummary({
+      rows: execution.data.rows,
+      totalCount: execution.meta?.totalCount ?? execution.data.rows.length,
+      cycleSlug: effectiveCycleSlug,
+      timeWindow: interpretation.spec.timeWindow,
+    });
+    const baseMessage = interpretation.assistantMessage.trim();
+    const groundedMessage =
+      baseMessage.length > 0
+        ? `${baseMessage} (${groundedSuffix})`
+        : groundedSuffix;
+
     return {
       data: {
         status: interpretation.status,
-        assistantMessage: interpretation.assistantMessage,
+        assistantMessage: groundedMessage,
         suggestedName: interpretation.suggestedName,
         suggestedDescription: interpretation.suggestedDescription,
         spec: ReportSpecResource.from(interpretation.spec),

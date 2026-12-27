@@ -34,6 +34,7 @@ import {
   type SendReportBuilderMessageParams,
 } from "@/utils/ai-report-ui-types";
 import { fetchResponse, parseJsonSafe } from "@/utils/http";
+import { formatQuickReportSummary } from "@/utils/report-summary";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import {
   buildSamplePreviewExecution,
@@ -414,8 +415,12 @@ function buildEmptyPreview(): ReportExecutionResponse["data"] {
 function buildBuilderInternalRejection(params: {
   currentSpec: ReportSpecRequest;
   fallbackReason: AiReportFallbackReason;
+  latestUserText?: string;
 }): ReportBuilderClientSuccess {
-  const reply = makeInternalUnrecognizedReply(params.currentSpec);
+  const reply = makeInternalUnrecognizedReply(params.currentSpec, [], {
+    message: params.latestUserText,
+    mode: "BUILDER",
+  });
   const emptyPreview = buildEmptyPreview();
   const data: AiBuilderChatDataResource = {
     status: toAiChatStatus(reply.outcome),
@@ -436,6 +441,7 @@ function buildBuilderInternalRejection(params: {
     fallbackReason: params.fallbackReason,
     data,
     optionCatalog: reply.optionCatalog,
+    ...(reply.quickChips?.length ? { quickChips: reply.quickChips } : {}),
     rejectedOffline: true,
   };
 }
@@ -443,8 +449,12 @@ function buildBuilderInternalRejection(params: {
 function buildQuickInternalRejection(params: {
   currentSpec: ReportSpecRequest;
   fallbackReason: AiReportFallbackReason;
+  latestUserText?: string;
 }): QuickReportChatClientSuccess {
-  const reply = makeInternalUnrecognizedReply(params.currentSpec);
+  const reply = makeInternalUnrecognizedReply(params.currentSpec, [], {
+    message: params.latestUserText,
+    mode: "QUICK_CHAT",
+  });
   const emptyPreview = buildEmptyPreview();
   const data: AiQuickChatDataResource = {
     status: toAiChatStatus(reply.outcome),
@@ -466,6 +476,7 @@ function buildQuickInternalRejection(params: {
     fallbackReason: params.fallbackReason,
     data,
     optionCatalog: reply.optionCatalog,
+    ...(reply.quickChips?.length ? { quickChips: reply.quickChips } : {}),
     rejectedOffline: true,
   };
 }
@@ -551,6 +562,7 @@ export async function sendReportBuilderMessage(
     return buildBuilderInternalRejection({
       currentSpec: params.currentSpec,
       fallbackReason: REPORT_FALLBACK_REASON.OFFLINE,
+      latestUserText,
     });
   }
 
@@ -561,6 +573,7 @@ export async function sendReportBuilderMessage(
     return buildBuilderInternalRejection({
       currentSpec: params.currentSpec,
       fallbackReason: activeReason,
+      latestUserText,
     });
   }
 
@@ -626,6 +639,7 @@ export async function sendReportBuilderMessage(
       return buildBuilderInternalRejection({
         currentSpec: params.currentSpec,
         fallbackReason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        latestUserText,
       });
     }
 
@@ -648,6 +662,7 @@ export async function sendReportBuilderMessage(
       return buildBuilderInternalRejection({
         currentSpec: params.currentSpec,
         fallbackReason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        latestUserText,
       });
     }
 
@@ -679,6 +694,7 @@ export async function sendReportBuilderMessage(
     return buildBuilderInternalRejection({
       currentSpec: params.currentSpec,
       fallbackReason: reason,
+      latestUserText,
     });
   } finally {
     cleanup();
@@ -848,10 +864,21 @@ export async function sendQuickReportChatMessage(
         execution = execResult.payload;
       }
       const emptyPreview = execution?.data ?? buildEmptyPreview();
+      const assistantMessage =
+        internalTurn.outcome === "HANDLED" && execution
+          ? formatQuickReportSummary({
+              rows: execution.data.rows,
+              totalCount:
+                execution.meta?.totalCount ?? execution.data.rows.length,
+              cycleSlug: execution.meta?.cycleSlug || effectiveCycleSlug,
+              timeWindow: nextSpec.timeWindow,
+              leadWithFound: true,
+            })
+          : internalTurn.assistantMessage;
 
       const data: AiQuickChatDataResource = {
         status: toAiChatStatus(internalTurn.outcome),
-        assistantMessage: internalTurn.assistantMessage,
+        assistantMessage,
         suggestedName: internalTurn.suggestedName,
         suggestedDescription: internalTurn.suggestedDescription,
         spec: internalTurn.outcome === "HANDLED" ? toDataSpec(nextSpec) : null,
@@ -871,6 +898,9 @@ export async function sendQuickReportChatMessage(
         data,
         optionCatalog: internalTurn.optionCatalog,
         changeSummary: internalTurn.changeSummary,
+        ...(internalTurn.quickChips?.length
+          ? { quickChips: internalTurn.quickChips }
+          : {}),
         meta: execution?.meta
           ? {
               isMock: execution.meta.isMock,
@@ -900,6 +930,7 @@ export async function sendQuickReportChatMessage(
     return buildQuickInternalRejection({
       currentSpec,
       fallbackReason: REPORT_FALLBACK_REASON.OFFLINE,
+      latestUserText,
     });
   }
 
@@ -910,6 +941,7 @@ export async function sendQuickReportChatMessage(
     return buildQuickInternalRejection({
       currentSpec,
       fallbackReason: activeReason,
+      latestUserText,
     });
   }
 
@@ -975,6 +1007,7 @@ export async function sendQuickReportChatMessage(
       return buildQuickInternalRejection({
         currentSpec,
         fallbackReason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        latestUserText,
       });
     }
 
@@ -997,6 +1030,7 @@ export async function sendQuickReportChatMessage(
       return buildQuickInternalRejection({
         currentSpec,
         fallbackReason: REPORT_FALLBACK_REASON.UPSTREAM_UNAVAILABLE,
+        latestUserText,
       });
     }
 
@@ -1028,6 +1062,7 @@ export async function sendQuickReportChatMessage(
     return buildQuickInternalRejection({
       currentSpec,
       fallbackReason: reason,
+      latestUserText,
     });
   } finally {
     cleanup();

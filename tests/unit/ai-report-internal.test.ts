@@ -596,5 +596,65 @@ describe("ai-report-internal", () => {
       expect(reply.optionCatalog.filters.length).toBeGreaterThan(0);
       expect(reply.optionCatalog.behaviors.length).toBeGreaterThan(0);
     });
+
+    it("clarifies ambiguous total-money prompts in QUICK_CHAT mode instead of mutating SUM_AMOUNT", () => {
+      const result = evaluateInternalReportTurn({
+        message: "how much my total money",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        mode: "QUICK_CHAT",
+      });
+
+      expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.CLARIFY);
+      expect(result.spec).toBeNull();
+      expect(result.assistantMessage).toMatch(/what money/i);
+      expect(result.quickChips).toEqual([
+        "Total spend this month",
+        "Spend by category",
+        "Spend by payer",
+      ]);
+    });
+
+    it("routes bare metric questions in QUICK_CHAT mode to NEEDS_AI instead of Updated report", () => {
+      const result = evaluateInternalReportTurn({
+        message: "how much?",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        mode: "QUICK_CHAT",
+      });
+
+      expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.NEEDS_AI);
+      expect(result.spec).toBeNull();
+    });
+
+    it("rejects natural write phrases like logging a priced dinner as UNSUPPORTED instead of filtering Dining", () => {
+      const result = evaluateInternalReportTurn({
+        message: "can you log a $50 dinner for me?",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        mode: "QUICK_CHAT",
+      });
+
+      expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.UNSUPPORTED);
+      expect(result.spec).toBeNull();
+      expect(result.assistantMessage).toMatch(/read-only/i);
+    });
+
+    it("rejects indirect write phrases like 'I just paid $25 for uber, record it please' as UNSUPPORTED", () => {
+      const result = evaluateInternalReportTurn({
+        message: "I just paid $25 for uber, record it please",
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        availablePayers: PAYERS,
+        mode: "QUICK_CHAT",
+      });
+
+      expect(result.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.UNSUPPORTED);
+      expect(result.spec).toBeNull();
+      expect(result.assistantMessage).toMatch(/read-only/i);
+    });
   });
 });

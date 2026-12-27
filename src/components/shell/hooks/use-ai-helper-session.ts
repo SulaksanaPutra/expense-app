@@ -72,10 +72,13 @@ export function useAiHelperSession({
   const router = useRouter();
   const { groups, activeGroupId, activeGroup, cycle, user } = useActiveGroup();
   const { snapshot } = usePageSnapshot();
-  const contextKey = `${pageConfig?.pathname ?? ""}|${activeGroupId}|${cycle}`;
+  const currentPathname = pageConfig?.pathname ?? "";
 
   const [isInspecting, setIsInspecting] = React.useState(false);
-  const [trackedContextKey, setTrackedContextKey] = React.useState(contextKey);
+  const [trackedPathname, setTrackedPathname] = React.useState(currentPathname);
+  const [trackedGroupId, setTrackedGroupId] = React.useState(activeGroupId);
+  const [trackedCycle, setTrackedCycle] = React.useState(cycle);
+  const [contextResetEpoch, setContextResetEpoch] = React.useState(0);
   const [messages, setMessages] = React.useState<ChatEntry[]>([]);
   const [draft, setDraft] = React.useState("");
   const [isSending, setIsSending] = React.useState(false);
@@ -109,18 +112,35 @@ export function useAiHelperSession({
     reqSeq: number;
   } | null>(null);
 
-  if (trackedContextKey !== contextKey) {
-    setTrackedContextKey(contextKey);
-    setMessages([]);
-    setErrorBanner(null);
-    setDraft("");
-    setIsSending(false);
-    setIsInspecting(false);
-    setGuidedSession(null);
-    setGuidedPromptMeta(null);
-    setLastInspectedElement(null);
-    setLastDeterministicSummary(null);
-    setReconnectFeedback(null);
+  const pathnameChanged = trackedPathname !== currentPathname;
+  const groupSwitched =
+    trackedGroupId !== activeGroupId &&
+    trackedGroupId.length > 0 &&
+    activeGroupId.length > 0;
+  const cycleSwitched =
+    trackedCycle !== cycle && trackedCycle.length > 0 && cycle.length > 0;
+
+  if (
+    pathnameChanged ||
+    trackedGroupId !== activeGroupId ||
+    trackedCycle !== cycle
+  ) {
+    setTrackedPathname(currentPathname);
+    setTrackedGroupId(activeGroupId);
+    setTrackedCycle(cycle);
+    if (pathnameChanged || groupSwitched || cycleSwitched) {
+      setContextResetEpoch((prev) => prev + 1);
+      setMessages([]);
+      setErrorBanner(null);
+      setDraft("");
+      setIsSending(false);
+      setIsInspecting(false);
+      setGuidedSession(null);
+      setGuidedPromptMeta(null);
+      setLastInspectedElement(null);
+      setLastDeterministicSummary(null);
+      setReconnectFeedback(null);
+    }
   }
 
   const subscribeConnectivity = React.useCallback(() => {
@@ -145,16 +165,19 @@ export function useAiHelperSession({
     () => 0,
   );
 
+  const lastSyncedResetEpochRef = React.useRef(contextResetEpoch);
+
   const bindContextSync = React.useCallback(
     (node: HTMLElement | null) => {
-      void contextKey;
       if (!node) return;
+      if (lastSyncedResetEpochRef.current === contextResetEpoch) return;
+      lastSyncedResetEpochRef.current = contextResetEpoch;
       activeAbortRef.current?.abort();
       activeAbortRef.current = null;
       pendingRequestRef.current = null;
       requestSequenceRef.current += 1;
     },
-    [contextKey],
+    [contextResetEpoch],
   );
 
   const shellGroupSummaries = React.useMemo(

@@ -289,6 +289,9 @@ export function useQuickReportChat({
             fallbackReason: result.fallbackReason,
             changeSummary: result.changeSummary ?? null,
             rejectedOffline: Boolean(result.rejectedOffline),
+            ...(result.quickChips?.length
+              ? { quickChips: result.quickChips }
+              : {}),
           },
         ]);
       } catch (err: unknown) {
@@ -479,6 +482,7 @@ export function useQuickReportChat({
         item.id === turnId && item.data?.status === "CLARIFY"
           ? {
               ...item,
+              quickChips: undefined,
               data: {
                 ...item.data,
                 clarificationCandidates: [],

@@ -788,5 +788,30 @@ describe("ai-report-client", () => {
       expect(isReportLiveCooldownActive(30_000, cooldownState)).toBe(false);
       expect(cooldownState.reason).toBeNull();
     });
+
+    it("returns CLARIFY with quickChips for ambiguous total-money prompts in Quick Chat", async () => {
+      const fetchMock = vi.fn();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      const result = await sendQuickReportChatMessage({
+        messages: [{ role: "user", content: "how much my total money" }],
+        currentSpec: makeBaseSpec(),
+        anchorCycleSlug: ANCHOR_CYCLE,
+        isOnline: () => true,
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.data.status).toBe("CLARIFY");
+        expect(result.data.spec).toBeNull();
+        expect(result.data.rows).toHaveLength(0);
+        expect(result.quickChips).toEqual([
+          "Total spend this month",
+          "Spend by category",
+          "Spend by payer",
+        ]);
+      }
+    });
   });
 });

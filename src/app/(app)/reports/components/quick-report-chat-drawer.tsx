@@ -383,6 +383,7 @@ export function QuickReportChatDrawer({
                     isSaved={Boolean(turn.isSaved)}
                     rejectedOffline={Boolean(turn.rejectedOffline)}
                     isLatestClarify={turnIdx === chat.turns.length - 1}
+                    quickChips={turn.quickChips}
                     onCancelClarify={() => chat.cancelClarify(turn.id)}
                     onSelectCandidate={(label) => void chat.sendMessage(label)}
                     onSaveTemplate={() =>

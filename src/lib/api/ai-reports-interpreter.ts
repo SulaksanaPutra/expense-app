@@ -156,6 +156,9 @@ export async function interpretReportPrompt(
       AI_GEMINI_CONFIG.SYSTEM_INSTRUCTION_PREFIX,
       AI_REPORT_SECURITY_DIRECTIVE,
       `${AI_GEMINI_CONFIG.MODE_LABEL}${input.mode}`,
+      ...(input.mode === AI_CHAT_MODE.QUICK_CHAT
+        ? [AI_GEMINI_CONFIG.QUICK_CHAT_INSTRUCTION]
+        : []),
       `${AI_GEMINI_CONFIG.CAPABILITIES_LABEL}${JSON.stringify({
         dataset: dataset.dataset,
         timeWindows: VALID_TIME_WINDOWS,

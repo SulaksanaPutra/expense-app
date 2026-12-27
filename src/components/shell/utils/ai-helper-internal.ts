@@ -18,6 +18,7 @@ import {
   HELPER_UI_REGEX_FLAGS,
   type InternalHelperTurnOutcome,
 } from "@/utils/ai-helper-ui-types";
+import { createLocalIntentClassifier } from "@/utils/local-nlu";
 import {
   advanceEditFlow,
   detectEditFlowIntent,
@@ -935,6 +936,47 @@ function tryNaturalExpense(
     : null;
 }
 
+const HELPER_NLU_INTENT = {
+  DANGER_ZONE: "DANGER_ZONE",
+  REPORT_REDIRECT: "REPORT_REDIRECT",
+} as const;
+
+const HELPER_LOCAL_NLU = createLocalIntentClassifier([
+  {
+    id: HELPER_NLU_INTENT.DANGER_ZONE,
+    examples: [
+      "delete my account",
+      "remove my account",
+      "delete this group",
+      "delete all my expenses",
+      "remove a member from this group",
+      "kick member",
+      "wipe all expenses",
+      "revoke all sessions",
+    ],
+    requiredConcepts: [
+      ["delete", "remove", "kick", "wipe", "revoke"],
+      ["account", "group", "expense", "member", "session"],
+    ],
+    antiConcepts: ["filter", "column"],
+  },
+  {
+    id: HELPER_NLU_INTENT.REPORT_REDIRECT,
+    examples: [
+      "export csv report",
+      "download pdf report",
+      "show spending chart",
+      "category breakdown analytics",
+      "monthly spending summary",
+    ],
+    requiredConcepts: [
+      ["export", "download", "chart", "analytics", "breakdown", "report"],
+      ["csv", "pdf", "report", "spending", "category", "expense", "chart"],
+    ],
+    antiConcepts: ["delete", "remove", "add", "create", "edit"],
+  },
+]);
+
 export function generateInternalHelperTurn(
   request: HelperChatRequest,
   activeSession: GuidedFlowSession | null = null,
@@ -1151,6 +1193,32 @@ export function generateInternalHelperTurn(
 
   const domainReply = answerDomainQuestion(message);
   if (domainReply) return wrapHandled(domainReply);
+
+  const helperNlu = HELPER_LOCAL_NLU.classify(message);
+  if (
+    helperNlu.topIntent === HELPER_NLU_INTENT.DANGER_ZONE &&
+    helperNlu.confidence >= 0.78
+  ) {
+    return wrapHandled(makeHelperExplanation(MESSAGES.DANGER_ZONE_DECLINE));
+  }
+  if (
+    helperNlu.topIntent === HELPER_NLU_INTENT.REPORT_REDIRECT &&
+    helperNlu.confidence >= 0.78
+  ) {
+    return wrapHandled(
+      makeRedirect(
+        "Analytics, spending breakdowns, and exportable reports are on the Reports page.",
+        buildHelperRedirectProposal(
+          PAGE_ID.REPORTS,
+          "Charts, category totals, and CSV or printable exports.",
+          {
+            activeGroupId: snapshot.activeGroupId,
+            cycleSlug: snapshot.cycleSlug,
+          },
+        ),
+      ),
+    );
+  }
 
   if (OUT_OF_SCOPE_RE.test(message)) {
     return {

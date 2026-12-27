@@ -44,6 +44,7 @@ import {
   REPORT_SPLIT_METHOD_LABELS,
   REPORT_TIME_WINDOW_LABELS,
 } from "./report-labels";
+import { createLocalIntentClassifier } from "@/utils/local-nlu";
 
 export type {
   InternalReportTurnInput,
@@ -54,6 +55,180 @@ const REPORT_ENTITY_TYPE = {
   USER: "USER",
   GROUP: "GROUP",
 } as const;
+
+const REPORT_SORT_FIELD_LABELS: Readonly<Record<string, string>> = {
+  expense_date: "Expense Date",
+  amount_cents: "Amount",
+  category: "Category",
+  description: "Description",
+  cycle_slug: "Cycle",
+  split_method: "Split Method",
+  is_locked: "Lock Status",
+  currency: "Currency",
+  SUM_AMOUNT: "Total Amount",
+  COUNT: "Count",
+  AVG_AMOUNT: "Average Amount",
+  MAX_EXPENSE_DATE: "Latest Date",
+};
+
+const REPORT_NLU_INTENT = {
+  UNSUPPORTED_BALANCE: "UNSUPPORTED_BALANCE",
+  UNSUPPORTED_SETTLEMENT: "UNSUPPORTED_SETTLEMENT",
+  UNSUPPORTED_PDF_EMAIL: "UNSUPPORTED_PDF_EMAIL",
+  UNSUPPORTED_CHART: "UNSUPPORTED_CHART",
+  UNSUPPORTED_WRITE: "UNSUPPORTED_WRITE",
+  AMBIGUOUS_MONEY: "AMBIGUOUS_MONEY",
+} as const;
+
+const REPORT_LOCAL_NLU = createLocalIntentClassifier([
+  {
+    id: REPORT_NLU_INTENT.UNSUPPORTED_PDF_EMAIL,
+    examples: [
+      "export this as pdf",
+      "download report as pdf",
+      "save pdf copy",
+      "pdf export",
+      "send email reminder",
+      "email this report to someone",
+    ],
+    requiredConcepts: [
+      ["export", "download", "save", "send", "email"],
+      ["pdf", "email", "sms", "notification", "reminder"],
+    ],
+    antiConcepts: ["csv"],
+  },
+  {
+    id: REPORT_NLU_INTENT.UNSUPPORTED_WRITE,
+    examples: [
+      "log a $50 dinner for me",
+      "I just paid $25 for uber record it please",
+      "add a new expense",
+      "record $30 lunch",
+      "delete all my food expenses",
+      "edit my last expense",
+      "enter a grocery bill",
+    ],
+    requiredConcepts: [
+      ["log", "add", "record", "enter", "submit", "delete", "edit", "post"],
+      [
+        "expense",
+        "dinner",
+        "lunch",
+        "breakfast",
+        "coffee",
+        "meal",
+        "bill",
+        "receipt",
+        "grocery",
+        "uber",
+        "taxi",
+        "ride",
+        "flight",
+        "hotel",
+        "purchase",
+        "payment",
+        "transaction",
+      ],
+    ],
+    antiConcepts: [
+      "filter",
+      "column",
+      "sort",
+      "report",
+      "title",
+      "description",
+      "metric",
+      "cycle",
+      "icon",
+      "default",
+      "behavior",
+      "window",
+      "group",
+    ],
+    moneyAmountBonus: 0.12,
+  },
+  {
+    id: REPORT_NLU_INTENT.UNSUPPORTED_BALANCE,
+    examples: [
+      "who owes me money",
+      "what is my net balance",
+      "unsettled balance",
+      "how much do I owe",
+      "debt simplification",
+    ],
+    requiredConcepts: [["owe", "debt", "unsettled", "balance"]],
+    antiConcepts: ["bank"],
+  },
+  {
+    id: REPORT_NLU_INTENT.UNSUPPORTED_SETTLEMENT,
+    examples: [
+      "show settlement history",
+      "reimbursements and payouts",
+      "settle up transfers",
+    ],
+    requiredConcepts: [["settlement", "settle", "reimbursement", "payout"]],
+  },
+  {
+    id: REPORT_NLU_INTENT.UNSUPPORTED_CHART,
+    examples: [
+      "show a pie chart of my spending",
+      "bar graph by category",
+      "line plot over time",
+      "show kpi cards",
+      "hide the table",
+    ],
+    requiredConcepts: [["chart", "graph", "plot", "kpi"]],
+    antiConcepts: ["icon"],
+  },
+  {
+    id: REPORT_NLU_INTENT.AMBIGUOUS_MONEY,
+    examples: [
+      "how much is my total money",
+      "how much money do I have",
+      "my total money",
+      "my cash wallet bank balance",
+    ],
+    requiredConcepts: [["money", "cash", "wallet", "fund", "bank"]],
+    antiConcepts: [
+      "owe",
+      "debt",
+      "category",
+      "payer",
+      "member",
+      "grocery",
+      "dining",
+      "food",
+      "travel",
+      "utility",
+      "entertainment",
+      "locked",
+      "cycle",
+      "month",
+      "year",
+    ],
+  },
+]);
+
+const REPORT_NLU_MESSAGES: Readonly<
+  Record<
+    Exclude<
+      (typeof REPORT_NLU_INTENT)[keyof typeof REPORT_NLU_INTENT],
+      typeof REPORT_NLU_INTENT.AMBIGUOUS_MONEY
+    >,
+    string
+  >
+> = {
+  [REPORT_NLU_INTENT.UNSUPPORTED_PDF_EMAIL]:
+    "Sending emails/messages and PDF exports are not supported in v1 expense reports. You can filter your report and use CSV export from the report view.",
+  [REPORT_NLU_INTENT.UNSUPPORTED_WRITE]:
+    "Expense reports are read-only in v1, so you cannot add, edit, or delete expenses here. Use the Expenses page to manage individual entries.",
+  [REPORT_NLU_INTENT.UNSUPPORTED_BALANCE]:
+    "Net balances, unsettled balances, and who-owes-whom calculations are not supported in expense reports yet. Reports cover base expenses, categories, payers, groups, cycles, split methods, and lock status.",
+  [REPORT_NLU_INTENT.UNSUPPORTED_SETTLEMENT]:
+    "Settlements and reimbursement tracking are not included in expense reports. You can report on base shared expenses by category, payer, group, cycle, split method, or lock status.",
+  [REPORT_NLU_INTENT.UNSUPPORTED_CHART]:
+    "Charts, KPI cards, and hiding the data table are not supported in v1 expense reports. Reports display structured tables with grouping, metrics, sorting, and CSV export.",
+};
 
 const UNSUPPORTED_PATTERNS: ReadonlyArray<{
   pattern: RegExp;
@@ -752,7 +927,11 @@ function buildSuggestedMetadata(
       : `By ${spec.groupBy
           .map((dim) => REPORT_GROUP_BY_LABELS[dim] ?? dim)
           .join(" & ")}`;
-  const suggestedName = `${prefix}Expenses ${modeLabel}`.slice(0, 80);
+  const suggestedName = (
+    spec.groupBy.length === 0
+      ? `${prefix}${modeLabel}`
+      : `${prefix}Expenses ${modeLabel}`
+  ).slice(0, 80);
 
   const filterParts: string[] = [];
   if (categories.length > 0) {
@@ -1793,7 +1972,7 @@ function evaluateComponentScopedTurn(
       direction: nextDirection,
     };
     changes.push(
-      `Sorted by ${nextSpec.sort.field} (${nextSpec.sort.direction})`,
+      `Sorted by ${REPORT_SORT_FIELD_LABELS[nextSpec.sort.field] ?? nextSpec.sort.field} (${nextSpec.sort.direction})`,
     );
     return makeHandledResult({
       spec: nextSpec,
@@ -1829,7 +2008,7 @@ export function evaluateInternalReportTurn(
       clarificationCandidates: [],
       quickChips: isQuickChat
         ? ["Total spend this month", "Top category", "Biggest expense"]
-        : ["Add filter", "Add column", "Group by category", "Trailing 3 cycles"],
+        : [],
       optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
         availablePayers,
       }),
@@ -1851,9 +2030,7 @@ export function evaluateInternalReportTurn(
       suggestedDescription: null,
       spec: null,
       clarificationCandidates: [],
-      quickChips: isQuickChat
-        ? ["Total spend this month", "Top category"]
-        : ["Add filter", "Add column", "Group by category"],
+      quickChips: isQuickChat ? ["Total spend this month", "Top category"] : [],
       optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
         availablePayers,
       }),
@@ -1877,7 +2054,7 @@ export function evaluateInternalReportTurn(
       clarificationCandidates: [],
       quickChips: isQuickChat
         ? ["Total spend this month", "Top category", "Biggest expense"]
-        : ["Add filter", "Add column", "Group by category", "Trailing 3 cycles"],
+        : [],
       optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
         availablePayers,
       }),
@@ -1900,6 +2077,67 @@ export function evaluateInternalReportTurn(
       }),
       changeSummary: null,
     };
+  }
+
+  if (
+    isQuickChat &&
+    /\b(?:my\s+(?:total\s+)?(?:money|cash|funds|wallet|bank(?:\s+balance)?)|(?:total|all)\s+money|how\s+much\s+(?:is\s+)?(?:my\s+)?(?:total\s+)?money)\b/i.test(
+      message,
+    )
+  ) {
+    return {
+      outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+      assistantMessage:
+        "What money would you like to check? I can look up your total shared expenses this cycle, spending by category, or spending by payer. (Personal bank balances and net owed balances aren't in expense reports.)",
+      suggestedName: null,
+      suggestedDescription: null,
+      spec: null,
+      clarificationCandidates: [],
+      quickChips: [
+        "Total spend this month",
+        "Spend by category",
+        "Spend by payer",
+      ],
+      optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+        availablePayers,
+      }),
+      changeSummary: null,
+    };
+  }
+
+  const nlu = REPORT_LOCAL_NLU.classify(message);
+  if (nlu.topIntent && nlu.confidence >= 0.75) {
+    if (
+      nlu.topIntent === REPORT_NLU_INTENT.AMBIGUOUS_MONEY &&
+      isQuickChat &&
+      !ANALYTICAL_INTENT_RE.test(message)
+    ) {
+      return {
+        outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+        assistantMessage:
+          "What money would you like to check? I can look up your total shared expenses this cycle, spending by category, or spending by payer. (Personal bank balances and net owed balances aren't in expense reports.)",
+        suggestedName: null,
+        suggestedDescription: null,
+        spec: null,
+        clarificationCandidates: [],
+        quickChips: [
+          "Total spend this month",
+          "Spend by category",
+          "Spend by payer",
+        ],
+        optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
+          availablePayers,
+        }),
+        changeSummary: null,
+      };
+    }
+    if (nlu.topIntent !== REPORT_NLU_INTENT.AMBIGUOUS_MONEY) {
+      return makeUnsupportedResult(
+        input.currentSpec,
+        availablePayers,
+        REPORT_NLU_MESSAGES[nlu.topIntent],
+      );
+    }
   }
 
   const unsupportedMessage = findUnsupportedReason(message);
@@ -2538,7 +2776,7 @@ export function evaluateInternalReportTurn(
   }
 
   const metrics = extractMetrics(message);
-  if (metrics.length > 0) {
+  if (metrics.length > 0 && (!isQuickChat || matchedAny)) {
     nextSpec.metrics = metrics;
     changes.push(`Metrics set to ${metrics.join(", ")}`);
     matchedAny = true;
@@ -2577,7 +2815,7 @@ export function evaluateInternalReportTurn(
       direction: sortPatch.direction ?? nextSpec.sort.direction,
     };
     changes.push(
-      `Sorted by ${nextSpec.sort.field} (${nextSpec.sort.direction})`,
+      `Sorted by ${REPORT_SORT_FIELD_LABELS[nextSpec.sort.field] ?? nextSpec.sort.field} (${nextSpec.sort.direction})`,
     );
     matchedAny = true;
   }
@@ -2609,7 +2847,44 @@ export function evaluateInternalReportTurn(
 export function makeInternalUnrecognizedReply(
   spec: ReportSpecRequest,
   availablePayers: Array<{ id: string; label: string }> = [],
+  options?: { message?: string; mode?: "BUILDER" | "QUICK_CHAT" },
 ): InternalReportTurnResult {
+  if (options?.message) {
+    const nlu = REPORT_LOCAL_NLU.classify(options.message);
+    if (nlu.topIntent && nlu.confidence >= 0.55) {
+      if (
+        nlu.topIntent === REPORT_NLU_INTENT.AMBIGUOUS_MONEY &&
+        options.mode === "QUICK_CHAT"
+      ) {
+        return {
+          outcome: AI_REPORT_INTERNAL_OUTCOME.CLARIFY,
+          assistantMessage:
+            "What money would you like to check? I can look up your total shared expenses this cycle, spending by category, or spending by payer. (Personal bank balances and net owed balances aren't in expense reports.)",
+          suggestedName: null,
+          suggestedDescription: null,
+          spec: null,
+          clarificationCandidates: [],
+          quickChips: [
+            "Total spend this month",
+            "Spend by category",
+            "Spend by payer",
+          ],
+          optionCatalog: buildDeterministicOptionCatalog(spec, {
+            availablePayers,
+          }),
+          changeSummary: null,
+        };
+      }
+      if (nlu.topIntent !== REPORT_NLU_INTENT.AMBIGUOUS_MONEY) {
+        return makeUnsupportedResult(
+          spec,
+          availablePayers,
+          REPORT_NLU_MESSAGES[nlu.topIntent],
+        );
+      }
+    }
+  }
+
   return {
     outcome: AI_REPORT_INTERNAL_OUTCOME.UNSUPPORTED,
     assistantMessage: AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE,

@@ -40,6 +40,7 @@ export interface QuickReportAnswerCardProps {
   isSaved?: boolean;
   rejectedOffline?: boolean;
   isLatestClarify?: boolean;
+  quickChips?: string[];
   onCancelClarify?: () => void;
   onSelectCandidate: (label: string) => void;
   onSaveTemplate: () => void;
@@ -56,6 +57,7 @@ export function QuickReportAnswerCard({
   isSaved = false,
   rejectedOffline = false,
   isLatestClarify = false,
+  quickChips = [],
   onCancelClarify,
   onSelectCandidate,
   onSaveTemplate,
@@ -83,10 +85,10 @@ export function QuickReportAnswerCard({
   }
 
   if (data.status === "CLARIFY") {
+    const hasChips =
+      data.clarificationCandidates.length > 0 || quickChips.length > 0;
     const canCancelClarify =
-      isLatestClarify &&
-      data.clarificationCandidates.length > 0 &&
-      Boolean(onCancelClarify);
+      isLatestClarify && hasChips && Boolean(onCancelClarify);
     return (
       <div
         data-testid={`quick-chat-clarify-${turnId}`}
@@ -112,7 +114,7 @@ export function QuickReportAnswerCard({
             ) : null}
           </p>
         </div>
-        {data.clarificationCandidates.length > 0 && (
+        {hasChips && (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {data.clarificationCandidates.map((candidate) => (
               <Button
@@ -128,6 +130,20 @@ export function QuickReportAnswerCard({
                 {candidate.label}
               </Button>
             ))}
+            {quickChips.map((chip, idx) => (
+              <Button
+                key={`chip-${idx}-${chip}`}
+                id={`quick-chat-clarify-chip-${turnId}-${idx}`}
+                data-testid={`quick-chat-clarify-chip-${idx}`}
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-label={chip}
+                onClick={() => onSelectCandidate(chip)}
+              >
+                {chip}
+              </Button>
+            ))}
           </div>
         )}
       </div>
@@ -140,6 +156,17 @@ export function QuickReportAnswerCard({
     Boolean(meta?.truncated) || totalRowCount > previewRows.length;
   const effectiveCycleSlug =
     data.scopeOverride?.cycleSlug ?? meta?.cycleSlug ?? cycleSlug;
+
+  if (!isLoading && previewRows.length === 0) {
+    return (
+      <div
+        data-testid={`quick-chat-answer-card-${turnId}`}
+        className="w-fit max-w-xs self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2 text-sm text-on-surface sm:max-w-md"
+      >
+        <p className="leading-relaxed">{data.assistantMessage}</p>
+      </div>
+    );
+  }
 
   return (
     <div
