@@ -461,7 +461,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     await page.getByTestId("reports-quick-chat-btn").click();
     await expect(page.getByTestId("quick-report-chat-drawer")).toBeVisible();
     await page.getByTestId("quick-chat-clear-btn").click();
-    await expect(page.getByTestId("quick-chat-empty-state")).toBeVisible();
+    await expect(page.getByTestId("quick-chat-welcome")).toBeVisible();
 
     quickChatMode = "429";
     await page

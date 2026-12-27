@@ -25,6 +25,8 @@ export interface AiHelperThreadProps {
   messages: readonly ChatEntry[];
   onRevertMessage: (id: string) => void;
   isSending: boolean;
+  hasActiveSubflow?: boolean;
+  onCancelSubflow?: () => void;
   errorBanner: Pick<AlertBannerProps, "tone" | "title" | "description"> | null;
   onDismissErrorBanner: () => void;
 }
@@ -40,12 +42,15 @@ export function AiHelperThread({
   messages,
   onRevertMessage,
   isSending,
+  hasActiveSubflow = false,
+  onCancelSubflow,
   errorBanner,
   onDismissErrorBanner,
 }: AiHelperThreadProps) {
-  const lastScrolledCountRef = React.useRef<number>(messages.length);
-  const lastScrolledLoadingRef = React.useRef<boolean>(isSending);
-  const lastScrolledErrorRef = React.useRef<boolean>(Boolean(errorBanner));
+  const threadRef = React.useRef<HTMLDivElement | null>(null);
+  const lastScrolledCountRef = React.useRef<number>(0);
+  const lastScrolledLoadingRef = React.useRef<boolean>(false);
+  const lastScrolledErrorRef = React.useRef<boolean>(false);
 
   const welcomeMessage = fallbackReason
     ? `${HELPER_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL} ${getFallbackNotice(fallbackReason)}`
@@ -55,12 +60,13 @@ export function AiHelperThread({
 
   return (
     <div
+      ref={threadRef}
       id={`${idPrefix}-thread`}
       data-testid={`${idPrefix}-thread`}
       role="log"
       aria-live="polite"
       aria-label="LedgerSplit Helper messages"
-      className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto scroll-pt-4 scroll-pb-4 overscroll-contain p-4"
+      className="flex min-h-0 flex-auto flex-col gap-3 overflow-y-auto scroll-pt-4 scroll-pb-4 overscroll-contain p-4"
     >
       <div className="flex flex-col items-start gap-1.5">
         <span className="text-xs font-semibold text-on-surface-variant">
@@ -112,8 +118,14 @@ export function AiHelperThread({
         </div>
       </div>
 
-      {messages.map((entry) =>
-        entry.role === "user" ? (
+      {messages.map((entry, entryIdx) => {
+        const isLatestActivePrompt =
+          entryIdx === messages.length - 1 &&
+          entry.role === "assistant" &&
+          hasActiveSubflow &&
+          Boolean(onCancelSubflow);
+
+        return entry.role === "user" ? (
           <div
             key={entry.id}
             data-testid={`${idPrefix}-user-msg`}
@@ -180,7 +192,25 @@ export function AiHelperThread({
               LedgerSplit Helper
             </span>
             <div className="w-fit max-w-xs self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2 text-sm text-on-surface sm:max-w-md">
-              <p className="leading-relaxed">{entry.resource.message}</p>
+              <p className="leading-relaxed">
+                {entry.resource.message}
+                {isLatestActivePrompt ? (
+                  <>
+                    {" "}
+                    <button
+                      id={`${idPrefix}-inline-cancel`}
+                      data-testid={`${idPrefix}-inline-cancel`}
+                      type="button"
+                      aria-label="Cancel current step"
+                      disabled={isSending}
+                      onClick={onCancelSubflow}
+                      className="inline-flex min-h-11 cursor-pointer items-center px-2 font-medium text-danger underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary-focus disabled:pointer-events-none disabled:opacity-50 sm:min-h-8"
+                    >
+                      cancel
+                    </button>
+                  </>
+                ) : null}
+              </p>
             </div>
             {entry.resource.kind === "ACTION_PROPOSAL" &&
             entry.resource.actionProposal ? (
@@ -228,8 +258,8 @@ export function AiHelperThread({
               </div>
             ) : null}
           </div>
-        ),
-      )}
+        );
+      })}
 
       {isSending ? (
         <div className="flex flex-col items-start gap-1.5">
@@ -283,6 +313,10 @@ export function AiHelperThread({
             lastScrolledCountRef.current = messages.length;
             lastScrolledLoadingRef.current = isSending;
             lastScrolledErrorRef.current = hasError;
+            const container = threadRef.current;
+            if (container) {
+              container.scrollTop = container.scrollHeight;
+            }
             if (typeof el.scrollIntoView === "function") {
               el.scrollIntoView({ behavior: "smooth", block: "end" });
             }

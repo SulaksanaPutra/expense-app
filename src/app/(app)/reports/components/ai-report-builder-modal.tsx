@@ -195,6 +195,8 @@ function AiReportBuilderModalBody({
           }}
           onChatInputChange={builder.setChatInput}
           onSendMessage={(prompt) => void builder.handleSendMessage(prompt)}
+          onCancelRequest={builder.handleCancelRequest}
+          onRevertMessage={builder.handleRevertMessage}
           onDismissAiError={() => builder.setAiError(null)}
           onStartInspect={builder.handleStartInspect}
           onCancelDefaultBehavior={builder.handleCancelDefaultBehavior}

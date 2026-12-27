@@ -165,6 +165,19 @@ export function useAiReportBuilder(params: {
       previewImageDataUrl?: string | null;
       responseSource?: AiReportResponseSource;
       clarificationCandidates?: AiBuilderChatDataResource["clarificationCandidates"];
+      snapshot?: {
+        spec: ReportSpecRequest;
+        title: string;
+        description: string | null;
+        enabledSortFields: string[];
+        selectedTarget: AiReportInspectedTarget | null;
+        pendingAction: AiReportPendingAction | null;
+        contextualChips: string[];
+        defaultBehaviorMode: "menu" | "sort" | "filter" | null;
+        handshakeEntries: AiReportContextHandshakeEntry[];
+        preview: ReportExecutionResponse | null;
+        page: number;
+      };
     }>
   >([]);
   const [chatInput, setChatInput] = React.useState("");
@@ -210,6 +223,10 @@ export function useAiReportBuilder(params: {
 
   const activeControllerRef = React.useRef<AbortController | null>(null);
   const chatControllerRef = React.useRef<AbortController | null>(null);
+  const pendingChatRef = React.useRef<{
+    userMessageId: string;
+    draftText: string;
+  } | null>(null);
   const probeControllerRef = React.useRef<AbortController | null>(null);
   const previewSeqRef = React.useRef(0);
   const savingRef = React.useRef(false);
@@ -304,9 +321,27 @@ export function useAiReportBuilder(params: {
         targetOverride !== undefined ? targetOverride : selectedTarget;
 
       const userMessageId = `user-${Date.now()}-${messages.length}`;
+      const userSnapshot = {
+        spec,
+        title,
+        description,
+        enabledSortFields,
+        selectedTarget,
+        pendingAction,
+        contextualChips,
+        defaultBehaviorMode,
+        handshakeEntries,
+        preview,
+        page,
+      };
       const nextMessages = [
         ...messages,
-        { id: userMessageId, role: "user" as const, content: text },
+        {
+          id: userMessageId,
+          role: "user" as const,
+          content: text,
+          snapshot: userSnapshot,
+        },
       ];
       setMessages(nextMessages);
       if (!overridePrompt) setChatInput("");
@@ -414,6 +449,10 @@ export function useAiReportBuilder(params: {
       }
 
       setChatLoading(true);
+      pendingChatRef.current = {
+        userMessageId,
+        draftText: text,
+      };
 
       chatControllerRef.current?.abort();
       const controller = new AbortController();
@@ -551,6 +590,9 @@ export function useAiReportBuilder(params: {
               : "AI assistant unavailable. You can still edit filters and save manually.",
         });
       } finally {
+        if (pendingChatRef.current?.userMessageId === userMessageId) {
+          pendingChatRef.current = null;
+        }
         if (chatControllerRef.current === controller) {
           setChatLoading(false);
         }
@@ -560,12 +602,16 @@ export function useAiReportBuilder(params: {
       activeGroupId,
       chatInput,
       chatLoading,
+      contextualChips,
       cycle,
+      defaultBehaviorMode,
+      description,
       enabledSortFields,
       groups,
       handleTestLiveData,
       handshakeEntries,
       messages,
+      page,
       pendingAction,
       preview,
       selectedTarget,
@@ -733,6 +779,19 @@ export function useAiReportBuilder(params: {
         return;
       }
       const stamp = Date.now();
+      const inspectSnapshot = {
+        spec,
+        title,
+        description,
+        enabledSortFields,
+        selectedTarget,
+        pendingAction,
+        contextualChips,
+        defaultBehaviorMode,
+        handshakeEntries,
+        preview,
+        page,
+      };
       setMessages((prev) => [
         ...prev,
         {
@@ -742,6 +801,7 @@ export function useAiReportBuilder(params: {
           previewLabel: target.label,
           previewSnippet: target.textSnippet,
           previewImageDataUrl: target.previewImageDataUrl ?? null,
+          snapshot: inspectSnapshot,
         },
         {
           id: `assistant-${stamp}-${prev.length + 1}`,
@@ -751,7 +811,73 @@ export function useAiReportBuilder(params: {
         },
       ]);
     },
-    [handleSendMessage, pendingAction],
+    [
+      contextualChips,
+      defaultBehaviorMode,
+      description,
+      enabledSortFields,
+      handleSendMessage,
+      handshakeEntries,
+      page,
+      pendingAction,
+      preview,
+      selectedTarget,
+      spec,
+      title,
+    ],
+  );
+
+  const handleCancelRequest = React.useCallback(() => {
+    const pending = pendingChatRef.current;
+    chatControllerRef.current?.abort();
+    chatControllerRef.current = null;
+    pendingChatRef.current = null;
+    setChatLoading(false);
+    setAiError(null);
+    if (pending) {
+      setMessages((prev) =>
+        prev.filter((item) => item.id !== pending.userMessageId),
+      );
+      setChatInput((prev) =>
+        prev.trim().length === 0 ? pending.draftText : prev,
+      );
+    }
+  }, []);
+
+  const handleRevertMessage = React.useCallback(
+    (messageId: string) => {
+      const idx = messages.findIndex(
+        (entry) => entry.id === messageId && entry.role === "user",
+      );
+      if (idx < 0) return;
+      const target = messages[idx];
+      if (!target) return;
+      chatControllerRef.current?.abort();
+      chatControllerRef.current = null;
+      activeControllerRef.current?.abort();
+      activeControllerRef.current = null;
+      previewSeqRef.current += 1;
+      setChatLoading(false);
+      setPreviewLoading(false);
+      setAiError(null);
+      setIsInspecting(false);
+      setMessages(messages.slice(0, idx));
+      if (target.snapshot) {
+        setSpec(target.snapshot.spec);
+        setTitle(target.snapshot.title);
+        setDescription(target.snapshot.description);
+        setEnabledSortFields(target.snapshot.enabledSortFields);
+        setSelectedTarget(target.snapshot.selectedTarget);
+        setPendingAction(target.snapshot.pendingAction);
+        setContextualChips(target.snapshot.contextualChips);
+        setDefaultBehaviorMode(target.snapshot.defaultBehaviorMode);
+        setHandshakeEntries(target.snapshot.handshakeEntries);
+        setPreview(target.snapshot.preview);
+        setPage(target.snapshot.page);
+      }
+      setChatInput(target.content);
+    },
+    [messages],
   );
 
   const updateFilters = React.useCallback(
@@ -905,6 +1031,8 @@ export function useAiReportBuilder(params: {
     page,
     setPage,
     handleSendMessage,
+    handleCancelRequest,
+    handleRevertMessage,
     handleStartInspect,
     handleCancelInspect,
     handleCancelSubflow,

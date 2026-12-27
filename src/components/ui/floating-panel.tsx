@@ -22,6 +22,7 @@ export interface FloatingPanelProps {
   id?: string;
   testId?: string;
   className?: string;
+  scrollBody?: boolean;
   children: React.ReactNode;
 }
 
@@ -38,6 +39,7 @@ export function FloatingPanel({
   id,
   testId,
   className,
+  scrollBody = true,
   children,
 }: FloatingPanelProps) {
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
@@ -139,7 +141,12 @@ export function FloatingPanel({
 
       <div
         data-testid={`${resolvedTestId}-body`}
-        className="min-h-0 flex-1 overflow-y-auto scroll-pt-4 scroll-pb-4 floating-panel-body-max-h"
+        className={cn(
+          "flex min-h-0 flex-1 flex-col floating-panel-body-max-h",
+          scrollBody
+            ? "overflow-y-auto overscroll-contain scroll-pt-4 scroll-pb-4"
+            : "overflow-hidden",
+        )}
       >
         {children}
       </div>

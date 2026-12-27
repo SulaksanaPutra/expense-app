@@ -171,12 +171,12 @@ describe("QuickReportChatDrawer (#246)", () => {
 
     expect(screen.getByTestId("quick-report-chat-drawer")).toBeTruthy();
 
-    const emptyState = screen.getByTestId("quick-chat-empty-state");
-    expect(emptyState.textContent).toContain(
+    const welcomeBubble = screen.getByTestId("quick-chat-welcome");
+    expect(welcomeBubble.textContent).toContain(
       "Ask about your spending across categories, payers, groups, or cycles.",
     );
-    expect(emptyState.textContent).not.toContain("Instant expense answers");
-    expect(emptyState.className).toContain("rounded-2xl");
+    expect(welcomeBubble.textContent).not.toContain("Instant expense answers");
+    expect(welcomeBubble.className).toContain("rounded-2xl");
 
     const sendBtn = screen.getByTestId("quick-chat-send-btn");
     expect(sendBtn.getAttribute("aria-label")).toBe("Send question");
@@ -270,7 +270,7 @@ describe("QuickReportChatDrawer (#246)", () => {
     );
 
     fireEvent.click(screen.getByTestId("quick-chat-clear-btn"));
-    expect(screen.getByTestId("quick-chat-empty-state")).toBeTruthy();
+    expect(screen.getByTestId("quick-chat-welcome")).toBeTruthy();
   });
 
   it("rejects interpretive prompts with offline notice and Reconnect button when AI is unavailable", async () => {
@@ -618,5 +618,103 @@ describe("QuickReportChatDrawer (#246)", () => {
       );
     });
     expect(input.value).toBe("New draft question");
+  });
+
+  it("supports reverting to a previous user turn and restoring the prompt to the composer input", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: makeReadyData() }));
+
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={vi.fn()}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+      />,
+    );
+
+    const input = screen.getByTestId(
+      "quick-chat-composer-input",
+    ) as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { value: "Explain why our dining spend jumped" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("quick-chat-revert-msg")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("quick-chat-revert-msg"));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("quick-chat-revert-msg")).toBeNull();
+    });
+    expect(input.value).toBe("Explain why our dining spend jumped");
+  });
+
+  it("shows typing indicator, supports stopping an in-flight request, and supports inline clarify cancel", async () => {
+    const deferred: { resolve: ((res: Response) => void) | null } = {
+      resolve: null,
+    };
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        deferred.resolve = resolve;
+      }),
+    );
+
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={vi.fn()}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+      />,
+    );
+
+    const input = screen.getByTestId(
+      "quick-chat-composer-input",
+    ) as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { value: "Explain why our dining spend jumped" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("quick-chat-loading-status")).toBeTruthy();
+      expect(screen.getByTestId("quick-chat-stop-btn")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("quick-chat-stop-btn"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("quick-chat-loading-status")).toBeNull();
+    });
+    expect(input.value).toBe("Explain why our dining spend jumped");
+
+    // CLARIFY turn renders inline cancel link that clears clarification candidates
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        data: makeReadyData({
+          status: "CLARIFY",
+          assistantMessage: "Which member did you mean?",
+          clarificationCandidates: [
+            { entityType: "USER", id: "usr-1", label: "Alice" },
+          ],
+          rows: [],
+          columns: [],
+        }),
+      }),
+    );
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("quick-chat-inline-cancel")).toBeTruthy();
+      expect(screen.getByTestId("quick-chat-candidate-usr-1")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("quick-chat-inline-cancel"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("quick-chat-inline-cancel")).toBeNull();
+      expect(screen.queryByTestId("quick-chat-candidate-usr-1")).toBeNull();
+    });
   });
 });

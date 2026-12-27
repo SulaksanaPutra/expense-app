@@ -108,6 +108,7 @@ export function FloatingAiHelperPanel({
       }
       id="floating-ai-helper-panel"
       testId="floating-ai-helper-panel"
+      scrollBody={false}
       className="pointer-events-auto flex max-h-full min-h-0 w-full flex-col overflow-hidden"
     >
       <AiHelperThread
@@ -120,6 +121,14 @@ export function FloatingAiHelperPanel({
         messages={messages}
         onRevertMessage={onRevertMessage}
         isSending={isSending}
+        hasActiveSubflow={
+          controllerMode === "GUIDED_FORM" || controllerMode === "CONFIRMATION"
+        }
+        onCancelSubflow={
+          controllerMode === "GUIDED_FORM"
+            ? onCancelGuidedFlow
+            : onCancelAction
+        }
         errorBanner={errorBanner}
         onDismissErrorBanner={onDismissErrorBanner}
       />

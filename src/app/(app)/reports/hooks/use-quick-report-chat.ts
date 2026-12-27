@@ -39,6 +39,7 @@ export type { QuickReportChatTurn };
 
 const QUICK_REPORT_CHAT_TIMEOUT_MS = 45_000;
 const getNullSnapshot = (): null => null;
+const getZeroSnapshot = (): number => 0;
 
 export function useQuickReportChat({
   groupId,
@@ -80,6 +81,10 @@ export function useQuickReportChat({
   const activeControllerRef = React.useRef<AbortController | null>(null);
   const probeControllerRef = React.useRef<AbortController | null>(null);
   const submittingRef = React.useRef(false);
+  const pendingRequestRef = React.useRef<{
+    userTurnId: string;
+    draftText: string;
+  } | null>(null);
   const savingTurnRef = React.useRef<string | null>(null);
   const currentSpecRef = React.useRef<ReportSpecRequest>(currentSpec);
   const handshakeEntriesRef =
@@ -96,6 +101,28 @@ export function useQuickReportChat({
     subscribeAbortCleanup,
     getNullSnapshot,
     getNullSnapshot,
+  );
+
+  const subscribeConnectivity = React.useCallback(() => {
+    if (typeof window === "undefined") return () => {};
+    const handleOnline = () => {
+      setFallbackReason(null);
+      setReconnectFeedback(null);
+    };
+    const handleOffline = () => {
+      setFallbackReason("OFFLINE");
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+  React.useSyncExternalStore(
+    subscribeConnectivity,
+    getZeroSnapshot,
+    getZeroSnapshot,
   );
 
   const nextTurnId = React.useCallback((prefix: string): string => {
@@ -136,6 +163,10 @@ export function useQuickReportChat({
         id: nextTurnId("user"),
         role: "user",
         content: trimmed,
+        snapshot: {
+          currentSpec: currentSpecRef.current,
+          handshakeEntries: handshakeEntriesRef.current,
+        },
       };
       const updatedHistory: AiQuickChatRequest["messages"] = [
         ...turns.map((t): AiQuickChatRequest["messages"][number] => ({
@@ -146,6 +177,10 @@ export function useQuickReportChat({
       ].slice(-MAX_CHAT_HISTORY_TURNS);
 
       setTurns((prev) => [...prev, userTurn]);
+      pendingRequestRef.current = {
+        userTurnId: userTurn.id,
+        draftText: trimmed,
+      };
       setInputValue("");
       setBanner(null);
       setReconnectFeedback(null);
@@ -286,6 +321,9 @@ export function useQuickReportChat({
         });
       } finally {
         clearTimeout(timeoutTimer);
+        if (pendingRequestRef.current?.userTurnId === userTurn.id) {
+          pendingRequestRef.current = null;
+        }
         if (epoch === sessionEpochRef.current) {
           submittingRef.current = false;
           setIsSubmitting(false);
@@ -418,6 +456,69 @@ export function useQuickReportChat({
     [onSavedTemplate, savingTurnId],
   );
 
+  const cancelRequest = React.useCallback((): void => {
+    const pending = pendingRequestRef.current;
+    sessionEpochRef.current += 1;
+    activeControllerRef.current?.abort();
+    activeControllerRef.current = null;
+    pendingRequestRef.current = null;
+    submittingRef.current = false;
+    setIsSubmitting(false);
+    setBanner(null);
+    if (pending) {
+      setTurns((prev) => prev.filter((item) => item.id !== pending.userTurnId));
+      setInputValue((prev) =>
+        prev.trim().length === 0 ? pending.draftText : prev,
+      );
+    }
+  }, []);
+
+  const cancelClarify = React.useCallback((turnId: string): void => {
+    setTurns((prev) =>
+      prev.map((item) =>
+        item.id === turnId && item.data?.status === "CLARIFY"
+          ? {
+              ...item,
+              data: {
+                ...item.data,
+                clarificationCandidates: [],
+              },
+            }
+          : item,
+      ),
+    );
+  }, []);
+
+  const revertToTurn = React.useCallback(
+    (turnId: string): void => {
+      const idx = turns.findIndex(
+        (item) => item.id === turnId && item.role === "user",
+      );
+      if (idx < 0) return;
+      const target = turns[idx];
+      if (!target) return;
+
+      sessionEpochRef.current += 1;
+      activeControllerRef.current?.abort();
+      activeControllerRef.current = null;
+      pendingRequestRef.current = null;
+      submittingRef.current = false;
+      setIsSubmitting(false);
+      setBanner(null);
+
+      const restoredSpec =
+        target.snapshot?.currentSpec ?? createDefaultReportSpec();
+      const restoredHandshake = target.snapshot?.handshakeEntries ?? [];
+      currentSpecRef.current = restoredSpec;
+      handshakeEntriesRef.current = restoredHandshake;
+      setCurrentSpec(restoredSpec);
+      setHandshakeEntries(restoredHandshake);
+      setTurns(turns.slice(0, idx));
+      setInputValue(target.content);
+    },
+    [turns],
+  );
+
   const clearChat = React.useCallback((): void => {
     const defaultSpec = createDefaultReportSpec();
     sessionEpochRef.current += 1;
@@ -450,6 +551,9 @@ export function useQuickReportChat({
     reconnectFeedback,
     handshakeEntries,
     sendMessage,
+    cancelRequest,
+    cancelClarify,
+    revertToTurn,
     handleReconnect,
     saveAsTemplate,
     clearChat,

@@ -378,6 +378,10 @@ export interface QuickReportChatTurn {
   fallbackReason?: AiReportFallbackReason | null;
   changeSummary?: string | null;
   rejectedOffline?: boolean;
+  snapshot?: {
+    currentSpec: ReportSpecRequest;
+    handshakeEntries: AiReportContextHandshakeEntry[];
+  };
 }
 
 export interface QuickReportChatBanner {

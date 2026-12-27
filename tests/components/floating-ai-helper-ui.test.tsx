@@ -1128,6 +1128,54 @@ describe("FloatingAiHelper", () => {
       await screen.findByText(/What changes would you like to make/i),
     ).toBeInTheDocument();
   });
+
+  it("uses a single scroll container, auto-scrolls on reopen, and supports inline dialogue cancel in guided flow", async () => {
+    const user = userEvent.setup();
+    const scrollIntoViewMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    renderHelper({ initialGroupId: UUID_GROUP_ID });
+
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+
+    const panelBody = screen.getByTestId("floating-ai-helper-panel-body");
+    const thread = screen.getByTestId("floating-ai-helper-thread");
+    expect(panelBody.className).toContain("overflow-hidden");
+    expect(panelBody.className).not.toContain("overflow-y-auto");
+    expect(thread.className).toContain("overflow-y-auto");
+
+    // Start a guided flow ("Create group" chip on /split-groups)
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-1"));
+    expect(
+      await screen.findByTestId("ai-helper-controller-guided"),
+    ).toBeInTheDocument();
+
+    // Inline cancel button appears in the latest assistant bubble
+    const inlineCancel = screen.getByTestId("floating-ai-helper-inline-cancel");
+    expect(inlineCancel).toHaveTextContent("cancel");
+
+    // Minimize and reopen: thread should auto-scroll back to the bottom
+    scrollIntoViewMock.mockClear();
+    await user.click(
+      screen.getByTestId("floating-ai-helper-panel-minimize-btn"),
+    );
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "end",
+    });
+
+    // Clicking inline cancel exits the guided flow
+    await user.click(screen.getByTestId("floating-ai-helper-inline-cancel"));
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("ai-helper-controller-guided"),
+      ).not.toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("floating-ai-helper-inline-cancel"),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("404 RECORD_NOT_FOUND empty-collection contract", () => {

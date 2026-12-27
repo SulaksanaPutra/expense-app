@@ -1359,6 +1359,79 @@ describe("AiReportBuilderModal", () => {
     });
     expect(chatInput.value).toBe("New draft prompt");
   });
+
+  it("supports reverting to a previous user message and restoring prior title, spec, and chat input", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    render(
+      <AiReportBuilderModal open mode="create" onClose={vi.fn()} />,
+    );
+
+    const titleInput = screen.getByTestId(
+      "ai-builder-title-input",
+    ) as HTMLInputElement;
+    expect(titleInput.value).toBe("Untitled Report");
+
+    const chatInput = screen.getByTestId(
+      "ai-builder-chat-input",
+    ) as HTMLInputElement;
+    fireEvent.change(chatInput, {
+      target: { value: "Explain why our dining costs spiked" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Built a Food spend report grouped by payer."),
+      ).toBeTruthy();
+      expect(titleInput.value).toBe("Alice Food Breakdown");
+    });
+
+    const revertBtn = screen.getByTestId("ai-builder-revert-msg");
+    fireEvent.click(revertBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Built a Food spend report grouped by payer."),
+      ).toBeNull();
+    });
+    expect(titleInput.value).toBe("Untitled Report");
+    expect(chatInput.value).toBe("Explain why our dining costs spiked");
+  });
+
+  it("supports stopping an in-flight chat request and restoring the prompt", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockReturnValueOnce(new Promise<Response>(() => {}));
+
+    render(
+      <AiReportBuilderModal open mode="create" onClose={vi.fn()} />,
+    );
+
+    const chatInput = screen.getByTestId(
+      "ai-builder-chat-input",
+    ) as HTMLInputElement;
+    fireEvent.change(chatInput, {
+      target: { value: "Explain why our dining costs spiked" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-chat-stop-btn")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("ai-builder-chat-stop-btn"));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("ai-builder-chat-stop-btn")).toBeNull();
+    });
+    expect(chatInput.value).toBe("Explain why our dining costs spiked");
+  });
 });
 
 describe("buildContextHandshakeMessages clamping", () => {

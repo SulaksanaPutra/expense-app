@@ -193,6 +193,15 @@ export function HelperPageClient() {
           messages={messages}
           onRevertMessage={handleRevertMessage}
           isSending={isSending}
+          hasActiveSubflow={
+            controllerMode === "GUIDED_FORM" ||
+            controllerMode === "CONFIRMATION"
+          }
+          onCancelSubflow={
+            controllerMode === "GUIDED_FORM"
+              ? handleCancelFlow
+              : handleCancelAction
+          }
           errorBanner={errorBanner}
           onDismissErrorBanner={() => setErrorBanner(null)}
         />

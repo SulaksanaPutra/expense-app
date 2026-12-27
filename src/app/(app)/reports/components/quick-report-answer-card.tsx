@@ -39,6 +39,8 @@ export interface QuickReportAnswerCardProps {
   isSaving?: boolean;
   isSaved?: boolean;
   rejectedOffline?: boolean;
+  isLatestClarify?: boolean;
+  onCancelClarify?: () => void;
   onSelectCandidate: (label: string) => void;
   onSaveTemplate: () => void;
   onOpenInBuilder: (spec: ReportSpecResource, suggestedTitle?: string) => void;
@@ -53,6 +55,8 @@ export function QuickReportAnswerCard({
   isSaving = false,
   isSaved = false,
   rejectedOffline = false,
+  isLatestClarify = false,
+  onCancelClarify,
   onSelectCandidate,
   onSaveTemplate,
   onOpenInBuilder,
@@ -79,16 +83,37 @@ export function QuickReportAnswerCard({
   }
 
   if (data.status === "CLARIFY") {
+    const canCancelClarify =
+      isLatestClarify &&
+      data.clarificationCandidates.length > 0 &&
+      Boolean(onCancelClarify);
     return (
       <div
         data-testid={`quick-chat-clarify-${turnId}`}
-        className="flex flex-col gap-3 rounded-card border border-hairline bg-canvas p-4"
+        className="flex flex-col items-start gap-2"
       >
-        <p className="text-body-sm leading-relaxed text-on-surface">
-          {data.assistantMessage}
-        </p>
+        <div className="w-fit max-w-xs self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2 text-sm text-on-surface sm:max-w-md">
+          <p className="leading-relaxed">
+            {data.assistantMessage}
+            {canCancelClarify ? (
+              <>
+                {" "}
+                <button
+                  id="quick-chat-inline-cancel"
+                  data-testid="quick-chat-inline-cancel"
+                  type="button"
+                  aria-label="Cancel current step"
+                  onClick={onCancelClarify}
+                  className="inline-flex min-h-11 cursor-pointer items-center px-2 font-medium text-danger underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary-focus sm:min-h-8"
+                >
+                  cancel
+                </button>
+              </>
+            ) : null}
+          </p>
+        </div>
         {data.clarificationCandidates.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {data.clarificationCandidates.map((candidate) => (
               <Button
                 key={`${candidate.entityType}-${candidate.id}`}

@@ -3,14 +3,15 @@
 import * as React from "react";
 import {
   RefreshCw,
+  RotateCcw,
   Send,
   Sparkles,
+  Square,
 } from "lucide-react";
 import { useOptionalActiveGroup } from "@/components/shell/active-group-context";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import type { ReportSpecResource } from "@/dto/report-templates";
 import { AI_REPORT_CLIENT_MESSAGES } from "@/utils/ai-report-ui-types";
@@ -76,6 +77,8 @@ export function QuickReportChatDrawer({
     onSavedTemplate,
   });
 
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
+
   const hasBanner = Boolean(chat.banner);
   const hasOfflineNotice = Boolean(chat.fallbackReason);
   const lastScrolledOpenRef = React.useRef<boolean>(open);
@@ -101,7 +104,13 @@ export function QuickReportChatDrawer({
       lastScrolledBannerRef.current = hasBanner;
       lastScrolledOfflineRef.current = hasOfflineNotice;
 
-      if (open && (chat.turns.length > 0 || hasBanner || hasOfflineNotice)) {
+      if (
+        open &&
+        (chat.turns.length > 0 ||
+          chat.isSubmitting ||
+          hasBanner ||
+          hasOfflineNotice)
+      ) {
         const scrollContainer =
           el.closest<HTMLElement>(".dialog-body-scroll") ??
           el.parentElement?.parentElement ??
@@ -110,7 +119,7 @@ export function QuickReportChatDrawer({
           scrollContainer.scrollTop = scrollContainer.scrollHeight;
         }
         if (typeof el.scrollIntoView === "function") {
-          el.scrollIntoView({ behavior: "auto", block: "end" });
+          el.scrollIntoView({ behavior: "smooth", block: "end" });
         }
       }
     },
@@ -162,32 +171,30 @@ export function QuickReportChatDrawer({
           Clear
         </Button>
       }
-      bodyClassName="bg-surface-pearl"
+      bodyClassName="bg-canvas"
       footer={
         <div className="flex w-full flex-col gap-2.5">
-          {chat.turns.length === 0 && (
-            <div
-              data-testid="quick-chat-suggestion-chips"
-              className="flex flex-nowrap gap-1.5 overflow-x-auto scrollbar-none"
-            >
-              {QUICK_SUGGESTION_PROMPTS.map((prompt, index) => (
-                <Button
-                  key={prompt}
-                  id={`quick-chat-suggestion-${index}`}
-                  data-testid={`quick-chat-suggestion-${index}`}
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  aria-label={prompt}
-                  disabled={chat.isSubmitting}
-                  onClick={() => void chat.sendMessage(prompt)}
-                  className="shrink-0"
-                >
-                  {prompt}
-                </Button>
-              ))}
-            </div>
-          )}
+          <div
+            data-testid="quick-chat-suggestion-chips"
+            className="flex flex-nowrap gap-1.5 overflow-x-auto scrollbar-none sm:flex-wrap"
+          >
+            {QUICK_SUGGESTION_PROMPTS.map((prompt, index) => (
+              <Button
+                key={prompt}
+                id={`quick-chat-suggestion-${index}`}
+                data-testid={`quick-chat-suggestion-${index}`}
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-label={prompt}
+                disabled={chat.isSubmitting}
+                onClick={() => void chat.sendMessage(prompt)}
+                className="shrink-0"
+              >
+                {prompt}
+              </Button>
+            ))}
+          </div>
 
           <form
             id="quick-chat-composer-form"
@@ -196,6 +203,7 @@ export function QuickReportChatDrawer({
             className="flex items-center gap-2"
           >
             <Input
+              ref={inputRef}
               id="quick-chat-composer-input"
               data-testid="quick-chat-composer-input"
               value={chat.inputValue}
@@ -205,21 +213,39 @@ export function QuickReportChatDrawer({
               disabled={chat.isSubmitting}
               containerClassName="min-w-0 flex-1"
             />
-            <Button
-              id="quick-chat-send-btn"
-              data-testid="quick-chat-send-btn"
-              type="submit"
-              variant="primary-icon-circle"
-              size="lg"
-              aria-label="Send question"
-              loading={chat.isSubmitting}
-              disabled={chat.isSubmitting || chat.inputValue.trim().length === 0}
-              className="shrink-0"
-            >
-              {!chat.isSubmitting ? (
+            {chat.isSubmitting ? (
+              <Button
+                id="quick-chat-stop-btn"
+                data-testid="quick-chat-stop-btn"
+                type="button"
+                variant="primary-icon-circle"
+                size="lg"
+                aria-label="Stop request"
+                onClick={() => {
+                  chat.cancelRequest();
+                  queueMicrotask(() => inputRef.current?.focus());
+                }}
+                className="shrink-0"
+              >
+                <Square
+                  className="h-3.5 w-3.5 shrink-0 fill-current"
+                  aria-hidden="true"
+                />
+              </Button>
+            ) : (
+              <Button
+                id="quick-chat-send-btn"
+                data-testid="quick-chat-send-btn"
+                type="submit"
+                variant="primary-icon-circle"
+                size="lg"
+                aria-label="Send question"
+                disabled={chat.inputValue.trim().length === 0}
+                className="shrink-0"
+              >
                 <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ) : null}
-            </Button>
+              </Button>
+            )}
           </form>
         </div>
       }
@@ -229,54 +255,8 @@ export function QuickReportChatDrawer({
         role="log"
         aria-live="polite"
         aria-label="Quick report chat messages"
-        className="flex flex-col gap-5"
+        className="flex flex-col gap-3"
       >
-        {chat.fallbackReason && (
-          <div
-            data-testid="quick-report-chat-offline-notice"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-on-surface"
-          >
-            <div className="flex items-center gap-2">
-              <span className="font-medium">
-                {AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL}
-              </span>
-              <span className="rounded-full bg-warning/20 px-2 py-0.5 text-xs font-semibold text-on-surface">
-                {AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE}
-              </span>
-              {chat.reconnectFeedback && (
-                <span
-                  data-testid="quick-report-chat-reconnect-feedback"
-                  className="text-on-surface-variant"
-                >
-                  {chat.reconnectFeedback}
-                </span>
-              )}
-            </div>
-            <Button
-              id="quick-report-chat-retry-live"
-              data-testid="quick-report-chat-retry-live"
-              type="button"
-              variant="secondary"
-              size="sm"
-              aria-label={
-                chat.isReconnecting
-                  ? AI_REPORT_CLIENT_MESSAGES.RECONNECTING_LABEL
-                  : AI_REPORT_CLIENT_MESSAGES.RECONNECT_LABEL
-              }
-              loading={chat.isReconnecting}
-              disabled={chat.isReconnecting}
-              onClick={() => void chat.handleReconnect()}
-            >
-              {!chat.isReconnecting && (
-                <RefreshCw className="mr-1 h-3 w-3" aria-hidden="true" />
-              )}
-              {chat.isReconnecting
-                ? AI_REPORT_CLIENT_MESSAGES.RECONNECTING_LABEL
-                : AI_REPORT_CLIENT_MESSAGES.RECONNECT_LABEL}
-            </Button>
-          </div>
-        )}
-
         {chat.banner && (
           <AlertBanner
             id="quick-chat-banner"
@@ -289,45 +269,110 @@ export function QuickReportChatDrawer({
           />
         )}
 
-        {chat.turns.length === 0 ? (
-          <EmptyState
-            data-testid="quick-chat-empty-state"
-            title="Ask about your spending"
-            description="Ask about your spending across categories, payers, groups, or cycles. Pick a prompt below or type your own question."
-            className="max-w-none rounded-2xl border border-hairline bg-canvas p-4"
-          />
-        ) : (
-          chat.turns.map((turn) =>
-            turn.role === "user" ? (
+        <div className="flex flex-col items-start gap-1.5">
+          <span className="text-xs font-semibold text-on-surface-variant">
+            LedgerSplit AI
+          </span>
+          <div
+            data-testid="quick-chat-welcome"
+            className="w-fit max-w-xs self-start space-y-2 rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface sm:max-w-md"
+          >
+            {chat.fallbackReason ? (
               <div
-                key={turn.id}
-                data-testid={`quick-chat-user-turn-${turn.id}`}
-                className="flex justify-end"
+                data-testid="quick-report-chat-offline-notice"
+                className="space-y-2"
               >
-                <div className="max-w-sm rounded-card bg-primary px-4 py-2.5 text-body-sm leading-relaxed text-on-primary">
-                  {turn.content}
+                <p className="leading-relaxed">
+                  {`${AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL} (${AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE}). Pick a quick prompt below or reconnect live AI.`}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <Button
+                    id="quick-report-chat-retry-live"
+                    data-testid="quick-report-chat-retry-live"
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label={
+                      chat.isReconnecting
+                        ? AI_REPORT_CLIENT_MESSAGES.RECONNECTING_LABEL
+                        : AI_REPORT_CLIENT_MESSAGES.RECONNECT_LABEL
+                    }
+                    loading={chat.isReconnecting}
+                    disabled={chat.isSubmitting || chat.isReconnecting}
+                    leftIcon={
+                      !chat.isReconnecting ? (
+                        <RefreshCw
+                          className="h-3 w-3 shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : undefined
+                    }
+                    onClick={() => void chat.handleReconnect()}
+                    className="shrink-0"
+                  >
+                    {chat.isReconnecting
+                      ? AI_REPORT_CLIENT_MESSAGES.RECONNECTING_LABEL
+                      : AI_REPORT_CLIENT_MESSAGES.RECONNECT_LABEL}
+                  </Button>
+                  {chat.reconnectFeedback ? (
+                    <span
+                      data-testid="quick-report-chat-reconnect-feedback"
+                      className="text-label-sm text-outline"
+                    >
+                      {chat.reconnectFeedback}
+                    </span>
+                  ) : null}
                 </div>
               </div>
             ) : (
-              <div
-                key={turn.id}
-                data-testid={`quick-chat-assistant-turn-${turn.id}`}
-                className="flex flex-col gap-2"
+              <p className="leading-relaxed">
+                Ask about your spending across categories, payers, groups, or
+                cycles. Pick a prompt below or type your own question.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {chat.turns.map((turn, turnIdx) =>
+          turn.role === "user" ? (
+            <div
+              key={turn.id}
+              data-testid={`quick-chat-user-turn-${turn.id}`}
+              className="flex flex-col items-end gap-1"
+            >
+              <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-on-primary sm:max-w-md">
+                {turn.content}
+              </div>
+              <Button
+                id={`quick-chat-revert-${turn.id}`}
+                data-testid="quick-chat-revert-msg"
+                type="button"
+                aria-label="Revert to this message"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  chat.revertToTurn(turn.id);
+                  queueMicrotask(() => inputRef.current?.focus());
+                }}
+                className="h-11 w-11 sm:h-7 sm:w-7 rounded-full p-0 text-outline hover:text-on-surface"
               >
-                <div className="flex items-center gap-2">
-                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  </div>
-                  <span className="text-xs font-semibold text-on-surface">
-                    LedgerSplit AI
-                  </span>
-                  {turn.responseSource === "INTERNAL" && (
-                    <span className="rounded-full bg-surface-pearl px-2 py-0.5 text-xs font-medium text-on-surface-variant">
-                      {AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE}
-                    </span>
-                  )}
-                </div>
-                {turn.data ? (
+                <RotateCcw
+                  className="h-3 w-3 shrink-0"
+                  aria-hidden="true"
+                />
+              </Button>
+            </div>
+          ) : (
+            <div
+              key={turn.id}
+              data-testid={`quick-chat-assistant-turn-${turn.id}`}
+              className="flex flex-col items-start gap-1.5"
+            >
+              <span className="text-xs font-semibold text-on-surface-variant">
+                LedgerSplit AI
+              </span>
+              {turn.data ? (
+                <div className="w-full">
                   <QuickReportAnswerCard
                     turnId={turn.id}
                     isLoading={false}
@@ -337,21 +382,51 @@ export function QuickReportChatDrawer({
                     isSaving={chat.savingTurnId === turn.id}
                     isSaved={Boolean(turn.isSaved)}
                     rejectedOffline={Boolean(turn.rejectedOffline)}
+                    isLatestClarify={turnIdx === chat.turns.length - 1}
+                    onCancelClarify={() => chat.cancelClarify(turn.id)}
                     onSelectCandidate={(label) => void chat.sendMessage(label)}
                     onSaveTemplate={() =>
                       turn.data && void chat.saveAsTemplate(turn.id, turn.data)
                     }
                     onOpenInBuilder={handleOpenInBuilder}
                   />
-                ) : (
-                  <div className="rounded-2xl border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-on-surface">
-                    {turn.content}
-                  </div>
-                )}
-              </div>
-            ),
-          )
+                </div>
+              ) : (
+                <div className="w-fit max-w-xs self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-3.5 py-2 text-sm text-on-surface sm:max-w-md">
+                  <p className="leading-relaxed">{turn.content}</p>
+                </div>
+              )}
+            </div>
+          ),
         )}
+
+        {chat.isSubmitting ? (
+          <div className="flex flex-col items-start gap-1.5">
+            <span className="text-xs font-semibold text-on-surface-variant">
+              LedgerSplit AI
+            </span>
+            <div
+              id="quick-chat-loading-status"
+              data-testid="quick-chat-loading-status"
+              role="status"
+              aria-label="LedgerSplit AI is thinking"
+              className="inline-flex w-fit items-center gap-1.5 self-start rounded-2xl rounded-bl-sm bg-surface-container-low px-4 py-3 text-outline"
+            >
+              <span
+                className="typing-dot h-1.5 w-1.5 rounded-full bg-current"
+                aria-hidden="true"
+              />
+              <span
+                className="typing-dot h-1.5 w-1.5 rounded-full bg-current"
+                aria-hidden="true"
+              />
+              <span
+                className="typing-dot h-1.5 w-1.5 rounded-full bg-current"
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+        ) : null}
         <div
           aria-hidden="true"
           data-testid="quick-chat-scroll-anchor"

@@ -5,6 +5,8 @@ import Image from "next/image";
 import {
   ArrowUp,
   RefreshCw,
+  RotateCcw,
+  Square,
 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
@@ -90,6 +92,8 @@ export interface AiBuilderChatPaneProps {
   onTitleChange: (value: string) => void;
   onChatInputChange: (value: string) => void;
   onSendMessage: (overridePrompt?: string) => void;
+  onCancelRequest?: () => void;
+  onRevertMessage?: (id: string) => void;
   onDismissAiError: () => void;
   onStartInspect?: () => void;
   onCancelDefaultBehavior?: () => void;
@@ -126,6 +130,8 @@ export function AiBuilderChatPane({
   onTitleChange,
   onChatInputChange,
   onSendMessage,
+  onCancelRequest,
+  onRevertMessage,
   onDismissAiError,
   onStartInspect,
   onCancelDefaultBehavior,
@@ -133,8 +139,10 @@ export function AiBuilderChatPane({
   onSubmitDefaultFilters,
   onReconnect,
 }: AiBuilderChatPaneProps) {
-  const lastScrolledCountRef = React.useRef<number>(messages.length);
-  const lastScrolledLoadingRef = React.useRef<boolean>(chatLoading);
+  const threadRef = React.useRef<HTMLDivElement | null>(null);
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
+  const lastScrolledCountRef = React.useRef<number>(0);
+  const lastScrolledLoadingRef = React.useRef<boolean>(false);
 
   return (
     <section
@@ -173,6 +181,7 @@ export function AiBuilderChatPane({
       </header>
 
       <div
+        ref={threadRef}
         id="ai-builder-chat-log"
         role="log"
         aria-live="polite"
@@ -260,28 +269,50 @@ export function AiBuilderChatPane({
             )}
           >
             {msg.role === "user" ? (
-              <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-on-primary">
-                {msg.previewLabel && msg.previewImageDataUrl ? (
-                  <div
-                    data-testid="ai-report-inspect-preview"
-                    className="flex flex-col gap-1.5"
+              <>
+                <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-on-primary">
+                  {msg.previewLabel && msg.previewImageDataUrl ? (
+                    <div
+                      data-testid="ai-report-inspect-preview"
+                      className="flex flex-col gap-1.5"
+                    >
+                      <Image
+                        src={msg.previewImageDataUrl}
+                        alt={msg.previewLabel}
+                        width={320}
+                        height={160}
+                        unoptimized
+                        className="h-auto max-h-40 w-full rounded-xl bg-canvas object-contain"
+                      />
+                      <span className="text-label-sm font-semibold text-on-primary">
+                        {msg.content}
+                      </span>
+                    </div>
+                  ) : (
+                    <span>{msg.content}</span>
+                  )}
+                </div>
+                {onRevertMessage ? (
+                  <Button
+                    id={`ai-builder-revert-${msg.id}`}
+                    data-testid="ai-builder-revert-msg"
+                    type="button"
+                    aria-label="Revert to this message"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      onRevertMessage(msg.id);
+                      queueMicrotask(() => inputRef.current?.focus());
+                    }}
+                    className="h-11 w-11 sm:h-7 sm:w-7 rounded-full p-0 text-outline hover:text-on-surface"
                   >
-                    <Image
-                      src={msg.previewImageDataUrl}
-                      alt={msg.previewLabel}
-                      width={320}
-                      height={160}
-                      unoptimized
-                      className="h-auto max-h-40 w-full rounded-xl bg-canvas object-contain"
+                    <RotateCcw
+                      className="h-3 w-3 shrink-0"
+                      aria-hidden="true"
                     />
-                    <span className="text-label-sm font-semibold text-on-primary">
-                      {msg.content}
-                    </span>
-                  </div>
-                ) : (
-                  <span>{msg.content}</span>
-                )}
-              </div>
+                  </Button>
+                ) : null}
+              </>
             ) : (
               <>
                 <span className="text-xs font-semibold text-on-surface-variant">
@@ -364,6 +395,7 @@ export function AiBuilderChatPane({
         )}
         <div
           aria-hidden="true"
+          data-testid="ai-builder-scroll-anchor"
           ref={(el) => {
             if (!el) return;
             const changed =
@@ -372,6 +404,10 @@ export function AiBuilderChatPane({
             if (changed) {
               lastScrolledCountRef.current = messages.length;
               lastScrolledLoadingRef.current = chatLoading;
+              const container = threadRef.current;
+              if (container) {
+                container.scrollTop = container.scrollHeight;
+              }
               if (typeof el.scrollIntoView === "function") {
                 el.scrollIntoView({ behavior: "smooth", block: "end" });
               }
@@ -483,6 +519,7 @@ export function AiBuilderChatPane({
                 className="flex items-center gap-2"
               >
                 <Input
+                  ref={inputRef}
                   id="ai-builder-chat-input"
                   data-testid="ai-builder-chat-input"
                   aria-label="Describe your report"
@@ -492,21 +529,45 @@ export function AiBuilderChatPane({
                   disabled={chatLoading}
                   containerClassName="min-w-0 flex-1"
                 />
-                <Button
-                  id="ai-builder-chat-send-btn"
-                  data-testid="ai-builder-chat-send-btn"
-                  type="submit"
-                  variant="primary-icon-circle"
-                  size="lg"
-                  aria-label="Send message"
-                  loading={chatLoading}
-                  disabled={!chatInput.trim() || chatLoading}
-                  className="shrink-0"
-                >
-                  {!chatLoading ? (
-                    <ArrowUp className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  ) : null}
-                </Button>
+                {chatLoading && onCancelRequest ? (
+                  <Button
+                    id="ai-builder-chat-stop-btn"
+                    data-testid="ai-builder-chat-stop-btn"
+                    type="button"
+                    variant="primary-icon-circle"
+                    size="lg"
+                    aria-label="Stop request"
+                    onClick={() => {
+                      onCancelRequest();
+                      queueMicrotask(() => inputRef.current?.focus());
+                    }}
+                    className="shrink-0"
+                  >
+                    <Square
+                      className="h-3.5 w-3.5 shrink-0 fill-current"
+                      aria-hidden="true"
+                    />
+                  </Button>
+                ) : (
+                  <Button
+                    id="ai-builder-chat-send-btn"
+                    data-testid="ai-builder-chat-send-btn"
+                    type="submit"
+                    variant="primary-icon-circle"
+                    size="lg"
+                    aria-label="Send message"
+                    loading={chatLoading}
+                    disabled={!chatInput.trim() || chatLoading}
+                    className="shrink-0"
+                  >
+                    {!chatLoading ? (
+                      <ArrowUp
+                        className="h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </Button>
+                )}
               </form>
             </>
           )}
