@@ -446,12 +446,12 @@ export function createLocalIntentClassifier<TIntent extends string>(
 
         const clamped = Math.min(1, Math.max(0, Number(confidence.toFixed(3))));
         if (clamped >= 0.25) {
-          scored.push({
+          scored[scored.length] = {
             intent: entry.def.id,
             confidence: clamped,
             matchedConcepts,
             ...(entry.def.chipLabel ? { chipLabel: entry.def.chipLabel } : {}),
-          });
+          };
         }
       }
 
