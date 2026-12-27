@@ -59,6 +59,8 @@ export const AI_REPORT_CLIENT_MESSAGES = {
   STILL_OFFLINE_LABEL: "Still offline",
   OFFLINE_UNRECOGNIZED_MESSAGE:
     "I couldn't understand that request while live AI is unavailable. Pick from the deterministic filters and behaviors below to update your report.",
+  OFFLINE_QUICK_CHAT_UNRECOGNIZED_MESSAGE:
+    "Live AI is unavailable right now. Try asking for total spend this month, spend by category, or spend by payer.",
   INSPECT_BANNER_TEXT:
     "Click any section of the report preview to attach it to your next message.",
   INSPECT_CANCEL_LABEL: "Cancel inspect",

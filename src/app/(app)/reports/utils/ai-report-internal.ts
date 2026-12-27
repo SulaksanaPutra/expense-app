@@ -2885,13 +2885,25 @@ export function makeInternalUnrecognizedReply(
     }
   }
 
+  const isQuickChat = options?.mode === "QUICK_CHAT";
   return {
     outcome: AI_REPORT_INTERNAL_OUTCOME.UNSUPPORTED,
-    assistantMessage: AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE,
+    assistantMessage: isQuickChat
+      ? AI_REPORT_CLIENT_MESSAGES.OFFLINE_QUICK_CHAT_UNRECOGNIZED_MESSAGE
+      : AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE,
     suggestedName: null,
     suggestedDescription: null,
     spec: null,
     clarificationCandidates: [],
+    ...(isQuickChat
+      ? {
+          quickChips: [
+            "Total spend this month",
+            "Spend by category",
+            "Spend by payer",
+          ],
+        }
+      : {}),
     optionCatalog: buildDeterministicOptionCatalog(spec, { availablePayers }),
     changeSummary: null,
   };

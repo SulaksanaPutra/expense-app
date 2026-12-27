@@ -939,6 +939,7 @@ function tryNaturalExpense(
 const HELPER_NLU_INTENT = {
   DANGER_ZONE: "DANGER_ZONE",
   REPORT_REDIRECT: "REPORT_REDIRECT",
+  LOG_EXPENSE: "LOG_EXPENSE",
 } as const;
 
 const HELPER_LOCAL_NLU = createLocalIntentClassifier([
@@ -974,6 +975,47 @@ const HELPER_LOCAL_NLU = createLocalIntentClassifier([
       ["csv", "pdf", "report", "spending", "category", "expense", "chart"],
     ],
     antiConcepts: ["delete", "remove", "add", "create", "edit"],
+  },
+  {
+    id: HELPER_NLU_INTENT.LOG_EXPENSE,
+    examples: [
+      "I paid $45 for pizza tonight, log it",
+      "record $20 lunch expense",
+      "bought coffee for $5",
+      "add a dinner bill",
+      "spent $30 on groceries",
+    ],
+    requiredConcepts: [
+      ["pay", "spend", "buy", "log", "record", "add", "enter"],
+      [
+        "dinner",
+        "lunch",
+        "breakfast",
+        "pizza",
+        "sushi",
+        "coffee",
+        "food",
+        "grocery",
+        "uber",
+        "taxi",
+        "ride",
+        "bill",
+        "meal",
+        "expense",
+      ],
+    ],
+    antiConcepts: [
+      "delete",
+      "remove",
+      "edit",
+      "update",
+      "filter",
+      "report",
+      "settlement",
+      "group",
+      "export",
+    ],
+    moneyAmountBonus: 0.15,
   },
 ]);
 
@@ -1217,6 +1259,20 @@ export function generateInternalHelperTurn(
           },
         ),
       ),
+    );
+  }
+  if (
+    helperNlu.topIntent === HELPER_NLU_INTENT.LOG_EXPENSE &&
+    helperNlu.confidence >= 0.75 &&
+    pageId === PAGE_ID.EXPENSES &&
+    !snapshot.isCycleLocked &&
+    snapshot.activeGroupStatus !== "ARCHIVED"
+  ) {
+    const partialSlots = extractPartialExpenseSlots(message, snapshot);
+    return wrapHandledResult(
+      Object.keys(partialSlots).length > 0
+        ? hydrateGuidedFlow("CREATE_EXPENSE", partialSlots, snapshot)
+        : startGuidedFlow("CREATE_EXPENSE", snapshot),
     );
   }
 

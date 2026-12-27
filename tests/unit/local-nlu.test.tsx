@@ -12,6 +12,7 @@ import {
 } from "@/app/(app)/reports/utils/ai-report-internal";
 import { generateInternalHelperTurn } from "@/components/shell/utils/ai-helper-internal";
 import {
+  AI_REPORT_CLIENT_MESSAGES,
   AI_REPORT_INTERNAL_OUTCOME,
   REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD,
@@ -143,6 +144,15 @@ describe("local-nlu integration in report and helper engines", () => {
     });
     expect(fallback.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.CLARIFY);
     expect(fallback.quickChips?.length).toBeGreaterThan(0);
+
+    const quickOfflineCopy = makeInternalUnrecognizedReply(baseSpec, [], {
+      message: "what is the weather today",
+      mode: "QUICK_CHAT",
+    });
+    expect(quickOfflineCopy.assistantMessage).toBe(
+      AI_REPORT_CLIENT_MESSAGES.OFFLINE_QUICK_CHAT_UNRECOGNIZED_MESSAGE,
+    );
+    expect(quickOfflineCopy.quickChips?.length).toBeGreaterThan(0);
   });
 
   it("catches typo-tolerant danger-zone refusals and report redirects in AI Helper", () => {
@@ -175,5 +185,22 @@ describe("local-nlu integration in report and helper engines", () => {
     expect(redirect.result.reply.redirectProposal?.targetPath).toContain(
       "/reports",
     );
+
+    const expensesLog = generateInternalHelperTurn(
+      {
+        message: "I paid $45 for pizza tonight, log it",
+        pageSnapshot: {
+          ...snapshot,
+          pageId: "expenses" as const,
+          pathname: "/expenses",
+          activeGroupId: "11111111-1111-4111-8111-111111111111",
+          activeGroupName: "Apt 4B",
+        },
+        history: [],
+      },
+      null,
+    );
+    expect(expensesLog.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+    expect(expensesLog.result.nextSession?.action).toBe("CREATE_EXPENSE");
   });
 });
