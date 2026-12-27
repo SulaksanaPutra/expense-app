@@ -100,7 +100,7 @@ function RecordSettlementModalInner({
       closeOnBackdropClick={!state.isSubmitting}
       closeOnEscape={!state.isSubmitting}
       footer={
-        <>
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:justify-end">
           <Button
             id="settlement-modal-cancel-btn"
             type="button"
@@ -109,6 +109,7 @@ function RecordSettlementModalInner({
             aria-label="Cancel"
             disabled={state.isSubmitting}
             onClick={onClose}
+            className="h-11 w-full sm:h-9 sm:w-auto"
           >
             Cancel
           </Button>
@@ -123,6 +124,7 @@ function RecordSettlementModalInner({
               disabled={isSubmitDisabled}
               leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
               aria-label="Mark as Paid (Pending Confirmation)"
+              className="h-11 w-full sm:h-9 sm:w-auto"
             >
               Mark as Paid (Pending Confirmation)
             </Button>
@@ -137,11 +139,12 @@ function RecordSettlementModalInner({
               disabled={isSubmitDisabled}
               leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
               aria-label="Mark as Settled"
+              className="h-11 w-full sm:h-9 sm:w-auto"
             >
               Mark as Settled
             </Button>
           )}
-        </>
+        </div>
       }
     >
       <form

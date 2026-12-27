@@ -71,7 +71,7 @@ export function ExpensesCategoryOverflowMenu({
       );
       (checkedItem ?? firstItem)?.focus();
 
-      const handlePointerDown = (event: MouseEvent) => {
+      const handlePointerDown = (event: PointerEvent) => {
         const target = event.target as Node | null;
         if (!target) return;
         if (moreMenuRef.current?.contains(target)) return;
@@ -108,12 +108,12 @@ export function ExpensesCategoryOverflowMenu({
       const handleReposition = () => {
         computeCoords();
       };
-      document.addEventListener("mousedown", handlePointerDown);
+      document.addEventListener("pointerdown", handlePointerDown);
       document.addEventListener("keydown", handleKeyDown);
       window.addEventListener("resize", handleReposition);
       window.addEventListener("scroll", handleReposition, true);
       return () => {
-        document.removeEventListener("mousedown", handlePointerDown);
+        document.removeEventListener("pointerdown", handlePointerDown);
         document.removeEventListener("keydown", handleKeyDown);
         window.removeEventListener("resize", handleReposition);
         window.removeEventListener("scroll", handleReposition, true);
@@ -151,7 +151,7 @@ export function ExpensesCategoryOverflowMenu({
               setMoreMenuOpen(false);
             }}
             className={cn(
-              "flex w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-left text-xs font-medium motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+              "flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-left text-xs font-medium motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 sm:min-h-8 sm:py-1.5",
               isSelected
                 ? "bg-primary/10 text-primary hover:bg-primary/15"
                 : "text-on-surface hover:bg-surface-pearl",

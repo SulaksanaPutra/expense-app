@@ -3,6 +3,7 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import type { ListExpensesRequest } from "@/dto/expenses";
+import type { SelectOptionProps } from "@/components/ui/select";
 
 import * as React from "react";
 import { Pagination } from "@/components/ui/pagination";
@@ -30,6 +31,7 @@ const MOBILE_QUICK_CATEGORIES = [
 export interface ExpensesMobileListProps {
   isLoading?: boolean;
   kpi: ReturnType<typeof computeExpensesKpiSummary>;
+  activeCycle: string;
   cycleShortLabel: string;
   cycleLabel: string;
   activeGroupName?: string | null;
@@ -71,6 +73,7 @@ export interface ExpensesMobileListProps {
   pageSize: number;
   settleableDebts: GroupDebtResource[];
   onCategoryChange: (cat: string) => void;
+  onCycleChange: (nextCycle: string) => void;
   onOwnershipChange: (nextOwnership: string) => void;
   onStatusChange: (nextStatus: string) => void;
   onSortChange: (nextSort: string) => void;
@@ -90,6 +93,7 @@ export interface ExpensesMobileListProps {
 export function ExpensesMobileList({
   isLoading = false,
   kpi,
+  activeCycle,
   cycleShortLabel,
   cycleLabel,
   activeGroupName = null,
@@ -112,6 +116,7 @@ export function ExpensesMobileList({
   pageSize,
   settleableDebts,
   onCategoryChange,
+  onCycleChange,
   onOwnershipChange,
   onStatusChange,
   onSortChange,
@@ -152,7 +157,7 @@ export function ExpensesMobileList({
         ? "text-danger"
         : "text-outline";
 
-  const categoryChips = React.useMemo(() => {
+  const categoryOptions = React.useMemo<SelectOptionProps[]>(() => {
     const list: string[] = [...MOBILE_QUICK_CATEGORIES];
     const seen = new Set(list.map((c) => c.toLowerCase()));
     for (const exp of cycleScopedExpenses) {
@@ -173,10 +178,14 @@ export function ExpensesMobileList({
     ) {
       list.push(selectedCategory);
     }
-    return list;
+    return [
+      { value: "all", label: "All" },
+      ...list.map((cat) => ({ value: cat, label: cat })),
+    ];
   }, [cycleScopedExpenses, selectedCategory]);
 
   const activeFilterCount =
+    (selectedCategory !== "all" ? 1 : 0) +
     (ownershipFilter !== "all" ? 1 : 0) +
     (statusFilter !== "all" ? 1 : 0) +
     (sortBy !== "date-desc" ? 1 : 0);
@@ -229,11 +238,9 @@ export function ExpensesMobileList({
         netDisplay={netDisplay}
         netColorClass={netColorClass}
         activeFilterCount={activeFilterCount}
-        selectedCategory={selectedCategory}
-        categoryChips={categoryChips}
         searchQuery={searchQuery}
         onOpenFilterDialog={() => setFilterDialogOpen(true)}
-        onCategoryChange={onCategoryChange}
+        onAddExpense={onOpenAddExpense}
         onClearSearch={onClearSearch}
       />
 
@@ -322,12 +329,18 @@ export function ExpensesMobileList({
       )}
 
       <ExpensesMobileDialogs
+        activeCycle={activeCycle}
+        cycleShortLabel={cycleShortLabel}
         cycleLabel={cycleLabel}
         filterDialogOpen={filterDialogOpen}
         onCloseFilterDialog={() => setFilterDialogOpen(false)}
+        selectedCategory={selectedCategory}
+        categoryOptions={categoryOptions}
         ownershipFilter={ownershipFilter}
         statusFilter={statusFilter}
         sortBy={sortBy}
+        onCategoryChange={onCategoryChange}
+        onCycleChange={onCycleChange}
         onOwnershipChange={onOwnershipChange}
         onStatusChange={onStatusChange}
         onSortChange={onSortChange}

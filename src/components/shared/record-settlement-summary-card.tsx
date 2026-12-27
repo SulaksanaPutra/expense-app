@@ -84,7 +84,7 @@ export function RecordSettlementSummaryCard({
             variant="ghost"
             size="sm"
             onClick={onUseFullBalance}
-            className="h-6 px-2 text-label-sm font-medium text-primary"
+            className="min-h-11 px-2 text-label-sm font-medium text-primary sm:min-h-7"
           >
             Use full balance
           </Button>
@@ -162,7 +162,7 @@ export function SettlementLogAndLinkBox({
           target={
             paymentDeepLink.href.startsWith("https://") ? "_blank" : undefined
           }
-          className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-pill border border-hairline bg-canvas px-3 py-1.5 text-xs font-medium text-primary hover:bg-canvas-parchment focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-pill border border-hairline bg-canvas px-3 py-1.5 text-xs font-medium text-primary hover:bg-canvas-parchment focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 sm:min-h-7"
         >
           <span>{paymentDeepLink.label}</span>
           <ExternalLink className="h-3 w-3" aria-hidden="true" />

@@ -109,7 +109,7 @@ export function MultiSelectMenu({
                 }}
                 onClick={() => onToggleOption(option)}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-sm px-3 py-2 text-body-sm transition-colors motion-reduce:transition-none",
+                  "flex min-h-11 sm:min-h-9 items-center gap-2.5 rounded-sm px-3 py-2 text-body-sm transition-colors motion-reduce:transition-none",
                   option.disabled
                     ? "cursor-not-allowed opacity-45"
                     : "cursor-pointer",

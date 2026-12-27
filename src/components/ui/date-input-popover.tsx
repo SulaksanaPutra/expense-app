@@ -49,7 +49,7 @@ export function DateInputCalendarPopover({
       style={popoverStyle ?? undefined}
       className={cn(
         "motion-popover-in overflow-y-auto rounded-card border border-hairline bg-canvas p-3.5 shadow-xl",
-        popoverStyle ? "z-60" : "absolute right-0 top-full z-50 mt-2 w-72",
+        popoverStyle ? "z-60 inspect-banner-max-w max-w-full" : "absolute right-0 top-full z-50 mt-2 w-72 inspect-banner-max-w max-w-full",
       )}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -58,7 +58,7 @@ export function DateInputCalendarPopover({
           type="button"
           aria-label="Previous month"
           onClick={() => onShiftMonth(-1)}
-          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+          className="inline-flex h-11 w-11 sm:h-8 sm:w-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -70,7 +70,7 @@ export function DateInputCalendarPopover({
           type="button"
           aria-label="Next month"
           onClick={() => onShiftMonth(1)}
-          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+          className="inline-flex h-11 w-11 sm:h-8 sm:w-8 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
         >
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -90,7 +90,7 @@ export function DateInputCalendarPopover({
       <div className="grid grid-cols-7 gap-0.5">
         {calendarDays.map((cell, idx) => {
           if (!cell) {
-            return <span key={`empty-${idx}`} className="h-8 w-8" />;
+            return <span key={`empty-${idx}`} className="h-9 w-9" />;
           }
           const isSelected = cell.iso === value;
           const isToday = cell.iso === todayIso;
@@ -105,7 +105,7 @@ export function DateInputCalendarPopover({
               aria-pressed={isSelected}
               onClick={() => onSelectDate(cell.iso)}
               className={cn(
-                "inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-medium tabular-nums transition-colors",
+                "inline-flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium tabular-nums transition-colors",
                 "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
                 isSelected
                   ? "bg-primary font-semibold text-on-primary"

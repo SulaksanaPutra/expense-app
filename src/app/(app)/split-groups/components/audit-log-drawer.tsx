@@ -147,8 +147,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
       open={open}
       onClose={onClose}
       title={`Audit Log · ${group.name}`}
-      aria-label={`Audit Log · ${group.name}`}
-      description="Chronological record of group expenses, split edits, and settlements."
+      ariaDescribedBy="audit-log-description"
       size="lg"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
@@ -181,8 +180,14 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
         </div>
       }
     >
-      <div data-testid="audit-log-drawer" className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div data-testid="audit-log-drawer" className="flex flex-col gap-2.5 sm:gap-4">
+        <p
+          id="audit-log-description"
+          className="line-clamp-2 text-body-sm leading-relaxed text-on-surface-variant sm:line-clamp-none"
+        >
+          Chronological record of group expenses, split edits, and settlements.
+        </p>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <SegmentedControl
             id="audit-log-filter-tabs"
             idPrefix="audit-log-filter-tabs"

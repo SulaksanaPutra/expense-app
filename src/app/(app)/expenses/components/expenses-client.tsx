@@ -168,6 +168,21 @@ export function ExpensesClient({
     shellUser,
   });
 
+  const handleCycleChange = React.useCallback(
+    (nextCycle: string) => {
+      const pathname =
+        typeof window !== "undefined" ? window.location.pathname : "/expenses";
+      const baseSearch =
+        typeof window !== "undefined" ? window.location.search : "";
+      const nextParams = new URLSearchParams(baseSearch);
+      nextParams.set("cycle", nextCycle);
+      nextParams.delete("page");
+      const qs = nextParams.toString();
+      ctrl.router.push(qs ? `${pathname}?${qs}` : pathname);
+    },
+    [ctrl.router],
+  );
+
   const totalFilteredItems =
     ledger.pagination?.totalItems ?? ledger.expenses.length;
   const totalPages =
@@ -321,6 +336,8 @@ export function ExpensesClient({
       {!isDesktop ? (
         <ExpensesMobileList
           {...sharedViewProps}
+          activeCycle={cycle}
+          onCycleChange={handleCycleChange}
           cycleScopedExpenses={ledger.expenses}
         />
       ) : (

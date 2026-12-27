@@ -165,26 +165,29 @@ export function QuickReportChatDrawer({
       bodyClassName="bg-surface-pearl"
       footer={
         <div className="flex w-full flex-col gap-2.5">
-          <div
-            data-testid="quick-chat-suggestion-chips"
-            className="flex flex-wrap gap-1.5"
-          >
-            {QUICK_SUGGESTION_PROMPTS.map((prompt, index) => (
-              <Button
-                key={prompt}
-                id={`quick-chat-suggestion-${index}`}
-                data-testid={`quick-chat-suggestion-${index}`}
-                type="button"
-                variant="secondary"
-                size="sm"
-                aria-label={prompt}
-                disabled={chat.isSubmitting}
-                onClick={() => void chat.sendMessage(prompt)}
-              >
-                {prompt}
-              </Button>
-            ))}
-          </div>
+          {chat.turns.length === 0 && (
+            <div
+              data-testid="quick-chat-suggestion-chips"
+              className="flex flex-nowrap gap-1.5 overflow-x-auto scrollbar-none"
+            >
+              {QUICK_SUGGESTION_PROMPTS.map((prompt, index) => (
+                <Button
+                  key={prompt}
+                  id={`quick-chat-suggestion-${index}`}
+                  data-testid={`quick-chat-suggestion-${index}`}
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label={prompt}
+                  disabled={chat.isSubmitting}
+                  onClick={() => void chat.sendMessage(prompt)}
+                  className="shrink-0"
+                >
+                  {prompt}
+                </Button>
+              ))}
+            </div>
+          )}
 
           <form
             id="quick-chat-composer-form"
@@ -231,19 +234,19 @@ export function QuickReportChatDrawer({
         {chat.fallbackReason && (
           <div
             data-testid="quick-report-chat-offline-notice"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-on-surface"
           >
             <div className="flex items-center gap-2">
               <span className="font-medium">
                 {AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_OFFLINE_LABEL}
               </span>
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+              <span className="rounded-full bg-warning/20 px-2 py-0.5 text-xs font-semibold text-on-surface">
                 {AI_REPORT_CLIENT_MESSAGES.INTERNAL_MODE_BADGE}
               </span>
               {chat.reconnectFeedback && (
                 <span
                   data-testid="quick-report-chat-reconnect-feedback"
-                  className="text-amber-800"
+                  className="text-on-surface-variant"
                 >
                   {chat.reconnectFeedback}
                 </span>

@@ -3,7 +3,6 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 import type { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 
-import * as React from "react";
 import {
   ArrowUpRight,
   Receipt,
@@ -12,7 +11,6 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { cn } from "@/utils/cn";
@@ -45,8 +43,6 @@ export interface DashboardKpiRowProps {
   hasAutoSettleGroup?: boolean;
 }
 
-const KPI_COUNT = 3;
-
 export function DashboardKpiRow({
   kpi,
   activeLedgerGroup,
@@ -56,47 +52,19 @@ export function DashboardKpiRow({
   hasAutoSettleGroup = true,
 }: DashboardKpiRowProps) {
   const netSettlementCents = kpi.netSettlementCents;
-  const [activeIndex, setActiveIndex] = React.useState(0);
-  const touchStartXRef = React.useRef<number | null>(null);
-
-  const handleNextKpi = () => setActiveIndex((prev) => (prev + 1) % KPI_COUNT);
-
-  const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    touchStartXRef.current = e.touches[0]?.clientX ?? null;
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
-    const startX = touchStartXRef.current;
-    touchStartXRef.current = null;
-    const endX = e.changedTouches[0]?.clientX ?? null;
-    if (startX === null || endX === null) return;
-    const deltaX = endX - startX;
-    if (Math.abs(deltaX) < 40) return;
-    setActiveIndex((prev) =>
-      deltaX < 0 ? (prev + 1) % KPI_COUNT : (prev - 1 + KPI_COUNT) % KPI_COUNT,
-    );
-  };
-
   const groupLabel = `${scopedGroupsCount} ${scopedGroupsCount === 1 ? "group" : "groups"}`;
 
   return (
     <section
-      aria-label="Key metrics carousel"
+      aria-label="Key metrics"
       data-tour="dashboard-kpis"
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      className="motion-page-reveal grid grid-cols-1 gap-6 lg:grid-cols-3"
+      className="motion-page-reveal grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6"
     >
       <Card
         variant="kpi"
         padding="md"
         data-testid="kpi-net-settlement-balance"
-        className={cn(
-          "flex-col justify-between gap-3.5 border-primary/25 bg-surface-container-lowest ring-1 ring-primary/10 shadow-xs lg:gap-4 lg:bg-canvas",
-          activeIndex === 0
-            ? "flex motion-panel-swap lg:animate-none"
-            : "hidden lg:flex",
-        )}
+        className="flex flex-col justify-between gap-3.5 border-primary/25 bg-surface-container-lowest ring-1 ring-primary/10 shadow-xs lg:gap-4 lg:bg-canvas"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5">
@@ -200,12 +168,7 @@ export function DashboardKpiRow({
         variant="kpi"
         padding="md"
         data-testid="kpi-total-spent"
-        className={cn(
-          "flex-col justify-between gap-3.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas",
-          activeIndex === 1
-            ? "flex motion-panel-swap lg:animate-none"
-            : "hidden lg:flex",
-        )}
+        className="flex flex-col justify-between gap-3.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
@@ -284,12 +247,7 @@ export function DashboardKpiRow({
         variant="kpi"
         padding="md"
         data-testid="kpi-you-owe"
-        className={cn(
-          "flex-col justify-between gap-3.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas",
-          activeIndex === 2
-            ? "flex motion-panel-swap lg:animate-none"
-            : "hidden lg:flex",
-        )}
+        className="hidden flex-col justify-between gap-3.5 bg-surface-container-lowest lg:flex lg:gap-4 lg:bg-canvas"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
@@ -346,45 +304,6 @@ export function DashboardKpiRow({
           </span>
         </div>
       </Card>
-
-      <div className="flex items-center justify-between rounded-card border border-hairline bg-surface-container-lowest px-4 py-2.5 lg:hidden">
-        <div className="flex items-center gap-1.5">
-          {[0, 1, 2].map((dotIdx) => (
-            <Button
-              key={dotIdx}
-              id={`dashboard-kpi-dot-${dotIdx}`}
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label={`Show KPI ${dotIdx + 1} of ${KPI_COUNT}`}
-              aria-pressed={activeIndex === dotIdx}
-              onClick={() => setActiveIndex(dotIdx)}
-              className="h-6 min-h-6 min-w-6 px-0.5 py-0 hover:bg-transparent"
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "block h-1.5 rounded-pill transition-all motion-reduce:transition-none",
-                  activeIndex === dotIdx
-                    ? "w-5 bg-primary"
-                    : "w-1.5 bg-surface-dim",
-                )}
-              />
-            </Button>
-          ))}
-        </div>
-        <Button
-          id="dashboard-kpi-next-btn"
-          type="button"
-          variant="ghost"
-          size="sm"
-          data-testid="mobile-next-kpi-btn"
-          onClick={handleNextKpi}
-          className="h-auto px-1 py-0.5 text-xs font-semibold text-primary hover:bg-transparent hover:text-primary-focus"
-        >
-          Next KPI <span aria-hidden="true">→</span>
-        </Button>
-      </div>
     </section>
   );
 }

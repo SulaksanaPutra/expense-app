@@ -69,11 +69,12 @@ export function EditRatiosModal({
       closeOnEscape={!form.isSubmitting}
       footer={
         form.isAdmin ? (
-          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-end">
             <Button
               id="edit-ratios-cancel-btn"
               type="button"
               variant="secondary"
+              size="lg"
               onClick={form.handleClose}
               disabled={form.isSubmitting}
               className="w-full sm:w-auto"
@@ -85,6 +86,7 @@ export function EditRatiosModal({
               type="submit"
               form={formId}
               variant="primary"
+              size="lg"
               loading={form.isSubmitting}
               disabled={
                 (form.isPercentageMode && !form.isCustomBalanced) ||

@@ -146,29 +146,43 @@ Every `(app)` screen MUST render the exact static App Shell below without adding
 
 - **Fixed Left Sidebar (`w-[248px]`, `h-screen fixed left-0 top-0`, `bg-surface-container-lowest` `#ffffff`, `border-r border-outline-variant/60`, `p-4 flex flex-col justify-between z-30`):**
   - **Brand Header (`flex items-center gap-2.5 px-2 py-1`):** `28x28px` (`w-7 h-7 rounded-lg bg-primary-container text-on-primary shadow-sm`) with `account_balance_wallet` icon (`18px`) + `"LedgerSplit"` (`headline-md` `17px`). **No** extra `"SHARED"` badge or subtitle.
-  - **Primary Nav (`flex flex-col gap-1`, exactly 4 pill links `h-10 px-3.5 rounded-full`):**
+  - **Primary Nav (`flex flex-col gap-1`, 5 pill links `h-10 px-3.5 rounded-full`):**
     1. `grid_view` (`20px`) + `"Dashboard"`
     2. `receipt_long` (`20px`) + `"Expenses"`
-    3. `group` (`20px`) + `"Split Groups"` + right-aligned count pill `"4"` (`bg-surface-container-low text-on-surface-variant text-[11px] px-2 py-0.5 rounded-full border border-outline-variant/60`)
-    4. `settings` (`20px`) + `"Settings"`
+    3. `group` (`20px`) + `"Split Groups"` + right-aligned count pill (`bg-surface-container-low text-on-surface-variant text-label-sm px-2 py-0.5 rounded-full border border-outline-variant/60`)
+    4. `bar_chart` (`20px`) + `"Reports"`
+    5. `settings` (`20px`) + `"Settings"`
     - _Active state:_ `bg-primary-container text-on-primary font-headline-sm`; _Inactive:_ `text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-body-md`.
   - **Sidebar Footer (`flex flex-col`):**
-    - **`ACTIVE GROUP` Sub-Card (`bg-surface-container-low border border-outline-variant/60 rounded-[14px] p-3 mb-2`):**
+    - **`ACTIVE GROUP` Sub-Card (`bg-surface-container-low border border-outline-variant/60 rounded-panel p-3 mb-2`):**
       - Row 1: `"ACTIVE GROUP"` (`label-sm uppercase text-outline tracking-wider mb-2`)
-      - Row 2 (`flex items-center justify-between mb-3`): `"All Groups"` (`headline-sm text-on-surface`) on left + `"18 splits"` pill (`bg-surface-container-lowest border border-outline-variant/60 text-primary-container label-sm px-2 py-0.5 rounded-full`) on right
-      - Row 3 (`flex items-center -space-x-2`): 2-avatar stack (`w-6 h-6 rounded-full ring-2 ring-surface-container-lowest text-[11px] font-bold`): `MK` (`bg-secondary text-on-secondary`) and `AL` (`bg-tertiary-container text-on-tertiary`)
+      - Row 2 (`flex items-center justify-between mb-3`): `"All Groups"` (`headline-sm text-on-surface`) on left + `"N splits"` pill (`bg-surface-container-lowest border border-outline-variant/60 text-primary-container label-sm px-2 py-0.5 rounded-full`) on right
+      - Row 3 (`flex items-center -space-x-2`): 2-avatar stack (`w-6 h-6 rounded-full ring-2 ring-surface-container-lowest text-label-sm font-bold`)
     - **Collapse Button:** `h-9 w-full rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface body-sm flex items-center justify-center gap-2` with `keyboard_double_arrow_left` (`18px`) + `"Collapse Sidebar"`.
 
-- **Sticky TopBar (`fixed top-0 left-[248px] right-0 h-16 bg-surface-container-lowest/85 backdrop-blur-md border-b border-outline-variant/60 px-8 flex items-center justify-between z-20`):**
+- **Sticky Desktop TopBar (`>= 1024px`, `h-16 bg-surface-container-lowest/85 backdrop-blur-md border-b border-outline-variant/60 px-8 flex items-center justify-between z-20`):**
   - **Left:** Billing cycle pill (`rounded-full border border-outline-variant/60 bg-surface-container-lowest h-9 px-3 flex items-center gap-2 headline-sm shadow-sm`): `chevron_left` (`18px`) + `"November 2026"` + `chevron_right` (`18px`).
   - **Right (`flex items-center gap-3`):**
-    1. Search bar: `h-9 w-64 rounded-full border border-outline-variant/60 bg-surface-container-low pl-9 pr-12 body-sm` with `search` icon (`18px`), placeholder `"Search transactions..."`, and right `⌘K` kbd badge (`border border-outline-variant/60 bg-surface-container-lowest rounded px-1`).
-    2. Notification bell: `w-9 h-9 rounded-full border border-outline-variant/60 bg-surface-container-lowest` with `notifications` icon (`20px`) and `w-2 h-2 rounded-full bg-error ring-2 ring-surface-container-lowest` dot.
+    1. Search bar: `h-9 w-64 rounded-full border border-outline-variant/60 bg-surface-container-low pl-9 pr-12 body-sm` with `search` icon (`18px`), placeholder `"Search transactions..."`, and right `⌘K` kbd badge.
+    2. Notification bell: `w-9 h-9 rounded-full border border-outline-variant/60 bg-surface-container-lowest` with `notifications` icon and unread dot.
     3. Primary CTA: `h-9 px-4 rounded-full bg-primary-container hover:bg-secondary-container text-on-primary headline-sm flex items-center gap-1.5 shadow-sm` with `add` (`18px`) + `"Add Expense"`.
-    4. User avatar: `w-9 h-9 rounded-full bg-primary-container text-on-primary headline-sm flex items-center justify-center` with `"JD"`.
+    4. User avatar: `w-9 h-9 rounded-full bg-primary-container text-on-primary headline-sm flex items-center justify-center` with user initials (`DA` / `JD`).
+
+- **Mobile Shell (`< 1024px` — Drawer-First, Zero Bottom Bar):**
+  - **Mobile Bottom Navigation:** **Removed.** No `MobileBottomNav` and no `pb-24` spacer padding on `<main>`.
+  - **Streamlined Mobile TopBar (`h-14 px-3`):**
+    1. **Left:** Hamburger menu button (`Menu` icon, `w-9 h-9 rounded-full border border-hairline`) opening `MobileDrawer`.
+    2. **Center:** Full-width pill search trigger (`h-9 flex-1 rounded-full bg-surface-container-low border border-outline-variant/60`) with `Search` icon and `"Search transactions..."`.
+    3. **Right:** Notification bell + User avatar (`DA` / initials).
+  - **Slide-Out `MobileDrawer`:**
+    - **Header:** `LedgerSplit` logo mark + title and close (`×`) button.
+    - **Nav items:** `Dashboard`, `Expenses`, `Split Groups` (with live active group count badge), `Reports`, `Settings`, and `Ask Helper` (closes drawer and opens `FloatingAiHelper`).
+    - **Pinned Footer Card:** `ACTIVE GROUP` header + split count badge + `All Groups` selector dropdown (`?group=<id|all>`).
+  - **Floating AI Helper Launcher:** Desktop-only (`hidden lg:inline-flex`); on mobile, opened exclusively from `MobileDrawer` → `Ask Helper`.
+  - **Mobile Feature Adaptations:** Simplified mobile `Dashboard` layout; `Expenses` mobile `+ Add Expense` CTA and Filter modal (`Category` & billing cycle); mobile 3-step `Add Expense` modal with empty-group gate.
 
 - **Standardized `<PageHeader />` (`max-w-7xl`):**
-  - Left: Optional uppercase eyebrow (`#0066cc`), `<h1>` + inline `LiveSyncPill` / cycle badge, 1-line subtitle (`#5c616d`)
+  - Left: Optional uppercase eyebrow (`#0066cc`), `<h1>`, 1-line subtitle (`#5c616d`)
   - Right: Page-specific `Select`, `SegmentedControl`, and `Button` actions (`whitespace-nowrap`)
 
 ## 4. Standardized UI Components & Variants
@@ -203,7 +217,7 @@ Every `(app)` screen MUST render the exact static App Shell below without adding
 
 1. Zero raw `<button>`, `<input>`, `<select>`, or `<dialog>` elements in `(app)` pages or modals.
 2. Replace ad-hoc inline hexes (`#248a3d`, `#ff3b30`, `#22c55e`) with `Badge` tones or semantic Tailwind classes; keep `#0066cc` for primary accent.
-3. All `LiveSyncPill` and `<h1>` headers must follow the unified `<PageHeader />` contract.
+3. All `<h1>` headers must follow the unified `<PageHeader />` contract.
 
 ## 6. Contextual Onboarding & Modal Top-Layer Spotlight System
 

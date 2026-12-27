@@ -1,13 +1,12 @@
 "use client";
 
-import { formatShortMonth } from "@/utils/date";
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Lightbulb,
+  Menu,
   Plus,
   Search,
 } from "lucide-react";
@@ -17,7 +16,6 @@ import { useToast } from "@/components/ui/toast";
 import { AddEditExpenseModal } from "@/components/shared/add-edit-expense-modal";
 import { getRouteTourScope } from "@/components/shared/utils/tour-steps";
 import { useOnboarding } from "@/components/shared/onboarding-context";
-import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import {
   formatCycleLabel,
@@ -63,16 +61,6 @@ function getCyclePickerOptions(
   );
 }
 
-function formatCompactCycleLabel(cycle: string): string {
-  const safe = parseCycleParam(cycle);
-  const [yearStr, monthStr] = safe.split("-");
-  const year = Number.parseInt(yearStr, 10);
-  const monthIdx = Number.parseInt(monthStr, 10) - 1;
-  const date = new Date(Date.UTC(year, monthIdx, 1));
-  const month = formatShortMonth(date);
-  return `${month} '${String(year).slice(-2)}`;
-}
-
 export interface TopBarProps {
   mobileMenuButtonRef?: React.RefObject<HTMLButtonElement | null>;
 }
@@ -83,7 +71,6 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
     pathname,
     groups,
     activeGroupId,
-    activeGroup,
     cycle,
     user,
     updateReceiptStorageUsedBytes,
@@ -141,81 +128,40 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
         ref={headerRefCallback}
         className="sticky top-0 z-30 border-b border-hairline bg-surface-container-lowest lg:z-20 lg:border-outline-variant/60 lg:bg-surface-container-lowest/85 lg:backdrop-blur-md"
       >
-        <div className="flex h-14 w-full items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-3.5 lg:h-16 lg:gap-3 lg:px-8">
-          <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-1.5 lg:hidden">
+        <div className="flex h-14 w-full items-center justify-between gap-2 px-3 lg:h-16 lg:gap-3 lg:px-8">
+          <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
             <Button
               id="topbar-mobile-menu-button"
               ref={mobileMenuButtonRef}
               type="button"
-              variant="secondary"
+              variant="icon-circle"
               size="sm"
-              aria-label={`${activeGroup ? activeGroup.name : "All Groups"} — Open navigation and group switcher`}
+              aria-label="Open navigation menu"
               aria-expanded={mobileDrawerOpen}
               aria-controls="mobile-nav-drawer"
               onClick={() => setMobileDrawerOpen(true)}
-              className={cn(
-                "h-9 min-w-0 gap-1 bg-surface-container-lowest px-2 text-xs font-semibold text-on-surface sm:max-w-44 sm:gap-1.5 sm:px-2.5",
-                activeGroup ? "max-w-36 shrink" : "max-w-36 shrink-0",
-              )}
+              className="h-11 w-11 min-h-11 min-w-11 sm:h-9 sm:w-9 sm:min-h-9 sm:min-w-9 shrink-0 border-hairline bg-surface-container-lowest px-0 py-0 text-on-surface-variant"
             >
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
-              />
-              <span className="truncate">
-                {activeGroup ? activeGroup.name : "All Groups"}
-              </span>
-              <ChevronDown
-                className="h-3.5 w-3.5 shrink-0 text-outline"
+              <Menu className="h-4.5 w-4.5" strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+
+            <Button
+              id="topbar-mobile-search-trigger-button"
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label="Search transactions"
+              aria-haspopup="dialog"
+              onClick={() => setSearchOpen(true)}
+              className="h-11 sm:h-9 min-w-0 flex-1 justify-start gap-2 rounded-full border-outline-variant/60 bg-surface-container-low px-3 text-body-sm font-normal text-outline hover:border-outline/40 hover:bg-surface-container-lowest hover:text-on-surface"
+            >
+              <Search
+                className="h-4 w-4 shrink-0 text-outline"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
+              <span className="truncate">Search transactions...</span>
             </Button>
-
-            {!isDesktop && !isSettingsRoute && (
-              <div
-                role="group"
-                aria-label="Billing cycle picker"
-                className="inline-flex h-9 shrink-0 items-center gap-0 rounded-pill border border-hairline bg-surface-container-lowest px-0.5 text-xs font-medium text-on-surface-variant tabular-nums"
-              >
-                <Button
-                  id="topbar-mobile-prev-cycle-button"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Previous billing cycle"
-                  onClick={() => stepCycle(-1)}
-                  className="h-9 w-8 min-h-9 min-w-8 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface sm:w-9 sm:min-w-9"
-                >
-                  <ChevronLeft
-                    className="h-3.5 w-3.5 shrink-0"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </Button>
-                <span
-                  key={cycle}
-                  className="motion-month-swap whitespace-nowrap px-0.5 text-label-sm font-semibold tracking-tight text-on-surface"
-                >
-                  {formatCompactCycleLabel(cycle)}
-                </span>
-                <Button
-                  id="topbar-mobile-next-cycle-button"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Next billing cycle"
-                  onClick={() => stepCycle(1)}
-                  className="h-9 w-8 min-h-9 min-w-8 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface sm:w-9 sm:min-w-9"
-                >
-                  <ChevronRight
-                    className="h-3.5 w-3.5 shrink-0"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </Button>
-              </div>
-            )}
           </div>
 
           {isDesktop &&
@@ -279,7 +225,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               </div>
             ))}
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:gap-3">
             <Button
               id="topbar-search-trigger-button"
               type="button"
@@ -301,23 +247,6 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               <kbd className="rounded border border-outline-variant/60 bg-surface-container-lowest px-1.5 py-0.5 font-sans text-label-sm font-medium text-outline">
                 ⌘K
               </kbd>
-            </Button>
-
-            <Button
-              id="topbar-mobile-search-trigger-button"
-              type="button"
-              variant="icon-circle"
-              size="sm"
-              aria-label="Search expenses and groups"
-              aria-haspopup="dialog"
-              onClick={() => setSearchOpen(true)}
-              className="h-9 w-9 min-h-9 min-w-9 px-0 py-0 border-hairline bg-surface-container-lowest text-on-surface-variant lg:hidden"
-            >
-              <Search
-                className="h-4 w-4"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
             </Button>
 
             {routeTourScope && (

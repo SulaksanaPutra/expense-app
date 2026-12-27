@@ -132,25 +132,27 @@ export function ReportViewerClient({
           </div>
 
           <div data-tour="report-viewer-actions" className="flex flex-wrap items-center gap-2.5 lg:shrink-0 lg:flex-nowrap">
-            <Button
-              id="report-viewer-edit-ai-btn"
-              data-testid="report-viewer-edit-ai-btn"
-              type="button"
-              variant="secondary"
-              size="md"
-              leftIcon={
-                <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-              }
-              onClick={() => {
-                if (onEditWithAi) {
-                  onEditWithAi(template);
-                } else {
-                  setEditModalOpen(true);
+            <div className="hidden lg:inline-flex">
+              <Button
+                id="report-viewer-edit-ai-btn"
+                data-testid="report-viewer-edit-ai-btn"
+                type="button"
+                variant="secondary"
+                size="md"
+                leftIcon={
+                  <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
                 }
-              }}
-            >
-              Edit with AI
-            </Button>
+                onClick={() => {
+                  if (onEditWithAi) {
+                    onEditWithAi(template);
+                  } else {
+                    setEditModalOpen(true);
+                  }
+                }}
+              >
+                Edit with AI
+              </Button>
+            </div>
             <Button
               id="report-viewer-export-csv-btn"
               data-testid="report-viewer-export-csv-btn"

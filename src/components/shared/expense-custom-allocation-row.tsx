@@ -67,7 +67,7 @@ export function ExpenseCustomAllocationRow({
     <div
       data-testid={`split-member-row-${member.id}`}
       className={cn(
-        "flex items-center justify-between gap-3 border-l-2 px-3 py-2.5 transition-colors",
+        "flex flex-col items-stretch justify-between gap-2.5 border-l-2 px-3 py-2.5 transition-colors sm:flex-row sm:items-center sm:gap-3",
         isIncluded
           ? "border-l-primary bg-primary/5"
           : "border-l-transparent bg-surface-container-low/60 opacity-65",
@@ -177,7 +177,7 @@ export function ExpenseCustomAllocationRow({
         )}
 
         {splitMethod === "SHARES" && (
-          <div className="inline-flex h-9 items-center rounded-pill border border-hairline bg-surface-container-low p-0.5 focus-within:border-primary-focus focus-within:bg-canvas">
+          <div className="inline-flex h-11 items-center rounded-pill border border-hairline bg-surface-container-low p-0.5 focus-within:border-primary-focus focus-within:bg-canvas sm:h-9">
             <Button
               id={`expense-modal-member-shares-dec-${member.id}`}
               type="button"
@@ -189,7 +189,7 @@ export function ExpenseCustomAllocationRow({
                 const current = Number(shareValue) || 0;
                 onShareChange(member.id, String(Math.max(0, current - 1)));
               }}
-              className="h-7! w-7! p-0! rounded-full bg-canvas text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
+              className="h-11 w-11 p-0 rounded-full bg-canvas text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40 sm:h-8 sm:w-8"
             >
               −
             </Button>
@@ -222,7 +222,7 @@ export function ExpenseCustomAllocationRow({
                 const current = Number(shareValue) || 0;
                 onShareChange(member.id, String(current + 1));
               }}
-              className="h-7! w-7! p-0! rounded-full bg-canvas text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
+              className="h-11 w-11 p-0 rounded-full bg-canvas text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40 sm:h-8 sm:w-8"
             >
               +
             </Button>

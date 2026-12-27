@@ -299,7 +299,7 @@ export function AiBuilderChatPane({
                           type="button"
                           aria-label="Cancel current step"
                           onClick={onCancelSubflow}
-                          className="inline cursor-pointer font-medium text-danger underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary-focus"
+                          className="inline-flex min-h-11 cursor-pointer items-center px-2 font-medium text-danger underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary-focus sm:min-h-8"
                         >
                           cancel
                         </button>
@@ -400,7 +400,7 @@ export function AiBuilderChatPane({
             <>
               <div
                 data-testid="ai-builder-quick-chips"
-                className="flex flex-wrap gap-1.5"
+                className="flex flex-nowrap gap-1.5 overflow-x-auto scrollbar-none lg:flex-wrap"
               >
                 {(defaultBehaviorMode === "menu"
                   ? DEFAULT_BEHAVIOR_MENU_PROMPTS
@@ -466,7 +466,7 @@ export function AiBuilderChatPane({
                     aria-pressed={isInspecting}
                     disabled={chatLoading}
                     onClick={onStartInspect}
-                    className="shrink-0"
+                    className="hidden shrink-0 lg:inline-flex"
                   >
                     Select component
                   </Button>

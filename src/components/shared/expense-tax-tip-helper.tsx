@@ -92,7 +92,7 @@ export function ExpenseTaxTipHelper({
                 : "Switch tax input to percentage"
             }
             onClick={onToggleTaxMode}
-            className="mt-5 h-9 w-10 shrink-0 px-0 text-xs font-semibold"
+            className="mt-5 h-11 w-11 shrink-0 px-0 text-xs font-semibold sm:h-9 sm:w-10"
           >
             {taxMode === "percent" ? "%" : baseCurrencySymbol}
           </Button>
@@ -122,7 +122,7 @@ export function ExpenseTaxTipHelper({
                 : "Switch tip input to percentage"
             }
             onClick={onToggleTipMode}
-            className="mt-5 h-9 w-10 shrink-0 px-0 text-xs font-semibold"
+            className="mt-5 h-11 w-11 shrink-0 px-0 text-xs font-semibold sm:h-9 sm:w-10"
           >
             {tipMode === "percent" ? "%" : baseCurrencySymbol}
           </Button>

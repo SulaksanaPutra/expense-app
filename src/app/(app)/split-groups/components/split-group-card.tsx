@@ -331,7 +331,7 @@ export function SplitGroupCard({
               }
               className={cn(
                 "mt-0.5 block whitespace-nowrap text-sm font-semibold",
-                netLedger > 0 ? "text-emerald-700" : "text-danger",
+                netLedger > 0 ? "text-success" : "text-danger",
               )}
             >
               {netLedgerAmount.display}

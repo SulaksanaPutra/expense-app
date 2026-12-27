@@ -11,9 +11,9 @@
 
 - All primary application routes (`/dashboard`, `/expenses`, `/split-groups`, `/settings`, `/login`, `/join/[slug]`) AND all dynamically opened interactive overlays MUST pass WCAG 2.0, 2.1, and 2.2 Level A & AA checks (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22a`, `wcag22aa`) with zero `serious` or `critical` violations.
 - Automated accessibility scans MUST inspect post-interaction DOM states—not merely initial page load—including:
-  - Open `AddEditExpenseModal` (including receipt-required and validation error alert states).
+  - Open `AddEditExpenseModal` (including mobile 3-step wizard, empty-group gate, receipt-required, and validation error alert states).
   - Open `RecordSettlementModal` and `ConfirmDialog` (Archive Group, Delete Group, Remove Member).
-  - Open TopBar `Notifications` popover, `User Account` menu, and mobile off-canvas navigation `Drawer`.
+  - Open TopBar `Notifications` popover, `User Account` menu, Expenses mobile Filter modal (`Category` & billing cycle), and mobile off-canvas navigation `Drawer` (`MobileDrawer`).
   - Split Groups `Members & Balances` and `Split Rules & Invite` tabs.
 - All `(app)` views and modals MUST consume shared UI primitives from `src/components/ui/` (`Button`, `Input`, `SearchInput`, `Select`, `Dropdown`, `Dialog`, `ConfirmDialog`, `Switch`, `SegmentedControl`, `Card`, `Badge`, `Table`, `ProgressBar`, `AlertBanner`, `Toast`) rather than hand-rolled raw `<button>`, `<input>`, `<select>`, or `<dialog>` elements.
 
@@ -25,7 +25,11 @@
   1. **Zero horizontal page overflow:** `document.documentElement.scrollWidth <= window.innerWidth` on every primary route and interactive modal state. All wide tables MUST be enclosed in `overflow-x-auto` scroll containers.
   2. **Zero sticky-bar CTA overlap:** Inside modals, drawers, and mobile views with sticky headers or footers (such as `AddEditExpenseModal` and `RecordSettlementModal`), primary submit CTAs and active form inputs MUST remain fully visible and clickable with zero bounding-box occlusion by sticky summary bars or footers (`ctaBox.y + ctaBox.height <= stickyFooterBox.y` when stacked, or unobscured hit-testing).
   3. **Zero clipped button/badge labels:** No visible button label, badge pill, or form label may truncate or overflow its container bounds in a way that hides action meaning.
-  4. **Responsive shell:** Below `1024px`, the fixed desktop sidebar (`248px`) converts to an off-canvas `Drawer`, TopBar `+ Add Expense` and cycle picker remain reachable, and multi-column grids collapse cleanly to `1` column.
+  4. **Responsive shell (drawer-first mobile nav, zero bottom bar):** Below `1024px`, the fixed desktop sidebar (`248px`) converts to the off-canvas `MobileDrawer` (no `MobileBottomNav` and no bottom-nav spacer padding on `<main>`). The mobile `TopBar` is streamlined to: left hamburger menu button (`☰`), center full-width pill search trigger (`Search transactions...`), and right notification bell + user avatar (`DA`/initials). `MobileDrawer` houses the `LedgerSplit` header + close (`×`) button, all 5 nav items (`Dashboard`, `Expenses`, `Split Groups` with live active group count badge, `Reports`, `Settings`) plus `Ask Helper` (closes drawer and opens `FloatingAiHelper`), and the pinned `ACTIVE GROUP` footer card (`split count` badge + `All Groups` selector `?group=<id|all>`). The floating `Ask Helper` FAB is desktop-only (`hidden lg:inline-flex`).
+  5. **Mobile primary view adaptations:**
+     - **Dashboard:** Simplified mobile layout with clean 1-column KPI/section stacking and zero bottom-bar overlap.
+     - **Expenses:** Dedicated mobile `+ Add Expense` CTA and Filter modal (`Category` & billing cycle).
+     - **Add Expense Modal:** Mobile 3-step wizard flow with an empty-group gate blocking submission when no active group exists.
 
 ---
 

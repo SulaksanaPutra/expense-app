@@ -81,7 +81,7 @@ export function CreateGroupCategoryPicker({
                 }
               }}
               className={cn(
-                "px-2.5 text-xs motion-transition-interactive motion-press-pill",
+                "min-h-11 px-2.5 text-xs motion-transition-interactive motion-press-pill sm:min-h-8",
                 isActive
                   ? "motion-pill-pop"
                   : "border-outline-variant/60 bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high",
