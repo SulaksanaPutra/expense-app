@@ -186,9 +186,9 @@ describe("QuickReportAnswerCard empty and loading states", () => {
       />,
     );
 
-    const table = document.getElementById("quick-chat-table-turn-empty");
-    expect(table).not.toBeNull();
-    expect(table?.parentElement?.className).not.toContain("border");
+    const emptyState = document.getElementById("quick-chat-empty-turn-empty");
+    expect(emptyState).not.toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText("No matching rows")).toBeInTheDocument();
   });
 

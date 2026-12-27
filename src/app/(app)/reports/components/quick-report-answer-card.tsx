@@ -153,6 +153,7 @@ export function QuickReportAnswerCard({
   const showArtifactCard =
     isLoading ||
     previewRows.length > 0 ||
+    displayColumns.length > 0 ||
     Boolean(data.spec);
 
   return (
@@ -228,6 +229,14 @@ export function QuickReportAnswerCard({
                   ))}
                 </dl>
               ))}
+            </div>
+          ) : displayColumns.length > 0 ? (
+            <div
+              id={`quick-chat-empty-${turnId}`}
+              role="status"
+              className="px-4 py-3 text-body-sm text-outline"
+            >
+              No matching rows
             </div>
           ) : null}
 

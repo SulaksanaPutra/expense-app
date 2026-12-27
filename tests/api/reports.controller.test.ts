@@ -319,6 +319,7 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       pageSize: 25,
       spec: makeBaseSpec({
         timeWindow: REPORT_TIME_WINDOW.TRAILING_3_CYCLES,
+        metrics: [],
         filters: {
           categories: [
             EXPENSE_CATEGORY.DINING_SOCIAL,
@@ -461,7 +462,7 @@ describe("reportsController.executeUnsaved (POST /api/reports/execute)", () => {
       groupId: GROUP_ACTIVE_ID,
       cycleSlug: "2026-02",
       export: "true",
-      spec: makeBaseSpec(),
+      spec: makeBaseSpec({ metrics: [] }),
     });
 
     expect(serviceMocks.runExpenseReportQuery).toHaveBeenCalledWith(

@@ -1473,6 +1473,7 @@ function applyColumnAddOrRemove(
       const itemizedCols = deriveReportColumns({
         ...spec,
         groupBy: [],
+        metrics: [],
         columns: undefined,
       } as Parameters<typeof deriveReportColumns>[0]);
       const itemizedMatch = resolveCanonicalColumnKey(
@@ -2739,6 +2740,9 @@ export function evaluateInternalReportTurn(
   const groupByResult = extractGroupBy(message);
   if (groupByResult.matched) {
     nextSpec.groupBy = groupByResult.groupBy;
+    if (groupByResult.groupBy.length === 0) {
+      nextSpec.metrics = [];
+    }
     changes.push(
       groupByResult.groupBy.length === 0
         ? "Switched to itemized expenses"
@@ -2782,7 +2786,7 @@ export function evaluateInternalReportTurn(
   }
 
   const metrics = extractMetrics(message);
-  if (metrics.length > 0 && (!isQuickChat || matchedAny || !groupByResult.matched)) {
+  if (metrics.length > 0 && (!isQuickChat || matchedAny)) {
     nextSpec.metrics = metrics;
     if (!groupByResult.matched && nextSpec.groupBy.length === 0) {
       delete nextSpec.columns;

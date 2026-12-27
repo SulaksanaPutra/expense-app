@@ -635,7 +635,11 @@ export function applyDeterministicOptionChange(
       const dimensions = rawDimensions.filter((dim): dim is ReportGroupBy =>
         ALL_GROUP_BY_DIMENSIONS.includes(dim as ReportGroupBy),
       );
-      nextSpec = { ...nextSpec, groupBy: dimensions };
+      nextSpec = {
+        ...nextSpec,
+        groupBy: dimensions,
+        ...(dimensions.length === 0 ? { metrics: [] } : {}),
+      };
       changeSummary =
         dimensions.length > 0
           ? `Grouped report by ${dimensions

@@ -358,7 +358,12 @@ export async function interpretReportPrompt(
         } else {
           const groupBy = filterStringArray(rawSpec.groupBy, VALID_GROUP_BYS).slice(0, REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS) as ReportGroupBy[];
           const rawMetrics = filterStringArray(rawSpec.metrics, VALID_METRICS).slice(0, AI_REPORT_LIMITS.MAX_METRICS) as ReportMetric[];
-          const metrics: ReportMetric[] = rawMetrics.length > 0 ? rawMetrics : [REPORT_METRIC.SUM_AMOUNT];
+          const metrics: ReportMetric[] =
+            rawMetrics.length > 0
+              ? rawMetrics
+              : groupBy.length > 0
+                ? [REPORT_METRIC.SUM_AMOUNT]
+                : [];
           const rawSort = isPlainRecord(rawSpec.sort) ? rawSpec.sort : {};
           let allowedSortFields: Set<string>;
           let defaultSortField: ReportSortField;
