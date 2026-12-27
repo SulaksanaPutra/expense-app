@@ -22,6 +22,7 @@ import { createLocalIntentClassifier } from "@/utils/local-nlu";
 import {
   advanceEditFlow,
   detectEditFlowIntent,
+  hydrateEditFlow,
   startEditFlow,
   type EditFlowAction,
 } from "./ai-helper-edit-flow";
@@ -1149,7 +1150,52 @@ export function generateInternalHelperTurn(
   }
 
   const editAction = detectEditFlowIntent(message, pageId);
-  if (editAction) return wrapHandledResult(startEditFlow(editAction, snapshot));
+  if (editAction) {
+    if (editAction === "EDIT_EXPENSE") {
+      const inspected = request.handoffContext?.lastInspectedElement;
+      const inspectedExpenseId = inspected?.expenseId?.trim();
+      if (
+        inspectedExpenseId &&
+        inspectedExpenseId.length === 36 &&
+        UUID_RE.test(inspectedExpenseId)
+      ) {
+        const matchedExpense = (snapshot.expenses ?? []).find(
+          (item) => item.id === inspectedExpenseId,
+        );
+        const inspectedGroupId = inspected?.groupId?.trim();
+        const candidateGroupId =
+          (snapshot.activeGroupId &&
+          snapshot.activeGroupId.length === 36 &&
+          UUID_RE.test(snapshot.activeGroupId)
+            ? snapshot.activeGroupId
+            : null) ??
+          (inspectedGroupId &&
+          inspectedGroupId.length === 36 &&
+          UUID_RE.test(inspectedGroupId)
+            ? inspectedGroupId
+            : null) ??
+          (matchedExpense?.groupId &&
+          matchedExpense.groupId.length === 36 &&
+          UUID_RE.test(matchedExpense.groupId)
+            ? matchedExpense.groupId
+            : null);
+        const editSnapshot =
+          candidateGroupId && snapshot.activeGroupId !== candidateGroupId
+            ? { ...snapshot, activeGroupId: candidateGroupId }
+            : snapshot;
+        return {
+          status: HELPER_INTERNAL_TURN_STATUS.UNRECOGNIZED,
+          result: hydrateEditFlow(
+            "EDIT_EXPENSE",
+            { expenseId: inspectedExpenseId },
+            editSnapshot,
+          ),
+          summaryForHandoff: null,
+        };
+      }
+    }
+    return wrapHandledResult(startEditFlow(editAction, snapshot));
+  }
 
   if (pageId === PAGE_ID.EXPENSES && CREATE_ADJUSTMENT_RE.test(message)) {
     return wrapHandledResult(
@@ -1191,9 +1237,16 @@ export function generateInternalHelperTurn(
     (CREATE_GROUP_RE.test(message) || NATURAL_GROUP_INTENT_RE.test(message))
   ) {
     const oneShot = tryOneShotGroup(message, snapshot);
-    return oneShot
-      ? wrapHandled(oneShot)
-      : wrapHandledResult(startGuidedFlow("CREATE_GROUP", snapshot));
+    if (oneShot) return wrapHandled(oneShot);
+    const nameMatch = message.match(
+      /\bgroup\s+(?:for|called|named)\s+["']?([a-z0-9][\w\s'&.-]{1,50}?)["']?(?:[.!?]|$)/i,
+    );
+    const extractedName = nameMatch?.[1]?.trim();
+    return wrapHandledResult(
+      extractedName
+        ? hydrateGuidedFlow("CREATE_GROUP", { name: extractedName }, snapshot)
+        : startGuidedFlow("CREATE_GROUP", snapshot),
+    );
   }
   if (pageId === PAGE_ID.SETTINGS && ADD_HANDLE_RE.test(message)) {
     const oneShot = tryOneShotHandle(message, snapshot);
@@ -1226,7 +1279,12 @@ export function generateInternalHelperTurn(
     );
   }
 
-  const guidedAction = detectGuidedFlowIntent(message, pageId);
+  const isHowToQuestion = /^\s*(?:how\s+(?:do|can|to)|what\s+is|why\s+(?:is|does|do))\b/i.test(
+    message,
+  );
+  const guidedAction = isHowToQuestion
+    ? null
+    : detectGuidedFlowIntent(message, pageId);
   if (guidedAction)
     return wrapHandledResult(startGuidedFlow(guidedAction, snapshot));
 

@@ -21,6 +21,7 @@ import {
   sendHelperChatMessage,
   type HelperCooldownState,
 } from "@/components/shell/utils/ai-helper-client";
+import { advanceEditFlow } from "@/components/shell/utils/ai-helper-edit-flow";
 import {
   generateInternalHelperReply,
   generateInternalHelperTurn,
@@ -540,5 +541,72 @@ describe("sendHelperChatMessage and cooldown helpers", () => {
       expect(retried.fallbackReason).toBeNull();
     }
     expect(isHelperLiveCooldownActive(2_000, cooldownState)).toBe(false);
+  });
+
+  it("uses lastInspectedElement expenseId and groupId when editing from All Groups", () => {
+    const request: HelperChatRequest = {
+      message: "edit the merchant name into jhon wick",
+      pageSnapshot: makeSnapshot({
+        pageId: HELPER_PAGE_ID.EXPENSES,
+        pathname: "/expenses",
+        activeGroupId: null,
+        activeGroupName: null,
+        expenses: [
+          {
+            id: EXPENSE_ID_1,
+            groupId: GROUP_ID,
+            description: "popo sinajuntak",
+            amountCents: 2000,
+          },
+        ],
+      }),
+      history: [],
+      handoffContext: {
+        lastInspectedElement: {
+          label: "Expense Row",
+          kind: "row",
+          explanation: "This row is the $20.00 expense.",
+          expenseId: EXPENSE_ID_1,
+          groupId: GROUP_ID,
+        },
+      },
+    };
+
+    const outcome = generateInternalHelperTurn(request);
+
+    expect(outcome.status).toBe(HELPER_INTERNAL_TURN_STATUS.UNRECOGNIZED);
+    expect(outcome.result.reply.message).toContain("popo sinajuntak");
+    expect(outcome.result.reply.message).not.toContain(
+      "Select a specific split group first",
+    );
+    expect(outcome.result.nextSession).not.toBeNull();
+    if (!outcome.result.nextSession) return;
+
+    expect(outcome.result.nextSession.action).toBe("EDIT_EXPENSE");
+    expect(outcome.result.nextSession.values.expenseId).toBe(EXPENSE_ID_1);
+    expect(outcome.result.nextSession.values.groupId).toBe(GROUP_ID);
+
+    const fieldStep = advanceEditFlow(
+      { ...outcome.result.nextSession, action: "EDIT_EXPENSE" },
+      "description",
+      request.pageSnapshot,
+    );
+    expect(fieldStep.nextSession).not.toBeNull();
+    if (!fieldStep.nextSession) return;
+
+    const finalStep = advanceEditFlow(
+      fieldStep.nextSession,
+      "jhon wick",
+      request.pageSnapshot,
+    );
+    expect(finalStep.reply.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+    expect(finalStep.reply.actionProposal?.actionType).toBe(
+      HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+    );
+    expect(finalStep.reply.actionProposal?.targetEndpoint).toContain(
+      EXPENSE_ID_1,
+    );
+    expect(finalStep.reply.actionProposal?.payloadJson).toContain(GROUP_ID);
+    expect(finalStep.reply.actionProposal?.payloadJson).toContain("jhon wick");
   });
 });

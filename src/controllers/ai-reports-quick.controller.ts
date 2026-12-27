@@ -176,17 +176,17 @@ async function quickChat(
       },
     );
 
-    const groundedSuffix = formatQuickReportSummary({
+    const groundedSummary = formatQuickReportSummary({
       rows: execution.data.rows,
       totalCount: execution.meta?.totalCount ?? execution.data.rows.length,
       cycleSlug: effectiveCycleSlug,
       timeWindow: interpretation.spec.timeWindow,
+      entities: execution.data.entities,
+      groupBy: interpretation.spec.groupBy,
+      filterCategories: interpretation.spec.filters.categories,
+      sortDirection: interpretation.spec.sort.direction,
     });
-    const baseMessage = interpretation.assistantMessage.trim();
-    const groundedMessage =
-      baseMessage.length > 0
-        ? `${baseMessage} (${groundedSuffix})`
-        : groundedSuffix;
+    const groundedMessage = groundedSummary;
 
     return {
       data: {

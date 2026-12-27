@@ -227,12 +227,19 @@ describe("QuickReportChatDrawer (#246)", () => {
     await waitFor(() => {
       expect(screen.getByText("Apartment 4B")).toBeTruthy();
       expect(screen.getAllByText("Group").length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByText("Lock Status").length).toBeGreaterThanOrEqual(3);
       expect(screen.getByText("Locked")).toBeTruthy();
       expect(screen.getByText("Partial")).toBeTruthy();
       expect(screen.getByText("Open")).toBeTruthy();
       expect(screen.getByText("$224.80")).toBeTruthy();
       expect(screen.getByText("€45.00")).toBeTruthy();
+      expect(screen.queryByRole("table")).toBeNull();
     });
+
+    const bubble = screen.getByTestId(/^quick-chat-bubble-/);
+    const card = screen.getByTestId(/^quick-chat-answer-card-/);
+    expect(card.contains(bubble)).toBe(false);
+    expect(bubble.contains(card)).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
     expect(downloadSpy).toHaveBeenCalledWith(
@@ -306,7 +313,7 @@ describe("QuickReportChatDrawer (#246)", () => {
       );
       expect(
         screen.getByText(
-          AI_REPORT_CLIENT_MESSAGES.OFFLINE_UNRECOGNIZED_MESSAGE,
+          AI_REPORT_CLIENT_MESSAGES.OFFLINE_QUICK_CHAT_UNRECOGNIZED_MESSAGE,
         ),
       ).toBeTruthy();
     });
@@ -716,5 +723,78 @@ describe("QuickReportChatDrawer (#246)", () => {
       expect(screen.queryByTestId("quick-chat-inline-cancel")).toBeNull();
       expect(screen.queryByTestId("quick-chat-candidate-usr-1")).toBeNull();
     });
+  });
+
+  it("renders a separate natural-language bubble above a labeled key-value card with zero table", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        data: {
+          columns: [
+            { key: "paidById", label: "Paid By", type: "STRING", sortable: false, entityType: "USER" },
+            { key: "currency", label: "Currency", type: "STRING", sortable: false },
+            { key: "sumAmountCents", label: "Sum Amount", type: "MONEY", currencyKey: "currency", align: "RIGHT", sortable: true },
+          ],
+          rows: [
+            {
+              rowKey: "r-single",
+              paidById: "usr-jordan",
+              currency: "USD",
+              sumAmountCents: 204000,
+            },
+          ],
+          filters: [],
+          entities: [
+            {
+              entityType: "USER",
+              id: "usr-jordan",
+              label: "Jordan Doe",
+              secondaryLabel: null,
+              avatarUrl: null,
+            },
+          ],
+        },
+        meta: {
+          isMock: false,
+          truncated: false,
+          totalCount: 1,
+          limit: 10,
+          cycleSlug: "2026-12",
+          lastSyncedAt: null,
+        },
+      }),
+    );
+
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={vi.fn()}
+        groupId="grp-1"
+        cycleSlug="2026-12"
+      />,
+    );
+
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Top food spend by member this month" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Jordan Doe spent $2,040.00 on dining & social in December 2026.",
+        ),
+      ).toBeTruthy();
+    });
+    const bubble = screen.getByTestId(/^quick-chat-bubble-/);
+    const card = screen.getByTestId(/^quick-chat-answer-card-/);
+    expect(card.contains(bubble)).toBe(false);
+    expect(bubble.textContent).toBe(
+      "Jordan Doe spent $2,040.00 on dining & social in December 2026.",
+    );
+    expect(card.textContent).toContain("Paid By");
+    expect(card.textContent).toContain("Jordan Doe");
+    expect(card.textContent).toContain("Sum Amount");
+    expect(card.textContent).toContain("$2,040.00");
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });

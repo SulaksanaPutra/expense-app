@@ -2008,7 +2008,7 @@ export function evaluateInternalReportTurn(
       clarificationCandidates: [],
       quickChips: isQuickChat
         ? ["Total spend this month", "Top category", "Biggest expense"]
-        : [],
+        : ["Add filter", "Add column", "Group by category", "Trailing 3 cycles"],
       optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
         availablePayers,
       }),
@@ -2030,7 +2030,9 @@ export function evaluateInternalReportTurn(
       suggestedDescription: null,
       spec: null,
       clarificationCandidates: [],
-      quickChips: isQuickChat ? ["Total spend this month", "Top category"] : [],
+      quickChips: isQuickChat
+        ? ["Total spend this month", "Top category"]
+        : ["Add filter", "Add column", "Group by category"],
       optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
         availablePayers,
       }),
@@ -2054,7 +2056,7 @@ export function evaluateInternalReportTurn(
       clarificationCandidates: [],
       quickChips: isQuickChat
         ? ["Total spend this month", "Top category", "Biggest expense"]
-        : [],
+        : ["Add filter", "Add column", "Group by category", "Trailing 3 cycles"],
       optionCatalog: buildDeterministicOptionCatalog(input.currentSpec, {
         availablePayers,
       }),

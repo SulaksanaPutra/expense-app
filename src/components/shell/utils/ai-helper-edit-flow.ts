@@ -483,9 +483,17 @@ export function hydrateEditFlow(
       return started;
     }
     const expenseLabel = `${expense.description} (${formatHelperMinorUnits(expense.amountCents, snapshot.currency)})`;
+    const resolvedGroupId =
+      (snapshot.activeGroupId && UUID_RE.test(snapshot.activeGroupId)
+        ? snapshot.activeGroupId
+        : undefined) ??
+      (expense.groupId && UUID_RE.test(expense.groupId)
+        ? expense.groupId
+        : undefined);
     const baseValues: Record<string, string> = {
       expenseId: expense.id,
       expenseLabel,
+      ...(resolvedGroupId ? { groupId: resolvedGroupId } : {}),
     };
     const field = resolveFieldOption(partialValues, EXPENSE_FIELD_OPTIONS);
     if (!field) {
@@ -800,7 +808,13 @@ export function advanceEditFlow(
       };
     }
     const fieldKey = session.values.field ?? "description";
-    const groupId = snapshot.activeGroupId ?? "";
+    const groupId = session.values.groupId || snapshot.activeGroupId || "";
+    const finalizeSnapshot =
+      snapshot.activeGroupId && UUID_RE.test(snapshot.activeGroupId)
+        ? snapshot
+        : UUID_RE.test(groupId)
+          ? { ...snapshot, activeGroupId: groupId }
+          : snapshot;
     const expenseId = session.values.expenseId ?? "";
     const targetLabel = session.values.expenseLabel ?? expenseId;
     if (fieldKey === "amountCents") {
@@ -814,7 +828,7 @@ export function advanceEditFlow(
       }
       return finalizeEditProposal(
         "UPDATE_EXPENSE",
-        snapshot,
+        finalizeSnapshot,
         { groupId, expenseId, amountCents: minor },
         [
           { label: "Expense", value: targetLabel },
@@ -837,7 +851,7 @@ export function advanceEditFlow(
       }
       return finalizeEditProposal(
         "UPDATE_EXPENSE",
-        snapshot,
+        finalizeSnapshot,
         { groupId, expenseId, category: cat.value },
         [
           { label: "Expense", value: targetLabel },
@@ -856,7 +870,7 @@ export function advanceEditFlow(
       }
       return finalizeEditProposal(
         "UPDATE_EXPENSE",
-        snapshot,
+        finalizeSnapshot,
         { groupId, expenseId, expenseDate: trimmed },
         [
           { label: "Expense", value: targetLabel },
@@ -874,7 +888,7 @@ export function advanceEditFlow(
     }
     return finalizeEditProposal(
       "UPDATE_EXPENSE",
-      snapshot,
+      finalizeSnapshot,
       { groupId, expenseId, description: trimmed },
       [
         { label: "Expense", value: targetLabel },

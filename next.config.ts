@@ -74,6 +74,7 @@ const CONTENT_SECURITY_POLICY = [
   `img-src ${imgSrcOrigins}`,
   "font-src 'self' data: https://fonts.gstatic.com",
   `connect-src ${connectSrcOrigins}`,
+  "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

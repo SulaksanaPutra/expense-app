@@ -255,9 +255,7 @@ export function AiBuilderChatPane({
             msg.role === "assistant" &&
             defaultBehaviorMode !== "menu" &&
             Boolean(onCancelSubflow) &&
-            Boolean(
-              pendingAction || contextualChips.length > 0 || selectedTarget,
-            );
+            Boolean(pendingAction || selectedTarget);
           return (
           <div
             key={msg.id}

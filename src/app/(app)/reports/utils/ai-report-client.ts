@@ -872,7 +872,10 @@ export async function sendQuickReportChatMessage(
                 execution.meta?.totalCount ?? execution.data.rows.length,
               cycleSlug: execution.meta?.cycleSlug || effectiveCycleSlug,
               timeWindow: nextSpec.timeWindow,
-              leadWithFound: true,
+              entities: execution.data.entities,
+              groupBy: nextSpec.groupBy,
+              filterCategories: nextSpec.filters?.categories,
+              sortDirection: nextSpec.sort.direction,
             })
           : internalTurn.assistantMessage;
 

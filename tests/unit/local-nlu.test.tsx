@@ -134,7 +134,10 @@ describe("local-nlu integration in report and helper engines", () => {
       mode: "BUILDER",
     });
     expect(dinnerFilter.outcome).toBe(AI_REPORT_INTERNAL_OUTCOME.HANDLED);
-    expect(dinnerFilter.spec?.filters.categories).toContain("Dining & Social");
+    expect(dinnerFilter.spec?.filters.categories).toEqual(["Dining & Social"]);
+    expect(dinnerFilter.suggestedName).toBe(
+      "Dining & Social Itemized Expenses",
+    );
   });
 
   it("uses NLU fallback when cloud AI is unavailable", () => {
@@ -202,5 +205,23 @@ describe("local-nlu integration in report and helper engines", () => {
     );
     expect(expensesLog.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
     expect(expensesLog.result.nextSession?.action).toBe("CREATE_EXPENSE");
+
+    const createGroupPrefill = generateInternalHelperTurn(
+      {
+        message: "create a new group for Japan Trip",
+        pageSnapshot: {
+          ...snapshot,
+          pageId: "split-groups" as const,
+          pathname: "/split-groups",
+        },
+        history: [],
+      },
+      null,
+    );
+    expect(createGroupPrefill.status).toBe(HELPER_INTERNAL_TURN_STATUS.HANDLED);
+    expect(createGroupPrefill.result.nextSession?.action).toBe("CREATE_GROUP");
+    expect(createGroupPrefill.result.nextSession?.values.name).toBe(
+      "Japan Trip",
+    );
   });
 });
