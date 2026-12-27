@@ -22,7 +22,10 @@ import {
 } from "@/utils/query-keys";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { mergeExpensesGroups } from "@/app/(app)/expenses/utils/expenses-group-scope";
-import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
+import {
+  computeExpensesKpiSummary,
+  getUserShareCents,
+} from "@/app/(app)/expenses/utils/expenses-rollup";
 import {
   useExpensesGroupMetricsFetch,
   useExpensesListFetch,
@@ -419,41 +422,98 @@ export function useExpensesLedgerState(params: {
   }, [initialFxRates, liveFxRates]);
 
   const kpi = React.useMemo(() => {
-    if (
+    const baseKpi =
       initialSummary &&
       serverCycleSummaries === null &&
       initialCycleSummaries.length === 0
+        ? initialSummary
+        : computeExpensesKpiSummary({
+            scopedGroups,
+            balances,
+            debts,
+            cycleSummaries,
+            prevCycleSummaries,
+            currentUserId,
+            activeGroupId,
+            cycleSlug: cycle,
+            effectiveDisplayCurrency: effectiveUserBaseCurrency,
+            personalShareCapCents,
+            fxRatesToTarget: mergedFxRates,
+          });
+
+    if (
+      expenses.length > baseKpi.transactionCount &&
+      !baseKpi.hasMixedCurrencies
     ) {
-      return initialSummary;
+      let totalGroupExpensesCents = 0;
+      let personalShareCents = 0;
+      let netSettlementCents = 0;
+      for (const exp of expenses) {
+        totalGroupExpensesCents += exp.amountCents;
+        const myShare = getUserShareCents(exp, currentUserId);
+        personalShareCents += myShare;
+        netSettlementCents +=
+          exp.paidBy === currentUserId ? exp.amountCents - myShare : -myShare;
+      }
+      return {
+        ...baseKpi,
+        transactionCount: expenses.length,
+        totalGroupExpensesCents,
+        personalShareCents,
+        netSettlementCents,
+      };
     }
-    return computeExpensesKpiSummary({
-      scopedGroups,
-      balances,
-      debts,
-      cycleSummaries,
-      prevCycleSummaries,
-      currentUserId,
-      activeGroupId,
-      cycleSlug: cycle,
-      effectiveDisplayCurrency: effectiveUserBaseCurrency,
-      personalShareCapCents,
-      fxRatesToTarget: mergedFxRates,
-    });
+
+    const serverKnownIds = new Set(
+      (serverExpenses ?? initialExpenses).map((e) => e.id),
+    );
+    const pendingAdded = scopedAddedExpenses.filter(
+      (e) =>
+        !serverKnownIds.has(e.id) &&
+        !deletedExpenseIds.includes(e.id) &&
+        (activeGroupId === ALL_GROUPS_VALUE || e.groupId === activeGroupId),
+    );
+    if (pendingAdded.length === 0) return baseKpi;
+
+    let addedTotalCents = 0;
+    let addedPersonalShareCents = 0;
+    let addedNetDeltaCents = 0;
+    for (const exp of pendingAdded) {
+      addedTotalCents += exp.amountCents;
+      const myShare = getUserShareCents(exp, currentUserId);
+      addedPersonalShareCents += myShare;
+      addedNetDeltaCents +=
+        exp.paidBy === currentUserId ? exp.amountCents - myShare : -myShare;
+    }
+    return {
+      ...baseKpi,
+      transactionCount: baseKpi.transactionCount + pendingAdded.length,
+      totalGroupExpensesCents:
+        baseKpi.totalGroupExpensesCents + addedTotalCents,
+      personalShareCents:
+        baseKpi.personalShareCents + addedPersonalShareCents,
+      netSettlementCents: baseKpi.netSettlementCents + addedNetDeltaCents,
+    };
   }, [
     activeGroupId,
+    expenses,
+    scopedAddedExpenses,
     balances,
     currentUserId,
     cycle,
     cycleSummaries,
     debts,
+    deletedExpenseIds,
     effectiveUserBaseCurrency,
     initialCycleSummaries.length,
-    mergedFxRates,
+    initialExpenses,
     initialSummary,
+    mergedFxRates,
     personalShareCapCents,
     prevCycleSummaries,
     scopedGroups,
     serverCycleSummaries,
+    serverExpenses,
   ]);
 
   const pagination =
@@ -485,6 +545,7 @@ export function useExpensesLedgerState(params: {
 
 export {
   computeExpensesKpiSummary,
+  getUserShareCents,
   isGroupSettledForUser,
   matchesExpenseCategory,
   parseOwnershipParam,

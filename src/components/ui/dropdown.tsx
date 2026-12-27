@@ -218,7 +218,7 @@ export function Dropdown({
       {items.map((item) => {
         if (item.separator) {
           return (
-            <hr key={item.id} className="my-1 border-t border-divider-soft" />
+            <hr key={item.id} role="separator" className="my-1 border-t border-divider-soft" />
           );
         }
 
@@ -243,10 +243,10 @@ export function Dropdown({
             }}
             onKeyDown={(e) => handleMenuKeyDown(e, currentIdx)}
             className={cn(
-              "flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-body-sm font-medium transition-colors",
+              "flex min-h-11 sm:min-h-8 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-body-sm font-medium transition-colors",
               "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:-outline-offset-2",
               item.danger
-                ? "text-danger hover:bg-red-50 focus:bg-red-50"
+                ? "text-error hover:bg-error-container/40 focus:bg-error-container/40"
                 : "text-on-surface hover:bg-surface-container-low focus:bg-surface-container-low",
               item.disabled
                 ? "opacity-45 cursor-not-allowed"
@@ -293,7 +293,7 @@ export function Dropdown({
           "inline-flex items-center justify-center transition-colors",
           "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
           variant === "action-menu" && !trigger
-            ? "h-8 w-8 rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface"
+            ? "h-11 w-11 sm:h-8 sm:w-8 rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface"
             : "h-10 rounded-pill border border-hairline bg-canvas px-4 text-sm font-medium text-on-surface hover:bg-surface-pearl",
           disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer",
         )}

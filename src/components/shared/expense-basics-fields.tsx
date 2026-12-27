@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Plus } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -13,7 +12,6 @@ import type { ShellMembershipResource } from "@/dto/shell";
 import type { GroupResource } from "@/dto/groups";
 import type { ExpenseResource } from "@/dto/expenses";
 import {
-  SUPPORTED_CURRENCIES,
   formatMinorUnits,
   getCurrencyMinorDigits,
   getCurrencySymbol,
@@ -73,14 +71,14 @@ export interface ExpenseBasicsFieldsProps {
   category: string;
   categoryOptions: SelectOptionProps[];
   paidBy: string;
+  paidByError?: string;
   memberOptions: SelectOptionProps[];
+  stepFilter?: "all" | "step1" | "step2";
   onSwitchToAdjustment?: () => void;
-  onOpenCreateGroup: () => void;
   onDescriptionChange: (val: string) => void;
   onDescriptionBlur: () => void;
   onAmountChange: (val: string) => void;
   onAmountBlur: () => void;
-  onCurrencyChange: (val: string) => void;
   onDateChange: (val: string) => void;
   onDateBlur: () => void;
   onGroupChange: (val: string) => void;
@@ -117,20 +115,24 @@ export function ExpenseBasicsFields({
   category,
   categoryOptions,
   paidBy,
+  paidByError,
   memberOptions,
+  stepFilter = "all",
   onSwitchToAdjustment,
-  onOpenCreateGroup,
   onDescriptionChange,
   onDescriptionBlur,
   onAmountChange,
   onAmountBlur,
-  onCurrencyChange,
   onDateChange,
   onDateBlur,
   onGroupChange,
   onCategoryChange,
   onPaidByChange,
 }: ExpenseBasicsFieldsProps) {
+  const showStep1 = stepFilter === "all" || stepFilter === "step1";
+  const showStep2 = stepFilter === "all" || stepFilter === "step2";
+  const currencySymbol = getCurrencySymbol(baseCurrency);
+
   return (
     <>
       {isLockedExpense && (
@@ -164,7 +166,7 @@ export function ExpenseBasicsFields({
           description={`This entry is linked to locked expense "${expense.description}" (${formatMinorUnits(expense.amountCents, expense.currency)}). Enter a negative amount to reverse or reduce it, or a positive amount to add a correction.`}
         />
       )}
-      {isFormerMemberInSelectedGroup && (
+      {showStep2 && isFormerMemberInSelectedGroup && (
         <AlertBanner
           id="expense-modal-former-member-banner"
           tone="warning"
@@ -172,7 +174,7 @@ export function ExpenseBasicsFields({
           description="You have FORMER_MEMBER status in this group and are excluded from new splits."
         />
       )}
-      {isExpenseCreationBlockedByPolicy && (
+      {showStep2 && isExpenseCreationBlockedByPolicy && (
         <AlertBanner
           id="expense-modal-policy-blocked-banner"
           tone="warning"
@@ -188,28 +190,6 @@ export function ExpenseBasicsFields({
           description={serverError}
         />
       )}
-      {nonArchivedGroupCount === 0 && (
-        <AlertBanner
-          id="expense-modal-no-groups-banner"
-          aria-label="No active split groups"
-          tone="warning"
-          title="No active split groups"
-          description="Create a group right here to start splitting this expense."
-          action={
-            <Button
-              id="expense-modal-create-group-btn"
-              type="button"
-              size="sm"
-              variant="primary"
-              aria-label="Create a group first"
-              leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={onOpenCreateGroup}
-            >
-              Create a group first
-            </Button>
-          }
-        />
-      )}
       {isEditMode && (
         <InfoNote tone="info" className="mb-3">
           Saving changes recalculates member balances and records a revision in
@@ -218,26 +198,26 @@ export function ExpenseBasicsFields({
       )}
 
       <div data-modal-tour="basics" className="flex flex-col gap-4">
-        <Input
-          id="expense-modal-description-input"
-          label="Merchant / Description"
-          aria-label="Merchant / Description"
-          name="description"
-          required
-          autoFocus
-          data-autofocus="true"
-          placeholder="e.g., Whole Foods Market"
-          value={description}
-          onChange={(e) => onDescriptionChange(e.target.value)}
-          onBlur={onDescriptionBlur}
-          error={descriptionError}
-          disabled={isReadOnly}
-        />
+        {showStep1 && (
+          <>
+            <Input
+              id="expense-modal-description-input"
+              label="Merchant / Description"
+              aria-label="Merchant / Description"
+              name="description"
+              required
+              autoFocus
+              data-autofocus="true"
+              placeholder="e.g., Whole Foods Market"
+              value={description}
+              onChange={(e) => onDescriptionChange(e.target.value)}
+              onBlur={onDescriptionBlur}
+              error={descriptionError}
+              disabled={isReadOnly}
+            />
 
-        <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <div className="flex items-end gap-2">
-              <div className="min-w-0 flex-1">
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <Input
                   id="expense-modal-amount-input"
                   label="Amount"
@@ -246,12 +226,10 @@ export function ExpenseBasicsFields({
                   type="text"
                   inputMode="decimal"
                   required
-                  prefix={getCurrencySymbol(effectiveEntryCurrency)}
+                  prefix={currencySymbol}
                   suffix={isAdjustmentMode ? baseCurrency : undefined}
                   placeholder={
-                    getCurrencyMinorDigits(effectiveEntryCurrency) === 0
-                      ? "0"
-                      : "0.00"
+                    getCurrencyMinorDigits(baseCurrency) === 0 ? "0" : "0.00"
                   }
                   value={amountInput}
                   onChange={(e) => onAmountChange(e.target.value)}
@@ -260,102 +238,89 @@ export function ExpenseBasicsFields({
                   disabled={isReadOnly}
                   className="font-semibold tabular-nums"
                 />
+
+                <DateInput
+                  id="expense-modal-date-input"
+                  label="Date"
+                  aria-label="Date"
+                  name="expense_date"
+                  required
+                  value={expenseDate}
+                  onChange={onDateChange}
+                  onBlur={onDateBlur}
+                  error={dateError}
+                  disabled={isReadOnly}
+                />
               </div>
-              {!isAdjustmentMode && (
-                <div className="w-24 shrink-0">
-                  <Select
-                    id="expense-modal-currency-select"
-                    label="Currency"
-                    aria-label="Paid currency"
-                    options={SUPPORTED_CURRENCIES.map((c) => ({
-                      value: c.code,
-                      label: c.code,
-                      description: c.label,
-                    }))}
-                    value={effectiveEntryCurrency}
-                    onChange={onCurrencyChange}
-                    disabled={isReadOnly || !selectedGroup}
-                    className="h-11 px-2.5 text-xs font-semibold"
-                  />
+
+              {isForeignEntry && (
+                <div
+                  data-testid="expense-modal-fx-preview"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-container-low px-3 py-2 text-xs"
+                >
+                  <span className="text-outline">
+                    Converted to group currency ({baseCurrency}):{" "}
+                    <span className="font-semibold text-on-surface tabular-nums">
+                      {formatMinorUnits(
+                        effectiveBaseAmountCents ?? 0,
+                        baseCurrency,
+                      )}
+                    </span>
+                  </span>
+                  <span className="font-mono text-label-sm text-outline tabular-nums">
+                    {isLoadingFx
+                      ? "Fetching rate..."
+                      : `1 ${effectiveEntryCurrency} = ${activeFxRate} ${baseCurrency}`}
+                  </span>
                 </div>
               )}
             </div>
+          </>
+        )}
 
-            <DateInput
-              id="expense-modal-date-input"
-              label="Date"
-              aria-label="Date"
-              name="expense_date"
-              required
-              value={expenseDate}
-              onChange={onDateChange}
-              onBlur={onDateBlur}
-              error={dateError}
-              disabled={isReadOnly}
-            />
-          </div>
-
-          {isForeignEntry && (
-            <div
-              data-testid="expense-modal-fx-preview"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-container-low px-3 py-2 text-xs"
-            >
-              <span className="text-outline">
-                Converted to group currency ({baseCurrency}):{" "}
-                <span className="font-semibold text-on-surface tabular-nums">
-                  {formatMinorUnits(
-                    effectiveBaseAmountCents ?? 0,
-                    baseCurrency,
-                  )}
-                </span>
-              </span>
-              <span className="font-mono text-label-sm text-outline tabular-nums">
-                {isLoadingFx
-                  ? "Fetching rate..."
-                  : `1 ${effectiveEntryCurrency} = ${activeFxRate} ${baseCurrency}`}
-              </span>
+        {showStep2 && (
+          <>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Select
+                id="expense-modal-group-select"
+                label="Split Group"
+                aria-label="Split Group"
+                placeholder="Select a split group..."
+                options={groupOptions}
+                value={selectedGroupId}
+                onChange={onGroupChange}
+                disabled={
+                  isEditMode || isAdjustmentMode || nonArchivedGroupCount === 0
+                }
+                error={
+                  groupTouched && !selectedGroup
+                    ? "Select a split group."
+                    : undefined
+                }
+              />
+              <Select
+                id="expense-modal-category-select"
+                label="Category"
+                aria-label="Category"
+                options={categoryOptions}
+                value={category}
+                onChange={onCategoryChange}
+                disabled={isReadOnly}
+              />
             </div>
-          )}
-        </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <Select
-            id="expense-modal-group-select"
-            label="Split Group"
-            aria-label="Split Group"
-            placeholder="Select a split group..."
-            options={groupOptions}
-            value={selectedGroupId}
-            onChange={onGroupChange}
-            disabled={
-              isEditMode || isAdjustmentMode || nonArchivedGroupCount === 0
-            }
-            error={
-              groupTouched && !selectedGroup
-                ? "Select a split group."
-                : undefined
-            }
-          />
-          <Select
-            id="expense-modal-category-select"
-            label="Category"
-            aria-label="Category"
-            options={categoryOptions}
-            value={category}
-            onChange={onCategoryChange}
-            disabled={isReadOnly}
-          />
-        </div>
-
-        <Select
-          id="expense-modal-paid-by-select"
-          label="Paid By"
-          aria-label="Paid By"
-          options={memberOptions}
-          value={paidBy}
-          onChange={onPaidByChange}
-          disabled={memberOptions.length === 0 || isReadOnly}
-        />
+            <Select
+              id="expense-modal-paid-by-select"
+              label="Paid By"
+              aria-label="Paid By"
+              options={memberOptions}
+              value={paidBy}
+              onChange={onPaidByChange}
+              disabled={memberOptions.length === 0 || isReadOnly}
+              error={paidByError}
+            />
+          </>
+        )}
       </div>
     </>
   );

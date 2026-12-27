@@ -77,6 +77,7 @@ const PROTECTED_ROUTE_PREFIXES = [
   "/expenses",
   "/split-groups",
   "/settings",
+  "/helper",
 ] as const;
 
 function applyResponseCookies(

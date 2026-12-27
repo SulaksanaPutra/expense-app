@@ -42,6 +42,20 @@ import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-clie
 import type { ShellUserResource } from "@/dto/shell";
 
 const originalFetch = globalThis.fetch;
+const originalMatchMedia = window.matchMedia;
+
+function mockViewportDesktop(isDesktop: boolean) {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: isDesktop,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
 
 function stubFetch(...responses: Response[]) {
   let idx = 0;
@@ -203,6 +217,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   globalThis.fetch = originalFetch;
+  window.matchMedia = originalMatchMedia;
 });
 
 describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", () => {
@@ -250,12 +265,15 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
         </AppShell>,
       );
 
-      await user.click(screen.getByRole("button", { name: "Add Expense" }));
+      await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
 
       const dialog = screen.getByRole("dialog", { name: "Add Expense" });
 
-      // Confirm Paid currency selector is present and FX preview is hidden when matching group currency
-      expect(within(dialog).getByLabelText("Currency")).toBeInTheDocument();
+      // Confirm read-only currency prefix is rendered and currency selector dropdown is removed
+      expect(
+        within(dialog).queryByLabelText("Currency"),
+      ).not.toBeInTheDocument();
+      expect(within(dialog).getByText("$")).toBeInTheDocument();
       expect(
         within(dialog).queryByTestId("expense-modal-fx-preview"),
       ).not.toBeInTheDocument();
@@ -352,7 +370,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
         </AppShell>,
       );
 
-      await user.click(screen.getByRole("button", { name: "Add Expense" }));
+      await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
       const dialog = screen.getByRole("dialog", { name: "Add Expense" });
 
       await user.type(within(dialog).getByLabelText(/Amount/i), "120.00");
@@ -424,7 +442,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       </AppShell>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
     const dialog = screen.getByRole("dialog", { name: "Add Expense" });
 
     // Alex (current user) is pre-unchecked; Elena and Marcus are checked
@@ -471,7 +489,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       </AppShell>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
     const dialog = screen.getByRole("dialog", { name: "Add Expense" });
 
     await user.type(
@@ -551,7 +569,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       </AppShell>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
     const dialog = screen.getByRole("dialog", { name: "Add Expense" });
 
     // Weekend Cabin Crew defaults to SHARES (1 : 2) and EUR
@@ -623,7 +641,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       </AppShell>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
     const dialog = screen.getByRole("dialog", { name: "Add Expense" });
 
     const submitBtn = within(dialog).getByRole("button", {
@@ -661,7 +679,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       </AppShell>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
     const dialog = screen.getByRole("dialog", { name: "Add Expense" });
 
     expect(
@@ -712,7 +730,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       </AppShell>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
     const dialog = screen.getByRole("dialog", { name: "Add Expense" });
 
     const equalTab = within(dialog).getByRole("tab", { name: "Equal" });
@@ -741,7 +759,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       </AppShell>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
     const dialog = screen.getByRole("dialog", { name: "Add Expense" });
 
     const marcusRow = within(dialog).getByTestId("split-member-row-usr-marcus");
@@ -775,6 +793,112 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       within(
         within(dialog).getByTestId("split-member-row-usr-marcus"),
       ).getByText("Excluded"),
+    ).toBeInTheDocument();
+  });
+
+  it("renders centered empty-group gate and hides form when zero active groups exist in create mode", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <AppShell groups={[]} user={CURRENT_USER}>
+        <div>Workspace</div>
+      </AppShell>,
+    );
+
+    await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
+    const dialog = screen.getByRole("dialog", { name: "Add Expense" });
+
+    expect(
+      within(dialog).getByTestId("expense-modal-empty-groups-card"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("No active split groups"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Create a group right here to start splitting this expense.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Create a group first" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Back" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByLabelText("Expense details form"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("uses a 3-step wizard on mobile (< 1024px) in create mode with step validation and preserved inputs", async () => {
+    mockViewportDesktop(false);
+    const user = userEvent.setup();
+
+    render(
+      <AppShell groups={THREE_MEMBER_GROUPS} user={CURRENT_USER}>
+        <div>Workspace</div>
+      </AppShell>,
+    );
+
+    await user.click(screen.getAllByRole("button", { name: "Add Expense" })[0]);
+    const dialog = screen.getByRole("dialog", { name: "Add Expense" });
+
+    expect(
+      within(dialog).getByTestId("expense-modal-step-indicator"),
+    ).toHaveTextContent("Step 1 of 3");
+    expect(
+      within(dialog).queryByRole("tab", { name: "Equal" }),
+    ).not.toBeInTheDocument();
+
+    // Clicking Next with blank Step 1 fields stays on Step 1
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(
+      within(dialog).getByTestId("expense-modal-step-indicator"),
+    ).toHaveTextContent("Step 1 of 3");
+    expect(
+      within(dialog).getByLabelText(/Merchant \/ Description/i),
+    ).toHaveAttribute("aria-invalid", "true");
+
+    // Fill Step 1 and advance to Step 2
+    await user.type(
+      within(dialog).getByLabelText(/Merchant \/ Description/i),
+      "Team Lunch",
+    );
+    await user.type(within(dialog).getByLabelText(/Amount/i), "90.00");
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+
+    expect(
+      within(dialog).getByTestId("expense-modal-step-indicator"),
+    ).toHaveTextContent("Step 2 of 3");
+    expect(
+      within(dialog).getByRole("button", { name: /Split Group/i }),
+    ).toBeInTheDocument();
+
+    // Going Back preserves Step 1 inputs
+    await user.click(within(dialog).getByRole("button", { name: "Back" }));
+    expect(
+      within(dialog).getByTestId("expense-modal-step-indicator"),
+    ).toHaveTextContent("Step 1 of 3");
+    expect(
+      within(dialog).getByLabelText(/Merchant \/ Description/i),
+    ).toHaveValue("Team Lunch");
+    expect(within(dialog).getByLabelText(/Amount/i)).toHaveValue("90.00");
+
+    // Advance to Step 2 then Step 3
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+
+    expect(
+      within(dialog).getByTestId("expense-modal-step-indicator"),
+    ).toHaveTextContent("Step 3 of 3");
+    expect(
+      within(dialog).getByRole("tab", { name: "Equal" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Attach Receipt" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: /Add Expense/i }),
     ).toBeInTheDocument();
   });
 });

@@ -268,40 +268,40 @@ export function Dialog({
             className,
           )}
         >
-          <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-divider-soft bg-canvas px-4 py-3 sm:px-6 sm:py-4">
-            <div className="min-w-0">
+          <div className="sticky top-0 z-10 flex flex-col gap-1 border-b border-divider-soft bg-canvas px-4 py-3 sm:px-6 sm:py-4">
+            <div className="flex items-center justify-between gap-2">
               <h2
                 id={titleId}
-                className="font-display text-headline-md font-semibold leading-snug tracking-tight text-on-surface"
+                className="min-w-0 break-words sm:truncate font-display text-headline-md font-semibold leading-snug tracking-tight text-on-surface"
               >
                 {title}
               </h2>
-              {description && (
-                <p
-                  id={descriptionId}
-                  className="mt-1 text-body-sm leading-relaxed text-outline"
-                >
-                  {description}
-                </p>
+              {(headerActions || showCloseButton) && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {headerActions}
+                  {showCloseButton && (
+                    <CloseButton
+                      id={`${titleId}-close`}
+                      onClick={onClose}
+                      ariaLabel="Close dialog"
+                    />
+                  )}
+                </div>
               )}
             </div>
-            {(headerActions || showCloseButton) && (
-              <div className="flex shrink-0 items-center gap-1.5">
-                {headerActions}
-                {showCloseButton && (
-                  <CloseButton
-                    id={`${titleId}-close`}
-                    onClick={onClose}
-                    ariaLabel="Close dialog"
-                  />
-                )}
-              </div>
+            {description && (
+              <p
+                id={descriptionId}
+                className="text-body-sm leading-relaxed text-on-surface-variant"
+              >
+                {description}
+              </p>
             )}
           </div>
 
           <div
             className={cn(
-              "dialog-body-scroll flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4",
+              "dialog-body-scroll flex-1 overflow-y-auto scroll-pt-4 scroll-pb-4 px-4 py-3 sm:px-6 sm:py-4",
               bodyClassName,
             )}
           >
@@ -309,7 +309,7 @@ export function Dialog({
           </div>
 
           {footer && (
-            <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t border-divider-soft bg-canvas px-4 py-3 sm:px-6 sm:py-4">
+            <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t border-divider-soft bg-canvas px-4 pt-3 pb-safe-footer sm:px-6 sm:py-4">
               {footer}
             </div>
           )}

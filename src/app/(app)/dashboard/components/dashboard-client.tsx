@@ -2,13 +2,9 @@
 
 import * as React from "react";
 import { DashboardCategoryBreakdownCard } from "@/app/(app)/dashboard/components/dashboard-category-breakdown-card";
-import {
-  DashboardHeaderSection,
-  DashboardMobileActionBar,
-} from "@/app/(app)/dashboard/components/dashboard-header-section";
+import { DashboardHeaderSection } from "@/app/(app)/dashboard/components/dashboard-header-section";
 import { DashboardKpiRow } from "@/app/(app)/dashboard/components/dashboard-kpi-row";
 import { DashboardLoadingSkeleton } from "@/app/(app)/dashboard/components/dashboard-loading-skeleton";
-import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/dashboard-mobile-insights-card";
 import { DashboardModals } from "@/app/(app)/dashboard/components/dashboard-modals";
 import { DashboardPeerBalancesCard } from "@/app/(app)/dashboard/components/dashboard-peer-balances-card";
 import { DashboardRecentTransactionsCard } from "@/app/(app)/dashboard/components/dashboard-recent-transactions-card";
@@ -255,7 +251,7 @@ export function DashboardClient({
     <div
       id="dashboard-page"
       data-testid="dashboard-page"
-      className="flex flex-col gap-4 pb-20 lg:gap-6 lg:pb-12"
+      className="flex flex-col gap-4 pb-6 lg:gap-6 lg:pb-12"
       aria-busy={ledger.isLoading}
     >
       <DashboardHeaderSection
@@ -284,44 +280,6 @@ export function DashboardClient({
               (g) => g.autoSettleOnReset !== false,
             )}
           />
-
-          {!isDesktop && (
-            <>
-              <DashboardMobileActionBar
-                onSettleNow={() => {
-                  if (derived.settleableDebts.length > 0) {
-                    openSettlementForEdge();
-                  } else {
-                    actions.pushToast({
-                      tone: "info",
-                      title: "No open balances",
-                      description:
-                        "There are no open peer balances to settle in this scope.",
-                    });
-                  }
-                }}
-                onExportCsv={() => void actions.handleExportCsv()}
-              />
-
-              <DashboardMobileInsightsCard
-                isDesktop={isDesktop}
-                currentUserId={currentUserId}
-                scopedGroups={derived.scopedGroups}
-                debtsByGroup={derived.debtsByGroup}
-                kpi={ledger.kpi}
-                cycleLabel={cycleLabel}
-                cycleRangePill={cycleRangePill}
-                initialReminderCooldowns={ledger.serverReminderCooldowns}
-                pendingSettlements={derived.pendingSettlements}
-                onSettlementConfirmed={handleSettlementConfirmed}
-                onSettlementDismissed={handleSettlementDismissed}
-                onSettleEdge={openSettlementForEdge}
-                onPushToast={actions.pushToast}
-                onRefresh={actions.handleRefresh}
-                buildNavHref={buildNavHref}
-              />
-            </>
-          )}
 
           {isDesktop && (
             <section className="motion-page-reveal motion-stagger-1 hidden grid-cols-1 gap-6 lg:grid lg:grid-cols-12">

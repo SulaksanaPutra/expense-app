@@ -9,7 +9,7 @@ import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import {
   formatMobileDate,
-  getCategoryDotColor,
+  getExpenseCategoryVisual,
 } from "@/app/(app)/expenses/utils/expenses-category-visuals";
 import { getUserShareCents } from "@/app/(app)/expenses/utils/expenses-rollup";
 
@@ -53,11 +53,15 @@ export function ExpensesMobileCard({
   const isActionNeeded =
     !exp.isLocked && !isSettled && !isUserPayer && myShareCents > 0;
 
+  const { Icon: CategoryIcon, iconColor } = getExpenseCategoryVisual(
+    exp.category,
+  );
+
   return (
     <article
       data-testid={`expense-mobile-card-${exp.id}`}
       className={cn(
-        "p-3.5 md:rounded-card md:border md:border-hairline",
+        "scroll-mt-20 p-3.5 md:rounded-card md:border md:border-hairline",
         isHighlighted && "motion-row-highlight",
       )}
     >
@@ -73,7 +77,7 @@ export function ExpensesMobileCard({
             <p className="truncate text-xs font-semibold text-ink">
               {exp.description}
             </p>
-            <p className="truncate text-label-sm font-normal text-outline">
+            <p className="truncate text-label-sm font-normal text-on-surface-variant">
               {groupName} · {formatMobileDate(exp.expenseDate)}
             </p>
           </div>
@@ -82,7 +86,7 @@ export function ExpensesMobileCard({
           <p className={cn("text-xs font-semibold", shareColorClass)}>
             {shareDisplay}
           </p>
-          <p className="text-label-sm font-normal text-outline">
+          <p className="text-label-sm font-normal text-on-surface-variant">
             Total {formatMinorUnits(exp.amountCents, exp.currency)}
           </p>
         </div>
@@ -91,27 +95,30 @@ export function ExpensesMobileCard({
       <div className="mt-2.5 flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge
-            tone="category"
+            tone="neutral"
             size="sm"
-            dot
-            dotColor={getCategoryDotColor(exp.category)}
+            className="bg-surface-pearl text-on-surface-variant"
           >
-            {exp.category}
+            <CategoryIcon
+              className={cn("h-3 w-3 shrink-0", iconColor)}
+              aria-hidden={true}
+            />
+            <span>{exp.category}</span>
           </Badge>
           {exp.isLocked ? (
-            <Badge tone="neutral" size="sm" dot>
+            <Badge tone="neutral" size="sm">
               Locked
             </Badge>
           ) : isSettled ? (
-            <Badge tone="success" size="sm" dot>
+            <Badge tone="success" size="sm">
               Settled
             </Badge>
           ) : isActionNeeded ? (
-            <Badge tone="danger" size="sm" dot>
+            <Badge tone="danger" size="sm">
               Action
             </Badge>
           ) : (
-            <Badge tone="warning" size="sm" dot>
+            <Badge tone="warning" size="sm">
               Pending
             </Badge>
           )}
@@ -124,7 +131,7 @@ export function ExpensesMobileCard({
           size="sm"
           aria-label={`Details for ${exp.description}`}
           onClick={() => onOpenDetails(exp)}
-          className="h-auto shrink-0 px-1.5 py-0.5 text-label-sm font-semibold text-primary hover:bg-transparent hover:text-primary-focus"
+          className="min-h-11 shrink-0 px-2.5 py-2 text-label-sm font-semibold text-primary hover:bg-transparent hover:text-primary-focus"
         >
           Details <span aria-hidden="true">›</span>
         </Button>

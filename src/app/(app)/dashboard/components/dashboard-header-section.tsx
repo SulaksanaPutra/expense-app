@@ -68,7 +68,7 @@ export function DashboardHeaderSection({
               </Badge>
             )}
           </div>
-          <p className="mt-0.5 text-sm text-outline">
+          <p className="mt-0.5 hidden text-sm text-outline lg:block">
             Balances, spending trends, and recent activity across your ledger.
           </p>
         </div>

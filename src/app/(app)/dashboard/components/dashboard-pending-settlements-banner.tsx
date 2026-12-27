@@ -160,7 +160,7 @@ export function DashboardPendingSettlementsBanner({
                   className={
                     isDesktop
                       ? "h-7 px-2.5 text-xs"
-                      : "h-9 px-3 text-label-sm font-semibold whitespace-nowrap"
+                      : "h-11 px-3 text-label-sm font-semibold whitespace-nowrap sm:h-9"
                   }
                 >
                   Confirm
@@ -187,7 +187,7 @@ export function DashboardPendingSettlementsBanner({
                   className={
                     isDesktop
                       ? "h-7 px-2 text-xs text-ink-muted-48 hover:text-ink"
-                      : "h-9 px-3 text-label-sm font-medium whitespace-nowrap text-ink-muted-48"
+                      : "h-11 px-3 text-label-sm font-medium whitespace-nowrap text-ink-muted-48 sm:h-9"
                   }
                 >
                   {canConfirm ? "Dismiss" : "Cancel"}

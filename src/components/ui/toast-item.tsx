@@ -23,9 +23,9 @@ const TONE_MAP: Record<
   { accent: string; Icon: React.ComponentType<{ className?: string }> }
 > = {
   info: { accent: "text-primary", Icon: Info },
-  success: { accent: "text-emerald-600", Icon: CheckCircle2 },
-  warning: { accent: "text-amber-600", Icon: AlertTriangle },
-  error: { accent: "text-danger", Icon: AlertCircle },
+  success: { accent: "text-success", Icon: CheckCircle2 },
+  warning: { accent: "text-warning", Icon: AlertTriangle },
+  error: { accent: "text-error", Icon: AlertCircle },
 };
 
 const TOAST_EXIT_MS = 140;

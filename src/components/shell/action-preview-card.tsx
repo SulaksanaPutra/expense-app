@@ -239,7 +239,7 @@ export function ActionPreviewCard({
         <div
           data-testid={`${resolvedTestId}-completed`}
           role="status"
-          className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800"
+          className="flex items-center gap-2 rounded-md border border-success/30 bg-success/10 px-3 py-2 text-xs font-medium text-on-surface"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Action completed.</span>

@@ -36,7 +36,12 @@ export function FilterPopover({
   const [portalTarget, setPortalTarget] = React.useState<HTMLElement | null>(
     null,
   );
-  const [coords, setCoords] = React.useState<{ top: number; left: number }>({
+  const [coords, setCoords] = React.useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    maxHeight?: number;
+  }>({
     top: 0,
     left: 0,
   });
@@ -50,15 +55,36 @@ export function FilterPopover({
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
     const width = panelRef.current?.offsetWidth || POPOVER_WIDTH_PX;
+    const vv = window.visualViewport;
+    const viewportHeight = vv?.height ?? window.innerHeight ?? 800;
+    const viewportTop = vv?.offsetTop ?? 0;
+    const viewportBottom = viewportTop + viewportHeight;
     const rawLeft = align === "right" ? rect.right - width : rect.left;
     const clampedLeft = Math.max(
       VIEWPORT_MARGIN_PX,
       Math.min(rawLeft, window.innerWidth - width - VIEWPORT_MARGIN_PX),
     );
-    setCoords({
-      top: Math.round(rect.bottom + 8),
-      left: Math.round(clampedLeft),
-    });
+    const spaceBelow = viewportBottom - rect.bottom - 8 - VIEWPORT_MARGIN_PX;
+    const spaceAbove = rect.top - viewportTop - 8 - VIEWPORT_MARGIN_PX;
+    const openUpward = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const availableSpace = openUpward ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(72, Math.round(availableSpace));
+    if (openUpward) {
+      setCoords({
+        bottom: Math.max(
+          VIEWPORT_MARGIN_PX,
+          Math.round(window.innerHeight - rect.top + 8),
+        ),
+        left: Math.round(clampedLeft),
+        maxHeight,
+      });
+    } else {
+      setCoords({
+        top: Math.round(rect.bottom + 8),
+        left: Math.round(clampedLeft),
+        maxHeight,
+      });
+    }
   }, [align]);
 
   const attachPanelRef = React.useCallback(
@@ -67,6 +93,13 @@ export function FilterPopover({
       if (!panelEl) return;
 
       computeCoords();
+
+      if (!panelEl.contains(document.activeElement)) {
+        const firstFocusable = panelEl.querySelector<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        (firstFocusable ?? panelEl).focus();
+      }
 
       const handlePointerDown = (event: MouseEvent) => {
         const target = event.target as HTMLElement | null;
@@ -112,9 +145,10 @@ export function FilterPopover({
       data-testid={panelId}
       role="dialog"
       aria-label={label}
-      style={{ top: coords.top, left: coords.left }}
+      tabIndex={-1}
+      style={coords}
       className={cn(
-        "motion-popover-in fixed z-50 w-72 rounded-card border border-hairline bg-surface-container-lowest p-3 shadow-xl",
+        "motion-popover-in fixed z-50 w-72 overflow-y-auto rounded-card border border-hairline bg-surface-container-lowest p-3 shadow-xl",
         panelClassName,
       )}
     >
@@ -133,13 +167,15 @@ export function FilterPopover({
         variant={hasActive ? "primary" : "secondary"}
         disabled={disabled}
         aria-label={hasActive ? `${label} (${activeCount} active)` : label}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => {
           if (!open) {
             setPortalTarget(
-              triggerRef.current?.closest("dialog") ??
+              (triggerRef.current?.closest(
+                "dialog, [role='dialog']",
+              ) as HTMLElement | null) ??
                 (typeof document !== "undefined" ? document.body : null),
             );
             computeCoords();
@@ -147,7 +183,7 @@ export function FilterPopover({
           setOpen((prev) => !prev);
         }}
         className={cn(
-          "h-8 gap-1.5 whitespace-nowrap px-3 text-xs motion-transition-interactive motion-press-pill",
+          "h-11 sm:h-8 gap-1.5 whitespace-nowrap px-3 text-xs motion-transition-interactive motion-press-pill",
           hasActive && "motion-pill-pop",
         )}
       >

@@ -9,9 +9,7 @@ import { CurrentUserAvatarProvider } from "@/components/ui/avatar";
 import { ToastProvider } from "@/components/ui/toast";
 import { ActiveGroupProvider } from "./active-group-context";
 import { FloatingAiHelper } from "./floating-ai-helper";
-import { MobileBottomNav } from "./mobile-bottom-nav";
 import { PageSnapshotProvider } from "./page-snapshot-context";
-import { useIsDesktop } from "./hooks/use-is-desktop";
 import { MobileDrawer, Sidebar } from "./sidebar";
 import { TopBar } from "./top-bar";
 import type { NotificationResource } from "@/dto/notifications";
@@ -64,7 +62,6 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const mobileMenuButtonRef = React.useRef<HTMLButtonElement>(null);
-  const isDesktop = useIsDesktop();
   const pathname = usePathname();
 
   const avatarUser = React.useMemo(
@@ -107,14 +104,13 @@ export function AppShell({
                 <div className="flex min-w-0 flex-1 flex-col">
                   <TopBar mobileMenuButtonRef={mobileMenuButtonRef} />
                   <main id="main-content" className="w-full min-w-0 flex-1">
-                    <div className="mx-auto w-full max-w-7xl px-4 py-4 pb-24 lg:px-8 lg:py-8 lg:pb-8">
+                    <div className="mx-auto w-full max-w-7xl px-4 py-4 lg:px-8 lg:py-8">
                       <div key={pathname} className="motion-route-enter">
                         {children}
                       </div>
                     </div>
                   </main>
                 </div>
-                {!isDesktop && <MobileBottomNav />}
               </div>
               <FloatingAiHelper />
               <TourSpotlightOverlay />

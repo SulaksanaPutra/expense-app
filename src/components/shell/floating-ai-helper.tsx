@@ -1,561 +1,68 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type {
-  HelperActionProposalResource,
-  HelperHandoffContextRequest,
-} from "@/dto/ai-helper";
-import type {
-  AssistantChatEntry,
-  ChatEntry,
-  UserChatEntry,
-} from "@/utils/ai-helper-ui-types";
-import { executeHelperActionProposal } from "./action-preview-card";
 import { useActiveGroup } from "./active-group-context";
-import type { ChatControllerMode } from "./ai-helper-chat-controller";
 import { AiHelperInspectOverlay } from "./ai-helper-inspect-overlay";
 import { FloatingAiHelperPanel } from "./floating-ai-helper-panel";
-import { usePageSnapshot } from "./page-snapshot-context";
-import {
-  HELPER_CLIENT_MESSAGES,
-  HELPER_FALLBACK_REASON,
-  HELPER_RESPONSE_SOURCE,
-  probeLiveAi,
-  resetHelperLiveCooldown,
-  sendHelperChatMessage,
-  type HelperFallbackReason,
-} from "./utils/ai-helper-client";
+import { useAiHelperSession } from "./hooks/use-ai-helper-session";
 import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
-import {
-  buildAssistantChatEntry,
-  buildInspectChatEntries,
-  patchProposalChatEntries,
-  resolveGeminiGuidedHandoff,
-} from "./utils/ai-helper-entry-builders";
-import {
-  hydrateFlowFromProposal,
-  type GuidedFlowPromptMeta,
-  type GuidedFlowSession,
-} from "./utils/ai-helper-guided-flow";
-import {
-  EDITABLE_PROPOSAL_ACTION_TYPES,
-  EXPLAIN_PAGE_TRIGGER_RE,
-  HELPER_UI_LIMITS,
-  buildActiveProposalContext,
-  buildEffectiveSnapshot,
-  buildHandoffContext,
-  buildHistoryTurns,
-  buildInspectedElementContext,
-  buildShellGroupSummaries,
-  truncateHandoffText,
-} from "./utils/ai-helper-handoff";
-import {
-  captureElementPreview,
-  explainInspectedElement,
-  type InspectedTargetInfo,
-} from "./utils/ai-helper-inspector";
 
 export function FloatingAiHelper() {
-  const router = useRouter();
-  const { pathname, groups, activeGroupId, activeGroup, cycle, user } =
-    useActiveGroup();
-  const { snapshot } = usePageSnapshot();
+  const { pathname } = useActiveGroup();
   const pageConfig = resolveAiHelperPageConfig(pathname);
-  const contextKey = `${pathname}|${activeGroupId}|${cycle}`;
-
   const [isOpen, setIsOpen] = React.useState(false);
-  const [isInspecting, setIsInspecting] = React.useState(false);
-  const [trackedContextKey, setTrackedContextKey] = React.useState(contextKey);
-  const [messages, setMessages] = React.useState<ChatEntry[]>([]);
-  const [draft, setDraft] = React.useState("");
-  const [isSending, setIsSending] = React.useState(false);
-  const [isReconnecting, setIsReconnecting] = React.useState(false);
-  const [reconnectFeedback, setReconnectFeedback] = React.useState<
-    string | null
-  >(null);
-  const [fallbackReason, setFallbackReason] =
-    React.useState<HelperFallbackReason | null>(null);
-  const [guidedSession, setGuidedSession] =
-    React.useState<GuidedFlowSession | null>(null);
-  const [guidedPromptMeta, setGuidedPromptMeta] =
-    React.useState<GuidedFlowPromptMeta | null>(null);
-  const [lastInspectedElement, setLastInspectedElement] =
-    React.useState<NonNullable<
-      HelperHandoffContextRequest["lastInspectedElement"]
-    > | null>(null);
-  const [lastDeterministicSummary, setLastDeterministicSummary] =
-    React.useState<string | null>(null);
-  const [errorBanner, setErrorBanner] = React.useState<{
-    tone: "warning" | "error";
-    title: string;
-    description: string;
-  } | null>(null);
-
-  const requestSequenceRef = React.useRef(0);
-  const activeAbortRef = React.useRef<AbortController | null>(null);
-  const pendingRequestRef = React.useRef<{
-    userEntryId: string;
-    draftText: string;
-    reqSeq: number;
-  } | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
-  if (trackedContextKey !== contextKey) {
-    setTrackedContextKey(contextKey);
-    setMessages([]);
-    setErrorBanner(null);
-    setDraft("");
-    setIsSending(false);
-    setIsInspecting(false);
-    setGuidedSession(null);
-    setGuidedPromptMeta(null);
-    setLastInspectedElement(null);
-    setLastDeterministicSummary(null);
-    setReconnectFeedback(null);
-  }
-
-  const subscribeConnectivity = React.useCallback(() => {
-    if (typeof window === "undefined") return () => {};
-    const handleOnline = () => {
-      resetHelperLiveCooldown();
-      setFallbackReason(null);
-      setReconnectFeedback(null);
-    };
-    const handleOffline = () =>
-      setFallbackReason(HELPER_FALLBACK_REASON.OFFLINE);
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-    };
-  }, []);
-  React.useSyncExternalStore(
-    subscribeConnectivity,
-    () => 0,
-    () => 0,
-  );
-
-  const contextSyncRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      void contextKey;
-      if (!node) return;
-      activeAbortRef.current?.abort();
-      activeAbortRef.current = null;
-      pendingRequestRef.current = null;
-      requestSequenceRef.current += 1;
-    },
-    [contextKey],
-  );
-
-  const shellGroupSummaries = React.useMemo(
-    () => buildShellGroupSummaries(groups),
-    [groups],
-  );
-
-  const effectiveSnapshot = React.useMemo(
-    () =>
-      buildEffectiveSnapshot({
-        pageConfig,
-        snapshot,
-        shellGroupSummaries,
-        activeGroupId,
-        activeGroup,
-        cycle,
-        user,
-      }),
-    [
-      activeGroup,
-      activeGroupId,
-      cycle,
-      pageConfig,
-      shellGroupSummaries,
-      snapshot,
-      user,
-    ],
-  );
-
-  const activeProposalEntry = React.useMemo(() => {
-    const last = [...messages]
-      .reverse()
-      .find(
-        (entry): entry is AssistantChatEntry =>
-          entry.role === "assistant" &&
-          entry.resource.kind === "ACTION_PROPOSAL" &&
-          Boolean(entry.resource.actionProposal),
-      );
-    if (!last) return null;
-    const status = last.proposalStatus ?? "READY";
-    return status === "COMPLETED" || status === "CANCELLED" ? null : last;
-  }, [messages]);
-
-  const canEditInForm = Boolean(
-    activeProposalEntry?.resource.actionProposal &&
-    EDITABLE_PROPOSAL_ACTION_TYPES.has(
-      activeProposalEntry.resource.actionProposal.actionType,
-    ),
-  );
-
-  const controllerMode: ChatControllerMode = activeProposalEntry
-    ? "CONFIRMATION"
-    : guidedPromptMeta
-      ? "GUIDED_FORM"
-      : messages.length === 0
-        ? "STARTER"
-        : "CHAT";
-
-  const handleClose = React.useCallback(() => {
-    activeAbortRef.current?.abort();
-    activeAbortRef.current = null;
-    pendingRequestRef.current = null;
-    requestSequenceRef.current += 1;
-    setIsOpen(false);
-    setIsInspecting(false);
-    setMessages([]);
-    setErrorBanner(null);
-    setDraft("");
-    setIsSending(false);
-    setGuidedSession(null);
-    setGuidedPromptMeta(null);
-    setLastInspectedElement(null);
-    setLastDeterministicSummary(null);
-    setReconnectFeedback(null);
-    setFallbackReason(null);
-  }, []);
-
-  const handleCancelRequest = React.useCallback(() => {
-    const pending = pendingRequestRef.current;
-    activeAbortRef.current?.abort();
-    activeAbortRef.current = null;
-    pendingRequestRef.current = null;
-    requestSequenceRef.current += 1;
-    setIsSending(false);
-    setErrorBanner(null);
-    if (pending) {
-      setMessages((prev) =>
-        prev.filter((entry) => entry.id !== pending.userEntryId),
-      );
-      setDraft((prev) =>
-        prev.trim().length === 0 ? pending.draftText : prev,
-      );
-    }
+  const handleFocusInput = React.useCallback(() => {
     queueMicrotask(() => inputRef.current?.focus());
   }, []);
+  const handleStartInspect = React.useCallback(() => setIsOpen(false), []);
+  const handleEndInspect = React.useCallback(() => setIsOpen(true), []);
 
-  const handleEditInForm = React.useCallback(() => {
-    if (
-      !activeProposalEntry ||
-      !activeProposalEntry.resource.actionProposal ||
-      !effectiveSnapshot
-    ) {
-      return;
-    }
-    const proposal: HelperActionProposalResource = {
-      ...activeProposalEntry.resource.actionProposal,
-      previewFields: activeProposalEntry.resource.actionPreviewFields,
-    };
-    const hydrated = hydrateFlowFromProposal(proposal, effectiveSnapshot);
-    if (!hydrated) return;
+  const {
+    bindContextSync,
+    isInspecting,
+    messages,
+    draft,
+    setDraft,
+    isSending,
+    isReconnecting,
+    reconnectFeedback,
+    fallbackReason,
+    guidedPromptMeta,
+    errorBanner,
+    setErrorBanner,
+    controllerMode,
+    canEditInForm,
+    isConfirmingAction,
+    confirmFailed,
+    resetSession,
+    sendMessage,
+    handleCancelRequest,
+    handleEditInForm,
+    handleInspectSelect,
+    handleInspectCancel,
+    handleRevertMessage,
+    handleReconnect,
+    handleCancelFlow,
+    handleConfirmAction,
+    handleCancelAction,
+  } = useAiHelperSession({
+    pageConfig,
+    onFocusInput: handleFocusInput,
+    enableInspect: true,
+    onStartInspect: handleStartInspect,
+    onEndInspect: handleEndInspect,
+  });
 
-    const entryId = activeProposalEntry.id;
-    const reqSeq = ++requestSequenceRef.current;
-    setGuidedSession(hydrated.nextSession);
-    setGuidedPromptMeta(hydrated.promptMeta);
-    setLastDeterministicSummary(
-      truncateHandoffText(
-        hydrated.reply.message.trim(),
-        HELPER_UI_LIMITS.MAX_HANDOFF_EXPLANATION_LENGTH,
-      ) || null,
-    );
-    setMessages((prev) => [
-      ...patchProposalChatEntries(prev, entryId, "CANCELLED"),
-      buildAssistantChatEntry(
-        reqSeq,
-        hydrated.reply,
-        HELPER_RESPONSE_SOURCE.INTERNAL,
-      ),
-    ]);
-  }, [activeProposalEntry, effectiveSnapshot]);
-
-  const handleInspectSelect = React.useCallback(
-    (info: InspectedTargetInfo, previewDataUrl?: string | null) => {
-      if (!effectiveSnapshot) {
-        setIsInspecting(false);
-        setIsOpen(true);
-        return;
-      }
-      const explanation = explainInspectedElement(info, effectiveSnapshot);
-      const reqSeq = ++requestSequenceRef.current;
-      const userEntryId = `user-${reqSeq}`;
-      const resolvedPreview =
-        previewDataUrl !== undefined
-          ? previewDataUrl
-          : info.previewImageDataUrl;
-      const priorSession = guidedSession;
-      const priorMeta = guidedPromptMeta;
-      setIsInspecting(false);
-      setIsOpen(true);
-      setGuidedSession(null);
-      setGuidedPromptMeta(null);
-      setLastInspectedElement(buildInspectedElementContext(info, explanation));
-      setMessages((prev) => [
-        ...prev,
-        ...buildInspectChatEntries({
-          reqSeq,
-          userEntryId,
-          info,
-          explanation,
-          previewImageDataUrl: resolvedPreview ?? null,
-          priorSession,
-          priorMeta,
-        }),
-      ]);
-
-      if (
-        resolvedPreview === undefined &&
-        info.targetEl &&
-        info.targetEl !== document.body
-      ) {
-        void captureElementPreview(info.targetEl).then((captured) => {
-          if (!captured || reqSeq !== requestSequenceRef.current) return;
-          setMessages((prev) =>
-            prev.map((entry) =>
-              entry.id === userEntryId && entry.role === "user"
-                ? { ...entry, previewImageDataUrl: captured }
-                : entry,
-            ),
-          );
-        });
-      }
-    },
-    [effectiveSnapshot, guidedPromptMeta, guidedSession],
-  );
-
-  const handleInspectCancel = React.useCallback(() => {
-    setIsInspecting(false);
-    setIsOpen(true);
-  }, []);
-
-  const sendMessage = React.useCallback(
-    async (rawText: string) => {
-      const trimmed = rawText.trim();
-      if (!trimmed || isSending || !effectiveSnapshot) return;
-      if (!guidedSession && EXPLAIN_PAGE_TRIGGER_RE.test(trimmed)) {
-        setDraft("");
-        setErrorBanner(null);
-        setIsOpen(false);
-        setIsInspecting(true);
-        return;
-      }
-
-      activeAbortRef.current?.abort();
-      const abortController = new AbortController();
-      activeAbortRef.current = abortController;
-      const reqSeq = ++requestSequenceRef.current;
-      const userEntryId = `user-${reqSeq}`;
-      pendingRequestRef.current = {
-        userEntryId,
-        draftText: trimmed,
-        reqSeq,
-      };
-      const history = buildHistoryTurns(messages);
-      const activeProposalContext =
-        buildActiveProposalContext(activeProposalEntry);
-      const handoffContext = buildHandoffContext({
-        lastInspectedElement,
-        activeProposal: activeProposalContext,
-        lastDeterministicSummary,
-      });
-
-      const userSnapshot = { guidedSession, guidedPromptMeta };
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: userEntryId,
-          role: "user",
-          content: trimmed,
-          snapshot: userSnapshot,
-        },
-      ]);
-      setDraft("");
-      setErrorBanner(null);
-      setIsSending(true);
-
-      try {
-        const result = await sendHelperChatMessage({
-          request: {
-            message: trimmed,
-            pageSnapshot: effectiveSnapshot,
-            history,
-            ...(handoffContext ? { handoffContext } : {}),
-          },
-          guidedSession,
-          signal: abortController.signal,
-          ...(activeProposalContext ? { preferLiveForRetweak: true } : {}),
-        });
-        if (
-          abortController.signal.aborted ||
-          reqSeq !== requestSequenceRef.current
-        ) {
-          return;
-        }
-        if (!result.ok) {
-          setErrorBanner({
-            tone: result.tone,
-            title: result.title,
-            description: result.description,
-          });
-          return;
-        }
-        setFallbackReason(result.fallbackReason);
-        setReconnectFeedback(null);
-
-        let effectiveResource = result.data;
-        if (result.responseSource === HELPER_RESPONSE_SOURCE.GEMINI) {
-          const { nextSession, nextPromptMeta, resolvedReply } =
-            resolveGeminiGuidedHandoff(result, effectiveSnapshot);
-          setGuidedSession(nextSession);
-          setGuidedPromptMeta(nextPromptMeta);
-          if (resolvedReply) {
-            effectiveResource = resolvedReply;
-          }
-        } else {
-          setGuidedSession(result.nextGuidedSession);
-          setGuidedPromptMeta(result.guidedPromptMeta);
-          setLastDeterministicSummary(
-            truncateHandoffText(
-              result.data.message.trim(),
-              HELPER_UI_LIMITS.MAX_HANDOFF_EXPLANATION_LENGTH,
-            ) || null,
-          );
-        }
-
-        const isRetweakCancel =
-          Boolean(activeProposalEntry) &&
-          result.responseSource === HELPER_RESPONSE_SOURCE.INTERNAL &&
-          effectiveResource.kind === "EXPLANATION" &&
-          effectiveResource.message ===
-            "Cancelled. What would you like to do next?";
-
-        const supersededProposalId =
-          activeProposalEntry &&
-          (effectiveResource.kind === "ACTION_PROPOSAL" || isRetweakCancel)
-            ? activeProposalEntry.id
-            : null;
-
-        setMessages((prev) => [
-          ...(supersededProposalId
-            ? patchProposalChatEntries(prev, supersededProposalId, "CANCELLED")
-            : prev),
-          buildAssistantChatEntry(
-            reqSeq,
-            effectiveResource,
-            result.responseSource,
-          ),
-        ]);
-      } finally {
-        if (activeAbortRef.current === abortController) {
-          activeAbortRef.current = null;
-        }
-        if (pendingRequestRef.current?.reqSeq === reqSeq) {
-          pendingRequestRef.current = null;
-        }
-        if (reqSeq === requestSequenceRef.current) setIsSending(false);
-      }
-    },
-    [
-      activeProposalEntry,
-      effectiveSnapshot,
-      guidedPromptMeta,
-      guidedSession,
-      isSending,
-      lastDeterministicSummary,
-      lastInspectedElement,
-      messages,
-    ],
-  );
-
-  const handleRevertMessage = React.useCallback(
-    (messageId: string) => {
-      const idx = messages.findIndex(
-        (entry) => entry.id === messageId && entry.role === "user",
-      );
-      if (idx < 0) return;
-      const target = messages[idx] as UserChatEntry;
-      activeAbortRef.current?.abort();
-      activeAbortRef.current = null;
-      pendingRequestRef.current = null;
-      requestSequenceRef.current += 1;
-      setIsSending(false);
-      setErrorBanner(null);
-      setMessages(messages.slice(0, idx));
-      setGuidedSession(target.snapshot.guidedSession);
-      setGuidedPromptMeta(target.snapshot.guidedPromptMeta);
-      setDraft(target.content);
-      queueMicrotask(() => inputRef.current?.focus());
-    },
-    [messages],
-  );
-
-  const handleReconnect = React.useCallback(async () => {
-    if (!effectiveSnapshot || isReconnecting) return;
-    setIsReconnecting(true);
-    setReconnectFeedback(null);
-    try {
-      const probe = await probeLiveAi(effectiveSnapshot);
-      if (probe.ok) {
-        setFallbackReason(null);
-        setReconnectFeedback(null);
-      } else {
-        setFallbackReason(probe.reason);
-        setReconnectFeedback(HELPER_CLIENT_MESSAGES.STILL_OFFLINE_LABEL);
-      }
-    } finally {
-      setIsReconnecting(false);
-    }
-  }, [effectiveSnapshot, isReconnecting]);
-
-  const handleCancelFlow = React.useCallback(() => {
-    void sendMessage("cancel");
-  }, [sendMessage]);
-
-  const handleConfirmAction = React.useCallback(async () => {
-    if (!activeProposalEntry || !activeProposalEntry.resource.actionProposal)
-      return;
-    const entryId = activeProposalEntry.id;
-    const proposal: HelperActionProposalResource = {
-      ...activeProposalEntry.resource.actionProposal,
-      previewFields: activeProposalEntry.resource.actionPreviewFields,
-    };
-    setMessages((prev) =>
-      patchProposalChatEntries(prev, entryId, "EXECUTING", null),
-    );
-    const outcome = await executeHelperActionProposal(proposal);
-    if (outcome.ok) {
-      setMessages((prev) =>
-        patchProposalChatEntries(prev, entryId, "COMPLETED", null),
-      );
-      router.refresh();
-    } else {
-      setMessages((prev) =>
-        patchProposalChatEntries(prev, entryId, "FAILED", outcome.error),
-      );
-    }
-  }, [activeProposalEntry, router]);
-
-  const handleCancelAction = React.useCallback(() => {
-    if (!activeProposalEntry) return;
-    const entryId = activeProposalEntry.id;
-    setMessages((prev) => patchProposalChatEntries(prev, entryId, "CANCELLED"));
-  }, [activeProposalEntry]);
+  const handleClose = React.useCallback(() => {
+    setIsOpen(false);
+    resetSession();
+  }, [resetSession]);
 
   if (!pageConfig) return null;
-  const isConfirmingAction =
-    activeProposalEntry?.proposalStatus === "EXECUTING";
-  const confirmFailed = activeProposalEntry?.proposalStatus === "FAILED";
 
   return (
     <>
@@ -565,9 +72,9 @@ export function FloatingAiHelper() {
         onCancel={handleInspectCancel}
       />
       <div
-        ref={contextSyncRef}
+        ref={bindContextSync}
         data-ai-helper-root="true"
-        className="pointer-events-none fixed inset-x-4 top-4 bottom-20 z-40 flex flex-col items-end justify-end gap-3 sm:right-6 sm:left-auto sm:w-96 lg:bottom-6"
+        className="pointer-events-none fixed right-6 top-4 bottom-6 z-40 hidden w-96 flex-col items-end justify-end gap-3 lg:flex"
       >
         <FloatingAiHelperPanel
           isOpen={isOpen}
@@ -610,7 +117,7 @@ export function FloatingAiHelper() {
           aria-controls="floating-ai-helper-panel"
           leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
           onClick={() => setIsOpen((prev) => !prev)}
-          className="floating-panel-shadow pointer-events-auto shrink-0"
+          className="floating-panel-shadow pointer-events-auto inline-flex shrink-0"
         >
           Ask Helper
         </Button>

@@ -120,7 +120,7 @@ export function Select({
     const pos = computeMenuPosition();
     setMenuStyle(pos);
     if (pos && typeof document !== "undefined") {
-      setPortalTarget(triggerRef.current?.closest("dialog") ?? document.body);
+      setPortalTarget(triggerRef.current?.closest("dialog, [role='dialog']") ?? document.body);
     } else {
       setPortalTarget(null);
     }
@@ -324,9 +324,9 @@ export function Select({
           "inline-flex items-center justify-between gap-2 border bg-canvas text-left text-sm text-on-surface motion-transition-field",
           "field-focus-visible-ring focus-visible:outline-none",
           size === "sm"
-            ? "h-8 rounded-pill px-3"
+            ? "h-11 sm:h-8 rounded-pill px-3"
             : variant === "pill-select"
-              ? "h-10 rounded-pill px-4"
+              ? "h-11 sm:h-10 rounded-pill px-4"
               : "h-11 rounded-pill px-4",
           error
             ? "border-danger field-focus-ring-error"
